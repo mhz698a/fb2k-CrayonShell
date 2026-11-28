@@ -9,7 +9,8 @@ export const DEFAULT_EXTERNAL_TOOLS_CONFIG = Object.freeze({
     smbYearScript: '',
     galleryAnuaryScript: '',
     internalBasePath: 'E:\\_Internal',
-    recycleBinPath: 'E:\\_Exclude\\l_reallydeleted'
+    recycleBinPath: 'E:\\_Exclude\\l_reallydeleted',
+    structureRepositoryPath: ''
 });
 
 const CONFIG_FIELDS = Object.keys(DEFAULT_EXTERNAL_TOOLS_CONFIG);
