@@ -134,7 +134,6 @@ export function createThemeService({
         root?.setAttribute?.('data-crayonshell-theme', theme.id);
 
         activeThemeId = theme.id;
-        lastError = null;
         emit();
         return theme;
     }
