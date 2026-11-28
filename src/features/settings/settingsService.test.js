@@ -4,7 +4,7 @@ import { createSettingsRegistry } from './settingsRegistry.js';
 import { createDiagnosticsRegistry } from './diagnosticsRegistry.js';
 import { createSettingsService } from './settingsService.js';
 
-function createProvider(id, initialValue = 'initial') {
+function createProvider(id, initialValue = 'initial', overrides = {}) {
     let value = initialValue;
     return {
         id,
@@ -23,7 +23,8 @@ function createProvider(id, initialValue = 'initial') {
             value = candidate.value;
             return value;
         },
-        getValue: () => value
+        getValue: () => value,
+        ...overrides
     };
 }
 
@@ -67,10 +68,10 @@ test('snapshot isolates a provider read failure instead of hiding other settings
     const registry = createSettingsRegistry();
     registry.registerMany([
         createProvider('good'),
-        createProvider('broken', 'bad')
+        createProvider('broken', 'bad', {
+            readSettings() { throw new Error('Storage unavailable'); }
+        })
     ]);
-    const broken = registry.getProvider('broken');
-    broken.readSettings = () => { throw new Error('Storage unavailable'); };
     const service = createSettingsService({ registry });
     const snapshot = service.getSnapshot();
 
