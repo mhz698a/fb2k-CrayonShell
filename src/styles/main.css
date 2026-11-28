@@ -1841,7 +1841,7 @@ button.play-btn {
 .refacets-panel {
     display: flex; flex: 1 1 auto; flex-direction: column;
     min-width: 0; min-height: 0; overflow: hidden;
-    color: var(--cs-text-primary); background: #252526; font-size: 11px;
+    color: var(--cs-text-primary); background: var(--cs-panel-background); font-size: 11px;
 }
 .refacets-heading {
     display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
@@ -1863,7 +1863,7 @@ button.play-btn {
     border-radius: 3px; cursor: pointer; font-size: 15px;
 }
 .refacets-refresh:hover:not(:disabled) {
-    color: var(--cs-text-primary); background: #37373a; border-color: var(--cs-border-strong);
+    color: var(--cs-text-primary); background: var(--cs-control-background); border-color: var(--cs-border-strong);
 }
 .refacets-refresh:disabled { opacity: .38; cursor: default; }
 .refacets-progress {
@@ -1952,7 +1952,7 @@ button.play-btn {
     background: transparent; border: 0; border-radius: 2px; cursor: pointer;
     line-height: 15px; font-size: 14px;
 }
-.facet-clear-button:hover { color: var(--cs-text-primary); background: #474747; }
+.facet-clear-button:hover { color: var(--cs-text-primary); background: var(--cs-control-background); }
 .facet-items {
     display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0;
     overflow: auto; overscroll-behavior: contain;
@@ -1961,7 +1961,7 @@ button.play-btn {
 .facet-items::-webkit-scrollbar { width: 8px; }
 .facet-items::-webkit-scrollbar-track { background: var(--cs-panel-raised); }
 .facet-items::-webkit-scrollbar-thumb {
-    background: var(--cs-hover-background); border: 1px solid #202020; border-radius: 5px;
+    background: var(--cs-hover-background); border: 1px solid var(--cs-border); border-radius: 5px;
 }
 .facet-item {
     display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
@@ -2003,7 +2003,7 @@ button.play-btn {
 .spectrum-number-control { display: flex; align-items: center; gap: 5px; }
 .spectrum-number-control input {
     width: 100%; min-width: 0; min-height: 29px; padding: 4px 7px;
-    color: var(--cs-text-primary); background: #1e1e1e; border: 1px solid var(--cs-border-strong);
+    color: var(--cs-text-primary); background: var(--cs-surface-background); border: 1px solid var(--cs-border-strong);
     border-radius: 3px; font: inherit;
 }
 .spectrum-number-control > span { flex: 0 0 auto; color: var(--cs-text-muted); font-size: 10px; }
