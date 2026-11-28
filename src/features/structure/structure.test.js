@@ -49,12 +49,11 @@ const infrastructureFixture = [
 
 const root = 'C:\\Users\\Test\\AnuarySignature\\Structure';
 const paths = getStructureSourcePaths(root);
-const titlebarText = '$if(%length%,%title%,)';
+
 
 function createSdk(overrides = {}) {
     const documents = {
         [paths.infrastructure]: JSON.stringify(infrastructureFixture),
-        [paths.titlebar]: titlebarText,
         ...overrides
     };
     return {
@@ -144,7 +143,7 @@ test('resuelve dominio y superdominio a partir de una ruta de Yearbook', () => {
     assert.equal(resolveStructurePath(normalized, 'E:\\Music\\song.flac', 'E:\\_Internal'), null);
 });
 
-test('normaliza la ruta de Structure y apunta a los dos archivos canónicos', () => {
+test('normaliza la ruta de Structure y apunta únicamente a infrastructure.json', () => {
     assert.equal(
         normalizeStructureRepositoryPath('  C:/Data/Structure/  '),
         'C:\\Data\\Structure'
@@ -154,8 +153,7 @@ test('normaliza la ruta de Structure y apunta a los dos archivos canónicos', ()
         'E:\\'
     );
     assert.deepEqual(paths, {
-        infrastructure: root + '\\__structure__\\infrastructure.json',
-        titlebar: root + '\\__structure__\\foo_ui_cui_titlebar.txt'
+        infrastructure: root + '\\__structure__\\infrastructure.json'
     });
     assert.throws(() => getStructureSourcePaths('relative\\Structure'), /absoluta/);
 });
@@ -170,7 +168,7 @@ test('carga snapshot y resuelve desde datos actuales sin depender de GitHub', as
     const result = await service.load();
     assert.equal(result.success, true);
     assert.equal(result.stale, false);
-    assert.equal(result.snapshot.titlebarDefinition, titlebarText);
+    assert.equal(result.snapshot.sourcePath, paths.infrastructure);
     assert.equal(resolveStructureYear(result.snapshot.infrastructure, 2027).domain, 'manifiesto_de_dorothy');
     assert.equal(service.getStatus().loaded, true);
 });
@@ -186,8 +184,7 @@ test('mantiene el último snapshot válido ante una ruta inaccesible o un JSON i
     assert.equal(first.success, true);
 
     sdk = createSdk({
-        [paths.infrastructure]: '{ invalid',
-        [paths.titlebar]: titlebarText
+        [paths.infrastructure]: '{ invalid'
     });
     const failed = await service.load();
     assert.equal(failed.success, false);
@@ -208,19 +205,28 @@ test('mantiene el último snapshot válido ante una ruta inaccesible o un JSON i
     assert.match(denied.error, /Access denied/);
 });
 
-test('rechaza titlebar vacío y no reemplaza el último snapshot', async () => {
-    let sdk = createSdk();
+test('no intenta leer ni evaluar foo_ui_cui_titlebar.txt', async () => {
+    const requestedPaths = [];
     const service = createStructureService({
         getRepositoryPath: () => root,
-        getSdk: () => sdk
+        getSdk: () => ({
+            file: {
+                async read(path) {
+                    requestedPaths.push(path);
+                    if (path !== paths.infrastructure) {
+                        return { success: false, code: 'PERMISSION_DENIED', error: 'Not allowed' };
+                    }
+                    return {
+                        success: true,
+                        content: JSON.stringify(infrastructureFixture)
+                    };
+                }
+            }
+        })
     });
 
-    const first = await service.load();
-    sdk = createSdk({ [paths.titlebar]: '  ' });
-    const second = await service.load();
-
-    assert.equal(second.success, false);
-    assert.equal(second.stale, true);
-    assert.equal(second.snapshot, first.snapshot);
-    assert.match(second.error, /está vacío/);
+    const result = await service.load();
+    assert.equal(result.success, true);
+    assert.deepEqual(requestedPaths, [paths.infrastructure]);
+    assert.equal(Object.hasOwn(result.snapshot, 'titlebarDefinition'), false);
 });
