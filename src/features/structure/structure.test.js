@@ -13,6 +13,10 @@ import {
     getStructureSourcePaths,
     normalizeStructureRepositoryPath
 } from './structureService.js';
+import {
+    createStructureDiagnosticsProvider,
+    STRUCTURE_DIAGNOSTIC_ID
+} from './structureDiagnostics.js';
 
 const infrastructureFixture = [
     {
@@ -229,4 +233,41 @@ test('no intenta leer ni evaluar foo_ui_cui_titlebar.txt', async () => {
     assert.equal(result.success, true);
     assert.deepEqual(requestedPaths, [paths.infrastructure]);
     assert.equal(Object.hasOwn(result.snapshot, 'titlebarDefinition'), false);
+});
+
+test('Structure diagnostics report stale data without discarding the last valid snapshot', async () => {
+    const diagnostics = createStructureDiagnosticsProvider({
+        async load() {
+            return { success: false, stale: true, error: 'Access denied' };
+        },
+        getSnapshot() {
+            return {
+                repositoryPath: root,
+                sourcePath: paths.infrastructure,
+                loadedAt: '2026-11-28T12:00:00.000Z',
+                infrastructure: {
+                    superdomains: [
+                        { domains: [{}, {}, {}] },
+                        { domains: [{}, {}] }
+                    ]
+                }
+            };
+        },
+        getStatus() {
+            return {
+                loaded: true,
+                stale: true,
+                lastAttemptAt: '2026-11-28T12:01:00.000Z',
+                error: 'Access denied'
+            };
+        }
+    });
+
+    const snapshot = await diagnostics.readDiagnostics();
+    assert.equal(diagnostics.id, STRUCTURE_DIAGNOSTIC_ID);
+    assert.equal(snapshot.status, 'stale');
+    assert.equal(snapshot.loaded, true);
+    assert.equal(snapshot.superdomainCount, 2);
+    assert.equal(snapshot.domainCount, 5);
+    assert.equal(snapshot.error, 'Access denied');
 });
