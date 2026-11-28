@@ -12,6 +12,5 @@ export {
     getStructureSourcePaths,
     normalizeStructureRepositoryPath,
     STRUCTURE_DIRECTORY_NAME,
-    STRUCTURE_INFRASTRUCTURE_FILE,
-    STRUCTURE_TITLEBAR_FILE
+    STRUCTURE_INFRASTRUCTURE_FILE
 } from './structureService.js';
