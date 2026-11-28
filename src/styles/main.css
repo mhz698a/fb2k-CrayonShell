@@ -4931,3 +4931,533 @@ button.play-btn {
 .app-runtime-failure-panel button:hover {
     background: #1177bb;
 }
+
+
+/* Central Settings Center and ActivityBar settings menu. */
+.activitybar {
+    position: relative;
+    z-index: 20;
+    overflow: visible;
+}
+
+.activitybar-settings-menu-anchor {
+    position: relative;
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+}
+
+.activitybar-settings-menu {
+    position: absolute;
+    z-index: 120;
+    left: calc(100% + 7px);
+    bottom: 0;
+    display: flex;
+    width: 232px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px;
+    color: #e6e6e6;
+    background: #252526;
+    border: 1px solid #505054;
+    border-radius: 5px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .55);
+}
+
+.activitybar-settings-menu button {
+    display: flex;
+    width: 100%;
+    min-height: 34px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 9px;
+    color: #d8d8d8;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+.activitybar-settings-menu button > .fa {
+    width: 16px;
+    color: #a8a8a8;
+    text-align: center;
+    font-size: 13px;
+}
+
+.activitybar-settings-menu button:hover:not(:disabled),
+.activitybar-settings-menu button:focus-visible {
+    color: #ffffff;
+    background: #333337;
+    border-color: #45454b;
+    outline: none;
+}
+
+.activitybar-settings-menu button:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.activitybar-settings-menu-separator {
+    height: 1px;
+    margin: 4px 3px;
+    background: rgba(255, 255, 255, .13);
+}
+
+.settings-center-dialog {
+    width: min(940px, calc(100vw - 28px));
+    max-width: 940px;
+    max-height: min(820px, calc(100vh - 28px));
+}
+
+.settings-center {
+    display: flex;
+    width: 100%;
+    max-height: min(820px, calc(100vh - 28px));
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.settings-center-heading {
+    min-height: 58px;
+}
+
+.settings-center-body {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: 174px minmax(0, 1fr);
+    min-height: 0;
+    background: #1e1e1e;
+}
+
+.settings-center-navigation {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px 8px;
+    background: #252526;
+    border-right: 1px solid #3b3b3b;
+}
+
+.settings-center-navigation button {
+    display: flex;
+    min-height: 36px;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    color: #bdbdbd;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+.settings-center-navigation button > .fa {
+    width: 15px;
+    color: #9b9b9b;
+    text-align: center;
+    font-size: 13px;
+}
+
+.settings-center-navigation button:hover {
+    color: #ffffff;
+    background: #303033;
+}
+
+.settings-center-navigation button.is-active {
+    color: #ffffff;
+    background: #37373b;
+    border-color: #4a4a50;
+}
+
+.settings-center-navigation button.is-active > .fa {
+    color: #8fc7e8;
+}
+
+.settings-center-content {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-color: #505050 #202020;
+    scrollbar-width: thin;
+}
+
+.settings-center-page {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    gap: 13px;
+    padding: 16px;
+}
+
+.settings-center-page-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.settings-center-page-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.settings-center-page-heading strong {
+    color: #eeeeee;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.settings-center-page-heading span {
+    max-width: 620px;
+    color: #999999;
+    font-size: 10px;
+    line-height: 1.45;
+}
+
+.settings-center-page-heading > button,
+.settings-center-module > button,
+.settings-center-backup-card > button,
+.settings-center-secondary-action > button,
+.settings-center-footer > button {
+    display: inline-flex;
+    flex: 0 0 auto;
+    min-height: 29px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 5px 9px;
+    color: #e7e7e7;
+    background: #333337;
+    border: 1px solid #505054;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 10px;
+}
+
+.settings-center-page-heading > button:hover:not(:disabled),
+.settings-center-module > button:hover:not(:disabled),
+.settings-center-backup-card > button:hover:not(:disabled),
+.settings-center-secondary-action > button:hover:not(:disabled),
+.settings-center-footer > button:hover:not(:disabled) {
+    background: #414147;
+    border-color: #6b6b72;
+}
+
+.settings-center-page-heading > button:disabled {
+    opacity: .5;
+    cursor: wait;
+}
+
+.settings-center-module-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+}
+
+.settings-center-module {
+    display: flex;
+    min-width: 0;
+    min-height: 116px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 11px;
+    background: #252526;
+    border: 1px solid #414145;
+    border-radius: 4px;
+}
+
+.settings-center-module-heading {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.settings-center-module-heading strong {
+    min-width: 0;
+    color: #e6e6e6;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.settings-center-module-heading > span {
+    flex: 0 0 auto;
+    color: #999999;
+    font-size: 9px;
+}
+
+.settings-center-module-heading > span.is-ready {
+    color: #a9c9a9;
+}
+
+.settings-center-module-heading > span.is-error {
+    color: #e2a0a0;
+}
+
+.settings-center-module p {
+    flex: 1 1 auto;
+    margin: 0;
+    color: #9e9e9e;
+    font-size: 9px;
+    line-height: 1.45;
+}
+
+.settings-center-inline-error {
+    margin: 0;
+    color: #e5a2a2 !important;
+    font-size: 9px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.settings-center-empty {
+    padding: 24px 14px;
+    color: #929292;
+    text-align: center;
+    background: #252526;
+    border: 1px dashed #4a4a4a;
+    border-radius: 4px;
+    font-size: 10px;
+}
+
+.settings-center-diagnostics-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.settings-center-diagnostic {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 12px;
+    background: #252526;
+    border: 1px solid #414145;
+    border-radius: 4px;
+}
+
+.settings-center-diagnostic-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.settings-center-diagnostic-heading > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.settings-center-diagnostic-heading strong {
+    color: #e7e7e7;
+    font-size: 11px;
+}
+
+.settings-center-diagnostic-heading > div > span {
+    color: #999999;
+    font-size: 9px;
+    line-height: 1.4;
+}
+
+.settings-center-diagnostic-state {
+    flex: 0 0 auto;
+    padding: 4px 7px;
+    color: #c9c9c9;
+    background: #333337;
+    border-radius: 3px;
+    font-size: 9px;
+}
+
+.settings-center-diagnostic-state.is-ready {
+    color: #b5d5b5;
+}
+
+.settings-center-diagnostic-state.is-stale {
+    color: #e0c58f;
+}
+
+.settings-center-diagnostic-state.is-error {
+    color: #e5a2a2;
+}
+
+.settings-center-diagnostic dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px 14px;
+    margin: 0;
+}
+
+.settings-center-diagnostic dl > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.settings-center-diagnostic dt {
+    color: #858585;
+    font-size: 9px;
+}
+
+.settings-center-diagnostic dd {
+    margin: 0;
+    color: #d0d0d0;
+    font-size: 9px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.settings-center-diagnostic > small {
+    color: #777777;
+    font-size: 8px;
+}
+
+.settings-center-secondary-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 9px;
+    border-top: 1px solid #3a3a3a;
+}
+
+.settings-center-secondary-action > span {
+    color: #909090;
+    font-size: 9px;
+    line-height: 1.4;
+}
+
+.settings-center-backup-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    background: #252526;
+    border: 1px solid #414145;
+    border-radius: 4px;
+}
+
+.settings-center-backup-card > .fa {
+    flex: 0 0 auto;
+    color: #8fc7e8;
+    font-size: 21px;
+}
+
+.settings-center-backup-card > div {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.settings-center-backup-card strong {
+    color: #e7e7e7;
+    font-size: 11px;
+}
+
+.settings-center-backup-card span {
+    color: #999999;
+    font-size: 9px;
+    line-height: 1.45;
+}
+
+.settings-center-footer {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 14px;
+    background: #2b2b2d;
+    border-top: 1px solid rgba(255, 255, 255, .12);
+}
+
+.settings-center-footer > span {
+    color: #858585;
+    font-size: 9px;
+}
+
+@media (max-width: 640px) {
+    .settings-center-dialog {
+        width: calc(100vw - 16px);
+        max-height: calc(100vh - 16px);
+    }
+
+    .settings-center {
+        max-height: calc(100vh - 18px);
+    }
+
+    .settings-center-body {
+        grid-template-columns: 132px minmax(0, 1fr);
+    }
+
+    .settings-center-navigation {
+        padding: 8px 5px;
+    }
+
+    .settings-center-navigation button {
+        gap: 7px;
+        padding: 6px;
+        font-size: 9px;
+    }
+
+    .settings-center-page {
+        padding: 11px;
+    }
+
+    .settings-center-module-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .settings-center-diagnostic dl {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .activitybar-settings-menu {
+        width: 210px;
+    }
+}
+
+@media (max-width: 420px) {
+    .settings-center-body {
+        grid-template-columns: 42px minmax(0, 1fr);
+    }
+
+    .settings-center-navigation button {
+        justify-content: center;
+        padding: 6px 2px;
+    }
+
+    .settings-center-navigation button > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    .settings-center-page-heading {
+        flex-direction: column;
+    }
+
+    .settings-center-secondary-action,
+    .settings-center-backup-card {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
