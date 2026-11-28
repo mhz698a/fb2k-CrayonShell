@@ -8,7 +8,7 @@ export const STRUCTURE_INFRASTRUCTURE_FILE = 'infrastructure.json';
 export function normalizeStructureRepositoryPath(value) {
     const path = typeof value === 'string' ? value.trim().replace(/\//g, '\\') : '';
     if (!path) return '';
-    if (/^[a-z]:$/i.test(path)) return path + '\\';
+    if (/^[a-z]:\\?$/i.test(path)) return path.slice(0, 2) + '\\';
     return path.replace(/\\+$/, '');
 }
 
