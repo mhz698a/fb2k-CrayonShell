@@ -66,7 +66,9 @@ test('inspects a backup without writing and exposes provider versions and machin
     const storage = createMemoryStorage({
         'crayonshell.externalTools.v1': JSON.stringify({
             internalBasePath: 'E:\\SourceInternal',
-            recycleBinPath: 'E:\\SourceRecycle'
+            recycleBinPath: 'E:\\SourceRecycle',
+            structureRepositoryPath: 'E:\\SourceStructure',
+            structureRepositoryPath: 'E:\\SourceStructure'
         }),
         'crayonshell.yearbookExplorer.expanded.v1': JSON.stringify({
             rootPath: 'E:\\SourceInternal',
@@ -82,6 +84,8 @@ test('inspects a backup without writing and exposes provider versions and machin
     assert.equal(plan.canApply, true);
     assert.equal(plan.providers.find((row) => row.id === 'external-tools').status, 'ready');
     assert.equal(plan.providers.find((row) => row.id === 'external-tools').machineDependent, true);
+    assert.ok(plan.providers.find((row) => row.id === 'external-tools')
+        .machineDependentFields.includes('structureRepositoryPath'));
     assert.ok(plan.providers.find((row) => row.id === 'external-tools').warnings.length > 0);
     assert.equal(
         plan.providers.find((row) => row.id === 'yearbook.explorer').destinationRoot,
@@ -113,7 +117,9 @@ test('restores portable providers and rebuilds Yearbook paths under the local ro
     const destinationStorage = createMemoryStorage({
         'crayonshell.externalTools.v1': JSON.stringify({
             internalBasePath: 'F:\\LocalInternal',
-            recycleBinPath: 'F:\\LocalRecycle'
+            recycleBinPath: 'F:\\LocalRecycle',
+            structureRepositoryPath: 'F:\\LocalStructure',
+            structureRepositoryPath: 'F:\\LocalStructure'
         })
     });
     const destinationRegistry = createSettingsRegistry();
@@ -124,10 +130,9 @@ test('restores portable providers and rebuilds Yearbook paths under the local ro
     assert.equal(result.requiresReload, true);
     assert.equal(result.importedProviderIds.includes('external-tools'), false);
     assert.equal(result.importedProviderIds.includes('yearbook.explorer'), true);
-    assert.equal(
-        JSON.parse(destinationStorage.getItem('crayonshell.externalTools.v1')).internalBasePath,
-        'F:\\LocalInternal'
-    );
+    const localExternalTools = JSON.parse(destinationStorage.getItem('crayonshell.externalTools.v1'));
+    assert.equal(localExternalTools.internalBasePath, 'F:\\LocalInternal');
+    assert.equal(localExternalTools.structureRepositoryPath, 'F:\\LocalStructure');
 
     const yearbook = JSON.parse(
         destinationStorage.getItem('crayonshell.yearbookExplorer.expanded.v1')
@@ -174,6 +179,7 @@ test('requires explicit confirmation before importing machine-dependent External
     const imported = JSON.parse(destinationStorage.getItem('crayonshell.externalTools.v1'));
     assert.equal(imported.internalBasePath, 'E:\\SourceInternal');
     assert.equal(imported.recycleBinPath, 'E:\\SourceRecycle');
+    assert.equal(imported.structureRepositoryPath, 'E:\\SourceStructure');
 });
 
 test('migrates older provider data through its registered migration function', () => {
