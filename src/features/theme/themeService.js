@@ -181,6 +181,7 @@ export function createThemeService({
             if (!BUILT_IN_THEME_IDS.includes(id)) themes.delete(id);
         }
 
+        lastError = null;
         const filenames = Array.isArray(listing.files) ? listing.files : [];
         for (const rawFilename of filenames) {
             const filename = normalizeFilename(rawFilename);
@@ -189,7 +190,7 @@ export function createThemeService({
             if (BUILT_IN_THEME_IDS.includes(id)) continue;
 
             try {
-                const response = await sdk.file.read(THEME_DIRECTORY + '\\\\' + filename);
+                const response = await sdk.file.read(THEME_DIRECTORY + String.fromCharCode(92) + filename);
                 if (!response || response.success === false || typeof response.content !== 'string') {
                     throw describeHostFailure(response, 'No se pudo leer el archivo de tema');
                 }
@@ -213,7 +214,18 @@ export function createThemeService({
     async function initialize() {
         await refreshSavedThemes();
         initialized = true;
-        const storedId = getStorageValue(storage, THEME_ACTIVE_STORAGE_KEY) || 'default';
+        let storedId = 'default';
+        const storedValue = getStorageValue(storage, THEME_ACTIVE_STORAGE_KEY);
+        if (storedValue) {
+            try {
+                const parsed = JSON.parse(storedValue);
+                storedId = typeof parsed === 'string'
+                    ? parsed
+                    : parsed?.activeThemeId || 'default';
+            } catch {
+                storedId = storedValue;
+            }
+        }
         applyTheme(storedId, { fallbackToDefault: true });
         return getSnapshot();
     }
@@ -231,7 +243,7 @@ export function createThemeService({
             throw new Error('El SDK de foo_ui_webview2 no ofrece file.write.');
         }
 
-        const path = THEME_DIRECTORY + '\\\\' + theme.id + '.json';
+        const path = THEME_DIRECTORY + String.fromCharCode(92) + theme.id + '.json';
         const response = await sdk.file.write(path, serializeThemeDefinition(theme), { atomic: true });
         if (!response || response.success === false) {
             throw describeHostFailure(response, 'No se pudo guardar el tema');
