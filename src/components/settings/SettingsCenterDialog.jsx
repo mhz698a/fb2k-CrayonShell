@@ -313,8 +313,10 @@ export default function SettingsCenterDialog({
                                                         {stateLabel}
                                                     </span>
                                                 </div>
-                                                {provider.error && (
-                                                    <p className="settings-center-inline-error">{provider.error}</p>
+                                                {(provider.error || data.error) && (
+                                                    <p className="settings-center-inline-error">
+                                                        {provider.error || data.error}
+                                                    </p>
                                                 )}
                                                 <dl>
                                                     {Object.entries(data)
