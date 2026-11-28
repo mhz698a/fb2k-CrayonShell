@@ -318,7 +318,7 @@ export default function SettingsCenterDialog({
                                 <div className="settings-center-theme-files">
                                     <div>
                                         <strong>Archivos de tema</strong>
-                                        <span>%profile%\\CrayonShell\\themes</span>
+                                        <span>%profile%\CrayonShell\themes</span>
                                     </div>
                                     <div className="settings-center-theme-file-actions">
                                         <button
