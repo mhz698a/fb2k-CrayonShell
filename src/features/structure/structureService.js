@@ -78,7 +78,8 @@ export function createStructureService({
         lastAttemptAt = now().toISOString();
 
         try {
-            const paths = getStructureSourcePaths(getRepositoryPath());
+            const repositoryPath = normalizeStructureRepositoryPath(getRepositoryPath());
+            const paths = getStructureSourcePaths(repositoryPath);
             const sdk = getSdk();
             const [infrastructureText, titlebarDefinition] = await Promise.all([
                 readTextFile(sdk, paths.infrastructure, 'infrastructure.json'),
@@ -98,7 +99,7 @@ export function createStructureService({
             }
 
             lastValidSnapshot = freezeTree({
-                repositoryPath: normalizeStructureRepositoryPath(getRepositoryPath()),
+                repositoryPath,
                 loadedAt: now().toISOString(),
                 infrastructure,
                 titlebarDefinition
