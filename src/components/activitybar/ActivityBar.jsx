@@ -112,7 +112,7 @@ export default function ActivityBar({
                                 onClick={() => runSettingsAction(onOpenSettingsCenter)}
                             >
                                 <FaIcon name="sliders"/>
-                                <span>Configuración</span>
+                                <span>Configuración <kbd>Ctrl+,</kbd></span>
                             </button>
                             <button
                                 type="button"
