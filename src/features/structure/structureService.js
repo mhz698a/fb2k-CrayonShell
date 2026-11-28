@@ -4,7 +4,6 @@ import { normalizeStructureInfrastructure } from './structureInfrastructure.js';
 
 export const STRUCTURE_DIRECTORY_NAME = '__structure__';
 export const STRUCTURE_INFRASTRUCTURE_FILE = 'infrastructure.json';
-export const STRUCTURE_TITLEBAR_FILE = 'foo_ui_cui_titlebar.txt';
 
 export function normalizeStructureRepositoryPath(value) {
     const path = typeof value === 'string' ? value.trim().replace(/\//g, '\\') : '';
@@ -26,8 +25,7 @@ export function getStructureSourcePaths(repositoryPath) {
 
     const structureDirectory = root.replace(/\\+$/, '') + '\\' + STRUCTURE_DIRECTORY_NAME;
     return Object.freeze({
-        infrastructure: structureDirectory + '\\' + STRUCTURE_INFRASTRUCTURE_FILE,
-        titlebar: structureDirectory + '\\' + STRUCTURE_TITLEBAR_FILE
+        infrastructure: structureDirectory + '\\' + STRUCTURE_INFRASTRUCTURE_FILE
     });
 }
 
@@ -61,9 +59,9 @@ async function readTextFile(sdk, path, label) {
 }
 
 /**
- * Creates an in-memory Structure reader. It always reads from the configured
- * checkout through the native file bridge; it never fetches GitHub at runtime.
- * A failed refresh keeps the last valid snapshot available to the caller.
+ * Creates an in-memory Structure reader. infrastructure.json is the only
+ * runtime data source. foo_ui_cui_titlebar.txt is a visual reference and is
+ * intentionally not loaded or evaluated by CrayonShell.
  */
 export function createStructureService({
     getRepositoryPath = () => loadExternalToolsConfig().structureRepositoryPath,
@@ -80,11 +78,11 @@ export function createStructureService({
         try {
             const repositoryPath = normalizeStructureRepositoryPath(getRepositoryPath());
             const paths = getStructureSourcePaths(repositoryPath);
-            const sdk = getSdk();
-            const [infrastructureText, titlebarDefinition] = await Promise.all([
-                readTextFile(sdk, paths.infrastructure, 'infrastructure.json'),
-                readTextFile(sdk, paths.titlebar, 'foo_ui_cui_titlebar.txt')
-            ]);
+            const infrastructureText = await readTextFile(
+                getSdk(),
+                paths.infrastructure,
+                'infrastructure.json'
+            );
 
             let parsedInfrastructure;
             try {
@@ -94,15 +92,11 @@ export function createStructureService({
             }
 
             const infrastructure = normalizeStructureInfrastructure(parsedInfrastructure);
-            if (!titlebarDefinition.trim()) {
-                throw new TypeError('foo_ui_cui_titlebar.txt está vacío.');
-            }
-
             lastValidSnapshot = freezeTree({
                 repositoryPath,
+                sourcePath: paths.infrastructure,
                 loadedAt: now().toISOString(),
-                infrastructure,
-                titlebarDefinition
+                infrastructure
             });
             lastError = null;
 
