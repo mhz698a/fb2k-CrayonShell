@@ -186,6 +186,37 @@ export function resolveStructureYear(infrastructure, value) {
     };
 }
 
+function normalizeWindowsPath(value) {
+    return typeof value === 'string' ? value.trim().replace(/\//g, '\\') : '';
+}
+
+/**
+ * Extracts the year from the first path segment beneath internalBasePath.
+ * Paths outside the configured Yearbook root are deliberately ignored.
+ */
+export function extractStructureYearFromPath(filePath, internalBasePath) {
+    const fullPath = normalizeWindowsPath(filePath);
+    const rootPath = normalizeWindowsPath(internalBasePath).replace(/\\+$/, '');
+    if (!fullPath || !rootPath) return null;
+
+    const prefix = rootPath + '\\';
+    if (!fullPath.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())) {
+        return null;
+    }
+
+    const relativePath = fullPath.slice(prefix.length);
+    const yearSegment = relativePath.split('\\')[0];
+    return /^\d{4}$/.test(yearSegment) ? Number(yearSegment) : null;
+}
+
+/**
+ * Resolves the domain and superdomain for a media path under internalBasePath.
+ */
+export function resolveStructurePath(infrastructure, filePath, internalBasePath) {
+    const year = extractStructureYearFromPath(filePath, internalBasePath);
+    return year === null ? null : resolveStructureYear(infrastructure, year);
+}
+
 /**
  * Identifies one of the legacy folder suffixes used by foo_ui_cui_titlebar.txt.
  * The semantic type is stable; suffix preserves whether the original marker
