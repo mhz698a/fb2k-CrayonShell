@@ -2012,6 +2012,30 @@ button.play-btn {
     min-width: 0; color: var(--cs-text-secondary); font-size: 10px;
 }
 .spectrum-check-field input { flex: 0 0 auto; accent-color: var(--accent-color); }
+.spectrum-theme-sync-field {
+    align-items: flex-start;
+    padding: 8px;
+    background: var(--cs-surface-raised);
+    border: 1px solid var(--cs-border);
+    border-radius: 3px;
+}
+.spectrum-theme-sync-field > span {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--cs-text-primary);
+    line-height: 1.4;
+}
+.spectrum-theme-sync-field small {
+    color: var(--cs-text-muted);
+    font-size: 9px;
+    font-weight: 400;
+}
+.spectrum-color-field input:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+}
 .spectrum-settings-note {
     margin: 0; color: var(--cs-text-muted); font-size: 10px; line-height: 1.45;
 }
