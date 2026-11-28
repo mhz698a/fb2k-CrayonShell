@@ -286,7 +286,14 @@ function AppContent() {
     useEffect(() => {
         const handleGlobalShortcut = (event) => {
             if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey)) return;
-            if (event.key.toLocaleLowerCase() !== 'p') return;
+            const key = event.key.toLocaleLowerCase();
+            if (key === ',') {
+                event.preventDefault();
+                setSettingsCenterSection('settings');
+                setSettingsCenterOpen(true);
+                return;
+            }
+            if (key !== 'p') return;
             event.preventDefault();
             setSpotlightOpen(true);
         };
