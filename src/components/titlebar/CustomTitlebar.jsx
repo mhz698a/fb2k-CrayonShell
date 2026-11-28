@@ -1,0 +1,360 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getFooSdk } from '../../services/fooSdk.js';
+import { createStructureService } from '../../features/structure/structureService.js';
+import { resolveStructurePath } from '../../features/structure/structureInfrastructure.js';
+import {
+    getPhysicalTitlebarHeight,
+    getTitlebarWindowCaption,
+    isStandaloneWindowMode,
+    readFullscreenState,
+    readMaximizedState
+} from './titlebarUtils.js';
+
+function assertWindowSuccess(response, operation) {
+    if (!response || response.success === false) {
+        throw new Error(
+            response?.error
+            || ('El host no pudo ejecutar ' + operation + '.')
+        );
+    }
+    return response;
+}
+
+function getStructureResolution(snapshot, currentTrackPath, internalBasePath) {
+    if (!snapshot?.infrastructure || !currentTrackPath || !internalBasePath) return null;
+    try {
+        return resolveStructurePath(
+            snapshot.infrastructure,
+            currentTrackPath,
+            internalBasePath
+        );
+    } catch (error) {
+        console.warn('[CustomTitlebar] No se pudo resolver la clasificación de Structure.', error);
+        return null;
+    }
+}
+
+function BrandMark() {
+    return (
+        <svg
+            className="crayonshell-titlebar-mark"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <path d="M18.8 5.2A8.9 8.9 0 1 0 18.8 18.8" />
+            <path d="M8 14.8 11.2 8l3.2 6.8" />
+            <path d="M9.2 12.4h4" />
+        </svg>
+    );
+}
+
+/**
+ * Owns the Standalone window chrome only. The component deliberately renders
+ * nothing in DUI/CUI panel mode, leaving the panel layout untouched.
+ */
+export default function CustomTitlebar({
+    externalToolsConfig,
+    currentTrackPath = ''
+}) {
+    const [windowSdk, setWindowSdk] = useState(null);
+    const [visible, setVisible] = useState(false);
+    const [maximized, setMaximized] = useState(false);
+    const [fullscreen, setFullscreen] = useState(false);
+    const [structureSnapshot, setStructureSnapshot] = useState(null);
+    const maximizeButtonRef = useRef(null);
+    const nativeStateRef = useRef({
+        sdk: null,
+        originalTitlebarHeight: null,
+        framelessApplied: false,
+        unsubscribe: null
+    });
+
+    const structureRepositoryPath = externalToolsConfig?.structureRepositoryPath || '';
+    const internalBasePath = externalToolsConfig?.internalBasePath || '';
+
+    useEffect(() => {
+        let active = true;
+        let sdk = null;
+
+        async function initializeWindowShell() {
+            try {
+                sdk = getFooSdk();
+                if (typeof sdk.window?.getMode !== 'function') {
+                    throw new Error('El SDK no expone window.getMode().');
+                }
+
+                const mode = assertWindowSuccess(
+                    await sdk.window.getMode(),
+                    'window.getMode'
+                );
+
+                if (!isStandaloneWindowMode(mode)) {
+                    if (active) {
+                        document.documentElement.dataset.crayonshellHostMode =
+                            mode.mode || (mode.panelMode ? 'panel' : 'unknown');
+                        setVisible(false);
+                    }
+                    return;
+                }
+
+                if (typeof sdk.window.setFrameless !== 'function'
+                    || typeof sdk.window.setTitlebarHeight !== 'function'
+                    || typeof sdk.window.setMaximizeButtonRegion !== 'function') {
+                    throw new Error('El SDK no dispone de todas las APIs de Custom Titlebar.');
+                }
+
+                let originalHeight = null;
+                if (typeof sdk.window.getTitlebarHeight === 'function') {
+                    const original = await sdk.window.getTitlebarHeight();
+                    if (original?.success !== false && Number.isFinite(original?.height)) {
+                        originalHeight = original.height;
+                    }
+                }
+
+                assertWindowSuccess(
+                    await sdk.window.setFrameless(true),
+                    'window.setFrameless'
+                );
+                nativeStateRef.current.framelessApplied = true;
+
+                assertWindowSuccess(
+                    await sdk.window.setTitlebarHeight(
+                        getPhysicalTitlebarHeight(window.devicePixelRatio)
+                    ),
+                    'window.setTitlebarHeight'
+                );
+
+                const initialState = typeof sdk.window.getState === 'function'
+                    ? await sdk.window.getState()
+                    : await sdk.window.getTitlebarInfo();
+                assertWindowSuccess(initialState, 'window.getState');
+
+                if (!active) return;
+
+                nativeStateRef.current.sdk = sdk;
+                nativeStateRef.current.originalTitlebarHeight = originalHeight;
+                setWindowSdk(sdk);
+                setMaximized(readMaximizedState(initialState) === true);
+                setFullscreen(readFullscreenState(initialState) === true);
+                document.documentElement.dataset.crayonshellHostMode = 'standalone';
+                setVisible(true);
+
+                if (typeof sdk.on === 'function') {
+                    const unsubscribe = sdk.on('window:stateChanged', (payload = {}) => {
+                        if (!active) return;
+                        const nextMaximized = readMaximizedState(payload);
+                        const nextFullscreen = readFullscreenState(payload);
+                        if (nextMaximized !== null) setMaximized(nextMaximized);
+                        if (nextFullscreen !== null) setFullscreen(nextFullscreen);
+                    });
+                    if (typeof unsubscribe === 'function') {
+                        nativeStateRef.current.unsubscribe = unsubscribe;
+                    }
+                }
+            } catch (error) {
+                if (nativeStateRef.current.framelessApplied && sdk?.window) {
+                    try {
+                        if (nativeStateRef.current.originalTitlebarHeight != null) {
+                            await sdk.window.setTitlebarHeight(
+                                nativeStateRef.current.originalTitlebarHeight
+                            );
+                        }
+                        await sdk.window.setFrameless(false);
+                    } catch (restoreError) {
+                        console.error('[CustomTitlebar] No se pudo restaurar el marco nativo.', restoreError);
+                    }
+                    nativeStateRef.current.framelessApplied = false;
+                }
+
+                if (active) {
+                    console.warn('[CustomTitlebar] Se conserva el marco nativo de foobar2000.', error);
+                    document.documentElement.dataset.crayonshellHostMode = 'standalone-fallback';
+                    setVisible(false);
+                }
+            }
+        }
+
+        void initializeWindowShell();
+
+        return () => {
+            active = false;
+            nativeStateRef.current.unsubscribe?.();
+            nativeStateRef.current.unsubscribe = null;
+
+            const state = nativeStateRef.current;
+            if (state.sdk?.window) {
+                void state.sdk.window.setMaximizeButtonRegion();
+                if (state.framelessApplied) {
+                    const restore = async () => {
+                        try {
+                            if (state.originalTitlebarHeight != null) {
+                                await state.sdk.window.setTitlebarHeight(state.originalTitlebarHeight);
+                            }
+                            await state.sdk.window.setFrameless(false);
+                        } catch (error) {
+                            console.warn('[CustomTitlebar] No se pudo restaurar el marco nativo.', error);
+                        }
+                    };
+                    void restore();
+                }
+            }
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!visible || !structureRepositoryPath) {
+            setStructureSnapshot(null);
+            return undefined;
+        }
+
+        let active = true;
+        const service = createStructureService({
+            getRepositoryPath: () => structureRepositoryPath
+        });
+
+        void service.load().then((result) => {
+            if (active) setStructureSnapshot(result.snapshot || null);
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [visible, structureRepositoryPath]);
+
+    const structureResolution = useMemo(
+        () => getStructureResolution(structureSnapshot, currentTrackPath, internalBasePath),
+        [structureSnapshot, currentTrackPath, internalBasePath]
+    );
+
+    useEffect(() => {
+        if (!visible || !windowSdk?.window?.setTitle) return;
+        void windowSdk.window.setTitle(getTitlebarWindowCaption(structureResolution))
+            .then((response) => {
+                if (response?.success === false) {
+                    console.warn('[CustomTitlebar] No se pudo actualizar el título nativo.', response.error);
+                }
+            })
+            .catch((error) => {
+                console.warn('[CustomTitlebar] No se pudo actualizar el título nativo.', error);
+            });
+    }, [visible, windowSdk, structureResolution]);
+
+    const reportMaximizeButtonRegion = useCallback(() => {
+        const button = maximizeButtonRef.current;
+        if (!visible || fullscreen || !button || !windowSdk?.window?.setMaximizeButtonRegion) return;
+
+        const bounds = button.getBoundingClientRect();
+        if (bounds.width <= 0 || bounds.height <= 0) return;
+
+        void windowSdk.window.setMaximizeButtonRegion({
+            x: bounds.left,
+            y: bounds.top,
+            width: bounds.width,
+            height: bounds.height
+        }).then((response) => {
+            if (response?.success === false) {
+                console.warn('[CustomTitlebar] Windows Snap Layouts no está disponible.', response.error);
+            }
+        }).catch((error) => {
+            console.warn('[CustomTitlebar] No se pudo registrar la región de maximizar.', error);
+        });
+    }, [visible, fullscreen, windowSdk]);
+
+    useEffect(() => {
+        const button = maximizeButtonRef.current;
+        if (!button || typeof ResizeObserver === 'undefined') return undefined;
+
+        const observer = new ResizeObserver(reportMaximizeButtonRegion);
+        observer.observe(button);
+        window.addEventListener('resize', reportMaximizeButtonRegion);
+        const frame = window.requestAnimationFrame(reportMaximizeButtonRegion);
+
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', reportMaximizeButtonRegion);
+            window.cancelAnimationFrame(frame);
+        };
+    }, [reportMaximizeButtonRegion]);
+
+    const minimizeWindow = useCallback(async () => {
+        try {
+            assertWindowSuccess(await windowSdk?.window?.minimize(), 'window.minimize');
+        } catch (error) {
+            console.error('[CustomTitlebar] No se pudo minimizar la ventana.', error);
+        }
+    }, [windowSdk]);
+
+    const toggleMaximizeWindow = useCallback(async () => {
+        try {
+            const response = assertWindowSuccess(
+                await windowSdk?.window?.toggleMaximize(),
+                'window.toggleMaximize'
+            );
+            if (typeof response.maximized === 'boolean') setMaximized(response.maximized);
+        } catch (error) {
+            console.error('[CustomTitlebar] No se pudo maximizar la ventana.', error);
+        }
+    }, [windowSdk]);
+
+    const closeWindow = useCallback(async () => {
+        try {
+            assertWindowSuccess(await windowSdk?.window?.close(), 'window.close');
+        } catch (error) {
+            console.error('[CustomTitlebar] No se pudo cerrar la ventana.', error);
+        }
+    }, [windowSdk]);
+
+    if (!visible) return null;
+
+    return (
+        <fb-titlebar
+            className={'crayonshell-titlebar' + (fullscreen ? ' is-fullscreen' : '')}
+            aria-label="Barra de título de CrayonShell"
+        >
+            <span slot="left" className="crayonshell-titlebar-brand">
+                <BrandMark />
+                <strong>CrayonShell</strong>
+                {structureResolution && (
+                    <span className="crayonshell-titlebar-structure">
+                        {structureResolution.domain}
+                        <span>·</span>
+                        {structureResolution.superdomain}
+                        <span>·</span>
+                        {structureResolution.year}
+                    </span>
+                )}
+            </span>
+
+            <span slot="right" className="crayonshell-titlebar-controls">
+                <button
+                    type="button"
+                    className="crayonshell-window-button"
+                    aria-label="Minimizar"
+                    onClick={() => void minimizeWindow()}
+                >
+                    <span className="crayonshell-minimize-glyph" aria-hidden="true" />
+                </button>
+                <button
+                    ref={maximizeButtonRef}
+                    type="button"
+                    className="crayonshell-window-button"
+                    aria-label={maximized ? 'Restaurar' : 'Maximizar'}
+                    onClick={() => void toggleMaximizeWindow()}
+                >
+                    {maximized
+                        ? <span className="crayonshell-restore-glyph" aria-hidden="true" />
+                        : <span className="crayonshell-maximize-glyph" aria-hidden="true" />}
+                </button>
+                <button
+                    type="button"
+                    className="crayonshell-window-button is-close"
+                    aria-label="Cerrar"
+                    onClick={() => void closeWindow()}
+                >
+                    <span className="crayonshell-close-glyph" aria-hidden="true" />
+                </button>
+            </span>
+        </fb-titlebar>
+    );
+}
