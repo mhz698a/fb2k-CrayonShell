@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { registerComponents } from 'foo-webview-sdk/components';
 import App from './App.jsx';
 import PeakReducerWorker from './services/waveform/peakReducer.worker.js?worker&inline';
 import { setDefaultPeakReducerWorkerFactory } from './services/waveform/peakReducer.js';
@@ -14,6 +15,9 @@ if (!rootElement) {
 // Vite embeds the worker into the IIFE bundle. This avoids import.meta.url,
 // which is not available in the production IIFE output format.
 setDefaultPeakReducerWorkerFactory(() => new PeakReducerWorker());
+
+// Register the SDK's native Web Components before React mounts the window chrome.
+registerComponents();
 
 createRoot(rootElement).render(<App />);
 
