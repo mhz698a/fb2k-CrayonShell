@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
+import { themeService } from '../../features/theme/index.js';
 
 const SECTIONS = Object.freeze([
+    { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'settings', label: 'Configuración', icon: 'sliders' },
     { id: 'diagnostics', label: 'Diagnósticos', icon: 'stethoscope' },
     { id: 'backup', label: 'Respaldo', icon: 'archive' }
@@ -92,6 +94,10 @@ export default function SettingsCenterDialog({
     const [diagnosticsSnapshot, setDiagnosticsSnapshot] = useState(null);
     const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
     const [diagnosticsError, setDiagnosticsError] = useState('');
+    const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
+    const [themeBusy, setThemeBusy] = useState(false);
+    const [themeMessage, setThemeMessage] = useState('');
+    const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
         setSettingsSnapshot(settingsService.getSnapshot());
@@ -125,6 +131,14 @@ export default function SettingsCenterDialog({
         }
     }, [open, initialSection, refreshSettings]);
 
+    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
+
+    useEffect(() => {
+        if (open && section === 'appearance') {
+            void themeService.refreshSavedThemes().then(setThemeSnapshot);
+        }
+    }, [open, section]);
+
     useEffect(() => {
         if (open && section === 'diagnostics') {
             void refreshDiagnostics();
@@ -147,6 +161,57 @@ export default function SettingsCenterDialog({
             onOpenYearbook,
             onOpenLibrary
         }[action.callback]);
+    }
+
+    async function handleThemeSelection(themeId) {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            await settingsService.applySettings('theme.active', { activeThemeId: themeId });
+            setThemeSnapshot(themeService.getSnapshot());
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo aplicar el tema.');
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    async function handleThemeExport() {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            const result = await themeService.saveActiveTheme();
+            setThemeMessage('Tema guardado en ' + result.path);
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo guardar el tema.');
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    async function handleThemeImport(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            if (file.size > 256 * 1024) {
+                throw new Error('El archivo de tema supera el límite de 256 KB.');
+            }
+            const definition = JSON.parse(await file.text());
+            const imported = await themeService.importThemeDefinition(definition);
+            await settingsService.applySettings('theme.active', {
+                activeThemeId: imported.id
+            });
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage('Tema importado y activado: ' + imported.name);
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo importar el tema.');
+        } finally {
+            setThemeBusy(false);
+        }
     }
 
     const providers = settingsSnapshot?.providers || [];
@@ -199,6 +264,103 @@ export default function SettingsCenterDialog({
                     </nav>
 
                     <main className="settings-center-content">
+                        {section === 'appearance' && (
+                            <section className="settings-center-page" aria-labelledby="SettingsAppearanceHeading">
+                                <div className="settings-center-page-heading">
+                                    <div>
+                                        <strong id="SettingsAppearanceHeading">Tema de la interfaz</strong>
+                                        <span>
+                                            El tema activo se sincroniza con el respaldo global.
+                                            Los archivos de temas personalizados se almacenan por separado.
+                                        </span>
+                                    </div>
+                                    <span className="settings-center-theme-active-label">
+                                        Activo: {themeSnapshot.activeTheme?.name || 'Default'}
+                                    </span>
+                                </div>
+
+                                <div className="settings-center-theme-grid">
+                                    {themeSnapshot.themes.map((theme) => (
+                                        <article
+                                            className={'settings-center-theme-card'
+                                                + (theme.active ? ' is-active' : '')}
+                                            key={theme.id}
+                                        >
+                                            <div className="settings-center-theme-card-heading">
+                                                <strong>{theme.name}</strong>
+                                                <span>{theme.builtIn ? 'Integrado' : 'Personalizado'}</span>
+                                            </div>
+                                            <div className="settings-center-theme-swatches" aria-hidden="true">
+                                                {[
+                                                    theme.tokens.appBackground,
+                                                    theme.tokens.panelBackground,
+                                                    theme.tokens.textPrimary,
+                                                    theme.tokens.accent
+                                                ].map((color, index) => (
+                                                    <span
+                                                        key={index}
+                                                        style={{ backgroundColor: color }}
+                                                    />
+                                                ))}
+                                            </div>
+                                            <p>{theme.description || theme.id}</p>
+                                            <button
+                                                type="button"
+                                                disabled={themeBusy || theme.active}
+                                                onClick={() => void handleThemeSelection(theme.id)}
+                                            >
+                                                {theme.active ? 'Tema activo' : 'Aplicar tema'}
+                                            </button>
+                                        </article>
+                                    ))}
+                                </div>
+
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Archivos de tema</strong>
+                                        <span>%profile%\\CrayonShell\\themes</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button
+                                            type="button"
+                                            disabled={themeBusy}
+                                            onClick={() => void handleThemeExport()}
+                                        >
+                                            <FaIcon name="save"/> Guardar tema activo
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={themeBusy}
+                                            onClick={() => themeImportRef.current?.click()}
+                                        >
+                                            <FaIcon name="upload"/> Importar JSON
+                                        </button>
+                                        <input
+                                            ref={themeImportRef}
+                                            className="settings-center-theme-file-input"
+                                            type="file"
+                                            accept=".json,application/json"
+                                            onChange={(event) => void handleThemeImport(event)}
+                                        />
+                                    </div>
+                                </div>
+
+                                {themeSnapshot.lastError && (
+                                    <p className="settings-center-inline-error" role="status">
+                                        {themeSnapshot.lastError}
+                                    </p>
+                                )}
+                                {themeMessage && (
+                                    <p className="settings-center-theme-message" role="status">
+                                        {themeMessage}
+                                    </p>
+                                )}
+                                <p className="settings-center-theme-note">
+                                    Importa un archivo JSON de tema de CrayonShell. Guardar un tema requiere permiso FileWrite del host de foo_ui_webview2.
+                                </p>
+                            </section>
+                        )}
+
                         {section === 'settings' && (
                             <section className="settings-center-page" aria-labelledby="SettingsModulesHeading">
                                 <div className="settings-center-page-heading">
