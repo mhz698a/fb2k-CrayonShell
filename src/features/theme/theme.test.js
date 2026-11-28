@@ -180,7 +180,7 @@ test('importa temas personalizados, recarga su archivo y permite activarlos', as
     assert.equal(service.getSnapshot().activeThemeId, 'midnight-blue');
     assert.equal(service.getSnapshot().activeTheme.tokens.accent, '#287bd1');
     assert.throws(() => service.applyTheme('not-installed'), /No existe un tema disponible/);
-    assert.throws(() => service.importThemeDefinition({
+    await assert.rejects(service.importThemeDefinition({
         ...makeCustomTheme(),
         id: 'white'
     }), /No se permite reemplazar/);
