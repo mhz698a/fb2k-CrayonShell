@@ -5707,3 +5707,185 @@ button.play-btn {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+
+/* Standalone native window chrome. Panel modes never render this component. */
+.crayonshell-titlebar {
+    display: flex;
+    flex: 0 0 34px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 34px;
+    min-width: 0;
+    padding: 0 0 0 11px;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border-bottom: 1px solid var(--cs-border);
+    font-family: inherit;
+    user-select: none;
+}
+
+.crayonshell-titlebar.is-fullscreen {
+    display: none;
+}
+
+.crayonshell-titlebar-brand {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.crayonshell-titlebar-mark {
+    display: block;
+    flex: 0 0 auto;
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: var(--cs-accent);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.crayonshell-titlebar-brand strong {
+    flex: 0 0 auto;
+    color: var(--cs-text-primary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .1px;
+    white-space: nowrap;
+}
+
+.crayonshell-titlebar-structure {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--cs-text-muted);
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.crayonshell-titlebar-structure > span {
+    flex: 0 0 auto;
+    color: var(--cs-text-subtle);
+}
+
+.crayonshell-titlebar-controls {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: stretch;
+    align-self: stretch;
+    height: 100%;
+}
+
+.crayonshell-window-button {
+    display: flex;
+    flex: 0 0 46px;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 100%;
+    padding: 0;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    transition: background-color .12s ease, color .12s ease;
+}
+
+.crayonshell-window-button:hover {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+}
+
+.crayonshell-window-button:focus-visible {
+    outline: 1px solid var(--cs-accent);
+    outline-offset: -3px;
+}
+
+.crayonshell-window-button.is-close:hover {
+    color: #ffffff;
+    background: #c42b1c;
+}
+
+.crayonshell-minimize-glyph {
+    display: block;
+    width: 10px;
+    height: 1px;
+    background: currentColor;
+}
+
+.crayonshell-maximize-glyph {
+    display: block;
+    width: 10px;
+    height: 10px;
+    border: 1px solid currentColor;
+}
+
+.crayonshell-restore-glyph {
+    position: relative;
+    display: block;
+    width: 11px;
+    height: 10px;
+    border: 1px solid currentColor;
+}
+
+.crayonshell-restore-glyph::before {
+    position: absolute;
+    top: -3px;
+    left: 2px;
+    width: 8px;
+    height: 7px;
+    background: var(--cs-panel-background);
+    border: 1px solid currentColor;
+    content: "";
+}
+
+.crayonshell-close-glyph {
+    position: relative;
+    display: block;
+    width: 12px;
+    height: 12px;
+}
+
+.crayonshell-close-glyph::before,
+.crayonshell-close-glyph::after {
+    position: absolute;
+    top: 0;
+    left: 5px;
+    width: 1px;
+    height: 12px;
+    background: currentColor;
+    content: "";
+}
+
+.crayonshell-close-glyph::before {
+    transform: rotate(45deg);
+}
+
+.crayonshell-close-glyph::after {
+    transform: rotate(-45deg);
+}
+
+@media (max-width: 620px) {
+    .crayonshell-titlebar-structure {
+        display: none;
+    }
+
+    .crayonshell-window-button {
+        flex-basis: 40px;
+        width: 40px;
+    }
+}
