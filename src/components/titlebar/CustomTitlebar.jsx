@@ -283,6 +283,25 @@ export default function CustomTitlebar({
         };
     }, [reportMaximizeButtonRegion]);
 
+    useEffect(() => {
+        if (!visible || !windowSdk?.window?.setTitlebarHeight) return undefined;
+
+        const updatePhysicalTitlebarHeight = () => {
+            void windowSdk.window.setTitlebarHeight(
+                getPhysicalTitlebarHeight(window.devicePixelRatio)
+            ).then((response) => {
+                if (response?.success === false) {
+                    console.warn('[CustomTitlebar] No se pudo ajustar la altura física.', response.error);
+                }
+            }).catch((error) => {
+                console.warn('[CustomTitlebar] No se pudo ajustar la altura física.', error);
+            });
+        };
+
+        window.addEventListener('resize', updatePhysicalTitlebarHeight);
+        return () => window.removeEventListener('resize', updatePhysicalTitlebarHeight);
+    }, [visible, windowSdk]);
+
     const minimizeWindow = useCallback(async () => {
         try {
             assertWindowSuccess(await windowSdk?.window?.minimize(), 'window.minimize');
