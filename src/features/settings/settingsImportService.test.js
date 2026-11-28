@@ -67,7 +67,6 @@ test('inspects a backup without writing and exposes provider versions and machin
         'crayonshell.externalTools.v1': JSON.stringify({
             internalBasePath: 'E:\\SourceInternal',
             recycleBinPath: 'E:\\SourceRecycle',
-            structureRepositoryPath: 'E:\\SourceStructure',
             structureRepositoryPath: 'E:\\SourceStructure'
         }),
         'crayonshell.yearbookExplorer.expanded.v1': JSON.stringify({
@@ -93,7 +92,8 @@ test('inspects a backup without writing and exposes provider versions and machin
     );
     assert.equal(storage.getItem('crayonshell.externalTools.v1'), JSON.stringify({
         internalBasePath: 'E:\\SourceInternal',
-        recycleBinPath: 'E:\\SourceRecycle'
+        recycleBinPath: 'E:\\SourceRecycle',
+        structureRepositoryPath: 'E:\\SourceStructure'
     }));
 });
 
@@ -118,7 +118,6 @@ test('restores portable providers and rebuilds Yearbook paths under the local ro
         'crayonshell.externalTools.v1': JSON.stringify({
             internalBasePath: 'F:\\LocalInternal',
             recycleBinPath: 'F:\\LocalRecycle',
-            structureRepositoryPath: 'F:\\LocalStructure',
             structureRepositoryPath: 'F:\\LocalStructure'
         })
     });
@@ -149,7 +148,8 @@ test('requires explicit confirmation before importing machine-dependent External
     const sourceStorage = createMemoryStorage({
         'crayonshell.externalTools.v1': JSON.stringify({
             internalBasePath: 'E:\\SourceInternal',
-            recycleBinPath: 'E:\\SourceRecycle'
+            recycleBinPath: 'E:\\SourceRecycle',
+            structureRepositoryPath: 'E:\\SourceStructure'
         })
     });
     const sourceRegistry = createSettingsRegistry();
@@ -159,7 +159,8 @@ test('requires explicit confirmation before importing machine-dependent External
     const destinationStorage = createMemoryStorage({
         'crayonshell.externalTools.v1': JSON.stringify({
             internalBasePath: 'F:\\LocalInternal',
-            recycleBinPath: 'F:\\LocalRecycle'
+            recycleBinPath: 'F:\\LocalRecycle',
+            structureRepositoryPath: 'F:\\LocalStructure'
         })
     });
     const destinationRegistry = createSettingsRegistry();
