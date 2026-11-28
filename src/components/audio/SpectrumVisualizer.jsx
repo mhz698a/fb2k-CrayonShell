@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../../services/fooSdk.js';
+import { themeService } from '../../features/theme/index.js';
 import {
     DEFAULT_SPECTRUM_SETTINGS,
     SPECTRUM_BAND_OPTIONS as BAND_OPTIONS,
@@ -57,7 +58,7 @@ function drawSeries(context, values, x, y, width, height) {
     });
 }
 
-function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS) {
+function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS, themeTokens = {}) {
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return;
@@ -72,15 +73,7 @@ function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS) {
     if (!context) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, bounds.width, bounds.height);
-    const computedTheme = settings.syncThemeColors
-        ? window.getComputedStyle(document.documentElement)
-        : null;
-    const appearance = resolveSpectrumAppearance(settings, computedTheme ? {
-        surfaceBackground: computedTheme.getPropertyValue('--cs-surface-background').trim(),
-        accentStrong: computedTheme.getPropertyValue('--cs-accent-strong').trim(),
-        accent: computedTheme.getPropertyValue('--cs-accent').trim(),
-        accentHover: computedTheme.getPropertyValue('--cs-accent-hover').trim()
-    } : {});
+    const appearance = resolveSpectrumAppearance(settings, themeTokens);
 
     context.fillStyle = appearance.backgroundColor;
     context.fillRect(0, 0, bounds.width, bounds.height);
@@ -145,6 +138,7 @@ export default function SpectrumVisualizer({ visible = true }) {
     const currentRef = useRef([]);
     const receivedRef = useRef(false);
     const fallbackMessageRef = useRef('');
+    const themeTokensRef = useRef(themeService.getSnapshot().activeTheme?.tokens || {});
 
     const [settings, setSettings] = useState(readSpectrumSettings);
     const [draft, setDraft] = useState(settings);
@@ -155,8 +149,18 @@ export default function SpectrumVisualizer({ visible = true }) {
     settingsRef.current = settings;
 
     const redraw = useCallback(() => {
-        drawBars(canvasRef.current, currentRef.current, settingsRef.current || DEFAULT_SPECTRUM_SETTINGS);
+        drawBars(
+            canvasRef.current,
+            currentRef.current,
+            settingsRef.current || DEFAULT_SPECTRUM_SETTINGS,
+            themeTokensRef.current
+        );
     }, []);
+
+    useEffect(() => themeService.subscribe((snapshot) => {
+        themeTokensRef.current = snapshot.activeTheme?.tokens || {};
+        if (settingsRef.current?.syncThemeColors) redraw();
+    }), [redraw]);
 
     const receiveFrame = useCallback((frame) => {
         const currentSettings = settingsRef.current || DEFAULT_SPECTRUM_SETTINGS;
