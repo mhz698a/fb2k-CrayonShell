@@ -55,6 +55,27 @@ export function createSettingsService({
 } = {}) {
     assertSettingsRegistry(registry);
 
+    const listeners = new Set();
+    let settingsRevision = 0;
+
+    function notifySettingsApplied(source, providerIds) {
+        settingsRevision += 1;
+        const event = Object.freeze({
+            type: 'settings-applied',
+            source,
+            providerIds: Object.freeze([...providerIds]),
+            revision: registry.getRevision() + settingsRevision
+        });
+
+        for (const listener of listeners) {
+            try {
+                listener(event);
+            } catch (error) {
+                console.error('[SettingsService] Error notificando un cambio.', error);
+            }
+        }
+    }
+
     function getSettings(providerId) {
         const provider = requireProvider(registry, providerId);
         return provider.validateSettings(provider.readSettings());
@@ -68,10 +89,20 @@ export function createSettingsService({
     function applySettings(providerId, candidate, context = {}) {
         const provider = requireProvider(registry, providerId);
         const normalized = provider.validateSettings(candidate);
-        return provider.applySettings(normalized, {
+        const result = provider.applySettings(normalized, {
             ...context,
             source: context.source || 'settings-service'
         });
+
+        if (result && typeof result.then === 'function') {
+            return result.then((value) => {
+                notifySettingsApplied('settings-service', [providerId]);
+                return value;
+            });
+        }
+
+        notifySettingsApplied('settings-service', [providerId]);
+        return result;
     }
 
     function getSnapshot() {
@@ -96,7 +127,7 @@ export function createSettingsService({
         });
 
         return freezeTree({
-            revision: registry.getRevision(),
+            revision: registry.getRevision() + settingsRevision,
             providers
         });
     }
@@ -121,12 +152,21 @@ export function createSettingsService({
             throw new TypeError('El suscriptor de SettingsService debe ser una función.');
         }
 
-        const disposers = [registry.subscribe(() => listener())];
-        if (diagnosticsRegistry?.subscribe) {
-            disposers.push(diagnosticsRegistry.subscribe(() => listener()));
-        }
+        listeners.add(listener);
+        const unsubscribeRegistry = registry.subscribe(() => {
+            listener({ type: 'settings-registry-changed' });
+        });
+        const unsubscribeDiagnostics = diagnosticsRegistry?.subscribe
+            ? diagnosticsRegistry.subscribe(() => {
+                listener({ type: 'diagnostics-registry-changed' });
+            })
+            : null;
 
-        return () => disposers.forEach((dispose) => dispose());
+        return () => {
+            listeners.delete(listener);
+            unsubscribeRegistry();
+            unsubscribeDiagnostics?.();
+        };
     }
 
     function registerDiagnosticProvider(definition) {
@@ -143,6 +183,12 @@ export function createSettingsService({
         return diagnosticsRegistry.registerMany(definitions);
     }
 
+    async function applyBackup(input, options) {
+        const result = await applySettingsBackup(registry, input, options);
+        notifySettingsApplied('settings-backup-import', result.importedProviderIds);
+        return result;
+    }
+
     return Object.freeze({
         getSnapshot,
         getSettings,
@@ -152,7 +198,7 @@ export function createSettingsService({
         createBackup: (options) => createSettingsBackup(registry, options),
         serializeBackup: (options) => serializeSettingsBackup(registry, options),
         inspectBackup: (input) => inspectSettingsBackup(registry, input),
-        applyBackup: (input, options) => applySettingsBackup(registry, input, options),
+        applyBackup,
         getDiagnosticsProviders,
         collectDiagnostics,
         registerDiagnosticProvider,
