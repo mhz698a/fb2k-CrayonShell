@@ -1,0 +1,202 @@
+const YEAR_RANGE_PATTERN = /^(\d{4})\s*-\s*(\d{4})$/;
+
+const FOLDER_MARKERS = Object.freeze([
+    ['_b.rt', 'base.registrytheme'],
+    ['_d.rt', 'domainbase.registrytheme'],
+    ['_s.rt', 'superdomainbase.registrytheme'],
+    ['_b.r', 'base.registry'],
+    ['_d.r', 'domainbase.registry'],
+    ['_s.r', 'superdomainbase.registry'],
+    ['_b.t', 'base.theme'],
+    ['_d.t', 'domainbase.theme'],
+    ['_s.t', 'superdomainbase.theme'],
+    ['b.rt', 'base.registrytheme'],
+    ['d.rt', 'domainbase.registrytheme'],
+    ['s.rt', 'superdomainbase.registrytheme'],
+    ['b.r', 'base.registry'],
+    ['d.r', 'domainbase.registry'],
+    ['s.r', 'superdomainbase.registry'],
+    ['b.t', 'base.theme'],
+    ['d.t', 'domainbase.theme'],
+    ['s.t', 'superdomainbase.theme']
+].map(([suffix, type]) => Object.freeze({ suffix, type })));
+
+function requiredString(value, label) {
+    const normalized = typeof value === 'string' ? value.trim() : '';
+    if (!normalized) {
+        throw new TypeError('La infraestructura contiene un valor vacío en ' + label + '.');
+    }
+    return normalized;
+}
+
+function parseYearRange(value, label) {
+    const match = String(value || '').trim().match(YEAR_RANGE_PATTERN);
+    if (!match) {
+        throw new TypeError(
+            'El intervalo de ' + label + ' debe tener el formato YYYY-YYYY.'
+        );
+    }
+
+    const startYear = Number(match[1]);
+    const endYear = Number(match[2]);
+    if (startYear < 1000 || endYear > 9999 || endYear < startYear) {
+        throw new RangeError('El intervalo de ' + label + ' no es válido.');
+    }
+
+    return { startYear, endYear };
+}
+
+/**
+ * Converts the canonical AnuarySignature-Structure JSON schema into a
+ * predictable shape for consumers. Ranges are inclusive at both ends.
+ */
+export function normalizeStructureInfrastructure(value) {
+    if (!Array.isArray(value) || value.length === 0) {
+        throw new TypeError('infrastructure.json debe contener una lista no vacía.');
+    }
+
+    const superIds = new Set();
+    const superNames = new Set();
+    const domainIds = new Set();
+    const domains = [];
+
+    const superdomains = value.map((entry, superIndex) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+            throw new TypeError('El superdominio #' + (superIndex + 1) + ' no es válido.');
+        }
+
+        const superId = Number(entry.super_id);
+        if (!Number.isSafeInteger(superId) || superId < 0 || superIds.has(superId)) {
+            throw new TypeError('El identificador de superdominio #' + (superIndex + 1) + ' no es válido o está duplicado.');
+        }
+
+        const superdomain = requiredString(entry.superdomain, 'superdomain');
+        const normalizedSuperName = superdomain.toLocaleLowerCase();
+        if (superNames.has(normalizedSuperName)) {
+            throw new TypeError('El nombre de superdominio está duplicado: ' + superdomain + '.');
+        }
+
+        if (!Array.isArray(entry.domains) || entry.domains.length === 0) {
+            throw new TypeError('El superdominio "' + superdomain + '" debe contener dominios.');
+        }
+
+        superIds.add(superId);
+        superNames.add(normalizedSuperName);
+
+        const normalizedDomains = entry.domains.map((domainEntry, domainIndex) => {
+            if (!domainEntry || typeof domainEntry !== 'object' || Array.isArray(domainEntry)) {
+                throw new TypeError(
+                    'El dominio #' + (domainIndex + 1) + ' de "' + superdomain + '" no es válido.'
+                );
+            }
+
+            const id = Number(domainEntry.id);
+            if (!Number.isSafeInteger(id) || id < 0 || domainIds.has(id)) {
+                throw new TypeError('El identificador de dominio no es válido o está duplicado.');
+            }
+
+            const domain = requiredString(domainEntry.domain, 'domain');
+            const range = requiredString(domainEntry.range, 'range');
+            const { startYear, endYear } = parseYearRange(
+                range,
+                superdomain + '/' + domain
+            );
+
+            domainIds.add(id);
+            const normalized = {
+                id,
+                domain,
+                range,
+                startYear,
+                endYear,
+                role: typeof domainEntry.role === 'string' ? domainEntry.role : '',
+                gOS: typeof domainEntry['g-OS'] === 'string' ? domainEntry['g-OS'] : ''
+            };
+            domains.push({ ...normalized, superId, superdomain });
+            return normalized;
+        });
+
+        return {
+            superId,
+            superdomain,
+            domains: normalizedDomains,
+            connections: Array.isArray(entry.connections)
+                ? entry.connections.map((connection) => (
+                    connection && typeof connection === 'object' && !Array.isArray(connection)
+                        ? { ...connection }
+                        : connection
+                ))
+                : []
+        };
+    });
+
+    const orderedRanges = domains.slice().sort(
+        (left, right) => left.startYear - right.startYear || left.endYear - right.endYear
+    );
+    for (let index = 1; index < orderedRanges.length; index += 1) {
+        const previous = orderedRanges[index - 1];
+        const current = orderedRanges[index];
+        if (current.startYear <= previous.endYear) {
+            throw new TypeError(
+                'Los intervalos de dominio se superponen: '
+                + previous.domain + ' y ' + current.domain + '.'
+            );
+        }
+    }
+
+    return { superdomains };
+}
+
+/**
+ * Resolves a four-digit year from the inclusive ranges in infrastructure.json.
+ * Returns null when the year is outside the configured structure.
+ */
+export function resolveStructureYear(infrastructure, value) {
+    const year = typeof value === 'number'
+        ? value
+        : /^\d{4}$/.test(String(value || '').trim())
+            ? Number(value)
+            : NaN;
+
+    if (!Number.isInteger(year) || year < 1000 || year > 9999) return null;
+
+    const matches = (infrastructure?.superdomains || []).flatMap((superdomain) => (
+        superdomain.domains
+            .filter((domain) => year >= domain.startYear && year <= domain.endYear)
+            .map((domain) => ({ superdomain, domain }))
+    ));
+
+    if (matches.length === 0) return null;
+    if (matches.length > 1) {
+        throw new Error('La infraestructura devuelve más de un dominio para el año ' + year + '.');
+    }
+
+    const [{ superdomain, domain }] = matches;
+    return {
+        year,
+        superId: superdomain.superId,
+        superdomain: superdomain.superdomain,
+        domainId: domain.id,
+        domain: domain.domain,
+        range: domain.range,
+        startYear: domain.startYear,
+        endYear: domain.endYear,
+        role: domain.role,
+        gOS: domain.gOS
+    };
+}
+
+/**
+ * Identifies one of the legacy folder suffixes used by foo_ui_cui_titlebar.txt.
+ * The semantic type is stable; suffix preserves whether the original marker
+ * included its underscore.
+ */
+export function resolveStructureFolderMarker(folderName) {
+    const name = typeof folderName === 'string' ? folderName.trim().toLocaleLowerCase() : '';
+    if (!name) return null;
+
+    const marker = FOLDER_MARKERS.find(({ suffix }) => name.endsWith(suffix));
+    return marker ? { ...marker } : null;
+}
+
+export const STRUCTURE_FOLDER_MARKERS = FOLDER_MARKERS;
