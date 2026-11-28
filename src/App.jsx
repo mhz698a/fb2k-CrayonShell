@@ -19,6 +19,7 @@ import FoobarMenuBar from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
+import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
@@ -502,6 +503,10 @@ function AppContent() {
 
     return (
         <div className="app-shell">
+            <CustomTitlebar
+                externalToolsConfig={externalToolsConfig}
+                currentTrackPath={playingTrackPath}
+            />
             <FoobarMenuBar
                 isDemoMode={isDemoMode}
                 contentView={contentView}
