@@ -76,6 +76,27 @@ export default function CustomTitlebar({
     useEffect(() => {
         let active = true;
         let sdk = null;
+        let restorePromise = null;
+
+        function restoreNativeWindowShell() {
+            if (restorePromise) return restorePromise;
+            const state = nativeStateRef.current;
+            if (!state.sdk?.window || !state.framelessApplied) return Promise.resolve();
+
+            state.framelessApplied = false;
+            restorePromise = (async () => {
+                try {
+                    await state.sdk.window.setMaximizeButtonRegion();
+                    if (state.originalTitlebarHeight != null) {
+                        await state.sdk.window.setTitlebarHeight(state.originalTitlebarHeight);
+                    }
+                    await state.sdk.window.setFrameless(false);
+                } catch (error) {
+                    console.warn('[CustomTitlebar] No se pudo restaurar el marco nativo.', error);
+                }
+            })();
+            return restorePromise;
+        }
 
         async function initializeWindowShell() {
             try {
@@ -112,11 +133,20 @@ export default function CustomTitlebar({
                     }
                 }
 
+                // Publish the restore information before mutating native window state.
+                // Cleanup can then restore the frame even if the component unmounts mid-request.
+                nativeStateRef.current.sdk = sdk;
+                nativeStateRef.current.originalTitlebarHeight = originalHeight;
+                nativeStateRef.current.framelessApplied = true;
+
                 assertWindowSuccess(
                     await sdk.window.setFrameless(true),
                     'window.setFrameless'
                 );
-                nativeStateRef.current.framelessApplied = true;
+                if (!active) {
+                    await restoreNativeWindowShell();
+                    return;
+                }
 
                 assertWindowSuccess(
                     await sdk.window.setTitlebarHeight(
@@ -124,16 +154,20 @@ export default function CustomTitlebar({
                     ),
                     'window.setTitlebarHeight'
                 );
+                if (!active) {
+                    await restoreNativeWindowShell();
+                    return;
+                }
 
                 const initialState = typeof sdk.window.getState === 'function'
                     ? await sdk.window.getState()
                     : await sdk.window.getTitlebarInfo();
                 assertWindowSuccess(initialState, 'window.getState');
 
-                if (!active) return;
-
-                nativeStateRef.current.sdk = sdk;
-                nativeStateRef.current.originalTitlebarHeight = originalHeight;
+                if (!active) {
+                    await restoreNativeWindowShell();
+                    return;
+                }
                 setWindowSdk(sdk);
                 setMaximized(readMaximizedState(initialState) === true);
                 setFullscreen(readFullscreenState(initialState) === true);
@@ -153,19 +187,7 @@ export default function CustomTitlebar({
                     }
                 }
             } catch (error) {
-                if (nativeStateRef.current.framelessApplied && sdk?.window) {
-                    try {
-                        if (nativeStateRef.current.originalTitlebarHeight != null) {
-                            await sdk.window.setTitlebarHeight(
-                                nativeStateRef.current.originalTitlebarHeight
-                            );
-                        }
-                        await sdk.window.setFrameless(false);
-                    } catch (restoreError) {
-                        console.error('[CustomTitlebar] No se pudo restaurar el marco nativo.', restoreError);
-                    }
-                    nativeStateRef.current.framelessApplied = false;
-                }
+                await restoreNativeWindowShell();
 
                 if (active) {
                     console.warn('[CustomTitlebar] Se conserva el marco nativo de foobar2000.', error);
@@ -182,23 +204,7 @@ export default function CustomTitlebar({
             nativeStateRef.current.unsubscribe?.();
             nativeStateRef.current.unsubscribe = null;
 
-            const state = nativeStateRef.current;
-            if (state.sdk?.window) {
-                void state.sdk.window.setMaximizeButtonRegion();
-                if (state.framelessApplied) {
-                    const restore = async () => {
-                        try {
-                            if (state.originalTitlebarHeight != null) {
-                                await state.sdk.window.setTitlebarHeight(state.originalTitlebarHeight);
-                            }
-                            await state.sdk.window.setFrameless(false);
-                        } catch (error) {
-                            console.warn('[CustomTitlebar] No se pudo restaurar el marco nativo.', error);
-                        }
-                    };
-                    void restore();
-                }
-            }
+            void restoreNativeWindowShell();
         };
     }, []);
 
