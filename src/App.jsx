@@ -4,6 +4,7 @@ import ActivityBar from './components/activitybar/ActivityBar.jsx';
 import ActivityBarManagerDialog from './components/activitybar/ActivityBarManagerDialog.jsx';
 import ExternalToolsDialog from './components/activitybar/ExternalToolsDialog.jsx';
 import SettingsBackupDialog from './components/settings/SettingsBackupDialog.jsx';
+import SettingsCenterDialog from './components/settings/SettingsCenterDialog.jsx';
 import WaveformCacheSettingsDialog from './components/settings/WaveformCacheSettingsDialog.jsx';
 import DspAutoPresetDialog from './components/dspAutoPreset/DspAutoPresetDialog.jsx';
 import { useExternalToolsConfig } from './features/activitybar/hooks/useExternalToolsConfig.js';
@@ -94,6 +95,8 @@ function AppContent() {
     const [activityActionError, setActivityActionError] = useState('');
     const [activityBarManagerOpen, setActivityBarManagerOpen] = useState(false);
     const [externalToolsSettingsOpen, setExternalToolsSettingsOpen] = useState(false);
+    const [settingsCenterOpen, setSettingsCenterOpen] = useState(false);
+    const [settingsCenterSection, setSettingsCenterSection] = useState('settings');
     const [settingsBackupOpen, setSettingsBackupOpen] = useState(false);
     const [waveformCacheSettingsOpen, setWaveformCacheSettingsOpen] = useState(false);
     const [waveformCacheActions, setWaveformCacheActions] = useState(null);
@@ -159,6 +162,19 @@ function AppContent() {
     const closeExternalToolsSettings = useCallback(() => {
         setExternalToolsSettingsOpen(false);
     }, []);
+
+    const openSettingsCenter = useCallback((section = 'settings') => {
+        setSettingsCenterSection(section);
+        setSettingsCenterOpen(true);
+    }, []);
+
+    const closeSettingsCenter = useCallback(() => {
+        setSettingsCenterOpen(false);
+    }, []);
+
+    const openSettingsDiagnostics = useCallback(() => {
+        openSettingsCenter('diagnostics');
+    }, [openSettingsCenter]);
 
     const openSettingsBackup = useCallback(() => {
         setSettingsBackupOpen(true);
@@ -498,8 +514,29 @@ function AppContent() {
                     buttons={activityBarConfig.buttons}
                     actionCatalog={activityBarActionCatalog}
                     onExecuteAction={executeActivityBarAction}
+                    onOpenSettingsCenter={() => openSettingsCenter('settings')}
+                    onOpenDiagnostics={openSettingsDiagnostics}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
+                    onOpenDspAutoPresetManager={openDspAutoPresetManager}
+                    onOpenActivityBarManager={openActivityBarManager}
+                />
+
+                <SettingsCenterDialog
+                    open={settingsCenterOpen}
+                    initialSection={settingsCenterSection}
+                    onClose={closeSettingsCenter}
+                    onOpenActivityBarManager={openActivityBarManager}
+                    onOpenExternalToolsSettings={openExternalToolsSettings}
+                    onOpenWaveformCacheSettings={openWaveformCacheSettings}
+                    onOpenDspAutoPresetManager={openDspAutoPresetManager}
+                    onOpenSettingsBackup={openSettingsBackup}
+                    onOpenYearbook={() => selectSidebarView('yearbook')}
+                    onOpenLibrary={() => {
+                        setSidebarView('library');
+                        setSidebarCollapsed(false);
+                    }}
+                    onOpenMultimediaDiagnostics={openDiagnostics}
                 />
 
                 <ExternalToolsDialog
