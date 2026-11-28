@@ -40,14 +40,21 @@ import {
     readSidebarView,
     readSidebarWidth
 } from './features/settings/providers/coreUiSettings.js';
-import { settingsRegistry } from './features/settings/index.js';
+import { settingsRegistry, diagnosticsRegistry } from './features/settings/index.js';
 import { registerCoreSettingsProviders } from './features/settings/providers/coreSettingsProviders.js';
+import { createStructureService, createStructureDiagnosticsProvider } from './features/structure/index.js';
 import {
     startDspAutoActivationController,
     syncDspAutoPresetTrack
 } from './features/dspAutoPreset/index.js';
 
 registerCoreSettingsProviders(settingsRegistry);
+
+if (!diagnosticsRegistry.has('structure.source')) {
+    diagnosticsRegistry.register(
+        createStructureDiagnosticsProvider(createStructureService())
+    );
+}
 
 function clampSidebarWidth(width, containerWidth) {
     const availableMaximum = Math.max(
