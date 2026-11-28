@@ -44,12 +44,15 @@ import {
 import { settingsRegistry, diagnosticsRegistry } from './features/settings/index.js';
 import { registerCoreSettingsProviders } from './features/settings/providers/coreSettingsProviders.js';
 import { createStructureService, createStructureDiagnosticsProvider } from './features/structure/index.js';
+import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import {
     startDspAutoActivationController,
     syncDspAutoPresetTrack
 } from './features/dspAutoPreset/index.js';
 
 registerCoreSettingsProviders(settingsRegistry);
+registerThemeSettingsProvider(settingsRegistry, themeService);
+void themeService.initialize();
 
 if (!diagnosticsRegistry.has('structure.source')) {
     diagnosticsRegistry.register(
