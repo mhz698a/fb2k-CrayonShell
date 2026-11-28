@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+
 function FaIcon({ name }) {
     return <i className={'fa fa-' + name} aria-hidden="true" />;
 }
@@ -6,11 +8,44 @@ export default function ActivityBar({
     buttons = [],
     actionCatalog = [],
     onExecuteAction,
+    onOpenSettingsCenter,
+    onOpenDiagnostics,
     onOpenSettingsBackup,
-    onOpenWaveformCacheSettings
+    onOpenWaveformCacheSettings,
+    onOpenDspAutoPresetManager,
+    onOpenActivityBarManager
 }) {
+    const settingsMenuRef = useRef(null);
+    const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
     const actionMap = new Map(actionCatalog.map((action) => [action.id, action]));
-    const managerAction = actionMap.get('activitybar.manage');
+
+    useEffect(() => {
+        if (!settingsMenuOpen) return undefined;
+
+        function handlePointerDown(event) {
+            if (!settingsMenuRef.current?.contains(event.target)) {
+                setSettingsMenuOpen(false);
+            }
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Escape') {
+                setSettingsMenuOpen(false);
+            }
+        }
+
+        document.addEventListener('pointerdown', handlePointerDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', handlePointerDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [settingsMenuOpen]);
+
+    function runSettingsAction(callback) {
+        setSettingsMenuOpen(false);
+        callback?.();
+    }
 
     return (
         <nav className="activitybar" aria-label="Barra de actividad">
@@ -49,45 +84,81 @@ export default function ActivityBar({
 
             <div className="activitybar-bottom">
                 <div className="activitybar-bottom-separator" />
-                <button
-                    id="SettingsBackup"
-                    className="activitybar-button"
-                    type="button"
-                    aria-label="Respaldar y restaurar configuración"
-                    aria-haspopup="dialog"
-                    title="Respaldar y restaurar configuración"
-                    onClick={() => onOpenSettingsBackup?.()}
-                >
-                    <FaIcon name="archive"/>
-                </button>
-                <button
-                    id="WaveformCacheSettings"
-                    className="activitybar-button"
-                    type="button"
-                    aria-label="Administrar caché de waveform"
-                    aria-haspopup="dialog"
-                    title="Administrar caché de waveform"
-                    onClick={() => onOpenWaveformCacheSettings?.()}
-                >
-                    <FaIcon name="database"/>
-                </button>
-                <button
-                    id="ActivityBarManager"
-                    className={
-                        'activitybar-button'
-                        + (managerAction?.active ? ' is-active' : '')
-                    }
-                    type="button"
-                    aria-label="Administrar ActivityBar"
-                    aria-pressed={Boolean(managerAction?.active)}
-                    title={managerAction?.available
-                        ? 'Administrar ActivityBar'
-                        : (managerAction?.unavailableReason || 'Administrador no disponible')}
-                    disabled={!managerAction?.available}
-                    onClick={() => onExecuteAction('activitybar.manage')}
-                >
-                    <FaIcon name="cogs"/>
-                </button>
+                <div className="activitybar-settings-menu-anchor" ref={settingsMenuRef}>
+                    <button
+                        id="ActivityBarSettings"
+                        className={'activitybar-button' + (settingsMenuOpen ? ' is-active' : '')}
+                        type="button"
+                        aria-label="Configuración y herramientas"
+                        aria-haspopup="menu"
+                        aria-expanded={settingsMenuOpen}
+                        aria-controls="ActivityBarSettingsMenu"
+                        title="Configuración y herramientas"
+                        onClick={() => setSettingsMenuOpen((current) => !current)}
+                    >
+                        <FaIcon name="cog"/>
+                    </button>
+
+                    {settingsMenuOpen && (
+                        <div
+                            id="ActivityBarSettingsMenu"
+                            className="activitybar-settings-menu"
+                            role="menu"
+                            aria-label="Configuración y herramientas"
+                        >
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenSettingsCenter)}
+                            >
+                                <FaIcon name="sliders"/>
+                                <span>Configuración</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenDiagnostics)}
+                            >
+                                <FaIcon name="stethoscope"/>
+                                <span>Diagnósticos</span>
+                            </button>
+                            <div className="activitybar-settings-menu-separator" />
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenSettingsBackup)}
+                            >
+                                <FaIcon name="archive"/>
+                                <span>Respaldar y restaurar</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenWaveformCacheSettings)}
+                            >
+                                <FaIcon name="database"/>
+                                <span>Caché de waveform</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenDspAutoPresetManager)}
+                            >
+                                <FaIcon name="sliders"/>
+                                <span>DSP Auto Presets</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                disabled={!actionMap.get('activitybar.manage')?.available}
+                                onClick={() => runSettingsAction(onOpenActivityBarManager)}
+                            >
+                                <FaIcon name="cogs"/>
+                                <span>Administrar ActivityBar</span>
+                            </button>
+                        </div>
+                    )}
+                </div>
             </div>
         </nav>
     );
