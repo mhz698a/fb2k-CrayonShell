@@ -14,3 +14,8 @@ export {
     STRUCTURE_DIRECTORY_NAME,
     STRUCTURE_INFRASTRUCTURE_FILE
 } from './structureService.js';
+
+export {
+    createStructureDiagnosticsProvider,
+    STRUCTURE_DIAGNOSTIC_ID
+} from './structureDiagnostics.js';
