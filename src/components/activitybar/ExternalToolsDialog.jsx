@@ -55,6 +55,12 @@ const FIELDS = [
         label: 'Carpeta de reciclaje heredada',
         description: 'Ruta que abre la opción Open Recycle Bin del menú NumHand.',
         placeholder: 'E:\\_Exclude\\l_reallydeleted'
+    },
+    {
+        key: 'structureRepositoryPath',
+        label: 'Repositorio AnuarySignature-Structure',
+        description: 'Raíz del checkout que contiene __structure__. Se usa para leer infrastructure.json y foo_ui_cui_titlebar.txt.',
+        placeholder: 'C:\\Users\\<usuario>\\AppData\\Local\\AnuarySignature\\Structure'
     }
 ];
 
