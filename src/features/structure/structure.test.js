@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     normalizeStructureInfrastructure,
+    extractStructureYearFromPath,
     resolveStructureFolderMarker,
+    resolveStructurePath,
     resolveStructureYear,
     STRUCTURE_FOLDER_MARKERS
-} from '../src/features/structure/structureInfrastructure.js';
+} from './structureInfrastructure.js';
 import {
     createStructureService,
     getStructureSourcePaths,
     normalizeStructureRepositoryPath
-} from '../src/features/structure/structureService.js';
+} from './structureService.js';
 
 const infrastructureFixture = [
     {
@@ -105,6 +107,43 @@ test('conserva los dieciocho sufijos de clasificación del titlebar heredado', (
     assert.equal(resolveStructureFolderMarker('Album ordinary'), null);
 });
 
+test('extrae el año relativo a la raíz configurada de Yearbook Explorer', () => {
+    assert.equal(
+        extractStructureYearFromPath('E:\\_Internal\\2024\\Album\\song.flac', 'E:\\_Internal'),
+        2024
+    );
+    assert.equal(
+        extractStructureYearFromPath('e:/_internal/2024/Album/song.flac', 'E:\\_Internal'),
+        2024
+    );
+    assert.equal(
+        extractStructureYearFromPath('E:\\_Internal-old\\2024\\song.flac', 'E:\\_Internal'),
+        null
+    );
+    assert.equal(
+        extractStructureYearFromPath('E:\\_Internal\\Unknown\\song.flac', 'E:\\_Internal'),
+        null
+    );
+    assert.equal(
+        extractStructureYearFromPath('E:\\_Internal\\2024\\song.flac', ''),
+        null
+    );
+});
+
+test('resuelve dominio y superdominio a partir de una ruta de Yearbook', () => {
+    const normalized = normalizeStructureInfrastructure(infrastructureFixture);
+    const result = resolveStructurePath(
+        normalized,
+        'E:\\_Internal\\2026\\Album\\song.flac',
+        'E:\\_Internal'
+    );
+
+    assert.equal(result.year, 2026);
+    assert.equal(result.domain, 'manifiesto_de_dorothy');
+    assert.equal(result.superdomain, 'redimere_de_dorothy');
+    assert.equal(resolveStructurePath(normalized, 'E:\\Music\\song.flac', 'E:\\_Internal'), null);
+});
+
 test('normaliza la ruta de Structure y apunta a los dos archivos canónicos', () => {
     assert.equal(
         normalizeStructureRepositoryPath('  C:/Data/Structure/  '),
@@ -167,4 +206,21 @@ test('mantiene el último snapshot válido ante una ruta inaccesible o un JSON i
     assert.equal(denied.success, false);
     assert.equal(denied.stale, true);
     assert.match(denied.error, /Access denied/);
+});
+
+test('rechaza titlebar vacío y no reemplaza el último snapshot', async () => {
+    let sdk = createSdk();
+    const service = createStructureService({
+        getRepositoryPath: () => root,
+        getSdk: () => sdk
+    });
+
+    const first = await service.load();
+    sdk = createSdk({ [paths.titlebar]: '  ' });
+    const second = await service.load();
+
+    assert.equal(second.success, false);
+    assert.equal(second.stale, true);
+    assert.equal(second.snapshot, first.snapshot);
+    assert.match(second.error, /está vacío/);
 });
