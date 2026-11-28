@@ -64,6 +64,22 @@ test('central service applies normalized settings through the owning provider', 
     assert.throws(() => service.applySettings('missing', { value: 'x' }), /No existe un proveedor/);
 });
 
+test('successful writes notify subscribers and advance the service revision', () => {
+    const registry = createSettingsRegistry();
+    registry.register(createProvider('core.ui'));
+    const service = createSettingsService({ registry });
+    const events = [];
+    const unsubscribe = service.subscribe((event) => events.push(event));
+
+    service.applySettings('core.ui', { value: 'updated' });
+
+    assert.equal(events.length, 1);
+    assert.equal(events[0].type, 'settings-applied');
+    assert.deepEqual(events[0].providerIds, ['core.ui']);
+    assert.equal(service.getSnapshot().revision, 2);
+    unsubscribe();
+});
+
 test('snapshot isolates a provider read failure instead of hiding other settings', () => {
     const registry = createSettingsRegistry();
     registry.registerMany([
