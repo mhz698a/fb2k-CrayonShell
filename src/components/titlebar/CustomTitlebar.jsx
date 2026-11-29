@@ -379,14 +379,14 @@ export default function CustomTitlebar({
                             {titlebarCaptionParts.filename}
                         </span>
                     )}
-                    {titlebarCaptionParts.video && (
-                        <span className="crayonshell-titlebar-caption-video">
-                            {titlebarCaptionParts.video}
-                        </span>
-                    )}
                     {titlebarCaptionParts.classification && (
                         <span className="crayonshell-titlebar-caption-classification">
                             {titlebarCaptionParts.classification}
+                        </span>
+                    )}
+                    {titlebarCaptionParts.video && (
+                        <span className="crayonshell-titlebar-caption-video">
+                            {titlebarCaptionParts.video}
                         </span>
                     )}
                 </strong>
