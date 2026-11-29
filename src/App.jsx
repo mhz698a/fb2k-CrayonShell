@@ -513,6 +513,8 @@ function AppContent() {
             <CustomTitlebar
                 externalToolsConfig={externalToolsConfig}
                 currentTrackPath={playingTrackPath}
+                currentTrack={playbackController.currentTrack}
+                playbackState={playbackController.playbackState}
             />
             <FoobarMenuBar
                 isDemoMode={isDemoMode}
