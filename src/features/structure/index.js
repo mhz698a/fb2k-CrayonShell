@@ -1,8 +1,6 @@
 export {
     normalizeStructureInfrastructure,
     resolveStructureYear,
-    extractStructureYearFromPath,
-    resolveStructurePath,
     resolveStructureFolderMarker,
     STRUCTURE_FOLDER_MARKERS
 } from './structureInfrastructure.js';

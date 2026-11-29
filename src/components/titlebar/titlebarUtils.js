@@ -27,50 +27,13 @@ function cleanCaptionPart(value) {
         : '';
 }
 
-function getTrackPath(track) {
-    return cleanCaptionPart(track?.absolutePath) || cleanCaptionPart(track?.path);
-}
-
-export function getTitlebarTrackFolderName(track, fallbackPath = '') {
-    const path = (getTrackPath(track) || cleanCaptionPart(fallbackPath))
-        .replace(/\\/g, '/')
-        .replace(/\|subsong:\d+$/i, '');
-    const segments = path.split('/').filter(Boolean);
-    return segments.length > 1 ? segments[segments.length - 2] : '';
-}
-
-function getFilenameWithoutExtension(path) {
-    const normalizedPath = cleanCaptionPart(path)
-        .replace(/\\/g, '/')
-        .replace(/\|subsong:\d+$/i, '');
-    const filename = normalizedPath.split('/').pop() || '';
-    const extensionIndex = filename.lastIndexOf('.');
-    return extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename;
-}
-
 /**
- * Returns the media filename without its extension, matching foobar2000's
- * legacy %filename% field. The TITLE metadata tag is intentionally ignored.
- */
-export function getTitlebarTrackFilename(track) {
-    return getFilenameWithoutExtension(getTrackPath(track));
-}
-
-export function isTitlebarVideoTrack(track) {
-    const path = getTrackPath(track);
-    return /\.(?:mp4|mkv)(?:\|subsong:\d+)?(?:[?#].*)?$/i.test(path);
-}
-
-/**
- * Returns independent caption segments so the custom titlebar can keep the
- * classification visible while truncating the filename when horizontal space
- * is limited.
+ * Builds the visible caption from fields already evaluated by foobar2000
+ * Title Formatting. No filesystem path parsing or Yearbook root is involved.
  */
 export function getTitlebarWindowCaptionParts({
     playbackState = 'stopped',
-    track = null,
-    year = null,
-    resolution = null,
+    formattedTrack = null,
     folderClassification = ''
 } = {}) {
     if (playbackState !== 'playing' && playbackState !== 'paused') {
@@ -82,17 +45,12 @@ export function getTitlebarWindowCaptionParts({
         };
     }
 
-    const resolvedYear = Number.isInteger(year)
-        ? year
-        : Number.isInteger(resolution?.year)
-            ? resolution.year
-            : null;
-
+    const year = cleanCaptionPart(formattedTrack?.year);
     return {
-        year: resolvedYear === null ? '' : String(resolvedYear) + '.',
-        filename: getTitlebarTrackFilename(track),
+        year: year ? year + '.' : '',
+        filename: cleanCaptionPart(formattedTrack?.filename),
         classification: cleanCaptionPart(folderClassification),
-        video: isTitlebarVideoTrack(track) ? '[Video]' : ''
+        video: formattedTrack?.isVideo === true ? '[Video]' : ''
     };
 }
 

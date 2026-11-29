@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     normalizeStructureInfrastructure,
-    extractStructureYearFromPath,
     resolveStructureFolderMarker,
     resolveStructureFolderMarkersFromPath,
-    resolveStructurePath,
     resolveStructureYear,
     STRUCTURE_FOLDER_MARKERS
 } from './structureInfrastructure.js';
@@ -21,31 +19,31 @@ import {
 const infrastructureFixture = [
     {
         super_id: 1,
-        superdomain: 'origines_de_natalia',
+        superdomain: 'fixture_superdomain_alpha',
         domains: [
-            { id: 0, domain: 'paragénesis_de_amelia', range: '1999-2003', role: 'protodominio' },
-            { id: 1, domain: 'genesis_de_natalia', range: '2004-2008', role: 'deuterodomain_alejandra_maya' },
-            { id: 2, domain: 'hermandad_de_renata', range: '2009-2011', role: 'exodomain_aurora_maya' }
+            { id: 0, domain: 'fixture_domain_1999_2003', range: '1999-2003', role: 'protodominio' },
+            { id: 1, domain: 'fixture_domain_2004_2008', range: '2004-2008', role: 'deuterodomain_alejandra_maya' },
+            { id: 2, domain: 'fixture_domain_2009_2011', range: '2009-2011', role: 'exodomain_aurora_maya' }
         ],
         connections: []
     },
     {
         super_id: 2,
-        superdomain: 'recognitio_de_rachel',
+        superdomain: 'fixture_superdomain_beta',
         domains: [
-            { id: 3, domain: 'hermandad_de_paulina', range: '2012-2014' },
-            { id: 4, domain: 'hermandad_de_rachel', range: '2015-2018' },
-            { id: 5, domain: 'manifiesto_astroturquesa', range: '2019-2022' }
+            { id: 3, domain: 'fixture_domain_2012_2014', range: '2012-2014' },
+            { id: 4, domain: 'fixture_domain_2015_2018', range: '2015-2018' },
+            { id: 5, domain: 'fixture_domain_2019_2022', range: '2019-2022' }
         ],
         connections: []
     },
     {
         super_id: 3,
-        superdomain: 'redimere_de_dorothy',
+        superdomain: 'fixture_superdomain_gamma',
         domains: [
-            { id: 6, domain: 'manifiesto_sobrescritor', range: '2023-2025' },
-            { id: 7, domain: 'manifiesto_de_dorothy', range: '2026-2028' },
-            { id: 8, domain: 'anadema_de_dolores', range: '2029-2032' }
+            { id: 6, domain: 'fixture_domain_2023_2025', range: '2023-2025' },
+            { id: 7, domain: 'fixture_domain_2026_2028', range: '2026-2028' },
+            { id: 8, domain: 'fixture_domain_2029_2032', range: '2029-2032' }
         ],
         connections: []
     }
@@ -74,12 +72,12 @@ function createSdk(overrides = {}) {
 test('normaliza infraestructura y resuelve intervalos inclusivos desde la fuente canónica', () => {
     const normalized = normalizeStructureInfrastructure(infrastructureFixture);
     assert.equal(normalized.superdomains.length, 3);
-    assert.equal(resolveStructureYear(normalized, 1999).domain, 'paragénesis_de_amelia');
-    assert.equal(resolveStructureYear(normalized, '2003').domain, 'paragénesis_de_amelia');
-    assert.equal(resolveStructureYear(normalized, 2004).domain, 'genesis_de_natalia');
-    assert.equal(resolveStructureYear(normalized, 2012).superdomain, 'recognitio_de_rachel');
-    assert.equal(resolveStructureYear(normalized, 2026).domain, 'manifiesto_de_dorothy');
-    assert.equal(resolveStructureYear(normalized, 2032).domain, 'anadema_de_dolores');
+    assert.equal(resolveStructureYear(normalized, 1999).domain, 'fixture_domain_1999_2003');
+    assert.equal(resolveStructureYear(normalized, '2003').domain, 'fixture_domain_1999_2003');
+    assert.equal(resolveStructureYear(normalized, 2004).domain, 'fixture_domain_2004_2008');
+    assert.equal(resolveStructureYear(normalized, 2012).superdomain, 'fixture_superdomain_beta');
+    assert.equal(resolveStructureYear(normalized, 2026).domain, 'fixture_domain_2026_2028');
+    assert.equal(resolveStructureYear(normalized, 2032).domain, 'fixture_domain_2029_2032');
     assert.equal(resolveStructureYear(normalized, 2033), null);
 });
 
@@ -125,43 +123,6 @@ test('detecta los marcadores CUI heredados en los segmentos de carpeta de una pi
     );
 });
 
-test('extrae el año relativo a la raíz configurada de Yearbook Explorer', () => {
-    assert.equal(
-        extractStructureYearFromPath('E:\\_Internal\\2024\\Album\\song.flac', 'E:\\_Internal'),
-        2024
-    );
-    assert.equal(
-        extractStructureYearFromPath('e:/_internal/2024/Album/song.flac', 'E:\\_Internal'),
-        2024
-    );
-    assert.equal(
-        extractStructureYearFromPath('E:\\_Internal-old\\2024\\song.flac', 'E:\\_Internal'),
-        null
-    );
-    assert.equal(
-        extractStructureYearFromPath('E:\\_Internal\\Unknown\\song.flac', 'E:\\_Internal'),
-        null
-    );
-    assert.equal(
-        extractStructureYearFromPath('E:\\_Internal\\2024\\song.flac', ''),
-        null
-    );
-});
-
-test('resuelve dominio y superdominio a partir de una ruta de Yearbook', () => {
-    const normalized = normalizeStructureInfrastructure(infrastructureFixture);
-    const result = resolveStructurePath(
-        normalized,
-        'E:\\_Internal\\2026\\Album\\song.flac',
-        'E:\\_Internal'
-    );
-
-    assert.equal(result.year, 2026);
-    assert.equal(result.domain, 'manifiesto_de_dorothy');
-    assert.equal(result.superdomain, 'redimere_de_dorothy');
-    assert.equal(resolveStructurePath(normalized, 'E:\\Music\\song.flac', 'E:\\_Internal'), null);
-});
-
 test('usa la copia local de infrastructure.json dentro del perfil de foobar2000', () => {
     assert.equal(
         paths.infrastructure,
@@ -180,7 +141,7 @@ test('carga snapshot y resuelve desde datos actuales sin depender de GitHub', as
     assert.equal(result.success, true);
     assert.equal(result.stale, false);
     assert.equal(result.snapshot.sourcePath, paths.infrastructure);
-    assert.equal(resolveStructureYear(result.snapshot.infrastructure, 2027).domain, 'manifiesto_de_dorothy');
+    assert.equal(resolveStructureYear(result.snapshot.infrastructure, 2027).domain, 'fixture_domain_2026_2028');
     assert.equal(service.getStatus().loaded, true);
 });
 

@@ -511,9 +511,7 @@ function AppContent() {
     return (
         <div className="app-shell">
             <CustomTitlebar
-                externalToolsConfig={externalToolsConfig}
                 currentTrackPath={playingTrackPath}
-                currentTrack={playbackController.currentTrack}
                 playbackState={playbackController.playbackState}
             />
             <FoobarMenuBar

@@ -3,14 +3,13 @@ import { getFooSdk } from '../../services/fooSdk.js';
 import mpcIconUrl from '../../../assets/mpc.ico';
 import { createStructureService } from '../../features/structure/structureService.js';
 import {
-    extractStructureYearFromPath,
     resolveStructureFolderCaption,
-    resolveStructurePath
+    resolveStructureYear
 } from '../../features/structure/structureInfrastructure.js';
+import { evaluateTitlebarTrackTitleFormat } from './titlebarTitleFormat.js';
 import {
     formatTitlebarWindowCaptionParts,
     getPhysicalTitlebarHeight,
-    getTitlebarTrackFolderName,
     getTitlebarWindowCaptionParts,
     isStandaloneWindowMode,
     readFullscreenState,
@@ -25,20 +24,6 @@ function assertWindowSuccess(response, operation) {
         );
     }
     return response;
-}
-
-function getStructureResolution(snapshot, currentTrackPath, internalBasePath) {
-    if (!snapshot?.infrastructure || !currentTrackPath || !internalBasePath) return null;
-    try {
-        return resolveStructurePath(
-            snapshot.infrastructure,
-            currentTrackPath,
-            internalBasePath
-        );
-    } catch (error) {
-        console.warn('[CustomTitlebar] No se pudo resolver la clasificación de Structure.', error);
-        return null;
-    }
 }
 
 function BrandMark() {
@@ -58,9 +43,7 @@ function BrandMark() {
  * nothing in DUI/CUI panel mode, leaving the panel layout untouched.
  */
 export default function CustomTitlebar({
-    externalToolsConfig,
     currentTrackPath = '',
-    currentTrack = null,
     playbackState = 'stopped'
 }) {
     const [windowSdk, setWindowSdk] = useState(null);
@@ -68,6 +51,8 @@ export default function CustomTitlebar({
     const [maximized, setMaximized] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
     const [structureSnapshot, setStructureSnapshot] = useState(null);
+    const [formattedTrack, setFormattedTrack] = useState(null);
+    const structureService = useMemo(() => createStructureService(), []);
     const maximizeButtonRef = useRef(null);
     const nativeStateRef = useRef({
         sdk: null,
@@ -75,8 +60,6 @@ export default function CustomTitlebar({
         framelessApplied: false,
         unsubscribe: null
     });
-
-    const internalBasePath = externalToolsConfig?.internalBasePath || '';
 
     useEffect(() => {
         let active = true;
@@ -214,58 +197,60 @@ export default function CustomTitlebar({
     }, []);
 
     useEffect(() => {
-        if (!visible) {
+        if (!visible || !currentTrackPath) {
             setStructureSnapshot(null);
             return undefined;
         }
 
         let active = true;
-        const service = createStructureService();
-        void service.load().then((result) => {
+        setStructureSnapshot(null);
+        void structureService.load().then((result) => {
             if (active) setStructureSnapshot(result.snapshot || null);
         });
 
         return () => {
             active = false;
         };
-    }, [visible]);
+    }, [visible, currentTrackPath, structureService]);
 
-    const titlebarTrack = useMemo(
-        () => currentTrack || (currentTrackPath ? { path: currentTrackPath } : null),
-        [
-            currentTrack?.absolutePath,
-            currentTrack?.path,
-            currentTrackPath
-        ]
-    );
-    const activeTrackPath = currentTrackPath
-        || titlebarTrack?.absolutePath
-        || titlebarTrack?.path
-        || '';
+    useEffect(() => {
+        if (!visible
+            || !currentTrackPath
+            || (playbackState !== 'playing' && playbackState !== 'paused')) {
+            setFormattedTrack(null);
+            return undefined;
+        }
+
+        let active = true;
+        setFormattedTrack(null);
+        void evaluateTitlebarTrackTitleFormat(currentTrackPath).then((result) => {
+            if (active) setFormattedTrack(result);
+        }).catch((error) => {
+            if (!active) return;
+            console.warn('[CustomTitlebar] No se pudo evaluar el title formatting de la pista reproducida.', error);
+            setFormattedTrack(null);
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [visible, currentTrackPath, playbackState]);
+
     const structureResolution = useMemo(
-        () => getStructureResolution(structureSnapshot, activeTrackPath, internalBasePath),
-        [structureSnapshot, activeTrackPath, internalBasePath]
-    );
-    const trackYear = useMemo(
-        () => extractStructureYearFromPath(activeTrackPath, internalBasePath),
-        [activeTrackPath, internalBasePath]
-    );
-    const trackFolderName = useMemo(
-        () => getTitlebarTrackFolderName(titlebarTrack, activeTrackPath),
-        [titlebarTrack, activeTrackPath]
+        () => resolveStructureYear(structureSnapshot?.infrastructure, formattedTrack?.year),
+        [structureSnapshot, formattedTrack?.year]
     );
     const folderClassification = useMemo(
-        () => resolveStructureFolderCaption(trackFolderName, structureResolution),
-        [trackFolderName, structureResolution]
+        () => resolveStructureFolderCaption(formattedTrack?.folderName, structureResolution),
+        [formattedTrack?.folderName, structureResolution]
     );
     const titlebarCaptionParts = useMemo(
         () => getTitlebarWindowCaptionParts({
             playbackState,
-            track: titlebarTrack,
-            year: trackYear,
+            formattedTrack,
             folderClassification
         }),
-        [playbackState, titlebarTrack, trackYear, folderClassification]
+        [playbackState, formattedTrack, folderClassification]
     );
     const titlebarCaption = useMemo(
         () => formatTitlebarWindowCaptionParts(titlebarCaptionParts),

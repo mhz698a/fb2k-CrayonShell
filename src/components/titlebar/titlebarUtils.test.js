@@ -5,11 +5,8 @@ import {
     CUSTOM_TITLEBAR_MAX_HEIGHT_PHYSICAL,
     CUSTOM_TITLEBAR_MIN_HEIGHT_PHYSICAL,
     getPhysicalTitlebarHeight,
-    getTitlebarTrackFilename,
-    getTitlebarTrackFolderName,
     getTitlebarWindowCaption,
     isStandaloneWindowMode,
-    isTitlebarVideoTrack,
     readFullscreenState,
     readMaximizedState
 } from './titlebarUtils.js';
@@ -48,80 +45,66 @@ test('calcula el alto físico del titlebar respetando los límites del host', ()
 test('Stopped siempre restaura el caption del producto', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'stopped',
-        track: { title: 'Canción anterior', path: 'E:\\\\Music\\\\old.flac' },
-        year: 2026
+        formattedTrack: { year: '2026', filename: 'old', isVideo: true },
+        folderClassification: '[old]'
     }), 'CrayonShell');
     assert.equal(getTitlebarWindowCaption({ playbackState: 'opening' }), 'CrayonShell');
-    assert.equal(getTitlebarWindowCaption({ playbackState: 'playing' }), 'CrayonShell');
 });
 
-test('Playing y Paused muestran año, archivo y clasificación resuelta de la carpeta inmediata', () => {
-    const track = {
-        title: 'TITLE tag que debe ignorarse',
-        artist: 'Example Artist',
-        absolutePath: 'E:\\\\_Internal\\\\2026\\\\23. _d.rt\\\\northern-lights.flac'
+test('Playing y Paused muestran los campos devueltos por Title Formatting', () => {
+    const formattedTrack = {
+        year: '2026',
+        filename: 'northern-lights',
+        folderName: '23. _d.rt',
+        isVideo: false
     };
-    const folderClassification = '[23. _manifiesto_de_dorothy.registrytheme]';
+    const folderClassification = '[23. _live_domain_from_json.registrytheme]';
     const expected = '2026. northern-lights ' + folderClassification;
 
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
-        track,
-        year: 2026,
+        formattedTrack,
         folderClassification
     }), expected);
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'paused',
-        track,
-        year: 2026,
+        formattedTrack,
         folderClassification
     }), expected);
-    assert.equal(getTitlebarTrackFolderName(track), '23. _d.rt');
 });
 
-test('mantiene resolución y vídeo en el mismo caption, en el orden del script CUI', () => {
+test('mantiene la clasificación antes del indicador Video, como el script CUI', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
-        track: { path: 'E:\\\\_Internal\\\\2026\\\\23. _d.rt\\\\clip.mkv' },
-        year: 2026,
-        folderClassification: '[23. _manifiesto_de_dorothy.registrytheme]'
-    }), '2026. clip [23. _manifiesto_de_dorothy.registrytheme] [Video]');
+        formattedTrack: {
+            year: '2026',
+            filename: 'clip',
+            folderName: '23. _d.rt',
+            isVideo: true
+        },
+        folderClassification: '[23. _live_domain_from_json.registrytheme]'
+    }), '2026. clip [23. _live_domain_from_json.registrytheme] [Video]');
 });
 
-test('el año mantiene el punto final y se omite la clasificación si no hay marcador', () => {
+test('conserva el año literal que entrega Title Formatting y omite clasificaciones sin marcador', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
-        track: { title: 'Untitled', path: 'D:\\\\Music\\\\track.flac' },
-        year: 2024,
-        resolution: null
-    }), '2024. track');
-});
-
-test('prefiere el nombre del archivo aunque exista una etiqueta TITLE', () => {
-    const track = { title: 'Etiqueta TITLE incorrecta', absolutePath: 'E:\\\\Music\\\\song-file.mkv' };
-    assert.equal(getTitlebarTrackFilename(track), 'song-file');
+        formattedTrack: { year: '00', filename: 'track', isVideo: false }
+    }), '00. track');
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
-        track
-    }), 'song-file [Video]');
+        formattedTrack: { year: '', filename: 'track', isVideo: false }
+    }), 'track');
 });
 
-
-test('mantiene el caption en una línea y conserva visible la clasificación', () => {
+test('mantiene el caption en una línea y normaliza espacios en los campos recibidos', () => {
     const caption = getTitlebarWindowCaption({
         playbackState: 'playing',
-        track: { path: 'C:\\\\Music\\\\single-line.flac' },
+        formattedTrack: { filename: 'single-line', isVideo: false },
         folderClassification: '[23_domain\nsubdomain.registrytheme]'
     });
     assert.equal(caption, 'single-line [23_domain subdomain.registrytheme]');
     assert.doesNotMatch(caption, /[\r\n]/);
-});
-
-test('identifica videos únicamente por las extensiones heredadas MP4 y MKV', () => {
-    assert.equal(isTitlebarVideoTrack({ path: 'E:\\\\Video\\\\clip.MP4' }), true);
-    assert.equal(isTitlebarVideoTrack({ path: 'E:\\\\Video\\\\clip.mkv' }), true);
-    assert.equal(isTitlebarVideoTrack({ path: 'E:\\\\Audio\\\\clip.mp3' }), false);
-    assert.equal(isTitlebarVideoTrack(null), false);
 });
 
 test('lee los estados maximizado y pantalla completa de eventos extensibles', () => {
