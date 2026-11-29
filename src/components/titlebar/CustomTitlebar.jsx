@@ -243,7 +243,12 @@ export default function CustomTitlebar({
     );
     const titlebarTrack = useMemo(
         () => currentTrack || (currentTrackPath ? { path: currentTrackPath } : null),
-        [currentTrack, currentTrackPath]
+        [
+            currentTrack?.title,
+            currentTrack?.absolutePath,
+            currentTrack?.path,
+            currentTrackPath
+        ]
     );
     const titlebarCaption = useMemo(
         () => getTitlebarWindowCaption({
