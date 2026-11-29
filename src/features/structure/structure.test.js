@@ -4,6 +4,7 @@ import {
     normalizeStructureInfrastructure,
     extractStructureYearFromPath,
     resolveStructureFolderMarker,
+    resolveStructureFolderMarkersFromPath,
     resolveStructurePath,
     resolveStructureYear,
     STRUCTURE_FOLDER_MARKERS
@@ -108,6 +109,22 @@ test('conserva los dieciocho sufijos de clasificación del titlebar heredado', (
         type: 'domainbase.registry'
     });
     assert.equal(resolveStructureFolderMarker('Album ordinary'), null);
+});
+
+test('detecta los marcadores CUI heredados en los segmentos de carpeta de una pista', () => {
+    const markers = resolveStructureFolderMarkersFromPath(
+        'E:\\_Internal\\2026\\superdomain_s.rt\\domain_d.rt\\base_b.rt\\Album\\track.flac'
+    );
+
+    assert.deepEqual(markers.map(({ suffix, type, folderName }) => ({ suffix, type, folderName })), [
+        { suffix: '_s.rt', type: 'superdomainbase.registrytheme', folderName: 'superdomain_s.rt' },
+        { suffix: '_d.rt', type: 'domainbase.registrytheme', folderName: 'domain_d.rt' },
+        { suffix: '_b.rt', type: 'base.registrytheme', folderName: 'base_b.rt' }
+    ]);
+    assert.deepEqual(
+        resolveStructureFolderMarkersFromPath('E:/Music/song.flac'),
+        []
+    );
 });
 
 test('extrae el año relativo a la raíz configurada de Yearbook Explorer', () => {
