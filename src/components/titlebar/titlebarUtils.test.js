@@ -110,7 +110,7 @@ test('mantiene todo el caption en una sola línea', () => {
         }
     });
     assert.equal(caption, 'single-line · domain subdomain · superdomain');
-    assert.doesNotMatch(caption, /[\\r\\n]/);
+    assert.doesNotMatch(caption, /[\r\n]/);
 });
 
 test('identifica videos únicamente por las extensiones heredadas MP4 y MKV', () => {
