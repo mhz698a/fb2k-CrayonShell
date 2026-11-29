@@ -369,11 +369,12 @@ export default function CustomTitlebar({
                             {titlebarCaptionParts.classification}
                         </span>
                     )}
-                    {titlebarCaptionParts.video && (
+                    {/* {titlebarCaptionParts.video && (
                         <span className="crayonshell-titlebar-caption-video">
                             {titlebarCaptionParts.video}
                         </span>
-                    )}
+                    )} */}
+                    {/* Need fix it */}
                 </strong>
             </span>
 
