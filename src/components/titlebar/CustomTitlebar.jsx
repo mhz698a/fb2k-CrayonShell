@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFooSdk } from '../../services/fooSdk.js';
 import { createStructureService } from '../../features/structure/structureService.js';
-import { resolveStructurePath } from '../../features/structure/structureInfrastructure.js';
+import {
+    resolveStructureFolderMarkersFromPath,
+    resolveStructurePath
+} from '../../features/structure/structureInfrastructure.js';
 import {
     getPhysicalTitlebarHeight,
+    getTitlebarFolderMarkerLabel,
+    getTitlebarStructureLabel,
     getTitlebarWindowCaption,
     isStandaloneWindowMode,
     readFullscreenState,
@@ -232,11 +237,20 @@ export default function CustomTitlebar({
         () => getStructureResolution(structureSnapshot, currentTrackPath, internalBasePath),
         [structureSnapshot, currentTrackPath, internalBasePath]
     );
+    const structureFolderMarkers = useMemo(
+        () => resolveStructureFolderMarkersFromPath(currentTrackPath),
+        [currentTrackPath]
+    );
+    const structureLabel = useMemo(
+        () => getTitlebarStructureLabel(structureResolution, structureFolderMarkers),
+        [structureResolution, structureFolderMarkers]
+    );
 
     useEffect(() => {
         if (!visible || !windowSdk?.ui?.setTitle) return;
-        void windowSdk.ui.setTitle(getTitlebarWindowCaption(structureResolution))
-            .then((response) => {
+        void windowSdk.ui.setTitle(
+            getTitlebarWindowCaption(structureResolution, structureFolderMarkers)
+        ).then((response) => {
                 if (response?.success === false) {
                     console.warn('[CustomTitlebar] No se pudo actualizar el título nativo.', response.error);
                 }
@@ -244,7 +258,7 @@ export default function CustomTitlebar({
             .catch((error) => {
                 console.warn('[CustomTitlebar] No se pudo actualizar el título nativo.', error);
             });
-    }, [visible, windowSdk, structureResolution]);
+    }, [visible, windowSdk, structureResolution, structureFolderMarkers]);
 
     const reportMaximizeButtonRegion = useCallback(() => {
         const button = maximizeButtonRef.current;
@@ -340,13 +354,26 @@ export default function CustomTitlebar({
             <span slot="left" className="crayonshell-titlebar-brand">
                 <BrandMark />
                 <strong>CrayonShell</strong>
-                {structureResolution && (
-                    <span className="crayonshell-titlebar-structure">
-                        {structureResolution.domain}
-                        <span>·</span>
-                        {structureResolution.superdomain}
-                        <span>·</span>
-                        {structureResolution.year}
+                {(structureResolution || structureFolderMarkers.length > 0) && (
+                    <span className="crayonshell-titlebar-structure" title={structureLabel}>
+                        {structureResolution && (
+                            <>
+                                <span>{structureResolution.domain}</span>
+                                <span className="crayonshell-titlebar-separator">·</span>
+                                <span>{structureResolution.superdomain}</span>
+                                <span className="crayonshell-titlebar-separator">·</span>
+                                <span>{structureResolution.year}</span>
+                            </>
+                        )}
+                        {structureFolderMarkers.map((marker) => (
+                            <span
+                                key={marker.depth + ':' + marker.folderName + ':' + marker.type}
+                                className="crayonshell-titlebar-marker"
+                                title={marker.folderName}
+                            >
+                                {getTitlebarFolderMarkerLabel(marker)}
+                            </span>
+                        ))}
                     </span>
                 )}
             </span>
