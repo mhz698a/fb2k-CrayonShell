@@ -5781,6 +5781,20 @@ button.play-btn {
     color: var(--cs-text-subtle);
 }
 
+.crayonshell-titlebar-structure > .crayonshell-titlebar-marker {
+    padding: 1px 5px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-hover-background);
+    border: 1px solid var(--cs-border);
+    border-radius: 3px;
+    font-size: 8px;
+    line-height: 13px;
+}
+
+.crayonshell-titlebar-structure > .crayonshell-titlebar-separator {
+    color: var(--cs-text-subtle);
+}
+
 .crayonshell-titlebar-controls {
     display: flex;
     flex: 0 0 auto;
@@ -5837,20 +5851,29 @@ button.play-btn {
 .crayonshell-restore-glyph {
     position: relative;
     display: block;
-    width: 11px;
-    height: 10px;
+    width: 14px;
+    height: 13px;
+}
+
+.crayonshell-restore-glyph::before,
+.crayonshell-restore-glyph::after {
+    position: absolute;
+    width: 9px;
+    height: 8px;
+    box-sizing: border-box;
     border: 1px solid currentColor;
+    content: "";
 }
 
 .crayonshell-restore-glyph::before {
-    position: absolute;
-    top: -3px;
-    left: 2px;
-    width: 8px;
-    height: 7px;
+    top: 0;
+    left: 0;
+}
+
+.crayonshell-restore-glyph::after {
+    right: 0;
+    bottom: 0;
     background: var(--cs-panel-background);
-    border: 1px solid currentColor;
-    content: "";
 }
 
 .crayonshell-close-glyph {
