@@ -21,44 +21,71 @@ export function getPhysicalTitlebarHeight(devicePixelRatio = 1) {
     );
 }
 
-const TITLEBAR_MARKER_SCOPE_LABELS = Object.freeze({
-    base: 'Base',
-    domainbase: 'Dominio',
-    superdomainbase: 'Superdominio'
-});
-
-const TITLEBAR_MARKER_KIND_LABELS = Object.freeze({
-    registrytheme: 'Registro + tema',
-    registry: 'Registro',
-    theme: 'Tema'
-});
-
-export function getTitlebarFolderMarkerLabel(marker) {
-    const type = typeof marker?.type === 'string' ? marker.type : '';
-    const [scope, kind] = type.split('.', 2);
-    const scopeLabel = TITLEBAR_MARKER_SCOPE_LABELS[scope];
-    const kindLabel = TITLEBAR_MARKER_KIND_LABELS[kind];
-
-    if (scopeLabel && kindLabel) return scopeLabel + ': ' + kindLabel;
-    return type;
+function cleanCaptionPart(value) {
+    return typeof value === 'string' ? value.trim() : '';
 }
 
-export function getTitlebarStructureLabel(resolution, folderMarkers = []) {
-    const domain = typeof resolution?.domain === 'string' ? resolution.domain.trim() : '';
-    const superdomain = typeof resolution?.superdomain === 'string'
-        ? resolution.superdomain.trim()
-        : '';
-    const year = Number.isInteger(resolution?.year) ? String(resolution.year) : '';
-    const markerLabels = (Array.isArray(folderMarkers) ? folderMarkers : [])
-        .map(getTitlebarFolderMarkerLabel)
-        .filter(Boolean);
-
-    return [domain, superdomain, year, ...markerLabels].filter(Boolean).join(' · ');
+function getTrackPath(track) {
+    return cleanCaptionPart(track?.absolutePath) || cleanCaptionPart(track?.path);
 }
 
-export function getTitlebarWindowCaption(resolution, folderMarkers = []) {
-    const label = getTitlebarStructureLabel(resolution, folderMarkers);
-    return label ? 'CrayonShell — ' + label : 'CrayonShell';
+function getFilenameWithoutExtension(path) {
+    const normalizedPath = cleanCaptionPart(path)
+        .replace(/\\/g, '/')
+        .replace(/\\|subsong:\\d+$/i, '');
+    const filename = normalizedPath.split('/').pop() || '';
+    const extensionIndex = filename.lastIndexOf('.');
+    return extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename;
+}
+
+/**
+ * Uses the canonical TITLE tag and falls back to the media filename when it
+ * is untagged, matching the legacy titlebar's filename fallback.
+ */
+export function getTitlebarTrackTitle(track) {
+    const title = cleanCaptionPart(track?.title);
+    if (title) return title;
+    return getFilenameWithoutExtension(getTrackPath(track));
+}
+
+export function isTitlebarVideoTrack(track) {
+    const path = getTrackPath(track);
+    return /\\.(?:mp4|mkv)(?:\\|subsong:\\d+)?(?:[?#].*)?$/i.test(path);
+}
+
+/**
+ * Stopped always returns the product name. During Playing and Paused, the
+ * caption follows the legacy order: year, song, optional video marker,
+ * domain and superdomain.
+ */
+export function getTitlebarWindowCaption({
+    playbackState = 'stopped',
+    track = null,
+    year = null,
+    resolution = null
+} = {}) {
+    if (playbackState !== 'playing' && playbackState !== 'paused') {
+        return 'CrayonShell';
+    }
+
+    const resolvedYear = Number.isInteger(year)
+        ? year
+        : Number.isInteger(resolution?.year)
+            ? resolution.year
+            : null;
+    const title = getTitlebarTrackTitle(track);
+    const domain = cleanCaptionPart(resolution?.domain);
+    const superdomain = cleanCaptionPart(resolution?.superdomain);
+
+    const parts = [
+        resolvedYear === null ? '' : String(resolvedYear),
+        title,
+        isTitlebarVideoTrack(track) ? '[Video]' : '',
+        domain,
+        superdomain
+    ].filter(Boolean);
+
+    return parts.length ? parts.join(' · ') : 'CrayonShell';
 }
 
 export function readMaximizedState(payload) {
