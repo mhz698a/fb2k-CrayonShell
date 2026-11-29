@@ -102,10 +102,10 @@ test('mantiene el caption en una línea y conserva visible la clasificación', (
     const caption = getTitlebarWindowCaption({
         playbackState: 'playing',
         track: { path: 'C:\\\\Music\\\\single-line.flac' },
-        folderClassification: '[23_domain\\nsubdomain.registrytheme]'
+        folderClassification: '[23_domain\nsubdomain.registrytheme]'
     });
     assert.equal(caption, 'single-line [23_domain subdomain.registrytheme]');
-    assert.doesNotMatch(caption, /[\\r\\n]/);
+    assert.doesNotMatch(caption, /[\r\n]/);
 });
 
 test('identifica videos únicamente por las extensiones heredadas MP4 y MKV', () => {
