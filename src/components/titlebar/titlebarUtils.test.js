@@ -5,10 +5,10 @@ import {
     CUSTOM_TITLEBAR_MAX_HEIGHT_PHYSICAL,
     CUSTOM_TITLEBAR_MIN_HEIGHT_PHYSICAL,
     getPhysicalTitlebarHeight,
-    getTitlebarFolderMarkerLabel,
-    getTitlebarStructureLabel,
+    getTitlebarTrackTitle,
     getTitlebarWindowCaption,
     isStandaloneWindowMode,
+    isTitlebarVideoTrack,
     readFullscreenState,
     readMaximizedState
 } from './titlebarUtils.js';
@@ -44,41 +44,66 @@ test('calcula el alto físico del titlebar respetando los límites del host', ()
     assert.ok(getPhysicalTitlebarHeight(0.25) >= CUSTOM_TITLEBAR_MIN_HEIGHT_PHYSICAL);
 });
 
-test('construye la etiqueta y el caption a partir de la clasificación Structure', () => {
-    const resolution = {
-        domain: 'manifiesto_de_dorothy',
-        superdomain: 'redimere_de_dorothy',
-        year: 2027
-    };
-
-    assert.equal(
-        getTitlebarStructureLabel(resolution),
-        'manifiesto_de_dorothy · redimere_de_dorothy · 2027'
-    );
-    assert.equal(
-        getTitlebarWindowCaption(resolution),
-        'CrayonShell — manifiesto_de_dorothy · redimere_de_dorothy · 2027'
-    );
-    assert.equal(getTitlebarStructureLabel(null), '');
-    assert.equal(getTitlebarWindowCaption(null), 'CrayonShell');
+test('Stopped siempre restaura el caption del producto', () => {
+    assert.equal(getTitlebarWindowCaption({
+        playbackState: 'stopped',
+        track: { title: 'Canción anterior', path: 'E:\\\\Music\\\\old.flac' },
+        year: 2026
+    }), 'CrayonShell');
+    assert.equal(getTitlebarWindowCaption({ playbackState: 'opening' }), 'CrayonShell');
+    assert.equal(getTitlebarWindowCaption({ playbackState: 'playing' }), 'CrayonShell');
 });
 
-test('incorpora los marcadores heredados al texto visible y al caption nativo', () => {
-    const markers = [
-        { type: 'superdomainbase.registrytheme' },
-        { type: 'domainbase.registry' },
-        { type: 'base.theme' }
-    ];
+test('Playing y Paused muestran año, título, dominio y superdominio', () => {
+    const track = {
+        title: 'Northern Lights',
+        artist: 'Example Artist',
+        absolutePath: 'E:\\\\_Internal\\\\2026\\\\Album\\\\northern-lights.flac'
+    };
+    const resolution = {
+        year: 2026,
+        domain: 'manifiesto_de_dorothy',
+        superdomain: 'redimere_de_dorothy'
+    };
+    const expected = '2026 · Northern Lights · manifiesto_de_dorothy · redimere_de_dorothy';
 
-    assert.equal(getTitlebarFolderMarkerLabel(markers[0]), 'Superdominio: Registro + tema');
-    assert.equal(
-        getTitlebarStructureLabel(null, markers),
-        'Superdominio: Registro + tema · Dominio: Registro · Base: Tema'
-    );
-    assert.equal(
-        getTitlebarWindowCaption(null, markers),
-        'CrayonShell — Superdominio: Registro + tema · Dominio: Registro · Base: Tema'
-    );
+    assert.equal(getTitlebarWindowCaption({
+        playbackState: 'playing',
+        track,
+        year: 2026,
+        resolution
+    }), expected);
+    assert.equal(getTitlebarWindowCaption({
+        playbackState: 'paused',
+        track,
+        year: 2026,
+        resolution
+    }), expected);
+});
+
+test('el año y los dominios se muestran solo cuando están disponibles', () => {
+    assert.equal(getTitlebarWindowCaption({
+        playbackState: 'playing',
+        track: { title: 'Untitled', path: 'D:\\\\Music\\\\track.flac' },
+        year: 2024,
+        resolution: null
+    }), '2024 · Untitled');
+});
+
+test('usa el nombre del archivo cuando la pista no tiene etiqueta TITLE', () => {
+    const track = { title: '', absolutePath: 'E:\\\\Music\\\\song-file.mkv' };
+    assert.equal(getTitlebarTrackTitle(track), 'song-file');
+    assert.equal(getTitlebarWindowCaption({
+        playbackState: 'playing',
+        track
+    }), 'song-file · [Video]');
+});
+
+test('identifica videos únicamente por las extensiones heredadas MP4 y MKV', () => {
+    assert.equal(isTitlebarVideoTrack({ path: 'E:\\\\Video\\\\clip.MP4' }), true);
+    assert.equal(isTitlebarVideoTrack({ path: 'E:\\\\Video\\\\clip.mkv' }), true);
+    assert.equal(isTitlebarVideoTrack({ path: 'E:\\\\Audio\\\\clip.mp3' }), false);
+    assert.equal(isTitlebarVideoTrack(null), false);
 });
 
 test('lee los estados maximizado y pantalla completa de eventos extensibles', () => {
