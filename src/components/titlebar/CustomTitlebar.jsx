@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFooSdk } from '../../services/fooSdk.js';
+import mpcIconUrl from '../../../assets/mpc.ico';
 import { createStructureService } from '../../features/structure/structureService.js';
 import {
     extractStructureYearFromPath,
@@ -41,7 +42,15 @@ function getStructureResolution(snapshot, currentTrackPath, internalBasePath) {
 }
 
 function BrandMark() {
-    return <i className="fa fa-pencil-square-o crayonshell-titlebar-mark" aria-hidden="true" />;
+    return (
+        <img
+            className="crayonshell-titlebar-mark"
+            src={mpcIconUrl}
+            alt=""
+            aria-hidden="true"
+            draggable="false"
+        />
+    );
 }
 
 /**
@@ -221,14 +230,6 @@ export default function CustomTitlebar({
         };
     }, [visible]);
 
-    const structureResolution = useMemo(
-        () => getStructureResolution(structureSnapshot, currentTrackPath, internalBasePath),
-        [structureSnapshot, currentTrackPath, internalBasePath]
-    );
-    const trackYear = useMemo(
-        () => extractStructureYearFromPath(currentTrackPath, internalBasePath),
-        [currentTrackPath, internalBasePath]
-    );
     const titlebarTrack = useMemo(
         () => currentTrack || (currentTrackPath ? { path: currentTrackPath } : null),
         [
@@ -237,9 +238,21 @@ export default function CustomTitlebar({
             currentTrackPath
         ]
     );
+    const activeTrackPath = currentTrackPath
+        || titlebarTrack?.absolutePath
+        || titlebarTrack?.path
+        || '';
+    const structureResolution = useMemo(
+        () => getStructureResolution(structureSnapshot, activeTrackPath, internalBasePath),
+        [structureSnapshot, activeTrackPath, internalBasePath]
+    );
+    const trackYear = useMemo(
+        () => extractStructureYearFromPath(activeTrackPath, internalBasePath),
+        [activeTrackPath, internalBasePath]
+    );
     const trackFolderName = useMemo(
-        () => getTitlebarTrackFolderName(titlebarTrack, currentTrackPath),
-        [titlebarTrack, currentTrackPath]
+        () => getTitlebarTrackFolderName(titlebarTrack, activeTrackPath),
+        [titlebarTrack, activeTrackPath]
     );
     const folderClassification = useMemo(
         () => resolveStructureFolderCaption(trackFolderName, structureResolution),
@@ -258,19 +271,6 @@ export default function CustomTitlebar({
         () => formatTitlebarWindowCaptionParts(titlebarCaptionParts),
         [titlebarCaptionParts]
     );
-
-    useEffect(() => {
-        if (!visible || !windowSdk?.ui?.setTitle) return;
-        void windowSdk.ui.setTitle(titlebarCaption)
-            .then((response) => {
-                if (response?.success === false) {
-                    console.warn('[CustomTitlebar] No se pudo actualizar el título nativo.', response.error);
-                }
-            })
-            .catch((error) => {
-                console.warn('[CustomTitlebar] No se pudo actualizar el título nativo.', error);
-            });
-    }, [visible, windowSdk, titlebarCaption]);
 
     const reportMaximizeButtonRegion = useCallback(() => {
         const button = maximizeButtonRef.current;
@@ -379,14 +379,14 @@ export default function CustomTitlebar({
                             {titlebarCaptionParts.filename}
                         </span>
                     )}
-                    {titlebarCaptionParts.classification && (
-                        <span className="crayonshell-titlebar-caption-classification">
-                            {titlebarCaptionParts.classification}
-                        </span>
-                    )}
                     {titlebarCaptionParts.video && (
                         <span className="crayonshell-titlebar-caption-video">
                             {titlebarCaptionParts.video}
+                        </span>
+                    )}
+                    {titlebarCaptionParts.classification && (
+                        <span className="crayonshell-titlebar-caption-classification">
+                            {titlebarCaptionParts.classification}
                         </span>
                     )}
                 </strong>

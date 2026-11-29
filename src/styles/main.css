@@ -5743,14 +5743,11 @@ button.play-btn {
 }
 
 .crayonshell-titlebar-mark {
-    display: inline-flex;
+    display: block;
     flex: 0 0 19px;
     width: 19px;
     height: 19px;
-    align-items: center;
-    justify-content: center;
-    color: var(--cs-accent);
-    font-size: 16px;
+    object-fit: contain;
 }
 
 .crayonshell-titlebar-brand strong {
@@ -5766,7 +5763,7 @@ button.play-btn {
     display: flex;
     flex: 1 1 auto;
     align-items: center;
-    gap: 7px;
+    gap: 4px;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;

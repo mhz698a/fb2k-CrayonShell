@@ -79,6 +79,15 @@ test('Playing y Paused muestran año, archivo y clasificación resuelta de la ca
     assert.equal(getTitlebarTrackFolderName(track), '23_d.rt');
 });
 
+test('mantiene vídeo y resolución en el mismo caption, en el orden del script CUI', () => {
+    assert.equal(getTitlebarWindowCaption({
+        playbackState: 'playing',
+        track: { path: 'E:\\\\_Internal\\\\2026\\\\23_d.rt\\\\clip.mkv' },
+        year: 2026,
+        folderClassification: '[23_manifiesto_de_dorothy.registrytheme]'
+    }), '2026. clip [Video] [23_manifiesto_de_dorothy.registrytheme]');
+});
+
 test('el año mantiene el punto final y se omite la clasificación si no hay marcador', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',

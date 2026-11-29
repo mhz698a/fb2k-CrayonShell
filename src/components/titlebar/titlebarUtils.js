@@ -100,8 +100,8 @@ export function formatTitlebarWindowCaptionParts(parts = {}) {
     const caption = [
         parts.year,
         parts.filename,
-        parts.classification,
-        parts.video
+        parts.video,
+        parts.classification
     ].map(cleanCaptionPart).filter(Boolean).join(' ');
 
     return caption || 'CrayonShell';

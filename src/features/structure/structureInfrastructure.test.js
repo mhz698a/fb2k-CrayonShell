@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
     normalizeStructureInfrastructure,
     resolveStructureFolderCaption,
+    resolveStructurePath,
     resolveStructureYear
 } from './structureInfrastructure.js';
 
@@ -22,6 +23,24 @@ function get2026Resolution() {
     ]);
     return resolveStructureYear(infrastructure, 2026);
 }
+
+test('resuelve el caption usando el año de la pista que está en reproducción', () => {
+    const infrastructure = normalizeStructureInfrastructure([
+        {
+            super_id: 3,
+            superdomain: 'redimere_de_dorothy',
+            domains: [{ id: 30, domain: 'manifiesto_de_dorothy', range: '2026-2028' }]
+        }
+    ]);
+    const playingPath = 'E:\\\\_Internal\\\\2026\\\\23_d.rt\\\\clip.mkv';
+    const resolution = resolveStructurePath(infrastructure, playingPath, 'E:\\\\_Internal');
+
+    assert.equal(resolution.year, 2026);
+    assert.equal(
+        resolveStructureFolderCaption('23_d.rt', resolution),
+        '[23_manifiesto_de_dorothy.registrytheme]'
+    );
+});
 
 test('sustituye los marcadores base sin alterar el prefijo de la carpeta', () => {
     const resolution = get2026Resolution();
