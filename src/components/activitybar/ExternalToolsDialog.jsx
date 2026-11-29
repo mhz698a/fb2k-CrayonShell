@@ -55,7 +55,7 @@ const FIELDS = [
         label: 'Carpeta de reciclaje heredada',
         description: 'Ruta que abre la opción Open Recycle Bin del menú NumHand.',
         placeholder: 'E:\\_Exclude\\l_reallydeleted'
-    }
+    },
 ];
 
 export default function ExternalToolsDialog({ open, config, onClose, onSave }) {

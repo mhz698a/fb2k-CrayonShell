@@ -15,6 +15,7 @@ export const DEFAULT_SPECTRUM_SETTINGS = Object.freeze({
     scale: 'weighted',
     channels: 'mix',
     backgroundThrottle: true,
+    syncThemeColors: false,
     sensitivity: 1.5,
     decay: 0.88,
     backgroundColor: '#101418',
@@ -63,6 +64,7 @@ export function normalizeSpectrumSettings(value = {}) {
         scale: source.scale === 'db' ? 'db' : 'weighted',
         channels: source.channels === 'stereo' ? 'stereo' : 'mix',
         backgroundThrottle: source.backgroundThrottle !== false,
+        syncThemeColors: source.syncThemeColors === true,
         sensitivity: clampNumber(source.sensitivity, 0.5, 3, DEFAULT_SPECTRUM_SETTINGS.sensitivity),
         decay: clampNumber(source.decay, 0.75, 0.98, DEFAULT_SPECTRUM_SETTINGS.decay),
         backgroundColor: /^#[0-9a-f]{6}$/i.test(source.backgroundColor)
@@ -93,4 +95,35 @@ export function writeSpectrumSettings(value, storageOverride) {
     const settings = normalizeSpectrumSettings(value);
     storage.setItem(SPECTRUM_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
     return settings;
+}
+
+
+/**
+ * Resolves the four canvas colors without changing user-owned color settings.
+ * When synchronization is enabled, the current global theme tokens take
+ * precedence; missing tokens fall back to Spectrum's saved manual colors.
+ */
+export function resolveSpectrumAppearance(settings, themeTokens = {}) {
+    const source = normalizeSpectrumSettings(settings);
+    if (!source.syncThemeColors) {
+        return {
+            backgroundColor: source.backgroundColor,
+            barColorStart: source.barColorStart,
+            barColorMid: source.barColorMid,
+            barColorEnd: source.barColorEnd
+        };
+    }
+
+    const validThemeColor = (value, fallback) => (
+        typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+            ? value
+            : fallback
+    );
+
+    return {
+        backgroundColor: validThemeColor(themeTokens.surfaceBackground, source.backgroundColor),
+        barColorStart: validThemeColor(themeTokens.accentStrong, source.barColorStart),
+        barColorMid: validThemeColor(themeTokens.accent, source.barColorMid),
+        barColorEnd: validThemeColor(themeTokens.accentHover, source.barColorEnd)
+    };
 }

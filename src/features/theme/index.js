@@ -1,0 +1,20 @@
+import { createThemeService } from './themeService.js';
+
+export { createThemeService, THEME_DIRECTORY } from './themeService.js';
+export {
+    BUILT_IN_THEMES,
+    BUILT_IN_THEME_IDS,
+    THEME_ACTIVE_STORAGE_KEY,
+    THEME_FILE_FORMAT,
+    THEME_FILE_FORMAT_VERSION,
+    THEME_TOKEN_KEYS,
+    normalizeThemeDefinition,
+    serializeThemeDefinition
+} from './themePresets.js';
+export {
+    createThemeSettingsProvider,
+    normalizeThemeSettings,
+    registerThemeSettingsProvider
+} from './themeSettingsProvider.js';
+
+export const themeService = createThemeService();

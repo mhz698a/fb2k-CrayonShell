@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-    applySettingsBackup,
-    inspectSettingsBackup
-} from '../../features/settings/settingsImportService.js';
-import {
-    serializeSettingsBackup
-} from '../../features/settings/settingsBackupService.js';
-import { settingsRegistry } from '../../features/settings/index.js';
+import { settingsService } from '../../features/settings/index.js';
 
 const IMPORTABLE_STATUSES = new Set(['ready', 'migrated']);
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -83,7 +76,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
         setMessage('');
 
         try {
-            const json = serializeSettingsBackup(settingsRegistry);
+            const json = settingsService.serializeBackup();
             const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
             const url = window.URL.createObjectURL(blob);
             const anchor = document.createElement('a');
@@ -114,7 +107,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
             }
 
             const contents = await file.text();
-            const inspected = inspectSettingsBackup(settingsRegistry, contents);
+            const inspected = settingsService.inspectBackup(contents);
             const defaults = inspected.providers
                 .filter((row) => IMPORTABLE_STATUSES.has(row.status) && !row.machineDependent)
                 .map((row) => row.id);
@@ -162,7 +155,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
 
         try {
             const includesExternalTools = selectedProviderIds.includes('external-tools');
-            const result = await applySettingsBackup(settingsRegistry, backupText, {
+            const result = await settingsService.applyBackup(backupText, {
                 providerIds: selectedProviderIds,
                 confirmMachineDependent: includesExternalTools && confirmMachineDependent
             });

@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+    BUILT_IN_THEMES,
+    THEME_ACTIVE_STORAGE_KEY,
+    THEME_FILE_FORMAT,
+    THEME_TOKEN_KEYS,
+    normalizeThemeDefinition,
+    serializeThemeDefinition
+} from './themePresets.js';
+import {
+    createThemeService,
+    THEME_DIRECTORY
+} from './themeService.js';
+import {
+    createThemeSettingsProvider,
+    registerThemeSettingsProvider
+} from './themeSettingsProvider.js';
+import { createSettingsRegistry } from '../settings/settingsRegistry.js';
+
+function createStorage(initial = {}) {
+    const values = new Map(Object.entries(initial));
+    return {
+        getItem(key) {
+            return values.get(key) ?? null;
+        },
+        setItem(key, value) {
+            values.set(key, String(value));
+        },
+        values
+    };
+}
+
+function createRoot() {
+    const properties = new Map();
+    const attributes = new Map();
+    return {
+        properties,
+        attributes,
+        style: {
+            setProperty(key, value) {
+                properties.set(key, value);
+            }
+        },
+        setAttribute(key, value) {
+            attributes.set(key, value);
+        }
+    };
+}
+
+function createSdk(files = {}) {
+    const documents = new Map(Object.entries(files));
+    const writes = [];
+    return {
+        writes,
+        documents,
+        file: {
+            async list(path, options) {
+                assert.equal(path, THEME_DIRECTORY);
+                assert.deepEqual(options, { pattern: '*.json' });
+                return {
+                    success: true,
+                    files: Array.from(documents.keys())
+                        .filter((filePath) => filePath.toLowerCase().endsWith('.json'))
+                        .map((filePath) => filePath.slice(filePath.lastIndexOf(String.fromCharCode(92)) + 1))
+                };
+            },
+            async read(path) {
+                if (!documents.has(path)) {
+                    return { success: false, code: 'NOT_FOUND', error: 'Not found' };
+                }
+                return { success: true, content: documents.get(path) };
+            },
+            async write(path, content, options) {
+                writes.push({ path, content, options });
+                documents.set(path, content);
+                return { success: true, bytesWritten: content.length };
+            }
+        }
+    };
+}
+
+function makeCustomTheme(id = 'midnight-blue') {
+    return {
+        id,
+        name: 'Midnight Blue',
+        description: 'Tema personalizado de prueba.',
+        tokens: { ...BUILT_IN_THEMES[2].tokens, accent: '#287bd1' }
+    };
+}
+
+test('registra tres temas integrados con todos los tokens de color', () => {
+    assert.deepEqual(BUILT_IN_THEMES.map((theme) => theme.id), ['default', 'white', 'black']);
+    assert.equal(THEME_TOKEN_KEYS.length, 24);
+    for (const theme of BUILT_IN_THEMES) {
+        assert.deepEqual(Object.keys(theme.tokens).sort(), [...THEME_TOKEN_KEYS].sort());
+    }
+});
+
+test('valida las definiciones y serializa el formato de archivo de tema', () => {
+    const theme = normalizeThemeDefinition(makeCustomTheme());
+    const parsed = JSON.parse(serializeThemeDefinition(theme));
+
+    assert.equal(parsed.format, THEME_FILE_FORMAT);
+    assert.equal(parsed.formatVersion, 1);
+    assert.equal(parsed.id, 'midnight-blue');
+    assert.equal(parsed.tokens.accent, '#287bd1');
+    assert.throws(() => normalizeThemeDefinition({
+        ...makeCustomTheme(),
+        id: '../escape'
+    }), /ID corto/);
+    assert.throws(() => normalizeThemeDefinition({
+        ...makeCustomTheme(),
+        tokens: { ...makeCustomTheme().tokens, accent: 'red' }
+    }), /#RRGGBB/);
+    assert.throws(() => normalizeThemeDefinition({
+        ...makeCustomTheme(),
+        tokens: { ...makeCustomTheme().tokens, unexpected: '#ffffff' }
+    }), /tokens desconocidos/);
+});
+
+test('restaura el tema activo desde el respaldo local y aplica variables CSS', async () => {
+    const storage = createStorage({
+        [THEME_ACTIVE_STORAGE_KEY]: JSON.stringify({ activeThemeId: 'white' })
+    });
+    const root = createRoot();
+    const service = createThemeService({
+        storage,
+        root,
+        getSdk: () => ({
+            file: {
+                async list() {
+                    return { success: false, code: 'NOT_FOUND', error: 'Not found' };
+                }
+            }
+        })
+    });
+
+    const snapshot = await service.initialize();
+    assert.equal(snapshot.activeThemeId, 'white');
+    assert.equal(root.attributes.get('data-crayonshell-theme'), 'white');
+    assert.equal(root.properties.get('--cs-app-background'), '#f4f4f4');
+    assert.equal(root.properties.get('--accent-color'), '#0067a8');
+});
+
+test('guarda los temas en la carpeta CrayonShell del perfil con escritura atómica', async () => {
+    const sdk = createSdk();
+    const service = createThemeService({
+        getSdk: () => sdk,
+        root: createRoot(),
+        storage: createStorage()
+    });
+
+    await service.initialize();
+    const result = await service.saveActiveTheme();
+
+    assert.equal(result.path, THEME_DIRECTORY + String.fromCharCode(92) + 'default.json');
+    assert.equal(sdk.writes.length, 1);
+    assert.deepEqual(sdk.writes[0].options, { atomic: true });
+    assert.equal(JSON.parse(sdk.writes[0].content).id, 'default');
+});
+
+test('importa temas personalizados, recarga su archivo y permite activarlos', async () => {
+    const sdk = createSdk();
+    const storage = createStorage();
+    const service = createThemeService({
+        getSdk: () => sdk,
+        root: createRoot(),
+        storage
+    });
+
+    await service.initialize();
+    const imported = await service.importThemeDefinition(makeCustomTheme());
+    assert.equal(imported.id, 'midnight-blue');
+
+    const result = await service.refreshSavedThemes();
+    assert.ok(result.themes.some((theme) => theme.id === 'midnight-blue'));
+
+    service.applyTheme('midnight-blue');
+    assert.equal(service.getSnapshot().activeThemeId, 'midnight-blue');
+    assert.equal(service.getSnapshot().activeTheme.tokens.accent, '#287bd1');
+    assert.throws(() => service.applyTheme('not-installed'), /No existe un tema disponible/);
+    await assert.rejects(service.importThemeDefinition({
+        ...makeCustomTheme(),
+        id: 'white'
+    }), /No se permite reemplazar/);
+});
+
+test('el proveedor de ajustes persiste solo el ID activo y permite respaldarlo', async () => {
+    const storage = createStorage();
+    const sdk = createSdk();
+    const service = createThemeService({
+        getSdk: () => sdk,
+        root: createRoot(),
+        storage
+    });
+    await service.initialize();
+
+    const provider = createThemeSettingsProvider(service, storage);
+    assert.equal(provider.id, 'theme.active');
+    assert.deepEqual(provider.readSettings(), { activeThemeId: 'default' });
+
+    provider.applySettings({ activeThemeId: 'black' });
+    assert.deepEqual(provider.readSettings(), { activeThemeId: 'black' });
+    assert.equal(service.getSnapshot().activeThemeId, 'black');
+
+    assert.equal(provider.getImportWarnings({ activeThemeId: 'black' }).length, 0);
+    assert.equal(provider.getImportWarnings({ activeThemeId: 'midnight-blue' }).length, 1);
+
+    const registry = createSettingsRegistry();
+    registerThemeSettingsProvider(registry, service, storage);
+    assert.ok(registry.has('theme.active'));
+    assert.deepEqual(registry.getProvider('theme.active').readSettings(), {
+        activeThemeId: 'black'
+    });
+});

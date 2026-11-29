@@ -4,6 +4,7 @@ import ActivityBar from './components/activitybar/ActivityBar.jsx';
 import ActivityBarManagerDialog from './components/activitybar/ActivityBarManagerDialog.jsx';
 import ExternalToolsDialog from './components/activitybar/ExternalToolsDialog.jsx';
 import SettingsBackupDialog from './components/settings/SettingsBackupDialog.jsx';
+import SettingsCenterDialog from './components/settings/SettingsCenterDialog.jsx';
 import WaveformCacheSettingsDialog from './components/settings/WaveformCacheSettingsDialog.jsx';
 import DspAutoPresetDialog from './components/dspAutoPreset/DspAutoPresetDialog.jsx';
 import { useExternalToolsConfig } from './features/activitybar/hooks/useExternalToolsConfig.js';
@@ -18,6 +19,7 @@ import FoobarMenuBar from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
+import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
@@ -40,14 +42,24 @@ import {
     readSidebarView,
     readSidebarWidth
 } from './features/settings/providers/coreUiSettings.js';
-import { settingsRegistry } from './features/settings/index.js';
+import { settingsRegistry, diagnosticsRegistry } from './features/settings/index.js';
 import { registerCoreSettingsProviders } from './features/settings/providers/coreSettingsProviders.js';
+import { createStructureService, createStructureDiagnosticsProvider } from './features/structure/index.js';
+import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import {
     startDspAutoActivationController,
     syncDspAutoPresetTrack
 } from './features/dspAutoPreset/index.js';
 
 registerCoreSettingsProviders(settingsRegistry);
+registerThemeSettingsProvider(settingsRegistry, themeService);
+void themeService.initialize();
+
+if (!diagnosticsRegistry.has('structure.source')) {
+    diagnosticsRegistry.register(
+        createStructureDiagnosticsProvider(createStructureService())
+    );
+}
 
 function clampSidebarWidth(width, containerWidth) {
     const availableMaximum = Math.max(
@@ -87,6 +99,9 @@ function AppContent() {
     const [activityActionError, setActivityActionError] = useState('');
     const [activityBarManagerOpen, setActivityBarManagerOpen] = useState(false);
     const [externalToolsSettingsOpen, setExternalToolsSettingsOpen] = useState(false);
+    const [settingsCenterOpen, setSettingsCenterOpen] = useState(false);
+    const [settingsCenterSection, setSettingsCenterSection] = useState('settings');
+    const [spectrumSettingsRequest, setSpectrumSettingsRequest] = useState(0);
     const [settingsBackupOpen, setSettingsBackupOpen] = useState(false);
     const [waveformCacheSettingsOpen, setWaveformCacheSettingsOpen] = useState(false);
     const [waveformCacheActions, setWaveformCacheActions] = useState(null);
@@ -151,6 +166,25 @@ function AppContent() {
 
     const closeExternalToolsSettings = useCallback(() => {
         setExternalToolsSettingsOpen(false);
+    }, []);
+
+    const openSettingsCenter = useCallback((section = 'settings') => {
+        setSettingsCenterSection(section);
+        setSettingsCenterOpen(true);
+    }, []);
+
+    const closeSettingsCenter = useCallback(() => {
+        setSettingsCenterOpen(false);
+    }, []);
+
+    const openSettingsDiagnostics = useCallback(() => {
+        openSettingsCenter('diagnostics');
+    }, [openSettingsCenter]);
+
+    const openSpectrumSettings = useCallback(() => {
+        setSidebarView('library');
+        setSidebarCollapsed(false);
+        setSpectrumSettingsRequest((request) => request + 1);
     }, []);
 
     const openSettingsBackup = useCallback(() => {
@@ -263,7 +297,14 @@ function AppContent() {
     useEffect(() => {
         const handleGlobalShortcut = (event) => {
             if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey)) return;
-            if (event.key.toLocaleLowerCase() !== 'p') return;
+            const key = event.key.toLocaleLowerCase();
+            if (key === ',') {
+                event.preventDefault();
+                setSettingsCenterSection('settings');
+                setSettingsCenterOpen(true);
+                return;
+            }
+            if (key !== 'p') return;
             event.preventDefault();
             setSpotlightOpen(true);
         };
@@ -469,6 +510,10 @@ function AppContent() {
 
     return (
         <div className="app-shell">
+            <CustomTitlebar
+                currentTrackPath={playingTrackPath}
+                playbackState={playbackController.playbackState}
+            />
             <FoobarMenuBar
                 isDemoMode={isDemoMode}
                 contentView={contentView}
@@ -491,8 +536,30 @@ function AppContent() {
                     buttons={activityBarConfig.buttons}
                     actionCatalog={activityBarActionCatalog}
                     onExecuteAction={executeActivityBarAction}
+                    onOpenSettingsCenter={() => openSettingsCenter('settings')}
+                    onOpenDiagnostics={openSettingsDiagnostics}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
+                    onOpenDspAutoPresetManager={openDspAutoPresetManager}
+                    onOpenActivityBarManager={openActivityBarManager}
+                />
+
+                <SettingsCenterDialog
+                    open={settingsCenterOpen}
+                    initialSection={settingsCenterSection}
+                    onClose={closeSettingsCenter}
+                    onOpenActivityBarManager={openActivityBarManager}
+                    onOpenExternalToolsSettings={openExternalToolsSettings}
+                    onOpenWaveformCacheSettings={openWaveformCacheSettings}
+                    onOpenDspAutoPresetManager={openDspAutoPresetManager}
+                    onOpenSettingsBackup={openSettingsBackup}
+                    onOpenYearbook={() => selectSidebarView('yearbook')}
+                    onOpenLibrary={() => {
+                        setSidebarView('library');
+                        setSidebarCollapsed(false);
+                    }}
+                    onOpenSpectrumSettings={openSpectrumSettings}
+                    onOpenMultimediaDiagnostics={openDiagnostics}
                 />
 
                 <ExternalToolsDialog
@@ -547,6 +614,7 @@ function AppContent() {
                     activeView={sidebarView}
                     externalTools={externalToolsConfig}
                     onOpenSettings={openExternalToolsSettings}
+                    spectrumSettingsRequest={spectrumSettingsRequest}
                     playlists={playlists}
                     activePlaylistGuid={activePlaylistGuid}
                     onActivatePlaylist={activateManagedPlaylist}

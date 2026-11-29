@@ -12,6 +12,7 @@ export const DEFAULT_REFACETS_PRESENTATION = Object.freeze({
     showFooter: true,
     yearsCount: true,
     subfoldersCount: true,
+    yearsNavigationMode: 'buttons',
     playlistAccessMode: 'immediate'
 });
 
@@ -46,7 +47,7 @@ export function normalizeRefacetsPresentation(value = {}) {
     const source = getObject(value);
     const presentation = Object.fromEntries(
         Object.entries(DEFAULT_REFACETS_PRESENTATION)
-            .filter(([key]) => key !== 'playlistAccessMode')
+            .filter(([key]) => key !== 'playlistAccessMode' && key !== 'yearsNavigationMode')
             .map(([key, fallback]) => [
                 key,
                 typeof source[key] === 'boolean' ? source[key] : fallback
@@ -55,6 +56,9 @@ export function normalizeRefacetsPresentation(value = {}) {
 
     return {
         ...presentation,
+        yearsNavigationMode: source.yearsNavigationMode === 'scrollbar'
+            ? 'scrollbar'
+            : 'buttons',
         playlistAccessMode: source.playlistAccessMode === 'media-library'
             ? 'media-library'
             : 'immediate'

@@ -16,36 +16,50 @@ function createMemoryStorage(initial = {}) {
     };
 }
 
-test('Los valores predeterminados conservan Python y las rutas heredadas editables', () => {
+test('Los valores predeterminados conservan Python y las rutas de herramientas externas', () => {
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.pythonExecutable, 'pythonw.exe');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.internalBasePath, 'E:\\_Internal');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.recycleBinPath, 'E:\\_Exclude\\l_reallydeleted');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.frameEtudeScript, '');
+    assert.equal(Object.hasOwn(DEFAULT_EXTERNAL_TOOLS_CONFIG, 'structureRepositoryPath'), false);
 });
 
-test('La normalización recorta espacios y conserva valores predeterminados omitidos', () => {
+test('La normalización recorta espacios e ignora el antiguo campo de ruta Structure', () => {
     const config = normalizeExternalToolsConfig({
         pythonExecutable: '  python.exe  ',
-        frameEtudeScript: ' C:\\Tools\\FrameEtude\\frame_etude.pyw '
+        frameEtudeScript: ' C:\\Tools\\FrameEtude\\frame_etude.pyw ',
+        structureRepositoryPath: ' C:\\Legacy\\Structure '
     });
-
     assert.equal(config.pythonExecutable, 'python.exe');
     assert.equal(config.frameEtudeScript, 'C:\\Tools\\FrameEtude\\frame_etude.pyw');
     assert.equal(config.internalBasePath, DEFAULT_EXTERNAL_TOOLS_CONFIG.internalBasePath);
     assert.equal(config.recycleBinPath, DEFAULT_EXTERNAL_TOOLS_CONFIG.recycleBinPath);
+    assert.equal(Object.hasOwn(config, 'structureRepositoryPath'), false);
 });
 
 test('Guarda y carga la configuración externa bajo una clave versionada', () => {
     const storage = createMemoryStorage();
     const saved = saveExternalToolsConfig({
         ...DEFAULT_EXTERNAL_TOOLS_CONFIG,
-        catchEtudeScript: 'C:\\Tools\\CatchEtude\\catchetude.pyw'
+        catchEtudeScript: 'C:\\Tools\\CatchEtude\\catchetude.pyw',
+        structureRepositoryPath: 'D:\\Repos\\AnuarySignature\\Structure'
     }, storage);
     const loaded = loadExternalToolsConfig(storage);
-
     assert.equal(storage.getItem(EXTERNAL_TOOLS_STORAGE_KEY) !== null, true);
     assert.deepEqual(loaded, saved);
     assert.equal(loaded.catchEtudeScript, 'C:\\Tools\\CatchEtude\\catchetude.pyw');
+    assert.equal(Object.hasOwn(loaded, 'structureRepositoryPath'), false);
+});
+
+test('Las configuraciones anteriores descartan el campo de infraestructura retirado', () => {
+    const storage = createMemoryStorage({
+        [EXTERNAL_TOOLS_STORAGE_KEY]: JSON.stringify({
+            pythonExecutable: 'pythonw.exe',
+            internalBasePath: 'E:\\_Internal',
+            structureRepositoryPath: 'D:\\Legacy\\Structure'
+        })
+    });
+    assert.equal(Object.hasOwn(loadExternalToolsConfig(storage), 'structureRepositoryPath'), false);
 });
 
 test('Ignora JSON inválido y vuelve a los valores predeterminados', () => {

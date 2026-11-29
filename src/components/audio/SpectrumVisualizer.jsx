@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../../services/fooSdk.js';
+import { themeService } from '../../features/theme/index.js';
 import {
     DEFAULT_SPECTRUM_SETTINGS,
     SPECTRUM_BAND_OPTIONS as BAND_OPTIONS,
     SPECTRUM_FFT_OPTIONS as FFT_OPTIONS,
     SPECTRUM_FPS_OPTIONS as FPS_OPTIONS,
     normalizeSpectrumSettings,
+    resolveSpectrumAppearance,
     readSpectrumSettings,
     writeSpectrumSettings
 } from '../../features/spectrum/spectrumSettings.js';
@@ -56,7 +58,7 @@ function drawSeries(context, values, x, y, width, height) {
     });
 }
 
-function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS) {
+function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS, themeTokens = {}) {
     if (!canvas) return;
     const bounds = canvas.getBoundingClientRect();
     if (bounds.width <= 0 || bounds.height <= 0) return;
@@ -71,12 +73,14 @@ function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS) {
     if (!context) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, bounds.width, bounds.height);
-    context.fillStyle = settings.backgroundColor;
+    const appearance = resolveSpectrumAppearance(settings, themeTokens);
+
+    context.fillStyle = appearance.backgroundColor;
     context.fillRect(0, 0, bounds.width, bounds.height);
     const gradient = context.createLinearGradient(0, bounds.height, 0, 0);
-    gradient.addColorStop(0, settings.barColorStart);
-    gradient.addColorStop(0.65, settings.barColorMid);
-    gradient.addColorStop(1, settings.barColorEnd);
+    gradient.addColorStop(0, appearance.barColorStart);
+    gradient.addColorStop(0.65, appearance.barColorMid);
+    gradient.addColorStop(1, appearance.barColorEnd);
     context.fillStyle = gradient;
 
     if (frame && !Array.isArray(frame) && Array.isArray(frame.left) && Array.isArray(frame.right)) {
@@ -119,7 +123,7 @@ function NumberField({ label, value, min, max, onChange }) {
     );
 }
 
-export default function SpectrumVisualizer({ visible = true }) {
+export default function SpectrumVisualizer({ visible = true, settingsRequest = 0 }) {
     // Subscribe on first show and preserve the stream across later hide/show cycles.
     const [hasBeenVisible, setHasBeenVisible] = useState(visible);
 
@@ -134,6 +138,7 @@ export default function SpectrumVisualizer({ visible = true }) {
     const currentRef = useRef([]);
     const receivedRef = useRef(false);
     const fallbackMessageRef = useRef('');
+    const themeTokensRef = useRef(themeService.getSnapshot().activeTheme?.tokens || {});
 
     const [settings, setSettings] = useState(readSpectrumSettings);
     const [draft, setDraft] = useState(settings);
@@ -144,8 +149,18 @@ export default function SpectrumVisualizer({ visible = true }) {
     settingsRef.current = settings;
 
     const redraw = useCallback(() => {
-        drawBars(canvasRef.current, currentRef.current, settingsRef.current || DEFAULT_SPECTRUM_SETTINGS);
+        drawBars(
+            canvasRef.current,
+            currentRef.current,
+            settingsRef.current || DEFAULT_SPECTRUM_SETTINGS,
+            themeTokensRef.current
+        );
     }, []);
+
+    useEffect(() => themeService.subscribe((snapshot) => {
+        themeTokensRef.current = snapshot.activeTheme?.tokens || {};
+        if (settingsRef.current?.syncThemeColors) redraw();
+    }), [redraw]);
 
     const receiveFrame = useCallback((frame) => {
         const currentSettings = settingsRef.current || DEFAULT_SPECTRUM_SETTINGS;
@@ -315,6 +330,10 @@ export default function SpectrumVisualizer({ visible = true }) {
         setMenu(null);
         setDialogOpen(true);
     }
+
+    useEffect(() => {
+        if (settingsRequest > 0) openSettings();
+    }, [settingsRequest]);
 
     function updateDraft(field, value) {
         setDraft((current) => ({ ...current, [field]: value }));
@@ -493,21 +512,32 @@ export default function SpectrumVisualizer({ visible = true }) {
                     <section className="spectrum-settings-section">
                         <strong>Presentación</strong>
                         <div className="spectrum-settings-grid">
+                            <label className="spectrum-check-field spectrum-theme-sync-field">
+                                <input
+                                    type="checkbox"
+                                    checked={draft.syncThemeColors}
+                                    onChange={(event) => updateDraft('syncThemeColors', event.target.checked)}
+                                />
+                                <span>
+                                    Sincronizar colores con el tema global de CrayonShell
+                                    <small>Usa el fondo y los colores de acento del tema activo. Puedes desactivarlo para personalizar Spectrum.</small>
+                                </span>
+                            </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Fondo del visualizador</span>
-                                <input type="color" value={draft.backgroundColor} onChange={(event) => updateDraft('backgroundColor', event.target.value)} />
+                                <input type="color" value={draft.backgroundColor} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('backgroundColor', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Color inferior de barras</span>
-                                <input type="color" value={draft.barColorStart} onChange={(event) => updateDraft('barColorStart', event.target.value)} />
+                                <input type="color" value={draft.barColorStart} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('barColorStart', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Color medio de barras</span>
-                                <input type="color" value={draft.barColorMid} onChange={(event) => updateDraft('barColorMid', event.target.value)} />
+                                <input type="color" value={draft.barColorMid} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('barColorMid', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Color superior de barras</span>
-                                <input type="color" value={draft.barColorEnd} onChange={(event) => updateDraft('barColorEnd', event.target.value)} />
+                                <input type="color" value={draft.barColorEnd} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('barColorEnd', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-range-field">
                                 <span>
