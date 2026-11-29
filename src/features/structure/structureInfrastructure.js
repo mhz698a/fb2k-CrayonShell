@@ -230,4 +230,21 @@ export function resolveStructureFolderMarker(folderName) {
     return marker ? { ...marker } : null;
 }
 
+/**
+ * Reads the legacy classification markers from folder names in a media path.
+ * The final segment is treated as the media file, not as a folder.
+ */
+export function resolveStructureFolderMarkersFromPath(filePath) {
+    const normalizedPath = normalizeWindowsPath(filePath);
+    if (!normalizedPath) return [];
+
+    const segments = normalizedPath.split('\\').filter(Boolean);
+    const folderSegments = segments.length > 1 ? segments.slice(0, -1) : segments;
+
+    return folderSegments.flatMap((folderName, depth) => {
+        const marker = resolveStructureFolderMarker(folderName);
+        return marker ? [{ ...marker, folderName, depth }] : [];
+    });
+}
+
 export const STRUCTURE_FOLDER_MARKERS = FOLDER_MARKERS;
