@@ -56,12 +56,6 @@ const FIELDS = [
         description: 'Ruta que abre la opción Open Recycle Bin del menú NumHand.',
         placeholder: 'E:\\_Exclude\\l_reallydeleted'
     },
-    {
-        key: 'structureRepositoryPath',
-        label: 'Repositorio AnuarySignature-Structure',
-        description: 'Ruta a la raíz que contiene __structure__. Importante: %profile% apunta al perfil de foobar2000, no a C:\\Users. La lectura de AppData\\Local requiere que foo_ui_webview2 permita esa ubicación.',
-        placeholder: 'C:\\Users\\<usuario>\\AppData\\Local\\AnuarySignature\\Structure'
-    }
 ];
 
 export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
