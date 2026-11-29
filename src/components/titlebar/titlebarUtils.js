@@ -21,20 +21,43 @@ export function getPhysicalTitlebarHeight(devicePixelRatio = 1) {
     );
 }
 
-export function getTitlebarStructureLabel(resolution) {
-    if (!resolution || typeof resolution !== 'object') return '';
+const TITLEBAR_MARKER_SCOPE_LABELS = Object.freeze({
+    base: 'Base',
+    domainbase: 'Dominio',
+    superdomainbase: 'Superdominio'
+});
 
-    const domain = typeof resolution.domain === 'string' ? resolution.domain.trim() : '';
-    const superdomain = typeof resolution.superdomain === 'string'
-        ? resolution.superdomain.trim()
-        : '';
-    const year = Number.isInteger(resolution.year) ? String(resolution.year) : '';
+const TITLEBAR_MARKER_KIND_LABELS = Object.freeze({
+    registrytheme: 'Registro + tema',
+    registry: 'Registro',
+    theme: 'Tema'
+});
 
-    return [domain, superdomain, year].filter(Boolean).join(' · ');
+export function getTitlebarFolderMarkerLabel(marker) {
+    const type = typeof marker?.type === 'string' ? marker.type : '';
+    const [scope, kind] = type.split('.', 2);
+    const scopeLabel = TITLEBAR_MARKER_SCOPE_LABELS[scope];
+    const kindLabel = TITLEBAR_MARKER_KIND_LABELS[kind];
+
+    if (scopeLabel && kindLabel) return scopeLabel + ': ' + kindLabel;
+    return type;
 }
 
-export function getTitlebarWindowCaption(resolution) {
-    const label = getTitlebarStructureLabel(resolution);
+export function getTitlebarStructureLabel(resolution, folderMarkers = []) {
+    const domain = typeof resolution?.domain === 'string' ? resolution.domain.trim() : '';
+    const superdomain = typeof resolution?.superdomain === 'string'
+        ? resolution.superdomain.trim()
+        : '';
+    const year = Number.isInteger(resolution?.year) ? String(resolution.year) : '';
+    const markerLabels = (Array.isArray(folderMarkers) ? folderMarkers : [])
+        .map(getTitlebarFolderMarkerLabel)
+        .filter(Boolean);
+
+    return [domain, superdomain, year, ...markerLabels].filter(Boolean).join(' · ');
+}
+
+export function getTitlebarWindowCaption(resolution, folderMarkers = []) {
+    const label = getTitlebarStructureLabel(resolution, folderMarkers);
     return label ? 'CrayonShell — ' + label : 'CrayonShell';
 }
 
