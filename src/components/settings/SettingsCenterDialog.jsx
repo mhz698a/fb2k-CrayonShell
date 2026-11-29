@@ -27,8 +27,8 @@ const MODULE_ACTIONS = Object.freeze({
         callback: 'onOpenLibrary'
     },
     spectrum: {
-        label: 'Abrir panel',
-        callback: 'onOpenLibrary'
+        label: 'Configurar',
+        callback: 'onOpenSpectrumSettings'
     },
     'waveform.cache': {
         label: 'Administrar',
@@ -86,6 +86,7 @@ export default function SettingsCenterDialog({
     onOpenSettingsBackup,
     onOpenYearbook,
     onOpenLibrary,
+    onOpenSpectrumSettings,
     onOpenMultimediaDiagnostics
 }) {
     const dialogRef = useRef(null);
@@ -159,7 +160,8 @@ export default function SettingsCenterDialog({
             onOpenWaveformCacheSettings,
             onOpenDspAutoPresetManager,
             onOpenYearbook,
-            onOpenLibrary
+            onOpenLibrary,
+            onOpenSpectrumSettings
         }[action.callback]);
     }
 
