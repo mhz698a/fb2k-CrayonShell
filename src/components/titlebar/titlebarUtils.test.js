@@ -101,14 +101,16 @@ test('prefiere el nombre del archivo aunque exista una etiqueta TITLE', () => {
 
 
 test('mantiene todo el caption en una sola línea', () => {
-    assert.equal(getTitlebarWindowCaption({
+    const caption = getTitlebarWindowCaption({
         playbackState: 'playing',
         track: { path: 'C:\\\\Music\\\\single-line.flac' },
         resolution: {
-            domain: 'domain\\nsubdomain',
+            domain: 'domain\nsubdomain',
             superdomain: 'superdomain'
         }
-    }), 'single-line · domain subdomain · superdomain');
+    });
+    assert.equal(caption, 'single-line · domain subdomain · superdomain');
+    assert.doesNotMatch(caption, /[\\r\\n]/);
 });
 
 test('identifica videos únicamente por las extensiones heredadas MP4 y MKV', () => {
