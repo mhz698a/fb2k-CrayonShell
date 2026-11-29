@@ -81,16 +81,16 @@ export default function CustomTitlebar({
         function restoreNativeWindowShell() {
             if (restorePromise) return restorePromise;
             const state = nativeStateRef.current;
-            if (!state.sdk?.window || !state.framelessApplied) return Promise.resolve();
+            if (!state.sdk?.ui || !state.framelessApplied) return Promise.resolve();
 
             state.framelessApplied = false;
             restorePromise = (async () => {
                 try {
-                    await state.sdk.window.setMaximizeButtonRegion();
+                    await state.sdk.ui.setMaximizeButtonRegion();
                     if (state.originalTitlebarHeight != null) {
-                        await state.sdk.window.setTitlebarHeight(state.originalTitlebarHeight);
+                        await state.sdk.ui.setTitlebarHeight(state.originalTitlebarHeight);
                     }
-                    await state.sdk.window.setFrameless(false);
+                    await state.sdk.ui.setFrameless(false);
                 } catch (error) {
                     console.warn('[CustomTitlebar] No se pudo restaurar el marco nativo.', error);
                 }
@@ -101,12 +101,12 @@ export default function CustomTitlebar({
         async function initializeWindowShell() {
             try {
                 sdk = getFooSdk();
-                if (typeof sdk.window?.getMode !== 'function') {
-                    throw new Error('El SDK no expone window.getMode().');
+                if (typeof sdk.ui?.getMode !== 'function') {
+                    throw new Error('El SDK no expone fb.ui.getMode().');
                 }
 
                 const mode = assertWindowSuccess(
-                    await sdk.window.getMode(),
+                    await sdk.ui.getMode(),
                     'window.getMode'
                 );
 
@@ -119,15 +119,15 @@ export default function CustomTitlebar({
                     return;
                 }
 
-                if (typeof sdk.window.setFrameless !== 'function'
-                    || typeof sdk.window.setTitlebarHeight !== 'function'
-                    || typeof sdk.window.setMaximizeButtonRegion !== 'function') {
-                    throw new Error('El SDK no dispone de todas las APIs de Custom Titlebar.');
+                if (typeof sdk.ui.setFrameless !== 'function'
+                    || typeof sdk.ui.setTitlebarHeight !== 'function'
+                    || typeof sdk.ui.setMaximizeButtonRegion !== 'function') {
+                    throw new Error('El SDK no dispone de todas las APIs de ventana en fb.ui.');
                 }
 
                 let originalHeight = null;
-                if (typeof sdk.window.getTitlebarHeight === 'function') {
-                    const original = await sdk.window.getTitlebarHeight();
+                if (typeof sdk.ui.getTitlebarHeight === 'function') {
+                    const original = await sdk.ui.getTitlebarHeight();
                     if (original?.success !== false && Number.isFinite(original?.height)) {
                         originalHeight = original.height;
                     }
@@ -140,7 +140,7 @@ export default function CustomTitlebar({
                 nativeStateRef.current.framelessApplied = true;
 
                 assertWindowSuccess(
-                    await sdk.window.setFrameless(true),
+                    await sdk.ui.setFrameless(true),
                     'window.setFrameless'
                 );
                 if (!active) {
@@ -149,7 +149,7 @@ export default function CustomTitlebar({
                 }
 
                 assertWindowSuccess(
-                    await sdk.window.setTitlebarHeight(
+                    await sdk.ui.setTitlebarHeight(
                         getPhysicalTitlebarHeight(window.devicePixelRatio)
                     ),
                     'window.setTitlebarHeight'
@@ -159,9 +159,9 @@ export default function CustomTitlebar({
                     return;
                 }
 
-                const initialState = typeof sdk.window.getState === 'function'
-                    ? await sdk.window.getState()
-                    : await sdk.window.getTitlebarInfo();
+                const initialState = typeof sdk.ui.getState === 'function'
+                    ? await sdk.ui.getState()
+                    : await sdk.ui.getTitlebarInfo();
                 assertWindowSuccess(initialState, 'window.getState');
 
                 if (!active) {
@@ -234,8 +234,8 @@ export default function CustomTitlebar({
     );
 
     useEffect(() => {
-        if (!visible || !windowSdk?.window?.setTitle) return;
-        void windowSdk.window.setTitle(getTitlebarWindowCaption(structureResolution))
+        if (!visible || !windowSdk?.ui?.setTitle) return;
+        void windowSdk.ui.setTitle(getTitlebarWindowCaption(structureResolution))
             .then((response) => {
                 if (response?.success === false) {
                     console.warn('[CustomTitlebar] No se pudo actualizar el título nativo.', response.error);
@@ -248,12 +248,12 @@ export default function CustomTitlebar({
 
     const reportMaximizeButtonRegion = useCallback(() => {
         const button = maximizeButtonRef.current;
-        if (!visible || fullscreen || !button || !windowSdk?.window?.setMaximizeButtonRegion) return;
+        if (!visible || fullscreen || !button || !windowSdk?.ui?.setMaximizeButtonRegion) return;
 
         const bounds = button.getBoundingClientRect();
         if (bounds.width <= 0 || bounds.height <= 0) return;
 
-        void windowSdk.window.setMaximizeButtonRegion({
+        void windowSdk.ui.setMaximizeButtonRegion({
             x: bounds.left,
             y: bounds.top,
             width: bounds.width,
@@ -284,10 +284,10 @@ export default function CustomTitlebar({
     }, [reportMaximizeButtonRegion]);
 
     useEffect(() => {
-        if (!visible || !windowSdk?.window?.setTitlebarHeight) return undefined;
+        if (!visible || !windowSdk?.ui?.setTitlebarHeight) return undefined;
 
         const updatePhysicalTitlebarHeight = () => {
-            void windowSdk.window.setTitlebarHeight(
+            void windowSdk.ui.setTitlebarHeight(
                 getPhysicalTitlebarHeight(window.devicePixelRatio)
             ).then((response) => {
                 if (response?.success === false) {
@@ -304,7 +304,7 @@ export default function CustomTitlebar({
 
     const minimizeWindow = useCallback(async () => {
         try {
-            assertWindowSuccess(await windowSdk?.window?.minimize(), 'window.minimize');
+            assertWindowSuccess(await windowSdk?.ui?.minimize(), 'window.minimize');
         } catch (error) {
             console.error('[CustomTitlebar] No se pudo minimizar la ventana.', error);
         }
@@ -313,7 +313,7 @@ export default function CustomTitlebar({
     const toggleMaximizeWindow = useCallback(async () => {
         try {
             const response = assertWindowSuccess(
-                await windowSdk?.window?.toggleMaximize(),
+                await windowSdk?.ui?.toggleMaximize(),
                 'window.toggleMaximize'
             );
             if (typeof response.maximized === 'boolean') setMaximized(response.maximized);
@@ -324,7 +324,7 @@ export default function CustomTitlebar({
 
     const closeWindow = useCallback(async () => {
         try {
-            assertWindowSuccess(await windowSdk?.window?.close(), 'window.close');
+            assertWindowSuccess(await windowSdk?.ui?.close(), 'window.close');
         } catch (error) {
             console.error('[CustomTitlebar] No se pudo cerrar la ventana.', error);
         }
