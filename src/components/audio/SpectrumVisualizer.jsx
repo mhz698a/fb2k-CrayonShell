@@ -123,7 +123,7 @@ function NumberField({ label, value, min, max, onChange }) {
     );
 }
 
-export default function SpectrumVisualizer({ visible = true }) {
+export default function SpectrumVisualizer({ visible = true, settingsRequest = 0 }) {
     // Subscribe on first show and preserve the stream across later hide/show cycles.
     const [hasBeenVisible, setHasBeenVisible] = useState(visible);
 
@@ -330,6 +330,10 @@ export default function SpectrumVisualizer({ visible = true }) {
         setMenu(null);
         setDialogOpen(true);
     }
+
+    useEffect(() => {
+        if (settingsRequest > 0) openSettings();
+    }, [settingsRequest]);
 
     function updateDraft(field, value) {
         setDraft((current) => ({ ...current, [field]: value }));
