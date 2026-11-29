@@ -244,7 +244,6 @@ export default function CustomTitlebar({
     const titlebarTrack = useMemo(
         () => currentTrack || (currentTrackPath ? { path: currentTrackPath } : null),
         [
-            currentTrack?.title,
             currentTrack?.absolutePath,
             currentTrack?.path,
             currentTrackPath

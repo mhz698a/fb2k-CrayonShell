@@ -5766,6 +5766,7 @@ button.play-btn {
 .crayonshell-titlebar-brand .crayonshell-titlebar-caption {
     flex: 1 1 auto;
     min-width: 0;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }

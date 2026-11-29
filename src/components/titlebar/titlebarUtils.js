@@ -22,7 +22,9 @@ export function getPhysicalTitlebarHeight(devicePixelRatio = 1) {
 }
 
 function cleanCaptionPart(value) {
-    return typeof value === 'string' ? value.trim() : '';
+    return typeof value === 'string'
+        ? value.replace(/[\r\n\t]+/g, ' ').trim()
+        : '';
 }
 
 function getTrackPath(track) {
@@ -39,12 +41,10 @@ function getFilenameWithoutExtension(path) {
 }
 
 /**
- * Uses the canonical TITLE tag and falls back to the media filename when it
- * is untagged, matching the legacy titlebar's filename fallback.
+ * Returns the media filename without its extension, matching foobar2000's
+ * legacy %filename% field. The TITLE metadata tag is intentionally ignored.
  */
-export function getTitlebarTrackTitle(track) {
-    const title = cleanCaptionPart(track?.title);
-    if (title) return title;
+export function getTitlebarTrackFilename(track) {
     return getFilenameWithoutExtension(getTrackPath(track));
 }
 
@@ -55,7 +55,7 @@ export function isTitlebarVideoTrack(track) {
 
 /**
  * Stopped always returns the product name. During Playing and Paused, the
- * caption follows the legacy order: year, song, optional video marker,
+ * caption follows the legacy order: year, filename, optional video marker,
  * domain and superdomain.
  */
 export function getTitlebarWindowCaption({
@@ -73,13 +73,13 @@ export function getTitlebarWindowCaption({
         : Number.isInteger(resolution?.year)
             ? resolution.year
             : null;
-    const title = getTitlebarTrackTitle(track);
+    const filename = getTitlebarTrackFilename(track);
     const domain = cleanCaptionPart(resolution?.domain);
     const superdomain = cleanCaptionPart(resolution?.superdomain);
 
     const parts = [
         resolvedYear === null ? '' : String(resolvedYear),
-        title,
+        filename,
         isTitlebarVideoTrack(track) ? '[Video]' : '',
         domain,
         superdomain

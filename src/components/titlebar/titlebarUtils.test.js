@@ -5,7 +5,7 @@ import {
     CUSTOM_TITLEBAR_MAX_HEIGHT_PHYSICAL,
     CUSTOM_TITLEBAR_MIN_HEIGHT_PHYSICAL,
     getPhysicalTitlebarHeight,
-    getTitlebarTrackTitle,
+    getTitlebarTrackFilename,
     getTitlebarWindowCaption,
     isStandaloneWindowMode,
     isTitlebarVideoTrack,
@@ -54,9 +54,9 @@ test('Stopped siempre restaura el caption del producto', () => {
     assert.equal(getTitlebarWindowCaption({ playbackState: 'playing' }), 'CrayonShell');
 });
 
-test('Playing y Paused muestran año, título, dominio y superdominio', () => {
+test('Playing y Paused muestran año, nombre de archivo, dominio y superdominio en una sola línea', () => {
     const track = {
-        title: 'Northern Lights',
+        title: 'TITLE tag que debe ignorarse',
         artist: 'Example Artist',
         absolutePath: 'E:\\\\_Internal\\\\2026\\\\Album\\\\northern-lights.flac'
     };
@@ -65,7 +65,7 @@ test('Playing y Paused muestran año, título, dominio y superdominio', () => {
         domain: 'manifiesto_de_dorothy',
         superdomain: 'redimere_de_dorothy'
     };
-    const expected = '2026 · Northern Lights · manifiesto_de_dorothy · redimere_de_dorothy';
+    const expected = '2026 · northern-lights · manifiesto_de_dorothy · redimere_de_dorothy';
 
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
@@ -87,16 +87,28 @@ test('el año y los dominios se muestran solo cuando están disponibles', () => 
         track: { title: 'Untitled', path: 'D:\\\\Music\\\\track.flac' },
         year: 2024,
         resolution: null
-    }), '2024 · Untitled');
+    }), '2024 · track');
 });
 
-test('usa el nombre del archivo cuando la pista no tiene etiqueta TITLE', () => {
-    const track = { title: '', absolutePath: 'E:\\\\Music\\\\song-file.mkv' };
-    assert.equal(getTitlebarTrackTitle(track), 'song-file');
+test('prefiere el nombre del archivo aunque exista una etiqueta TITLE', () => {
+    const track = { title: 'Etiqueta TITLE incorrecta', absolutePath: 'E:\\\\Music\\\\song-file.mkv' };
+    assert.equal(getTitlebarTrackFilename(track), 'song-file');
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
         track
     }), 'song-file · [Video]');
+});
+
+
+test('mantiene todo el caption en una sola línea', () => {
+    assert.equal(getTitlebarWindowCaption({
+        playbackState: 'playing',
+        track: { path: 'C:\\\\Music\\\\single-line.flac' },
+        resolution: {
+            domain: 'domain\\nsubdomain',
+            superdomain: 'superdomain'
+        }
+    }), 'single-line · domain subdomain · superdomain');
 });
 
 test('identifica videos únicamente por las extensiones heredadas MP4 y MKV', () => {
