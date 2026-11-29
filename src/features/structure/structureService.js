@@ -18,7 +18,7 @@ export function getStructureSourcePaths(repositoryPath) {
         throw new TypeError('Configura la ruta del repositorio AnuarySignature-Structure en Herramientas externas.');
     }
 
-    const absoluteRoot = /^[a-z]:\\/i.test(root) || /^\\\\[^\\]+\\[^\\]+/.test(root);
+    const absoluteRoot = /^[a-z]:\\/i.test(root) || /^\\\\[^\\]+\\[^\\]+/.test(root) || /^%profile%(?:\\\\|$)/i.test(root);
     if (!absoluteRoot) {
         throw new TypeError('La ruta de AnuarySignature-Structure debe ser una ruta absoluta de Windows.');
     }

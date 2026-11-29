@@ -176,6 +176,15 @@ test('normaliza la ruta de Structure y apunta únicamente a infrastructure.json'
     assert.deepEqual(paths, {
         infrastructure: root + '\\__structure__\\infrastructure.json'
     });
+    const profileRoot = String.raw`%profile%\AppData\Local\AnuarySignature\Structure`;
+    assert.equal(
+        normalizeStructureRepositoryPath(' %profile%/AppData/Local/AnuarySignature/Structure/ '),
+        profileRoot
+    );
+    assert.deepEqual(getStructureSourcePaths(profileRoot), {
+        infrastructure: profileRoot + String.raw`\__structure__\infrastructure.json`
+    });
+    assert.throws(() => getStructureSourcePaths('%APPDATA%\\AnuarySignature\\Structure'), /absoluta/);
     assert.throws(() => getStructureSourcePaths('relative\\Structure'), /absoluta/);
 });
 
@@ -348,5 +357,6 @@ test('Structure diagnostics show the attempted path and access hint on initial d
     assert.equal(snapshot.repositoryPath, root);
     assert.equal(snapshot.sourcePath, paths.infrastructure);
     assert.equal(snapshot.errorCode, 'PERMISSION_DENIED');
-    assert.match(snapshot.accessHint, /Mueve el checkout a una unidad de datos/);
+    assert.match(snapshot.accessHint, /%profile%/);
+    assert.doesNotMatch(snapshot.accessHint, /Mueve el checkout/);
 });

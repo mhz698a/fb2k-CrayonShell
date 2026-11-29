@@ -26,9 +26,9 @@ export function createStructureDiagnosticsProvider(structureService) {
             const error = result.error || status.error || null;
             const errorCode = result.code || status.errorCode || null;
             const accessHint = /system drive path not in whitelist/i.test(error || '')
-                ? 'foo_ui_webview2 rechazó la ruta del disco del sistema. Mueve el checkout a una unidad de datos (por ejemplo E:) o a una carpeta permitida por el host y actualiza la ruta en Herramientas externas.'
+                ? 'El Bridge rechazó el acceso a una ruta del disco del sistema. Usa una variable expandible admitida por foo_ui_webview2, por ejemplo %profile%\\AppData\\Local\\AnuarySignature\\Structure, y comprueba que el host permita leer la ruta resultante.'
                 : errorCode === 'PERMISSION_DENIED'
-                    ? 'El Bridge de foo_ui_webview2 rechazó la ruta por su política de acceso. Comprueba la ubicación configurada.'
+                    ? 'El Bridge de foo_ui_webview2 rechazó la lectura. Comprueba que la ruta configurada sea expandible por el host y que su política permita acceder al archivo.'
                     : null;
 
             return Object.freeze({
