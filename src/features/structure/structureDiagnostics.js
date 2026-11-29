@@ -11,7 +11,7 @@ export function createStructureDiagnosticsProvider(structureService) {
     return Object.freeze({
         id: STRUCTURE_DIAGNOSTIC_ID,
         label: 'AnuarySignature-Structure',
-        description: 'Estado de lectura de infrastructure.json y resolución de dominios.',
+        description: 'Estado de lectura de la copia local de infrastructure.json publicada por AnuarySignature.',
         category: 'integrations',
         order: 20,
         async readDiagnostics() {
@@ -25,15 +25,11 @@ export function createStructureDiagnosticsProvider(structureService) {
             );
             const error = result.error || status.error || null;
             const errorCode = result.code || status.errorCode || null;
-            const attemptedRepositoryPath = status.repositoryPath || '';
-            const usesFoobarProfileMacro = /^%profile%(?:\\|$)/i.test(attemptedRepositoryPath);
-            const accessHint = errorCode === 'NOT_FOUND' && usesFoobarProfileMacro
-                ? '%profile% se expande a la carpeta de perfil de foobar2000, no a C:\\Users\\<usuario>\\AppData. Por eso no encuentra AnuarySignature-Structure en esa ubicación.'
-                : /system drive path not in whitelist/i.test(error || '')
-                    ? 'foo_ui_webview2 rechazó la ruta de AppData\\Local por su política de lectura. La ruta debe estar permitida por el componente; cambiarla a %profile% no apunta al perfil de Windows.'
-                    : errorCode === 'PERMISSION_DENIED'
-                        ? 'El Bridge de foo_ui_webview2 rechazó la lectura. La política Read debe permitir explícitamente la carpeta configurada.'
-                        : null;
+            const accessHint = errorCode === 'NOT_FOUND'
+                ? 'No se encontró la copia local. En AnuarySignature ejecuta Ajustes → Actualizar infraestructura para CrayonShell y comprueba que la ruta asignada apunte a la carpeta CrayonShell del perfil de foobar2000.'
+                : errorCode === 'PERMISSION_DENIED'
+                    ? 'El Bridge de foo_ui_webview2 rechazó la lectura. Comprueba que el perfil de foobar2000 permita leer %profile%\\CrayonShell\\data\\infrastructure.json.'
+                    : null;
 
             return Object.freeze({
                 status: result.success
@@ -43,7 +39,6 @@ export function createStructureDiagnosticsProvider(structureService) {
                         : 'unavailable',
                 loaded: Boolean(snapshot),
                 stale: result.stale,
-                repositoryPath: status.repositoryPath || snapshot?.repositoryPath || null,
                 sourcePath: status.sourcePath || snapshot?.sourcePath || null,
                 loadedAt: snapshot?.loadedAt || null,
                 superdomainCount: superdomains.length,

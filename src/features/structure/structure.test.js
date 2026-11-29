@@ -11,8 +11,7 @@ import {
 } from './structureInfrastructure.js';
 import {
     createStructureService,
-    getStructureSourcePaths,
-    normalizeStructureRepositoryPath
+    getStructureSourcePaths
 } from './structureService.js';
 import {
     createStructureDiagnosticsProvider,
@@ -52,8 +51,7 @@ const infrastructureFixture = [
     }
 ];
 
-const root = 'E:\\_Internal\\AnuarySignature-Structure';
-const paths = getStructureSourcePaths(root);
+const paths = getStructureSourcePaths();
 
 
 function createSdk(overrides = {}) {
@@ -164,33 +162,16 @@ test('resuelve dominio y superdominio a partir de una ruta de Yearbook', () => {
     assert.equal(resolveStructurePath(normalized, 'E:\\Music\\song.flac', 'E:\\_Internal'), null);
 });
 
-test('normaliza la ruta de Structure y apunta únicamente a infrastructure.json', () => {
+test('usa la copia local de infrastructure.json dentro del perfil de foobar2000', () => {
     assert.equal(
-        normalizeStructureRepositoryPath('  C:/Data/Structure/  '),
-        'C:\\Data\\Structure'
+        paths.infrastructure,
+        '%profile%\\CrayonShell\\data\\infrastructure.json'
     );
-    assert.equal(
-        normalizeStructureRepositoryPath('E:\\'),
-        'E:\\'
-    );
-    assert.deepEqual(paths, {
-        infrastructure: root + '\\__structure__\\infrastructure.json'
-    });
-    const profileRoot = String.raw`%profile%\AppData\Local\AnuarySignature\Structure`;
-    assert.equal(
-        normalizeStructureRepositoryPath(' %profile%/AppData/Local/AnuarySignature/Structure/ '),
-        profileRoot
-    );
-    assert.deepEqual(getStructureSourcePaths(profileRoot), {
-        infrastructure: profileRoot + String.raw`\__structure__\infrastructure.json`
-    });
-    assert.throws(() => getStructureSourcePaths('%APPDATA%\\AnuarySignature\\Structure'), /absoluta/);
-    assert.throws(() => getStructureSourcePaths('relative\\Structure'), /absoluta/);
+    assert.deepEqual(getStructureSourcePaths(), paths);
 });
-
 test('carga snapshot y resuelve desde datos actuales sin depender de GitHub', async () => {
     const service = createStructureService({
-        getRepositoryPath: () => root,
+        getSourcePath: () => paths.infrastructure,
         getSdk: () => createSdk(),
         now: () => new Date('2026-11-28T12:00:00.000Z')
     });
@@ -206,7 +187,7 @@ test('carga snapshot y resuelve desde datos actuales sin depender de GitHub', as
 test('mantiene el último snapshot válido ante una ruta inaccesible o un JSON inválido', async () => {
     let sdk = createSdk();
     const service = createStructureService({
-        getRepositoryPath: () => root,
+        getSourcePath: () => paths.infrastructure,
         getSdk: () => sdk
     });
 
@@ -237,7 +218,7 @@ test('mantiene el último snapshot válido ante una ruta inaccesible o un JSON i
 
 test('conserva la ruta que intentó leer aunque el primer acceso sea denegado', async () => {
     const service = createStructureService({
-        getRepositoryPath: () => root,
+        getSourcePath: () => paths.infrastructure,
         getSdk: () => ({
             file: {
                 async read() {
@@ -256,7 +237,6 @@ test('conserva la ruta que intentó leer aunque el primer acceso sea denegado', 
 
     assert.equal(result.success, false);
     assert.equal(result.code, 'PERMISSION_DENIED');
-    assert.equal(status.repositoryPath, root);
     assert.equal(status.sourcePath, paths.infrastructure);
     assert.equal(status.errorCode, 'PERMISSION_DENIED');
 });
@@ -264,7 +244,7 @@ test('conserva la ruta que intentó leer aunque el primer acceso sea denegado', 
 test('no intenta leer ni evaluar foo_ui_cui_titlebar.txt', async () => {
     const requestedPaths = [];
     const service = createStructureService({
-        getRepositoryPath: () => root,
+        getSourcePath: () => paths.infrastructure,
         getSdk: () => ({
             file: {
                 async read(path) {
@@ -294,7 +274,6 @@ test('Structure diagnostics report stale data without discarding the last valid 
         },
         getSnapshot() {
             return {
-                repositoryPath: root,
                 sourcePath: paths.infrastructure,
                 loadedAt: '2026-11-28T12:00:00.000Z',
                 infrastructure: {
@@ -342,7 +321,6 @@ test('Structure diagnostics show the attempted path and access hint on initial d
             return {
                 loaded: false,
                 stale: false,
-                repositoryPath: root,
                 sourcePath: paths.infrastructure,
                 lastAttemptAt: '2026-11-29T05:47:11.838Z',
                 errorCode: 'PERMISSION_DENIED',
@@ -360,8 +338,7 @@ test('Structure diagnostics show the attempted path and access hint on initial d
     assert.match(snapshot.accessHint, /%profile%/);
     assert.doesNotMatch(snapshot.accessHint, /Mueve el checkout/);
 });
-test('Structure diagnostics explican que %profile% apunta al perfil de foobar2000', async () => {
-    const profileRoot = String.raw`%profile%\AppData\Local\AnuarySignature\Structure`;
+test('Structure diagnostics indican cómo regenerar la copia local cuando falta el archivo', async () => {
     const diagnostics = createStructureDiagnosticsProvider({
         async load() {
             return { success: false, stale: false, code: 'NOT_FOUND', error: 'No se pudo leer infrastructure.json: Not found' };
@@ -369,13 +346,14 @@ test('Structure diagnostics explican que %profile% apunta al perfil de foobar200
         getSnapshot() { return null; },
         getStatus() {
             return {
-                loaded: false, stale: false, repositoryPath: profileRoot,
-                sourcePath: profileRoot + String.raw`\__structure__\infrastructure.json`,
+                loaded: false, stale: false,
+                sourcePath: paths.infrastructure,
                 errorCode: 'NOT_FOUND', error: 'Not found'
             };
         }
     });
     const snapshot = await diagnostics.readDiagnostics();
-    assert.match(snapshot.accessHint, /perfil de foobar2000/);
-    assert.match(snapshot.accessHint, /no a C:/);
+    assert.equal(snapshot.status, 'unavailable');
+    assert.equal(snapshot.sourcePath, paths.infrastructure);
+    assert.match(snapshot.accessHint, /Actualizar infraestructura para CrayonShell/);
 });
