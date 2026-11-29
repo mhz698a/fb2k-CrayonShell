@@ -92,7 +92,6 @@ test('inspects a backup without writing and exposes provider versions and machin
     assert.equal(storage.getItem('crayonshell.externalTools.v1'), JSON.stringify({
         internalBasePath: 'E:\\SourceInternal',
         recycleBinPath: 'E:\\SourceRecycle',
-        structureRepositoryPath: 'E:\\SourceStructure'
     }));
 });
 
