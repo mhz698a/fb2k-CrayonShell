@@ -5763,6 +5763,13 @@ button.play-btn {
     white-space: nowrap;
 }
 
+.crayonshell-titlebar-brand .crayonshell-titlebar-caption {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .crayonshell-titlebar-structure {
     display: flex;
     flex: 0 1 auto;
