@@ -5,6 +5,7 @@ import {
     CUSTOM_TITLEBAR_MAX_HEIGHT_PHYSICAL,
     CUSTOM_TITLEBAR_MIN_HEIGHT_PHYSICAL,
     getPhysicalTitlebarHeight,
+    getTitlebarFolderMarkerLabel,
     getTitlebarStructureLabel,
     getTitlebarWindowCaption,
     isStandaloneWindowMode,
@@ -60,6 +61,24 @@ test('construye la etiqueta y el caption a partir de la clasificación Structure
     );
     assert.equal(getTitlebarStructureLabel(null), '');
     assert.equal(getTitlebarWindowCaption(null), 'CrayonShell');
+});
+
+test('incorpora los marcadores heredados al texto visible y al caption nativo', () => {
+    const markers = [
+        { type: 'superdomainbase.registrytheme' },
+        { type: 'domainbase.registry' },
+        { type: 'base.theme' }
+    ];
+
+    assert.equal(getTitlebarFolderMarkerLabel(markers[0]), 'Superdominio: Registro + tema');
+    assert.equal(
+        getTitlebarStructureLabel(null, markers),
+        'Superdominio: Registro + tema · Dominio: Registro · Base: Tema'
+    );
+    assert.equal(
+        getTitlebarWindowCaption(null, markers),
+        'CrayonShell — Superdominio: Registro + tema · Dominio: Registro · Base: Tema'
+    );
 });
 
 test('lee los estados maximizado y pantalla completa de eventos extensibles', () => {
