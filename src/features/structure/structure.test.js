@@ -360,3 +360,22 @@ test('Structure diagnostics show the attempted path and access hint on initial d
     assert.match(snapshot.accessHint, /%profile%/);
     assert.doesNotMatch(snapshot.accessHint, /Mueve el checkout/);
 });
+test('Structure diagnostics explican que %profile% apunta al perfil de foobar2000', async () => {
+    const profileRoot = String.raw`%profile%\\AppData\\Local\\AnuarySignature\\Structure`;
+    const diagnostics = createStructureDiagnosticsProvider({
+        async load() {
+            return { success: false, stale: false, code: 'NOT_FOUND', error: 'No se pudo leer infrastructure.json: Not found' };
+        },
+        getSnapshot() { return null; },
+        getStatus() {
+            return {
+                loaded: false, stale: false, repositoryPath: profileRoot,
+                sourcePath: profileRoot + String.raw`\\__structure__\\infrastructure.json`,
+                errorCode: 'NOT_FOUND', error: 'Not found'
+            };
+        }
+    });
+    const snapshot = await diagnostics.readDiagnostics();
+    assert.match(snapshot.accessHint, /perfil de foobar2000/);
+    assert.match(snapshot.accessHint, /no a C:\\\\Users/);
+});

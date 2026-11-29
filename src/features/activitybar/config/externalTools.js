@@ -10,7 +10,7 @@ export const DEFAULT_EXTERNAL_TOOLS_CONFIG = Object.freeze({
     galleryAnuaryScript: '',
     internalBasePath: 'E:\\_Internal',
     recycleBinPath: 'E:\\_Exclude\\l_reallydeleted',
-    structureRepositoryPath: '%profile%\\AppData\\Local\\AnuarySignature\\Structure'
+    structureRepositoryPath: ''
 });
 
 const CONFIG_FIELDS = Object.keys(DEFAULT_EXTERNAL_TOOLS_CONFIG);

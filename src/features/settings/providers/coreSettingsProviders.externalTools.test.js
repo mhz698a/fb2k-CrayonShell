@@ -15,10 +15,10 @@ function createStorage() {
     };
 }
 
-test('external-tools usa la ruta del perfil como valor predeterminado de Structure', () => {
+test('external-tools deja vacía la ruta de Structure hasta que se configure una ubicación legible', () => {
     assert.equal(
         DEFAULT_EXTERNAL_TOOLS_CONFIG.structureRepositoryPath,
-        '%profile%\\AppData\\Local\\AnuarySignature\\Structure'
+        ''
     );
 });
 

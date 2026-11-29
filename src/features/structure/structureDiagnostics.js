@@ -25,11 +25,15 @@ export function createStructureDiagnosticsProvider(structureService) {
             );
             const error = result.error || status.error || null;
             const errorCode = result.code || status.errorCode || null;
-            const accessHint = /system drive path not in whitelist/i.test(error || '')
-                ? 'El Bridge rechazó el acceso a una ruta del disco del sistema. Usa una variable expandible admitida por foo_ui_webview2, por ejemplo %profile%\\AppData\\Local\\AnuarySignature\\Structure, y comprueba que el host permita leer la ruta resultante.'
-                : errorCode === 'PERMISSION_DENIED'
-                    ? 'El Bridge de foo_ui_webview2 rechazó la lectura. Comprueba que la ruta configurada sea expandible por el host y que su política permita acceder al archivo.'
-                    : null;
+            const attemptedRepositoryPath = status.repositoryPath || '';
+            const usesFoobarProfileMacro = /^%profile%(?:\\\\|$)/i.test(attemptedRepositoryPath);
+            const accessHint = errorCode === 'NOT_FOUND' && usesFoobarProfileMacro
+                ? '%profile% se expande a la carpeta de perfil de foobar2000, no a C:\\Users\\<usuario>\\AppData. Por eso no encuentra AnuarySignature-Structure en esa ubicación.'
+                : /system drive path not in whitelist/i.test(error || '')
+                    ? 'foo_ui_webview2 rechazó la ruta de AppData\\Local por su política de lectura. La ruta debe estar permitida por el componente; cambiarla a %profile% no apunta al perfil de Windows.'
+                    : errorCode === 'PERMISSION_DENIED'
+                        ? 'El Bridge de foo_ui_webview2 rechazó la lectura. La política Read debe permitir explícitamente la carpeta configurada.'
+                        : null;
 
             return Object.freeze({
                 status: result.success

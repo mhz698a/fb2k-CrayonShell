@@ -59,8 +59,8 @@ const FIELDS = [
     {
         key: 'structureRepositoryPath',
         label: 'Repositorio AnuarySignature-Structure',
-        description: 'Raíz que contiene __structure__. Para rutas del perfil de Windows usa %profile%; foo_ui_webview2 expande esa variable al leer mediante el Bridge.',
-        placeholder: '%profile%\\AppData\\Local\\AnuarySignature\\Structure'
+        description: 'Ruta a la raíz que contiene __structure__. Importante: %profile% apunta al perfil de foobar2000, no a C:\\Users. La lectura de AppData\\Local requiere que foo_ui_webview2 permita esa ubicación.',
+        placeholder: 'C:\\Users\\<usuario>\\AppData\\Local\\AnuarySignature\\Structure'
     }
 ];
 
