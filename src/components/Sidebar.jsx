@@ -16,6 +16,7 @@ export default function Sidebar({
     activeView = 'library',
     externalTools = {},
     onOpenSettings,
+    spectrumSettingsRequest = 0,
     playlists = [],
     activePlaylistGuid = '',
     onActivatePlaylist,
@@ -129,7 +130,10 @@ export default function Sidebar({
                             onDoubleClick={() => setFacetHeight(DEFAULT_FACET_HEIGHT)}
                         />
 
-                        <SpectrumVisualizer visible={libraryVisible} />
+                        <SpectrumVisualizer
+                            visible={libraryVisible}
+                            settingsRequest={spectrumSettingsRequest}
+                        />
                     </div>
                 </section>
 
