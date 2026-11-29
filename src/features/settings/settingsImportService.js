@@ -15,8 +15,7 @@ const MACHINE_DEPENDENT_FIELDS = Object.freeze({
         'smbYearScript',
         'galleryAnuaryScript',
         'internalBasePath',
-        'recycleBinPath',
-        'structureRepositoryPath'
+        'recycleBinPath'
     ])
 });
 
