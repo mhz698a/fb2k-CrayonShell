@@ -5770,6 +5770,33 @@ button.play-btn {
     overflow: hidden;
 }
 
+.crayonshell-titlebar-icon,
+.crayonshell-titlebar-brand > img,
+.crayonshell-titlebar-brand > svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    object-fit: contain;
+}
+
+.crayonshell-titlebar-caption {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 0 0 auto;
+    gap: 6px;
+    color: var(--cs-text-primary);
+    white-space: nowrap;
+}
+
+.crayonshell-titlebar-caption > span {
+    flex: 0 0 auto;
+    overflow: visible;
+    text-overflow: clip;
+    color: var(--cs-text-primary);
+    opacity: 1;
+}
+
 .crayonshell-titlebar-caption-year,
 .crayonshell-titlebar-caption-video {
     flex: 0 0 auto;
