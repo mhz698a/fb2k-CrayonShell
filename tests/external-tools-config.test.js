@@ -21,7 +21,7 @@ test('Los valores predeterminados conservan Python y las rutas heredadas editabl
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.internalBasePath, 'E:\\_Internal');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.recycleBinPath, 'E:\\_Exclude\\l_reallydeleted');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.frameEtudeScript, '');
-    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.structureRepositoryPath, '%profile%\\AppData\\Local\\AnuarySignature\\Structure');
+    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.structureRepositoryPath, '');
 });
 
 test('La normalización recorta espacios y conserva valores predeterminados omitidos', () => {
