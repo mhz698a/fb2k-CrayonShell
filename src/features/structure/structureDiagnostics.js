@@ -23,6 +23,13 @@ export function createStructureDiagnosticsProvider(structureService) {
                 (total, superdomain) => total + superdomain.domains.length,
                 0
             );
+            const error = result.error || status.error || null;
+            const errorCode = result.code || status.errorCode || null;
+            const accessHint = /system drive path not in whitelist/i.test(error || '')
+                ? 'foo_ui_webview2 rechazó la ruta del disco del sistema. Mueve el checkout a una unidad de datos (por ejemplo E:) o a una carpeta permitida por el host y actualiza la ruta en Herramientas externas.'
+                : errorCode === 'PERMISSION_DENIED'
+                    ? 'El Bridge de foo_ui_webview2 rechazó la ruta por su política de acceso. Comprueba la ubicación configurada.'
+                    : null;
 
             return Object.freeze({
                 status: result.success
@@ -32,13 +39,15 @@ export function createStructureDiagnosticsProvider(structureService) {
                         : 'unavailable',
                 loaded: Boolean(snapshot),
                 stale: result.stale,
-                repositoryPath: snapshot?.repositoryPath || null,
-                sourcePath: snapshot?.sourcePath || null,
+                repositoryPath: snapshot?.repositoryPath || status.repositoryPath || null,
+                sourcePath: snapshot?.sourcePath || status.sourcePath || null,
                 loadedAt: snapshot?.loadedAt || null,
                 superdomainCount: superdomains.length,
                 domainCount,
                 lastAttemptAt: status.lastAttemptAt,
-                error: result.error || status.error || null
+                errorCode,
+                accessHint,
+                error
             });
         }
     });

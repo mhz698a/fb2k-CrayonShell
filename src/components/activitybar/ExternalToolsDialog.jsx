@@ -59,8 +59,8 @@ const FIELDS = [
     {
         key: 'structureRepositoryPath',
         label: 'Repositorio AnuarySignature-Structure',
-        description: 'Raíz del checkout que contiene __structure__. Se usa para leer infrastructure.json y foo_ui_cui_titlebar.txt.',
-        placeholder: 'C:\\Users\\<usuario>\\AppData\\Local\\AnuarySignature\\Structure'
+        description: 'Raíz del checkout que contiene __structure__. Se lee mediante fb.file.read del Bridge. Usa una unidad de datos (por ejemplo E:) o una carpeta permitida por foo_ui_webview2; AppData\\Local y otras rutas arbitrarias de C: pueden ser rechazadas.',
+        placeholder: 'E:\\_Internal\\AnuarySignature-Structure'
     }
 ];
 

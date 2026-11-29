@@ -52,7 +52,7 @@ const infrastructureFixture = [
     }
 ];
 
-const root = 'C:\\Users\\Test\\AnuarySignature\\Structure';
+const root = 'E:\\_Internal\\AnuarySignature-Structure';
 const paths = getStructureSourcePaths(root);
 
 
@@ -226,6 +226,32 @@ test('mantiene el último snapshot válido ante una ruta inaccesible o un JSON i
     assert.match(denied.error, /Access denied/);
 });
 
+test('conserva la ruta que intentó leer aunque el primer acceso sea denegado', async () => {
+    const service = createStructureService({
+        getRepositoryPath: () => root,
+        getSdk: () => ({
+            file: {
+                async read() {
+                    return {
+                        success: false,
+                        code: 'PERMISSION_DENIED',
+                        error: 'Access denied: system drive path not in whitelist'
+                    };
+                }
+            }
+        })
+    });
+
+    const result = await service.load();
+    const status = service.getStatus();
+
+    assert.equal(result.success, false);
+    assert.equal(result.code, 'PERMISSION_DENIED');
+    assert.equal(status.repositoryPath, root);
+    assert.equal(status.sourcePath, paths.infrastructure);
+    assert.equal(status.errorCode, 'PERMISSION_DENIED');
+});
+
 test('no intenta leer ni evaluar foo_ui_cui_titlebar.txt', async () => {
     const requestedPaths = [];
     const service = createStructureService({
@@ -287,4 +313,40 @@ test('Structure diagnostics report stale data without discarding the last valid 
     assert.equal(snapshot.superdomainCount, 2);
     assert.equal(snapshot.domainCount, 5);
     assert.equal(snapshot.error, 'Access denied');
+});
+
+
+test('Structure diagnostics show the attempted path and access hint on initial denial', async () => {
+    const diagnostics = createStructureDiagnosticsProvider({
+        async load() {
+            return {
+                success: false,
+                stale: false,
+                code: 'PERMISSION_DENIED',
+                error: 'No se pudo leer infrastructure.json: file.read: path security denied for path: Access denied: system drive path not in whitelist'
+            };
+        },
+        getSnapshot() {
+            return null;
+        },
+        getStatus() {
+            return {
+                loaded: false,
+                stale: false,
+                repositoryPath: root,
+                sourcePath: paths.infrastructure,
+                lastAttemptAt: '2026-11-29T05:47:11.838Z',
+                errorCode: 'PERMISSION_DENIED',
+                error: 'No se pudo leer infrastructure.json: file.read: path security denied for path: Access denied: system drive path not in whitelist'
+            };
+        }
+    });
+
+    const snapshot = await diagnostics.readDiagnostics();
+    assert.equal(snapshot.status, 'unavailable');
+    assert.equal(snapshot.loaded, false);
+    assert.equal(snapshot.repositoryPath, root);
+    assert.equal(snapshot.sourcePath, paths.infrastructure);
+    assert.equal(snapshot.errorCode, 'PERMISSION_DENIED');
+    assert.match(snapshot.accessHint, /Mueve el checkout a una unidad de datos/);
 });

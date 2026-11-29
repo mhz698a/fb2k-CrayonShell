@@ -70,14 +70,19 @@ export function createStructureService({
 } = {}) {
     let lastValidSnapshot = null;
     let lastError = null;
+    let lastErrorCode = null;
     let lastAttemptAt = null;
+    let lastAttemptedRepositoryPath = null;
+    let lastAttemptedSourcePath = null;
 
     async function load() {
         lastAttemptAt = now().toISOString();
 
         try {
             const repositoryPath = normalizeStructureRepositoryPath(getRepositoryPath());
+            lastAttemptedRepositoryPath = repositoryPath || null;
             const paths = getStructureSourcePaths(repositoryPath);
+            lastAttemptedSourcePath = paths.infrastructure;
             const infrastructureText = await readTextFile(
                 getSdk(),
                 paths.infrastructure,
@@ -99,20 +104,24 @@ export function createStructureService({
                 infrastructure
             });
             lastError = null;
+            lastErrorCode = null;
 
             return Object.freeze({
                 success: true,
                 stale: false,
                 snapshot: lastValidSnapshot,
-                error: null
+                error: null,
+                code: null
             });
         } catch (error) {
             lastError = error instanceof Error ? error.message : String(error);
+            lastErrorCode = typeof error?.code === 'string' ? error.code : null;
             return Object.freeze({
                 success: false,
                 stale: Boolean(lastValidSnapshot),
                 snapshot: lastValidSnapshot,
-                error: lastError
+                error: lastError,
+                code: lastErrorCode
             });
         }
     }
@@ -123,13 +132,19 @@ export function createStructureService({
         getStatus: () => Object.freeze({
             loaded: Boolean(lastValidSnapshot),
             stale: Boolean(lastValidSnapshot && lastError),
+            repositoryPath: lastAttemptedRepositoryPath,
+            sourcePath: lastAttemptedSourcePath,
             lastAttemptAt,
+            errorCode: lastErrorCode,
             error: lastError
         }),
         clearCache() {
             lastValidSnapshot = null;
             lastError = null;
+            lastErrorCode = null;
             lastAttemptAt = null;
+            lastAttemptedRepositoryPath = null;
+            lastAttemptedSourcePath = null;
         }
     });
 }
