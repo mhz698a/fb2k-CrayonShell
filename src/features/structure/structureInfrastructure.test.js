@@ -32,8 +32,8 @@ test('resuelve el caption usando el año de la pista que está en reproducción'
             domains: [{ id: 30, domain: 'manifiesto_de_dorothy', range: '2026-2028' }]
         }
     ]);
-    const playingPath = 'E:\\\\_Internal\\\\2026\\\\23_d.rt\\\\clip.mkv';
-    const resolution = resolveStructurePath(infrastructure, playingPath, 'E:\\\\_Internal');
+    const playingPath = 'E:\\_Internal\\2026\\23_d.rt\\clip.mkv';
+    const resolution = resolveStructurePath(infrastructure, playingPath, 'E:\\_Internal');
 
     assert.equal(resolution.year, 2026);
     assert.equal(
