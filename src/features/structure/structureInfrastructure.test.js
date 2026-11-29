@@ -32,38 +32,38 @@ test('resuelve el caption usando el año de la pista que está en reproducción'
             domains: [{ id: 30, domain: 'manifiesto_de_dorothy', range: '2026-2028' }]
         }
     ]);
-    const playingPath = 'E:\\_Internal\\2026\\23_d.rt\\clip.mkv';
+    const playingPath = 'E:\\_Internal\\2026\\23. _d.rt\\clip.mkv';
     const resolution = resolveStructurePath(infrastructure, playingPath, 'E:\\_Internal');
 
     assert.equal(resolution.year, 2026);
     assert.equal(
-        resolveStructureFolderCaption('23_d.rt', resolution),
-        '[23_manifiesto_de_dorothy.registrytheme]'
+        resolveStructureFolderCaption('23. _d.rt', resolution),
+        '[23. _manifiesto_de_dorothy.registrytheme]'
     );
 });
 
 test('sustituye los marcadores base sin alterar el prefijo de la carpeta', () => {
     const resolution = get2026Resolution();
 
-    assert.equal(resolveStructureFolderCaption('23_b.rt', resolution), '[23_registrytheme]');
-    assert.equal(resolveStructureFolderCaption('23_b.r', resolution), '[23_registry]');
-    assert.equal(resolveStructureFolderCaption('23_b.t', resolution), '[23_theme]');
+    assert.equal(resolveStructureFolderCaption('23. _b.rt', resolution), '[23. _registrytheme]');
+    assert.equal(resolveStructureFolderCaption('23. _b.r', resolution), '[23. _registry]');
+    assert.equal(resolveStructureFolderCaption('23. _b.t', resolution), '[23. _theme]');
 });
 
 test('sustituye los marcadores de dominio usando la resolución del año', () => {
     const resolution = get2026Resolution();
 
     assert.equal(
-        resolveStructureFolderCaption('23_d.rt', resolution),
-        '[23_manifiesto_de_dorothy.registrytheme]'
+        resolveStructureFolderCaption('23. _d.rt', resolution),
+        '[23. _manifiesto_de_dorothy.registrytheme]'
     );
     assert.equal(
-        resolveStructureFolderCaption('23_d.r', resolution),
-        '[23_manifiesto_de_dorothy.registry]'
+        resolveStructureFolderCaption('23. _d.r', resolution),
+        '[23. _manifiesto_de_dorothy.registry]'
     );
     assert.equal(
-        resolveStructureFolderCaption('23_d.t', resolution),
-        '[23_manifiesto_de_dorothy.theme]'
+        resolveStructureFolderCaption('23. _d.t', resolution),
+        '[23. _manifiesto_de_dorothy.theme]'
     );
 });
 
@@ -71,16 +71,16 @@ test('sustituye los marcadores de superdominio usando la resolución del año', 
     const resolution = get2026Resolution();
 
     assert.equal(
-        resolveStructureFolderCaption('23_s.rt', resolution),
-        '[23_redimere_de_dorothy.registrytheme]'
+        resolveStructureFolderCaption('23. _s.rt', resolution),
+        '[23. _redimere_de_dorothy.registrytheme]'
     );
     assert.equal(
-        resolveStructureFolderCaption('23_s.r', resolution),
-        '[23_redimere_de_dorothy.registry]'
+        resolveStructureFolderCaption('23. _s.r', resolution),
+        '[23. _redimere_de_dorothy.registry]'
     );
     assert.equal(
-        resolveStructureFolderCaption('23_s.t', resolution),
-        '[23_redimere_de_dorothy.theme]'
+        resolveStructureFolderCaption('23. _s.t', resolution),
+        '[23. _redimere_de_dorothy.theme]'
     );
 });
 
@@ -120,15 +120,15 @@ test('conserva el prefijo tal como está, sin recalcularlo a partir del año', (
     const resolution = get2026Resolution();
 
     assert.equal(
-        resolveStructureFolderCaption('00_d.rt', resolution),
-        '[00_manifiesto_de_dorothy.registrytheme]'
+        resolveStructureFolderCaption('00. _d.rt', resolution),
+        '[00. _manifiesto_de_dorothy.registrytheme]'
     );
 });
 
 test('omite dominio y superdominio si no hay resolución, pero conserva los marcadores base', () => {
-    assert.equal(resolveStructureFolderCaption('23_d.rt'), null);
-    assert.equal(resolveStructureFolderCaption('23_s.r'), null);
-    assert.equal(resolveStructureFolderCaption('23_b.rt'), '[23_registrytheme]');
+    assert.equal(resolveStructureFolderCaption('23. _d.rt'), null);
+    assert.equal(resolveStructureFolderCaption('23. _s.r'), null);
+    assert.equal(resolveStructureFolderCaption('23. _b.rt'), '[23. _registrytheme]');
 });
 
 test('no genera clasificación para nombres sin marcador', () => {

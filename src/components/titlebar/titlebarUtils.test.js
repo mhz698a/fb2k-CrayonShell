@@ -59,9 +59,9 @@ test('Playing y Paused muestran año, archivo y clasificación resuelta de la ca
     const track = {
         title: 'TITLE tag que debe ignorarse',
         artist: 'Example Artist',
-        absolutePath: 'E:\\\\_Internal\\\\2026\\\\23_d.rt\\\\northern-lights.flac'
+        absolutePath: 'E:\\\\_Internal\\\\2026\\\\23. _d.rt\\\\northern-lights.flac'
     };
-    const folderClassification = '[23_manifiesto_de_dorothy.registrytheme]';
+    const folderClassification = '[23. _manifiesto_de_dorothy.registrytheme]';
     const expected = '2026. northern-lights ' + folderClassification;
 
     assert.equal(getTitlebarWindowCaption({
@@ -76,16 +76,16 @@ test('Playing y Paused muestran año, archivo y clasificación resuelta de la ca
         year: 2026,
         folderClassification
     }), expected);
-    assert.equal(getTitlebarTrackFolderName(track), '23_d.rt');
+    assert.equal(getTitlebarTrackFolderName(track), '23. _d.rt');
 });
 
 test('mantiene vídeo y resolución en el mismo caption, en el orden del script CUI', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
-        track: { path: 'E:\\\\_Internal\\\\2026\\\\23_d.rt\\\\clip.mkv' },
+        track: { path: 'E:\\\\_Internal\\\\2026\\\\23. _d.rt\\\\clip.mkv' },
         year: 2026,
-        folderClassification: '[23_manifiesto_de_dorothy.registrytheme]'
-    }), '2026. clip [Video] [23_manifiesto_de_dorothy.registrytheme]');
+        folderClassification: '[23. _manifiesto_de_dorothy.registrytheme]'
+    }), '2026. clip [Video] [23. _manifiesto_de_dorothy.registrytheme]');
 });
 
 test('el año mantiene el punto final y se omite la clasificación si no hay marcador', () => {
