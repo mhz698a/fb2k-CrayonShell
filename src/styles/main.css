@@ -5747,11 +5747,10 @@ button.play-btn {
     flex: 0 0 auto;
     width: 19px;
     height: 19px;
-    fill: none;
-    stroke: var(--cs-accent);
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    align-items: center;
+    justify-content: center;
+    color: var(--cs-accent);
+    font-size: 16px;
 }
 
 .crayonshell-titlebar-brand strong {

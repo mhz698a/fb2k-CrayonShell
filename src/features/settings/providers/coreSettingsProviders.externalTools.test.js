@@ -6,39 +6,24 @@ import { DEFAULT_EXTERNAL_TOOLS_CONFIG } from '../../activitybar/config/external
 function createStorage() {
     const values = new Map();
     return {
-        getItem(key) {
-            return values.get(key) ?? null;
-        },
-        setItem(key, value) {
-            values.set(key, String(value));
-        }
+        getItem(key) { return values.get(key) ?? null; },
+        setItem(key, value) { values.set(key, String(value)); }
     };
 }
 
-test('external-tools deja vacía la ruta de Structure hasta que se configure una ubicación legible', () => {
-    assert.equal(
-        DEFAULT_EXTERNAL_TOOLS_CONFIG.structureRepositoryPath,
-        ''
-    );
-});
-
-test('external-tools incluye y persiste la ruta de Structure en el proveedor global', () => {
+test('external-tools ignora la antigua ruta de Structure y conserva sus campos propios', () => {
     const storage = createStorage();
     const provider = createCoreSettingsProviders(storage).find(
         (entry) => entry.id === 'external-tools'
     );
-
     assert.ok(provider);
-    const configuration = {
+    const normalized = provider.validateSettings({
         ...DEFAULT_EXTERNAL_TOOLS_CONFIG,
-        structureRepositoryPath: 'D:\\Repos\\AnuarySignature\\Structure'
-    };
-
-    const normalized = provider.validateSettings(configuration);
+        pythonExecutable: 'python.exe',
+        structureRepositoryPath: 'D:\\Legacy\\Structure'
+    });
     provider.applySettings(normalized);
-
-    assert.equal(
-        provider.readSettings().structureRepositoryPath,
-        'D:\\Repos\\AnuarySignature\\Structure'
-    );
+    const saved = provider.readSettings();
+    assert.equal(saved.pythonExecutable, 'python.exe');
+    assert.equal(Object.hasOwn(saved, 'structureRepositoryPath'), false);
 });

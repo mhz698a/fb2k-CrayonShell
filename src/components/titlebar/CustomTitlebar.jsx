@@ -41,19 +41,7 @@ function getStructureResolution(snapshot, currentTrackPath, internalBasePath) {
 }
 
 function BrandMark() {
-    return (
-        <svg
-            className="crayonshell-titlebar-mark"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            focusable="false"
-        >
-            <path d="M18.8 5.2A8.9 8.9 0 1 0 18.8 18.8" />
-            <path d="M8 14.8 11.2 8l3.2 6.8" />
-            <path d="M9.2 12.4h4" />
-        </svg>
-    );
-}
+    return <i className="fa fa-pencil-square-o crayonshell-titlebar-mark" aria-hidden="true" />;
 
 /**
  * Owns the Standalone window chrome only. The component deliberately renders
@@ -78,7 +66,6 @@ export default function CustomTitlebar({
         unsubscribe: null
     });
 
-    const structureRepositoryPath = externalToolsConfig?.structureRepositoryPath || '';
     const internalBasePath = externalToolsConfig?.internalBasePath || '';
 
     useEffect(() => {
@@ -217,16 +204,13 @@ export default function CustomTitlebar({
     }, []);
 
     useEffect(() => {
-        if (!visible || !structureRepositoryPath) {
+        if (!visible) {
             setStructureSnapshot(null);
             return undefined;
         }
 
         let active = true;
-        const service = createStructureService({
-            getRepositoryPath: () => structureRepositoryPath
-        });
-
+        const service = createStructureService();
         void service.load().then((result) => {
             if (active) setStructureSnapshot(result.snapshot || null);
         });
@@ -234,7 +218,7 @@ export default function CustomTitlebar({
         return () => {
             active = false;
         };
-    }, [visible, structureRepositoryPath]);
+    }, [visible]);
 
     const structureResolution = useMemo(
         () => getStructureResolution(structureSnapshot, currentTrackPath, internalBasePath),
