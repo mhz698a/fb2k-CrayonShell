@@ -26,7 +26,7 @@ export function createStructureDiagnosticsProvider(structureService) {
             const error = result.error || status.error || null;
             const errorCode = result.code || status.errorCode || null;
             const attemptedRepositoryPath = status.repositoryPath || '';
-            const usesFoobarProfileMacro = /^%profile%(?:\\\\|$)/i.test(attemptedRepositoryPath);
+            const usesFoobarProfileMacro = /^%profile%(?:\\|$)/i.test(attemptedRepositoryPath);
             const accessHint = errorCode === 'NOT_FOUND' && usesFoobarProfileMacro
                 ? '%profile% se expande a la carpeta de perfil de foobar2000, no a C:\\Users\\<usuario>\\AppData. Por eso no encuentra AnuarySignature-Structure en esa ubicación.'
                 : /system drive path not in whitelist/i.test(error || '')
