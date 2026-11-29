@@ -244,6 +244,9 @@ export function resolveStructureFolderCaption(folderName, resolution = null) {
     const marker = resolveStructureFolderMarker(name);
     if (!marker) return null;
 
+    if (marker.type.includes('superdomainbase') && !resolution?.superdomain) return null;
+    if (marker.type.includes('domainbase') && !resolution?.domain) return null;
+
     const prefix = name.slice(0, name.length - marker.suffix.length);
     const separator = marker.suffix.startsWith('_') ? '_' : '';
     const replacement = marker.type

@@ -106,16 +106,10 @@ test('conserva el prefijo tal como está, sin recalcularlo a partir del año', (
     );
 });
 
-test('mantiene los marcadores de dominio y superdominio como fallback si no hay resolución', () => {
-    assert.equal(
-        resolveStructureFolderCaption('23_d.rt'),
-        '[23_domainbase.registrytheme]'
-    );
-    assert.equal(
-        resolveStructureFolderCaption('23_s.r'),
-        '[23_superdomainbase.registry]'
-    );
-    assert.equal(resolveStructureFolderCaption('23_b.t'), '[23_theme]');
+test('omite dominio y superdominio si no hay resolución, pero conserva los marcadores base', () => {
+    assert.equal(resolveStructureFolderCaption('23_d.rt'), null);
+    assert.equal(resolveStructureFolderCaption('23_s.r'), null);
+    assert.equal(resolveStructureFolderCaption('23_b.rt'), '[23_registrytheme]');
 });
 
 test('no genera clasificación para nombres sin marcador', () => {
