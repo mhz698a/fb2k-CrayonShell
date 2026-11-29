@@ -6,6 +6,7 @@ import {
     CUSTOM_TITLEBAR_MIN_HEIGHT_PHYSICAL,
     getPhysicalTitlebarHeight,
     getTitlebarTrackFilename,
+    getTitlebarTrackFolderName,
     getTitlebarWindowCaption,
     isStandaloneWindowMode,
     isTitlebarVideoTrack,
@@ -54,40 +55,37 @@ test('Stopped siempre restaura el caption del producto', () => {
     assert.equal(getTitlebarWindowCaption({ playbackState: 'playing' }), 'CrayonShell');
 });
 
-test('Playing y Paused muestran año, nombre de archivo, dominio y superdominio en una sola línea', () => {
+test('Playing y Paused muestran año, archivo y clasificación resuelta de la carpeta inmediata', () => {
     const track = {
         title: 'TITLE tag que debe ignorarse',
         artist: 'Example Artist',
-        absolutePath: 'E:\\\\_Internal\\\\2026\\\\Album\\\\northern-lights.flac'
+        absolutePath: 'E:\\\\_Internal\\\\2026\\\\23_d.rt\\\\northern-lights.flac'
     };
-    const resolution = {
-        year: 2026,
-        domain: 'manifiesto_de_dorothy',
-        superdomain: 'redimere_de_dorothy'
-    };
-    const expected = '2026 · northern-lights · manifiesto_de_dorothy · redimere_de_dorothy';
+    const folderClassification = '[23_manifiesto_de_dorothy.registrytheme]';
+    const expected = '2026. northern-lights ' + folderClassification;
 
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
         track,
         year: 2026,
-        resolution
+        folderClassification
     }), expected);
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'paused',
         track,
         year: 2026,
-        resolution
+        folderClassification
     }), expected);
+    assert.equal(getTitlebarTrackFolderName(track), '23_d.rt');
 });
 
-test('el año y los dominios se muestran solo cuando están disponibles', () => {
+test('el año mantiene el punto final y se omite la clasificación si no hay marcador', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
         track: { title: 'Untitled', path: 'D:\\\\Music\\\\track.flac' },
         year: 2024,
         resolution: null
-    }), '2024 · track');
+    }), '2024. track');
 });
 
 test('prefiere el nombre del archivo aunque exista una etiqueta TITLE', () => {
@@ -96,21 +94,18 @@ test('prefiere el nombre del archivo aunque exista una etiqueta TITLE', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
         track
-    }), 'song-file · [Video]');
+    }), 'song-file [Video]');
 });
 
 
-test('mantiene todo el caption en una sola línea', () => {
+test('mantiene el caption en una línea y conserva visible la clasificación', () => {
     const caption = getTitlebarWindowCaption({
         playbackState: 'playing',
         track: { path: 'C:\\\\Music\\\\single-line.flac' },
-        resolution: {
-            domain: 'domain\nsubdomain',
-            superdomain: 'superdomain'
-        }
+        folderClassification: '[23_domain\\nsubdomain.registrytheme]'
     });
-    assert.equal(caption, 'single-line · domain subdomain · superdomain');
-    assert.doesNotMatch(caption, /[\r\n]/);
+    assert.equal(caption, 'single-line [23_domain subdomain.registrytheme]');
+    assert.doesNotMatch(caption, /[\\r\\n]/);
 });
 
 test('identifica videos únicamente por las extensiones heredadas MP4 y MKV', () => {

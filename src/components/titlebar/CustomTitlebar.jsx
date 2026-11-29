@@ -3,11 +3,14 @@ import { getFooSdk } from '../../services/fooSdk.js';
 import { createStructureService } from '../../features/structure/structureService.js';
 import {
     extractStructureYearFromPath,
+    resolveStructureFolderCaption,
     resolveStructurePath
 } from '../../features/structure/structureInfrastructure.js';
 import {
+    formatTitlebarWindowCaptionParts,
     getPhysicalTitlebarHeight,
-    getTitlebarWindowCaption,
+    getTitlebarTrackFolderName,
+    getTitlebarWindowCaptionParts,
     isStandaloneWindowMode,
     readFullscreenState,
     readMaximizedState
@@ -249,14 +252,26 @@ export default function CustomTitlebar({
             currentTrackPath
         ]
     );
-    const titlebarCaption = useMemo(
-        () => getTitlebarWindowCaption({
+    const trackFolderName = useMemo(
+        () => getTitlebarTrackFolderName(titlebarTrack, currentTrackPath),
+        [titlebarTrack, currentTrackPath]
+    );
+    const folderClassification = useMemo(
+        () => resolveStructureFolderCaption(trackFolderName, structureResolution),
+        [trackFolderName, structureResolution]
+    );
+    const titlebarCaptionParts = useMemo(
+        () => getTitlebarWindowCaptionParts({
             playbackState,
             track: titlebarTrack,
             year: trackYear,
-            resolution: structureResolution
+            folderClassification
         }),
-        [playbackState, titlebarTrack, trackYear, structureResolution]
+        [playbackState, titlebarTrack, trackYear, folderClassification]
+    );
+    const titlebarCaption = useMemo(
+        () => formatTitlebarWindowCaptionParts(titlebarCaptionParts),
+        [titlebarCaptionParts]
     );
 
     useEffect(() => {
@@ -369,7 +384,26 @@ export default function CustomTitlebar({
                     className="crayonshell-titlebar-caption"
                     title={titlebarCaption}
                 >
-                    {titlebarCaption}
+                    {titlebarCaptionParts.year && (
+                        <span className="crayonshell-titlebar-caption-year">
+                            {titlebarCaptionParts.year}
+                        </span>
+                    )}
+                    {titlebarCaptionParts.filename && (
+                        <span className="crayonshell-titlebar-caption-filename">
+                            {titlebarCaptionParts.filename}
+                        </span>
+                    )}
+                    {titlebarCaptionParts.classification && (
+                        <span className="crayonshell-titlebar-caption-classification">
+                            {titlebarCaptionParts.classification}
+                        </span>
+                    )}
+                    {titlebarCaptionParts.video && (
+                        <span className="crayonshell-titlebar-caption-video">
+                            {titlebarCaptionParts.video}
+                        </span>
+                    )}
                 </strong>
             </span>
 

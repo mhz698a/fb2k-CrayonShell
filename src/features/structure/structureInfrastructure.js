@@ -231,6 +231,30 @@ export function resolveStructureFolderMarker(folderName) {
 }
 
 /**
+ * Replaces the legacy marker in the immediate folder name with its resolved
+ * Structure label. The text before the marker is an existing folder prefix:
+ * it is deliberately preserved and never recalculated here.
+ *
+ * This mirrors the ordered replacements used by the former CUI titlebar:
+ * superdomainbase -> resolved superdomain, domainbase -> resolved domain,
+ * and base. -> an empty string.
+ */
+export function resolveStructureFolderCaption(folderName, resolution = null) {
+    const name = typeof folderName === 'string' ? folderName.trim() : '';
+    const marker = resolveStructureFolderMarker(name);
+    if (!marker) return null;
+
+    const prefix = name.slice(0, name.length - marker.suffix.length);
+    const separator = marker.suffix.startsWith('_') ? '_' : '';
+    const replacement = marker.type
+        .replace('superdomainbase', resolution?.superdomain || 'superdomainbase')
+        .replace('domainbase', resolution?.domain || 'domainbase')
+        .replace('base.', '');
+
+    return '[' + prefix + separator + replacement + ']';
+}
+
+/**
  * Reads the legacy classification markers from folder names in a media path.
  * The final segment is treated as the media file, not as a folder.
  */

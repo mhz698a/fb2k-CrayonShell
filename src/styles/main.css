@@ -5764,10 +5764,33 @@ button.play-btn {
 }
 
 .crayonshell-titlebar-brand .crayonshell-titlebar-caption {
+    display: flex;
     flex: 1 1 auto;
+    align-items: center;
+    gap: 7px;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
+}
+
+.crayonshell-titlebar-caption-year,
+.crayonshell-titlebar-caption-video {
+    flex: 0 0 auto;
+}
+
+.crayonshell-titlebar-caption-filename {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.crayonshell-titlebar-caption-classification {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 44%;
+    overflow: hidden;
+    color: var(--cs-text-muted);
     text-overflow: ellipsis;
 }
 

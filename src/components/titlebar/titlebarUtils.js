@@ -31,6 +31,14 @@ function getTrackPath(track) {
     return cleanCaptionPart(track?.absolutePath) || cleanCaptionPart(track?.path);
 }
 
+export function getTitlebarTrackFolderName(track, fallbackPath = '') {
+    const path = (getTrackPath(track) || cleanCaptionPart(fallbackPath))
+        .replace(/\\/g, '/')
+        .replace(/\|subsong:\d+$/i, '');
+    const segments = path.split('/').filter(Boolean);
+    return segments.length > 1 ? segments[segments.length - 2] : '';
+}
+
 function getFilenameWithoutExtension(path) {
     const normalizedPath = cleanCaptionPart(path)
         .replace(/\\/g, '/')
@@ -54,18 +62,24 @@ export function isTitlebarVideoTrack(track) {
 }
 
 /**
- * Stopped always returns the product name. During Playing and Paused, the
- * caption follows the legacy order: year, filename, optional video marker,
- * domain and superdomain.
+ * Returns independent caption segments so the custom titlebar can keep the
+ * classification visible while truncating the filename when horizontal space
+ * is limited.
  */
-export function getTitlebarWindowCaption({
+export function getTitlebarWindowCaptionParts({
     playbackState = 'stopped',
     track = null,
     year = null,
-    resolution = null
+    resolution = null,
+    folderClassification = ''
 } = {}) {
     if (playbackState !== 'playing' && playbackState !== 'paused') {
-        return 'CrayonShell';
+        return {
+            year: '',
+            filename: 'CrayonShell',
+            classification: '',
+            video: ''
+        };
     }
 
     const resolvedYear = Number.isInteger(year)
@@ -73,19 +87,30 @@ export function getTitlebarWindowCaption({
         : Number.isInteger(resolution?.year)
             ? resolution.year
             : null;
-    const filename = getTitlebarTrackFilename(track);
-    const domain = cleanCaptionPart(resolution?.domain);
-    const superdomain = cleanCaptionPart(resolution?.superdomain);
 
-    const parts = [
-        resolvedYear === null ? '' : String(resolvedYear),
-        filename,
-        isTitlebarVideoTrack(track) ? '[Video]' : '',
-        domain,
-        superdomain
-    ].filter(Boolean);
+    return {
+        year: resolvedYear === null ? '' : String(resolvedYear) + '.',
+        filename: getTitlebarTrackFilename(track),
+        classification: cleanCaptionPart(folderClassification),
+        video: isTitlebarVideoTrack(track) ? '[Video]' : ''
+    };
+}
 
-    return parts.length ? parts.join(' · ') : 'CrayonShell';
+export function formatTitlebarWindowCaptionParts(parts = {}) {
+    const caption = [
+        parts.year,
+        parts.filename,
+        parts.classification,
+        parts.video
+    ].map(cleanCaptionPart).filter(Boolean).join(' ');
+
+    return caption || 'CrayonShell';
+}
+
+export function getTitlebarWindowCaption(options = {}) {
+    return formatTitlebarWindowCaptionParts(
+        getTitlebarWindowCaptionParts(options)
+    );
 }
 
 export function readMaximizedState(payload) {
