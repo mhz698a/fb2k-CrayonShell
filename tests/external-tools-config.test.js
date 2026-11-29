@@ -21,7 +21,7 @@ test('Los valores predeterminados conservan Python y las rutas heredadas editabl
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.internalBasePath, 'E:\\_Internal');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.recycleBinPath, 'E:\\_Exclude\\l_reallydeleted');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.frameEtudeScript, '');
-    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.structureRepositoryPath, '');
+    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.structureRepositoryPath, '%profile%\\AppData\\Local\\AnuarySignature\\Structure');
 });
 
 test('La normalización recorta espacios y conserva valores predeterminados omitidos', () => {
@@ -53,7 +53,7 @@ test('Guarda y carga la configuración externa bajo una clave versionada', () =>
     assert.equal(loaded.structureRepositoryPath, 'D:\\Repos\\AnuarySignature\\Structure');
 });
 
-test('Las configuraciones anteriores a Structure reciben la ruta vacía predeterminada', () => {
+test('Las configuraciones anteriores a Structure reciben la ruta del perfil predeterminada', () => {
     const storage = createMemoryStorage({
         [EXTERNAL_TOOLS_STORAGE_KEY]: JSON.stringify({
             pythonExecutable: 'pythonw.exe',
@@ -61,7 +61,7 @@ test('Las configuraciones anteriores a Structure reciben la ruta vacía predeter
         })
     });
 
-    assert.equal(loadExternalToolsConfig(storage).structureRepositoryPath, '');
+    assert.equal(loadExternalToolsConfig(storage).structureRepositoryPath, DEFAULT_EXTERNAL_TOOLS_CONFIG.structureRepositoryPath);
 });
 
 test('Ignora JSON inválido y vuelve a los valores predeterminados', () => {
