@@ -32,7 +32,7 @@ function getTrackPath(track) {
 function getFilenameWithoutExtension(path) {
     const normalizedPath = cleanCaptionPart(path)
         .replace(/\\/g, '/')
-        .replace(/\\|subsong:\\d+$/i, '');
+        .replace(/\|subsong:\d+$/i, '');
     const filename = normalizedPath.split('/').pop() || '';
     const extensionIndex = filename.lastIndexOf('.');
     return extensionIndex > 0 ? filename.slice(0, extensionIndex) : filename;
@@ -50,7 +50,7 @@ export function getTitlebarTrackTitle(track) {
 
 export function isTitlebarVideoTrack(track) {
     const path = getTrackPath(track);
-    return /\\.(?:mp4|mkv)(?:\\|subsong:\\d+)?(?:[?#].*)?$/i.test(path);
+    return /\.(?:mp4|mkv)(?:\|subsong:\d+)?(?:[?#].*)?$/i.test(path);
 }
 
 /**
