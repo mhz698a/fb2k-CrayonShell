@@ -42,6 +42,7 @@ function getStructureResolution(snapshot, currentTrackPath, internalBasePath) {
 
 function BrandMark() {
     return <i className="fa fa-pencil-square-o crayonshell-titlebar-mark" aria-hidden="true" />;
+}
 
 /**
  * Owns the Standalone window chrome only. The component deliberately renders

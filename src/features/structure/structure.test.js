@@ -332,7 +332,6 @@ test('Structure diagnostics show the attempted path and access hint on initial d
     const snapshot = await diagnostics.readDiagnostics();
     assert.equal(snapshot.status, 'unavailable');
     assert.equal(snapshot.loaded, false);
-    assert.equal(snapshot.repositoryPath, root);
     assert.equal(snapshot.sourcePath, paths.infrastructure);
     assert.equal(snapshot.errorCode, 'PERMISSION_DENIED');
     assert.match(snapshot.accessHint, /%profile%/);

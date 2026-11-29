@@ -5743,8 +5743,8 @@ button.play-btn {
 }
 
 .crayonshell-titlebar-mark {
-    display: block;
-    flex: 0 0 auto;
+    display: inline-flex;
+    flex: 0 0 19px;
     width: 19px;
     height: 19px;
     align-items: center;
