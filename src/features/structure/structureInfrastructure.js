@@ -196,11 +196,41 @@ function normalizeWindowsPath(value) {
  * included its underscore.
  */
 export function resolveStructureFolderMarker(folderName) {
-    const name = typeof folderName === 'string' ? folderName.trim().toLocaleLowerCase() : '';
-    if (!name) return null;
+    const raw = typeof folderName === 'string' ? folderName.trim() : '';
+    if (!raw) return null;
 
-    const marker = FOLDER_MARKERS.find(({ suffix }) => name.endsWith(suffix));
-    return marker ? { ...marker } : null;
+    const lower = raw.toLocaleLowerCase();
+
+    for (const marker of FOLDER_MARKERS) {
+        const suffix = marker.suffix;
+        // 1) Coincidencia al final (comportamiento anterior)
+        if (lower.endsWith(suffix)) {
+            const index = lower.length - suffix.length;
+            return {
+                ...marker,
+                index,
+                length: suffix.length,
+                matchedText: raw.slice(index, index + suffix.length)
+            };
+        }
+
+        // 2) Coincidencia como segmento delimitado por '.' o espacio (ej. "23. s.r.ballerina_night")
+        const escaped = suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`(^|[\\s._-])${escaped}(?=[\\s._-]|$)`);
+        const match = regex.exec(lower);
+        if (match) {
+            const boundaryOffset = match[1] ? match[1].length : 0;
+            const start = match.index + boundaryOffset;
+            return {
+                ...marker,
+                index: start,
+                length: suffix.length,
+                matchedText: raw.slice(start, start + suffix.length)
+            };
+        }
+    }
+
+    return null;
 }
 
 /**
@@ -220,14 +250,16 @@ export function resolveStructureFolderCaption(folderName, resolution = null) {
     if (marker.type.includes('superdomainbase') && !resolution?.superdomain) return null;
     if (marker.type.includes('domainbase') && !resolution?.domain) return null;
 
-    const prefix = name.slice(0, name.length - marker.suffix.length);
+    const before = name.slice(0, marker.index);
+    const after = name.slice(marker.index + marker.length);
     const separator = marker.suffix.startsWith('_') ? '_' : '';
-    const replacement = marker.type
+
+    const resolvedMarker = marker.type
         .replace('superdomainbase', resolution?.superdomain || 'superdomainbase')
         .replace('domainbase', resolution?.domain || 'domainbase')
         .replace('base.', '');
 
-    return '[' + prefix + separator + replacement + ']';
+    return '[' + before + separator + resolvedMarker + after + ']';
 }
 
 /**
