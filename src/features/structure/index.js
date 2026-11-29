@@ -10,8 +10,8 @@ export {
 export {
     createStructureService,
     getStructureSourcePaths,
-    normalizeStructureRepositoryPath,
-    STRUCTURE_DIRECTORY_NAME,
+    CRAYONSHELL_DATA_DIRECTORY,
+    CRAYONSHELL_INFRASTRUCTURE_PATH,
     STRUCTURE_INFRASTRUCTURE_FILE
 } from './structureService.js';
 
