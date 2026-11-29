@@ -101,6 +101,7 @@ function AppContent() {
     const [externalToolsSettingsOpen, setExternalToolsSettingsOpen] = useState(false);
     const [settingsCenterOpen, setSettingsCenterOpen] = useState(false);
     const [settingsCenterSection, setSettingsCenterSection] = useState('settings');
+    const [spectrumSettingsRequest, setSpectrumSettingsRequest] = useState(0);
     const [settingsBackupOpen, setSettingsBackupOpen] = useState(false);
     const [waveformCacheSettingsOpen, setWaveformCacheSettingsOpen] = useState(false);
     const [waveformCacheActions, setWaveformCacheActions] = useState(null);
@@ -179,6 +180,12 @@ function AppContent() {
     const openSettingsDiagnostics = useCallback(() => {
         openSettingsCenter('diagnostics');
     }, [openSettingsCenter]);
+
+    const openSpectrumSettings = useCallback(() => {
+        setSidebarView('library');
+        setSidebarCollapsed(false);
+        setSpectrumSettingsRequest((request) => request + 1);
+    }, []);
 
     const openSettingsBackup = useCallback(() => {
         setSettingsBackupOpen(true);
@@ -551,6 +558,7 @@ function AppContent() {
                         setSidebarView('library');
                         setSidebarCollapsed(false);
                     }}
+                    onOpenSpectrumSettings={openSpectrumSettings}
                     onOpenMultimediaDiagnostics={openDiagnostics}
                 />
 
@@ -606,6 +614,7 @@ function AppContent() {
                     activeView={sidebarView}
                     externalTools={externalToolsConfig}
                     onOpenSettings={openExternalToolsSettings}
+                    spectrumSettingsRequest={spectrumSettingsRequest}
                     playlists={playlists}
                     activePlaylistGuid={activePlaylistGuid}
                     onActivatePlaylist={activateManagedPlaylist}
