@@ -134,7 +134,7 @@ export default function ReFacetsPanel({ visible = true }) {
     function openColumnMenu(event, column, value) {
         event.preventDefault();
         const width = 245;
-        const height = 330;
+        const height = 410;
         setMenu({
             column,
             value,
@@ -166,6 +166,11 @@ export default function ReFacetsPanel({ visible = true }) {
     function toggleCount() {
         const key = menu?.column === 'year' ? 'yearsCount' : 'subfoldersCount';
         updatePref(key, !prefs[key]);
+        setMenu(null);
+    }
+
+    function setYearsNavigationMode(mode) {
+        updatePref('yearsNavigationMode', mode);
         setMenu(null);
     }
 
@@ -228,6 +233,7 @@ export default function ReFacetsPanel({ visible = true }) {
                     onContextMenu={openColumnMenu}
                     showCount={prefs.yearsCount}
                     showHeader={prefs.showHeader}
+                    navigationMode={prefs.yearsNavigationMode}
                     emptyMessage={isLoading ? 'Consultando años…' : 'No hay años.'}
                 />
                 <div
@@ -300,6 +306,30 @@ export default function ReFacetsPanel({ visible = true }) {
                     <button type="button" role="menuitem" onClick={clearColumnSelection}>
                         Limpiar selección de {menu.column === 'year' ? 'Years' : 'Subfolders'}
                     </button>
+                    {menu.column === 'year' && (
+                        <>
+                            <div className="refacets-menu-separator" />
+                            <div className="refacets-menu-heading">Desplazamiento de Years</div>
+                            <button
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={prefs.yearsNavigationMode === 'buttons'}
+                                onClick={() => setYearsNavigationMode('buttons')}
+                            >
+                                {prefs.yearsNavigationMode === 'buttons' ? '● ' : '○ '}
+                                Botones arriba/abajo
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={prefs.yearsNavigationMode === 'scrollbar'}
+                                onClick={() => setYearsNavigationMode('scrollbar')}
+                            >
+                                {prefs.yearsNavigationMode === 'scrollbar' ? '● ' : '○ '}
+                                Scrollbar
+                            </button>
+                        </>
+                    )}
                     {menu.column === 'subfolder' && (
                         <>
                             <div className="refacets-menu-separator" />
