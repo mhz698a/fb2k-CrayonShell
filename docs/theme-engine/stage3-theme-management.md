@@ -26,7 +26,7 @@ El tema activo conserva la clave `crayonshell.theme.active.v1`. El tema predeter
 
 ## Formato de archivo
 
-El archivo `theme.json` conserva el formato `crayonshell-theme`, versión 2, y los 107 tokens tipados de la etapa 2. Se mantiene la migración de definiciones JSON v1.
+El archivo `theme.json` conserva el formato `crayonshell-theme`, versión 2, y el esquema actual de 122 tokens tipados (81 colores y 41 tokens no cromáticos). La ampliación de la etapa 7 fue aditiva: las definiciones antiguas que no contienen los nuevos tokens reciben valores de migración derivados de sus superficies y paleta existentes. Se mantiene la migración de definiciones JSON v1.
 
 El ZIP actual contiene únicamente `theme.json`: el esquema de temas todavía no define recursos binarios externos. La estructura ZIP deja el contenido del tema separado para permitir añadir recursos cuando el modelo los incorpore.
 

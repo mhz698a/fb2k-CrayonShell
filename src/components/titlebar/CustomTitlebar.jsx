@@ -26,15 +26,31 @@ function assertWindowSuccess(response, operation) {
     return response;
 }
 
-function BrandMark() {
-    return (
+function BrandMark({ onOpenMenu }) {
+    const icon = (
         <img
-            className="crayonshell-titlebar-mark"
+            className="crayonshell-titlebar-mark-icon"
             src={mpcIconUrl}
             alt=""
             aria-hidden="true"
             draggable="false"
         />
+    );
+
+    if (typeof onOpenMenu !== 'function') return icon;
+
+    return (
+        <button
+            type="button"
+            className="crayonshell-titlebar-mark"
+            aria-label="Abrir menú principal de foobar2000"
+            title="Abrir menú principal de foobar2000"
+            aria-haspopup="menu"
+            data-foobar-menu-trigger="true"
+            onClick={(event) => onOpenMenu(event.currentTarget)}
+        >
+            {icon}
+        </button>
     );
 }
 
@@ -46,6 +62,7 @@ export default function CustomTitlebar({
     currentTrackPath = '',
     playbackState = 'stopped',
     menuActions = null,
+    onOpenMenu = null,
     onStandaloneModeChange
 }) {
     const [windowSdk, setWindowSdk] = useState(null);
@@ -355,7 +372,7 @@ export default function CustomTitlebar({
             aria-label="Barra de título de CrayonShell"
         >
             <span slot="left" className="crayonshell-titlebar-brand">
-                <BrandMark />
+                <BrandMark onOpenMenu={onOpenMenu} />
                 <strong
                     className="crayonshell-titlebar-caption"
                     title={titlebarCaption}
@@ -375,12 +392,11 @@ export default function CustomTitlebar({
                             {titlebarCaptionParts.classification}
                         </span>
                     )}
-                    {/* {titlebarCaptionParts.video && (
+                    {titlebarCaptionParts.video && (
                         <span className="crayonshell-titlebar-caption-video">
                             {titlebarCaptionParts.video}
                         </span>
-                    )} */}
-                    {/* Need fix it */}
+                    )}
                 </strong>
             </span>
 

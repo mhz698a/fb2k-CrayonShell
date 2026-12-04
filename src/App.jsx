@@ -100,6 +100,10 @@ function AppContent() {
     const [propertiesWidth, setPropertiesWidth] = useState(readPropertiesWidth);
     const [menuPresentationMode, setMenuPresentationMode] = useState(readMenuPresentationMode);
     const [standaloneHost, setStandaloneHost] = useState(false);
+    const [titlebarMenuTrigger, setTitlebarMenuTrigger] = useState(null);
+    const registerTitlebarMenuTrigger = useCallback((trigger) => {
+        setTitlebarMenuTrigger(() => trigger);
+    }, []);
     const [spotlightOpen, setSpotlightOpen] = useState(false);
     const [contentView, setContentView] = useState('playlist');
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -550,6 +554,7 @@ function AppContent() {
                 currentTrackPath={playingTrackPath}
                 playbackState={playbackController.playbackState}
                 menuActions={moveMenuActionsToTitlebar ? menuActions : null}
+                onOpenMenu={moveMenuActionsToTitlebar ? titlebarMenuTrigger : null}
                 onStandaloneModeChange={setStandaloneHost}
             />
             <FoobarMenuBar
@@ -558,6 +563,8 @@ function AppContent() {
                 propertiesVisible={!propertiesCollapsed}
                 presentationMode={menuPresentationMode}
                 showActions={!moveMenuActionsToTitlebar}
+                contextualMenuInTitlebar={moveMenuActionsToTitlebar}
+                onRegisterTitlebarMenuTrigger={registerTitlebarMenuTrigger}
                 onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
                 onExecuteAction={executeActivityBarAction}
                 onOpenSpotlight={openSpotlight}

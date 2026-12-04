@@ -146,6 +146,18 @@ El Spectrum necesita ejecutarse dentro de foobar2000/WebView2 con el puente nati
 
 **Comportamiento de ReFacets:** la selección de subcarpetas actualiza **Library Viewer Selection**; los cambios de años recalculan esa selección y la lista de Years permanece siempre visible.
 
+## Theme Engine, apariencia y menús
+
+El Theme Engine centraliza la apariencia en tokens editables y permite administrar temas personalizados. Desde **Ajustes → Apariencia** puedes cambiar el tema, crear o duplicar definiciones, editar sus tokens con vista previa, guardar metadatos, importar/exportar JSON o ZIP y configurar Theme Auto-Presets.
+
+Theme Auto-Presets puede aplicar un tema por canción exacta o carpeta contenedora. Cuando ninguna regla coincide —o la reproducción se detiene— recupera la última selección manual; no sustituye esa preferencia al aplicar una regla automática. Sus reglas y su estado permanecen separados de DSP Auto Presets.
+
+El menú principal ofrece presentación tradicional o contextual. En Standalone, el modo contextual se abre desde el icono de CrayonShell en la titlebar y las acciones rápidas se colocan junto a los controles de ventana. En CUI/DUI, el menú y las acciones permanecen en la barra de la interfaz porque el host no expone las APIs de titlebar de la ventana principal.
+
+Documentación específica:
+- [Manual de usuario de temas y apariencia](docs/theme-engine/user-guide.md)
+- [Contrato técnico y guía para extender el Theme Engine](docs/theme-engine/stage8-contracts-and-extension.md)
+
 ## Estructura del proyecto
 
 ~~~text

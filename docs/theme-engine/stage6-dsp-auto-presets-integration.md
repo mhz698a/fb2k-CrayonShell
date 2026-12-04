@@ -11,13 +11,13 @@ Cada consumidor conserva su resolver y su política de fallback. Una excepción 
 ## Resolución independiente
 
 - DSP conserva la prioridad canción exacta → carpeta contenedora más profunda → DSP Preset predeterminado.
-- Tema conserva la prioridad canción exacta → carpeta contenedora más profunda → tema predeterminado del Theme Engine.
+- Tema conserva la prioridad canción exacta → carpeta contenedora más profunda → preferencia manual persistida → tema predeterminado del Theme Engine. Dentro de reglas de igual especificidad, gana la prioridad numérica más alta.
 - Las reglas, prioridades y claves de persistencia nunca se comparten entre ambos subsistemas.
 - Una ruta ausente o un stream no produce una coincidencia de archivo; cada subsistema aplica su propio fallback.
 
 ## Fallbacks y no-match
 
-Theme Auto-Presets vuelve al último tema elegido manualmente y persistido (`preferredThemeId`) cuando no hay coincidencia o las reglas están desactivadas. Si la preferencia ya no existe, usa `defaultThemeId`. Las referencias de reglas a temas eliminados se ignoran y siguen la misma política de fallback.
+Theme Auto-Presets vuelve al último tema elegido manualmente y persistido (`preferredThemeId`) cuando no hay coincidencia, la ruta está vacía, la fuente es un stream o las reglas están desactivadas. Si esa preferencia ya no existe en el catálogo, usa `defaultThemeId`. Las referencias de reglas a temas eliminados se ignoran y siguen la misma política de fallback. `preferredThemeId` no utiliza una clave nueva: se conserva mediante `crayonshell.theme.active.v1`, mientras las aplicaciones automáticas usan `persist: false` y no reemplazan ese valor.
 
 DSP Auto Presets aplica su DSP Preset predeterminado cuando no hay coincidencia. Si no existe un preset predeterminado configurado, el controlador no borra ni reemplaza la cadena DSP del host: informa el estado `unmanaged` y conserva el procesamiento vigente.
 

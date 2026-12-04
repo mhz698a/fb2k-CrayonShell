@@ -176,6 +176,8 @@ export default function FoobarMenuBar({
     propertiesVisible = false,
     presentationMode = 'traditional',
     showActions = true,
+    contextualMenuInTitlebar = false,
+    onRegisterTitlebarMenuTrigger,
     onToggleProperties,
     onExecuteAction,
     onOpenSpotlight
@@ -195,6 +197,12 @@ export default function FoobarMenuBar({
     const [loading, setLoading] = useState(!isDemoMode);
     const [executing, setExecuting] = useState(false);
     const [error, setError] = useState('');
+    const compactMenuOpenRef = useRef(compactMenuOpen);
+    const loadingRef = useRef(loading);
+    const menuItemCountRef = useRef(items.length);
+    compactMenuOpenRef.current = compactMenuOpen;
+    loadingRef.current = loading;
+    menuItemCountRef.current = items.length;
 
     const closeMenus = useCallback(() => {
         setActiveRoot(null);
@@ -203,6 +211,24 @@ export default function FoobarMenuBar({
         setOpenSubmenus([]);
         setSubmenuPositions({});
     }, []);
+
+    const toggleCompactMenu = useCallback((button) => {
+        if (executingRef.current || loadingRef.current || menuItemCountRef.current === 0) return;
+        const anchor = button || compactMenuButtonRef.current;
+        if (!anchor) return;
+        compactMenuButtonRef.current = anchor;
+
+        if (compactMenuOpenRef.current) {
+            closeMenus();
+            return;
+        }
+
+        setActiveRoot(null);
+        setOpenSubmenus([]);
+        setSubmenuPositions({});
+        setRootMenuPosition(getRootMenuPosition(anchor));
+        setCompactMenuOpen(true);
+    }, [closeMenus]);
 
     const loadMainMenu = useCallback(async () => {
         if (isDemoMode) {
@@ -244,6 +270,17 @@ export default function FoobarMenuBar({
     }, [loadMainMenu]);
 
     useEffect(() => {
+        const shouldRegister = contextualMenuInTitlebar
+            && presentationMode === 'contextual'
+            && !isDemoMode
+            && !loading
+            && items.length > 0;
+        onRegisterTitlebarMenuTrigger?.(shouldRegister ? toggleCompactMenu : null);
+        return () => onRegisterTitlebarMenuTrigger?.(null);
+    }, [contextualMenuInTitlebar, isDemoMode, items.length, loading,
+        onRegisterTitlebarMenuTrigger, presentationMode, toggleCompactMenu]);
+
+    useEffect(() => {
         if (activeRoot !== null || compactMenuOpen) {
             rootMenuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus();
         }
@@ -253,6 +290,7 @@ export default function FoobarMenuBar({
         const handlePointerDown = (event) => {
             if (menuBarRef.current?.contains(event.target)) return;
             if (event.target?.closest?.('[data-foobar-menu-popup="true"]')) return;
+            if (event.target?.closest?.('[data-foobar-menu-trigger="true"]')) return;
             closeMenus();
         };
         const handleKeyDown = (event) => {
@@ -407,7 +445,13 @@ export default function FoobarMenuBar({
     const activeChildren = Array.isArray(activeNode?.children) ? activeNode.children : [];
 
     return (
-        <nav ref={menuBarRef} className="foobar-menubar" aria-label="Menú principal de foobar2000">
+        <nav ref={menuBarRef}
+            className={'foobar-menubar'
+                + (contextualMenuInTitlebar && presentationMode === 'contextual' && !isDemoMode
+                && !loading && items.length > 0
+                    ? ' is-titlebar-contextual'
+                    : '')}
+            aria-label="Menú principal de foobar2000">
             {isDemoMode ? (
                 <span className="foobar-menubar-note">Menú principal disponible en foobar2000</span>
             ) : (
@@ -415,27 +459,20 @@ export default function FoobarMenuBar({
                     <div className={'foobar-menubar-items'
                         + (presentationMode === 'contextual' ? ' is-contextual' : '')}>
                         {presentationMode === 'contextual' ? (
-                            <button ref={compactMenuButtonRef} type="button"
-                                className={'foobar-menubar-context-trigger' + (compactMenuOpen ? ' is-open' : '')}
-                                aria-haspopup="menu"
-                                aria-expanded={compactMenuOpen}
-                                aria-label="Abrir menú principal de foobar2000"
-                                disabled={executing || loading || items.length === 0}
-                                onClick={(event) => {
-                                    if (compactMenuOpen) {
-                                        closeMenus();
-                                    } else {
-                                        setActiveRoot(null);
-                                        setOpenSubmenus([]);
-                                        setSubmenuPositions({});
-                                        setRootMenuPosition(getRootMenuPosition(event.currentTarget));
-                                        setCompactMenuOpen(true);
-                                    }
-                                }}>
-                                <i className="fa fa-bars" aria-hidden="true" />
-                                <span>Menú</span>
-                                <i className="fa fa-angle-down" aria-hidden="true" />
-                            </button>
+                            contextualMenuInTitlebar ? null : (
+                                <button ref={compactMenuButtonRef} type="button"
+                                    className={'foobar-menubar-context-trigger' + (compactMenuOpen ? ' is-open' : '')}
+                                    aria-haspopup="menu"
+                                    aria-expanded={compactMenuOpen}
+                                    aria-label="Abrir menú principal de foobar2000"
+                                    data-foobar-menu-trigger="true"
+                                    disabled={executing || loading || items.length === 0}
+                                    onClick={(event) => toggleCompactMenu(event.currentTarget)}>
+                                    <i className="fa fa-bars" aria-hidden="true" />
+                                    <span>Menú</span>
+                                    <i className="fa fa-angle-down" aria-hidden="true" />
+                                </button>
+                            )
                         ) : items.map((node, index) => {
                             if (!node || node.hidden === true || node.type === 'separator') return null;
                             const rootId = String(index);

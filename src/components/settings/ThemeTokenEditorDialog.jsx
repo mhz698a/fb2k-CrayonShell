@@ -280,10 +280,13 @@ export default function ThemeTokenEditorDialog({
                         <input
                             value={draft.name}
                             maxLength={64}
-                            onChange={(event) => setDraft((current) => ({
-                                ...current,
-                                name: event.target.value
-                            }))}
+                            onChange={(event) => {
+                                setDraft((current) => ({
+                                    ...current,
+                                    name: event.target.value
+                                }));
+                                setMetadataMessage('');
+                            }}
                         />
                     </label>
                     <label>
@@ -291,10 +294,13 @@ export default function ThemeTokenEditorDialog({
                         <input
                             value={draft.description}
                             maxLength={180}
-                            onChange={(event) => setDraft((current) => ({
-                                ...current,
-                                description: event.target.value
-                            }))}
+                            onChange={(event) => {
+                                setDraft((current) => ({
+                                    ...current,
+                                    description: event.target.value
+                                }));
+                                setMetadataMessage('');
+                            }}
                         />
                     </label>
                     <div className="theme-token-editor-meta-actions">
@@ -302,7 +308,6 @@ export default function ThemeTokenEditorDialog({
                             disabled={busy || !draft.name.trim() || typeof onSaveMetadata !== 'function'}>
                             Guardar
                         </button>
-                        {metadataMessage && <small role="status">{metadataMessage}</small>}
                     </div>
                 </div>
 
@@ -396,15 +401,20 @@ export default function ThemeTokenEditorDialog({
                 </div>
 
                 <footer className="theme-token-editor-footer">
-                    <button type="button" onClick={onCancel} disabled={busy}>Cancelar</button>
-                    <button
-                        type="button"
-                        className="is-primary"
-                        disabled={busy || !draft.name.trim()}
-                        onClick={() => onSave?.(draft)}
-                    >
-                        {busy ? 'Guardando…' : 'Guardar tema'}
-                    </button>
+                    <span className="theme-token-editor-metadata-status" role="status" aria-live="polite">
+                        {metadataMessage}
+                    </span>
+                    <div className="theme-token-editor-footer-actions">
+                        <button type="button" onClick={onCancel} disabled={busy}>Cancelar</button>
+                        <button
+                            type="button"
+                            className="is-primary"
+                            disabled={busy || !draft.name.trim()}
+                            onClick={() => onSave?.(draft)}
+                        >
+                            {busy ? 'Guardando…' : 'Guardar tema'}
+                        </button>
+                    </div>
                 </footer>
             </section>
         </div>

@@ -4301,6 +4301,10 @@ button.play-btn {
 
 
 /* Native foobar2000 main menu. */
+.foobar-menubar.is-titlebar-contextual {
+    display: none;
+}
+
 .foobar-menubar {
     position: relative;
     z-index: 2100;
@@ -4367,8 +4371,17 @@ button.play-btn {
 }
 
 .crayonshell-titlebar-menu-actions {
+    display: flex;
     flex: 0 0 auto;
+    align-items: center;
+    align-self: stretch;
+    height: 100%;
     padding-right: 4px;
+}
+
+.crayonshell-titlebar-menu-actions .foobar-menubar-actions {
+    align-items: center;
+    height: 100%;
 }
 
 .foobar-menubar-root-button {
@@ -5981,6 +5994,33 @@ button.play-btn {
 }
 
 .crayonshell-titlebar-mark {
+    display: inline-flex;
+    flex: 0 0 27px;
+    align-items: center;
+    justify-content: center;
+    width: 27px;
+    height: 27px;
+    padding: 0;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: var(--cs-border-width) solid transparent;
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    transition: background-color var(--cs-transition-normal) ease, color var(--cs-transition-normal) ease;
+}
+
+.crayonshell-titlebar-mark:hover {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border);
+}
+
+.crayonshell-titlebar-mark:focus-visible {
+    outline: var(--cs-border-width) solid var(--cs-accent);
+    outline-offset: -2px;
+}
+
+.crayonshell-titlebar-mark-icon {
     display: block;
     flex: 0 0 19px;
     width: 19px;
@@ -6040,20 +6080,25 @@ button.play-btn {
     flex: 0 0 auto;
 }
 
-.crayonshell-titlebar-caption-filename {
+.crayonshell-titlebar-caption > .crayonshell-titlebar-caption-filename {
     flex: 1 1 0%;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.crayonshell-titlebar-caption-classification {
-    flex: 0 0 auto;
+.crayonshell-titlebar-caption > .crayonshell-titlebar-caption-classification {
+    flex: 0 1 auto;
+    width: max-content;
     min-width: 0;
     max-width: 44%;
     overflow: hidden;
     color: inherit;
     text-overflow: ellipsis;
+}
+
+.crayonshell-titlebar-caption > .crayonshell-titlebar-caption-video {
+    flex: 0 0 auto;
 }
 
 .crayonshell-titlebar-structure {
@@ -6467,6 +6512,26 @@ button.play-btn {
     border-color: var(--cs-accent-strong);
 }
 
+.theme-token-editor-footer {
+    align-items: center;
+    justify-content: space-between;
+}
+
+.theme-token-editor-footer-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: var(--cs-spacing-sm);
+}
+
+.theme-token-editor-metadata-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-right: auto;
+    color: var(--cs-success);
+    font-size: var(--cs-font-size-xs);
+    text-align: left;
+}
+
 .theme-action-modal-footer button.is-danger {
     color: var(--cs-danger-text);
     background: var(--cs-danger-surface);
@@ -6644,13 +6709,44 @@ button.play-btn {
     min-width: 0;
 }
 
-.theme-token-picker-trigger {
+.theme-token-editor-modal .theme-token-picker-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     justify-self: start;
     width: max-content;
     min-width: 88px;
     max-width: 100%;
-    padding: 6px 9px;
+    min-height: 30px;
+    padding: 5px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
     white-space: nowrap;
+    transition: background-color var(--cs-transition-normal) ease,
+        border-color var(--cs-transition-normal) ease,
+        color var(--cs-transition-normal) ease;
+}
+
+.theme-token-editor-modal .theme-token-picker-trigger:hover:not(:disabled),
+.theme-token-editor-modal .theme-token-picker-trigger[aria-expanded="true"] {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border-strong);
+}
+
+.theme-token-editor-modal .theme-token-picker-trigger:focus-visible {
+    outline: var(--cs-border-width) solid var(--cs-accent);
+    outline-offset: 2px;
+}
+
+.theme-token-editor-modal .theme-token-picker-trigger:disabled {
+    opacity: .5;
+    cursor: default;
 }
 
 .theme-token-color-preview {

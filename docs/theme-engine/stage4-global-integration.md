@@ -6,7 +6,7 @@ La etapa 4 consolida el Theme Engine como la fuente central de estilos de Crayon
 
 ## Contrato CSS canónico
 
-- Los 107 tokens definidos en `THEME_TOKEN_DEFINITIONS` tienen una variable CSS `--cs-*` declarada en `:root`.
+- Los 122 tokens definidos en `THEME_TOKEN_DEFINITIONS` tienen una variable CSS `--cs-*` declarada en `:root`.
 - `themeService.applyTheme` aplica las variables desde el esquema tipado; no mantiene una segunda paleta de alias heredados.
 - Los selectores que usaban los alias `--bg-principal`, `--accent-color`, `--border-color` y equivalentes ahora consumen sus tokens canónicos.
 - Se retiraron las 12 declaraciones/propiedades de compatibilidad únicamente después de migrar las referencias internas de CSS y componentes React.
@@ -36,5 +36,5 @@ Los respaldos anteriores que solo contienen `activeThemeId` siguen siendo válid
 
 - Corregidas 13 declaraciones de borde que utilizaban variables `--cs-*` sin envolverlas en `var(...)`.
 - Las pruebas de servicio cubren preview/rollback y la separación entre tema activo y predeterminado.
-- `themeCss.test.js` verifica que la hoja global declare exactamente los 107 tokens y que no dependa de los alias heredados.
+- `themeCss.test.js` verifica que la hoja global declare exactamente los 122 tokens del esquema y que no dependa de los alias heredados. La etapa 7 añadió 15 colores independientes para ReFacets, titlebar, menubar, seekbar, PlaybackBar, StatusBar, botones, ActivityBar y Spectrum.
 - `npm test` y `npm run build` deben finalizar en CI para considerar validada la PR.
