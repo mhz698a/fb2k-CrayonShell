@@ -57,6 +57,7 @@ export function createThemeService({
     const listeners = new Set();
     let activeThemeId = 'default';
     let defaultThemeId = 'default';
+    let previewTheme = null;
     let initialized = false;
     let lastError = null;
     let lastSavedPath = null;
@@ -78,6 +79,7 @@ export function createThemeService({
             activeThemeId,
             defaultThemeId,
             activeTheme: themes.get(activeThemeId) || themes.get('default'),
+            previewTheme,
             themes: Object.freeze(Array.from(themes.values())
                 .map((theme) => Object.freeze({
                     ...theme,
@@ -108,6 +110,7 @@ export function createThemeService({
         }
 
         applyThemeStyles(theme);
+        previewTheme = null;
         root?.setAttribute?.('data-crayonshell-theme', theme.id);
         root?.removeAttribute?.('data-crayonshell-theme-preview');
         activeThemeId = theme.id;
@@ -117,6 +120,7 @@ export function createThemeService({
 
     function previewThemeDefinition(value) {
         const theme = normalizeThemeDefinition(value);
+        previewTheme = theme;
         applyThemeStyles(theme);
         root?.setAttribute?.('data-crayonshell-theme-preview', theme.id);
         emit();
@@ -125,6 +129,7 @@ export function createThemeService({
 
     function cancelThemePreview() {
         const activeTheme = themes.get(activeThemeId) || themes.get('default');
+        previewTheme = null;
         applyThemeStyles(activeTheme);
         root?.removeAttribute?.('data-crayonshell-theme-preview');
         emit();
