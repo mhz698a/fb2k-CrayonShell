@@ -42,7 +42,8 @@ test('Core UI helpers preserve existing defaults and fallback boundaries', () =>
     assert.deepEqual(readCoreUiSettings(storage), {
         sidebar: { width: 320, collapsed: true, view: 'library' },
         refacets: { height: 68 },
-        properties: { width: 340, collapsed: false }
+        properties: { width: 340, collapsed: false },
+        menuPresentation: 'traditional'
     });
 
     assert.equal(normalizeCoreUiSettings({

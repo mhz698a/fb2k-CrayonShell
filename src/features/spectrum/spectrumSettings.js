@@ -15,7 +15,7 @@ export const DEFAULT_SPECTRUM_SETTINGS = Object.freeze({
     scale: 'weighted',
     channels: 'mix',
     backgroundThrottle: true,
-    syncThemeColors: false,
+    syncThemeColors: true,
     sensitivity: 1.5,
     decay: 0.88,
     backgroundColor: '#101418',
@@ -64,7 +64,9 @@ export function normalizeSpectrumSettings(value = {}) {
         scale: source.scale === 'db' ? 'db' : 'weighted',
         channels: source.channels === 'stereo' ? 'stereo' : 'mix',
         backgroundThrottle: source.backgroundThrottle !== false,
-        syncThemeColors: source.syncThemeColors === true,
+        syncThemeColors: source.syncThemeColors === undefined
+            ? DEFAULT_SPECTRUM_SETTINGS.syncThemeColors
+            : source.syncThemeColors === true,
         sensitivity: clampNumber(source.sensitivity, 0.5, 3, DEFAULT_SPECTRUM_SETTINGS.sensitivity),
         decay: clampNumber(source.decay, 0.75, 0.98, DEFAULT_SPECTRUM_SETTINGS.decay),
         backgroundColor: /^#[0-9a-f]{6}$/i.test(source.backgroundColor)

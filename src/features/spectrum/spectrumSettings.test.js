@@ -21,9 +21,10 @@ function createStorage() {
     };
 }
 
-test('Spectrum mantiene la sincronización con el tema global desactivada por defecto', () => {
-    assert.equal(DEFAULT_SPECTRUM_SETTINGS.syncThemeColors, false);
-    assert.equal(normalizeSpectrumSettings({}).syncThemeColors, false);
+test('Spectrum sincroniza con el tema global por defecto y conserva el modo manual explícito', () => {
+    assert.equal(DEFAULT_SPECTRUM_SETTINGS.syncThemeColors, true);
+    assert.equal(normalizeSpectrumSettings({}).syncThemeColors, true);
+    assert.equal(normalizeSpectrumSettings({ syncThemeColors: false }).syncThemeColors, false);
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: 'true' }).syncThemeColors, false);
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: true }).syncThemeColors, true);
 });

@@ -165,6 +165,7 @@ test('rule factory creates enabled rules with a bounded numeric priority', () =>
 test('controller applies a theme once, reports its origin and restores the default on stop', () => {
     const handlers = new Map();
     const applied = [];
+    const applyOptions = [];
     let activeThemeId = 'default';
     const snapshot = () => ({
         themes,
@@ -175,9 +176,10 @@ test('controller applies a theme once, reports its origin and restores the defau
     const controller = createThemeAutoPresetController({
         getSettings: () => createSettings(),
         getThemeSnapshot: snapshot,
-        applyTheme: (id) => {
+        applyTheme: (id, options) => {
             activeThemeId = id;
             applied.push(id);
+            applyOptions.push(options);
         },
         isAvailable: () => true,
         subscribeEvents: (name, handler) => {
@@ -202,6 +204,7 @@ test('controller applies a theme once, reports its origin and restores the defau
     assert.equal(controller.getState().activeThemeId, 'default');
     assert.equal(controller.getState().activationSource, 'default');
     assert.deepEqual(applied, ['custom-blue', 'default']);
+    assert.deepEqual(applyOptions, [{ persist: false }, { persist: false }]);
     controller.stop();
 });
 

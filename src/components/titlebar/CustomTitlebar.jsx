@@ -385,7 +385,11 @@ export default function CustomTitlebar({
             </span>
 
             <span slot="right" className="crayonshell-titlebar-controls">
-                {menuActions}
+                {menuActions && (
+                    <div className="crayonshell-titlebar-menu-actions">
+                        {menuActions}
+                    </div>
+                )}
                 <button
                     type="button"
                     className="crayonshell-window-button"
