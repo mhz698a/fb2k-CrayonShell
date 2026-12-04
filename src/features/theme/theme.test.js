@@ -153,6 +153,14 @@ test('migra definiciones JSON v1 y completa los tokens tipados con valores prede
     assert.equal(migrated.tokens.accent, BUILT_IN_THEMES[0].tokens.accent);
     assert.equal(migrated.tokens.fontFamilyUi, 'Calibri, sans-serif');
     assert.equal(migrated.tokens.waveformColor, BUILT_IN_THEMES[0].tokens.waveformColor);
+    assert.equal(migrated.tokens.facetsBackground, legacyTokens.panelBackground);
+    assert.equal(migrated.tokens.titlebarBackground, legacyTokens.panelBackground);
+    assert.equal(migrated.tokens.menubarBackground, legacyTokens.panelRaised);
+    assert.equal(migrated.tokens.activitybarButtonBackground, legacyTokens.controlBackground);
+    assert.equal(migrated.tokens.spectrumBackground, legacyTokens.surfaceBackground);
+    assert.equal(migrated.tokens.spectrumBarColorStart, legacyTokens.accentStrong);
+    assert.equal(migrated.tokens.spectrumBarColorMid, legacyTokens.accent);
+    assert.equal(migrated.tokens.spectrumBarColorEnd, legacyTokens.accentHover);
     const serialized = JSON.parse(serializeThemeDefinition(migrated));
     assert.equal(serialized.formatVersion, 2);
     assert.equal(Object.keys(serialized.tokens).length, THEME_TOKEN_KEYS.length);

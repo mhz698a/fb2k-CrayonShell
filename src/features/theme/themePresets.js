@@ -538,7 +538,11 @@ function getMigrationColorDefaults(tokens, id) {
         playbackButtonBackground: control,
         volumeButtonBackground: control,
         dialogButtonBackground: control,
-        activitybarBorder: palette.activitybarBorder || palette.borderSubtle || DEFAULT_EXTENDED_COLORS.activitybarBorder
+        activitybarBorder: palette.activitybarBorder || palette.borderSubtle || DEFAULT_EXTENDED_COLORS.activitybarBorder,
+        spectrumBackground: tokens?.surfaceBackground || palette.spectrumBackground || DEFAULT_EXTENDED_COLORS.spectrumBackground,
+        spectrumBarColorStart: tokens?.accentStrong || palette.spectrumBarColorStart || DEFAULT_EXTENDED_COLORS.spectrumBarColorStart,
+        spectrumBarColorMid: tokens?.accent || palette.spectrumBarColorMid || DEFAULT_EXTENDED_COLORS.spectrumBarColorMid,
+        spectrumBarColorEnd: tokens?.accentHover || palette.spectrumBarColorEnd || DEFAULT_EXTENDED_COLORS.spectrumBarColorEnd
     };
 }
 
