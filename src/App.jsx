@@ -47,14 +47,9 @@ import { settingsRegistry, diagnosticsRegistry } from './features/settings/index
 import { registerCoreSettingsProviders } from './features/settings/providers/coreSettingsProviders.js';
 import { createStructureService, createStructureDiagnosticsProvider } from './features/structure/index.js';
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
-import {
-    startDspAutoActivationController,
-    syncDspAutoPresetTrack
-} from './features/dspAutoPreset/index.js';
-import {
-    startThemeAutoPresetController,
-    syncThemeAutoPresetTrack
-} from './features/themeAutoPreset/index.js';
+import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
+import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
+import { publishPlaybackTrackChanged } from './features/playbackAutomation/playbackTrackContext.js';
 
 registerCoreSettingsProviders(settingsRegistry);
 registerThemeSettingsProvider(settingsRegistry, themeService);
@@ -328,7 +323,7 @@ function AppContent() {
         return () => window.removeEventListener('keydown', handleGlobalShortcut);
     }, []);
 
-    // DSP rules must use the actual native now-playing path. The Facets/Refacets
+    // Both automation systems use the actual now-playing path. The Facets/Refacets
     // row index can temporarily point to a different track while subfolder rows load.
     const playingTrackPath = playbackController.currentTrackPath || '';
 
@@ -338,8 +333,7 @@ function AppContent() {
             && playingTrackPath
             && !isDemoMode
         ) {
-            void syncDspAutoPresetTrack(playingTrackPath);
-            syncThemeAutoPresetTrack(playingTrackPath);
+            publishPlaybackTrackChanged(playingTrackPath, { source: 'playback-controller' });
         }
     }, [playingTrackPath, playbackController.playbackState, isDemoMode]);
 

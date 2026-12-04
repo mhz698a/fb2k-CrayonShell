@@ -1084,12 +1084,14 @@ textarea {
     max-width: 190px;
 }
 
-.statusbar-dsp {
+.statusbar-dsp,
+.statusbar-theme {
     max-width: 230px;
 }
 
 .statusbar-player-connection.is-ready,
-.statusbar-dsp.is-active {
+.statusbar-dsp.is-active,
+.statusbar-theme.is-active {
     color: var(--cs-success);
 }
 
@@ -1102,8 +1104,14 @@ textarea {
 }
 
 .statusbar-player-connection.is-error,
-.statusbar-dsp.is-error {
+.statusbar-dsp.is-error,
+.statusbar-theme.is-error {
     color: var(--cs-danger);
+}
+
+.statusbar-dsp.is-external,
+.statusbar-theme.is-external {
+    color: var(--cs-info);
 }
 
 .statusbar-context-menu {

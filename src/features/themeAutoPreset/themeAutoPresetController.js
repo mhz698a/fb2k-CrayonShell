@@ -1,4 +1,8 @@
 import { getFooSdk } from '../../services/fooSdk.js';
+import {
+    getPlaybackTrackPath,
+    subscribePlaybackTrackContext
+} from '../playbackAutomation/playbackTrackContext.js';
 import { themeService } from '../theme/index.js';
 import { readThemeAutoPresetSettings } from './themeAutoPresetSettings.js';
 import { resolveThemeAutoPreset } from './themePresetResolver.js';
@@ -43,6 +47,7 @@ export function createThemeAutoPresetController({
     getThemeSnapshot = () => themeService.getSnapshot(),
     applyTheme = (themeId) => themeService.applyTheme(themeId),
     subscribeEvents = subscribePlaybackEvent,
+    subscribeTrackContext = null,
     subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
     isAvailable = hasNativePlaybackBridge
 } = {}) {
@@ -63,6 +68,8 @@ export function createThemeAutoPresetController({
     let started = false;
     let requestSequence = 0;
     let lastThemeCatalogSignature = null;
+    let lastObservedActiveThemeId = null;
+    let applyingThemeInternally = false;
 
     function publish(patch) {
         state = { ...state, ...patch, updatedAt: new Date().toISOString() };
@@ -89,6 +96,7 @@ export function createThemeAutoPresetController({
     }
 
     function syncTrack(trackPath, options = {}) {
+        trackPath = getPlaybackTrackPath(trackPath);
         const sequence = ++requestSequence;
         if (!isAvailable()) {
             return publish({
@@ -112,7 +120,12 @@ export function createThemeAutoPresetController({
             if (sequence !== requestSequence) return getState();
 
             if (themeSnapshot.activeThemeId !== resolved.themeId) {
-                applyTheme(resolved.themeId);
+                applyingThemeInternally = true;
+                try {
+                    applyTheme(resolved.themeId);
+                } finally {
+                    applyingThemeInternally = false;
+                }
             }
 
             const latestSnapshot = getThemeSnapshot();
@@ -143,22 +156,47 @@ export function createThemeAutoPresetController({
         return [snapshot?.defaultThemeId || '', ...ids].join('|');
     }
 
-    function handleThemeCatalogChanged(snapshot = getThemeSnapshot()) {
+    function handleThemeServiceChanged(snapshot = getThemeSnapshot()) {
         const signature = getThemeCatalogSignature(snapshot);
-        if (lastThemeCatalogSignature === null) {
-            lastThemeCatalogSignature = signature;
-            return;
-        }
-        if (signature === lastThemeCatalogSignature) return;
+        const activeThemeId = snapshot?.activeThemeId || null;
+        const activeThemeChanged = lastObservedActiveThemeId !== null
+            && activeThemeId !== lastObservedActiveThemeId;
+        const catalogChanged = lastThemeCatalogSignature !== null
+            && signature !== lastThemeCatalogSignature;
+
         lastThemeCatalogSignature = signature;
-        if (state.trackPath || state.status !== 'idle') {
+        lastObservedActiveThemeId = activeThemeId;
+
+        if (activeThemeChanged && !applyingThemeInternally) {
+            const activeTheme = snapshot.activeTheme
+                || snapshot.themes?.find((theme) => theme.id === activeThemeId);
+            publish({
+                status: 'external',
+                activeThemeId,
+                activeThemeName: activeTheme?.name || activeThemeId || '',
+                targetThemeId: activeThemeId,
+                activationSource: 'external',
+                matchedPath: '',
+                ruleId: null,
+                error: ''
+            });
+        }
+
+        // A catalog/default change can invalidate a saved rule. Re-resolve even
+        // after a manual selection so stale theme IDs always fall back safely.
+        if (catalogChanged && state.trackPath) {
             syncTrack(state.trackPath, { force: true });
         }
     }
 
     function handleTrackChanged(payload) {
-        const path = extractTrackPath(payload);
+        const path = getPlaybackTrackPath(payload) || extractTrackPath(payload);
         if (path) syncTrack(path);
+    }
+
+    function handlePlaybackContext(event) {
+        if (event?.type === 'trackChanged') handleTrackChanged(event.context);
+        else if (event?.type === 'stopped') handleStopped(event.context);
     }
 
     function handleStopped(payload) {
@@ -168,13 +206,33 @@ export function createThemeAutoPresetController({
     }
 
     function start() {
-        if (started || !isAvailable()) return () => stop();
+        if (started) return () => stop();
+        if (!isAvailable()) {
+            publish({
+                status: 'unavailable',
+                error: 'El puente nativo de foobar2000 no está disponible.'
+            });
+            return () => stop();
+        }
         started = true;
-        lastThemeCatalogSignature = getThemeCatalogSignature(getThemeSnapshot());
+        const initialSnapshot = getThemeSnapshot();
+        lastThemeCatalogSignature = getThemeCatalogSignature(initialSnapshot);
+        lastObservedActiveThemeId = initialSnapshot.activeThemeId || null;
+        const trackContextUnsubscribe = typeof subscribeTrackContext === 'function'
+            ? subscribeTrackContext(handlePlaybackContext)
+            : subscribeEvents === subscribePlaybackEvent
+                ? subscribePlaybackTrackContext(handlePlaybackContext)
+                : (() => {
+                    const unsubscribeTrack = subscribeEvents('playback:trackChanged', handleTrackChanged);
+                    const unsubscribeStopped = subscribeEvents('playback:stopped', handleStopped);
+                    return () => {
+                        unsubscribeStopped?.();
+                        unsubscribeTrack?.();
+                    };
+                })();
         unsubscribers.push(
-            subscribeEvents('playback:trackChanged', handleTrackChanged),
-            subscribeEvents('playback:stopped', handleStopped),
-            subscribeThemeUpdates(handleThemeCatalogChanged)
+            trackContextUnsubscribe,
+            subscribeThemeUpdates(handleThemeServiceChanged)
         );
         return () => stop();
     }
@@ -189,6 +247,8 @@ export function createThemeAutoPresetController({
         }
         started = false;
         lastThemeCatalogSignature = null;
+        lastObservedActiveThemeId = null;
+        applyingThemeInternally = false;
     }
 
     return Object.freeze({

@@ -18,7 +18,8 @@ const SOURCE_LABELS = Object.freeze({
     track: 'Canción exacta',
     folder: 'Carpeta contenedora',
     default: 'Tema predeterminado',
-    disabled: 'Reglas desactivadas'
+    disabled: 'Reglas desactivadas',
+    external: 'Cambio manual externo'
 });
 
 function FaIcon({ name }) {

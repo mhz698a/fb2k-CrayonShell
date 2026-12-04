@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getDspAutoPresetState, subscribeDspAutoPresetState } from '../features/dspAutoPreset/dspAutoActivationController.js';
+import { getThemeAutoPresetState, subscribeThemeAutoPresetState } from '../features/themeAutoPreset/themeAutoPresetController.js';
+import { themeService } from '../features/theme/index.js';
 import { formatTrackDuration, getSelectedTrackStats } from '../utils/playlistStatus.js';
 
 const STATUS_VISIBILITY_KEY = 'crayonshell.statusbar.visibility.v1';
@@ -13,10 +15,12 @@ const STATUS_ITEMS = [
     { id: 'playlistCount', label: 'Cantidad de playlists' },
     { id: 'playlistName', label: 'Playlist actual' },
     { id: 'playerConnection', label: 'Conexión con foobar2000' },
-    { id: 'dspPreset', label: 'DSP Preset activo' }
+    { id: 'dspPreset', label: 'DSP Preset activo' },
+    { id: 'themePreset', label: 'Tema activo y origen automático' }
 ];
 const DEFAULT_VISIBILITY = Object.freeze(Object.fromEntries(STATUS_ITEMS.map((item) => [item.id, true])));
-const DSP_SOURCE_LABELS = { default: 'predeterminado', folder: 'carpeta', track: 'canción' };
+const DSP_SOURCE_LABELS = { default: 'predeterminado', folder: 'carpeta', track: 'canción', external: 'externo' };
+const THEME_SOURCE_LABELS = { default: 'predeterminado', folder: 'carpeta', track: 'canción', disabled: 'reglas desactivadas', external: 'externo' };
 
 function readStatusVisibility() {
     try {
@@ -32,6 +36,25 @@ function getDspStatusPresentation(state) {
         case 'applying': return { label: 'DSP · Aplicando' + (presetName ? ': ' + presetName : ''), title: 'Aplicando DSP Preset' + (presetName ? ': ' + presetName : ''), variant: 'is-applying' };
         case 'verifying': return { label: 'DSP · Verificando' + (presetName ? ': ' + presetName : ''), title: 'Verificando el DSP Preset' + (presetName ? ': ' + presetName : ''), variant: 'is-verifying' };
         case 'error': return { label: 'DSP · Error', title: state.error || 'No se pudo aplicar el DSP Preset.', variant: 'is-error' };
+        case 'unavailable': return {
+            label: 'DSP · No disponible',
+            title: state.error || 'El puente nativo de foobar2000 no está disponible.',
+            variant: 'is-idle'
+        };
+        case 'unmanaged': return {
+            label: 'DSP · ' + (state.activePreset || 'Sin preset') + ' · sin regla',
+            title: state.activePreset
+                ? 'No hay una regla ni un DSP Preset predeterminado configurado; se conserva el preset activo: ' + state.activePreset
+                : 'No hay una regla coincidente ni un DSP Preset predeterminado.',
+            variant: 'is-idle'
+        };
+        case 'external': return {
+            label: 'DSP · ' + (state.activePreset || 'Sin preset') + ' · externo',
+            title: state.activePreset
+                ? 'Cambio DSP externo detectado: ' + state.activePreset
+                : 'Se detectó un cambio DSP externo; no hay un preset activo.',
+            variant: 'is-external'
+        };
         case 'active': {
             const name = state.activePreset || state.targetPreset || 'Activo';
             const source = DSP_SOURCE_LABELS[state.activationSource];
@@ -39,6 +62,38 @@ function getDspStatusPresentation(state) {
         }
         default: return { label: 'DSP · ' + (state.activePreset || 'Sin preset'), title: state.activePreset ? 'DSP Preset activo: ' + state.activePreset : 'No hay un DSP Preset activo.', variant: 'is-idle' };
     }
+}
+function getThemeStatusPresentation(state, themeSnapshot) {
+    const themeName = state.activeThemeName
+        || themeSnapshot?.activeTheme?.name
+        || 'Default';
+    if (state.status === 'error') {
+        return {
+            label: 'Tema · Error',
+            title: state.error || 'No se pudo aplicar el tema automático.',
+            variant: 'is-error'
+        };
+    }
+    if (state.status === 'unavailable') {
+        return {
+            label: 'Tema · No disponible',
+            title: state.error || 'El puente nativo no está disponible.',
+            variant: 'is-idle'
+        };
+    }
+    if (state.status === 'external') {
+        return {
+            label: 'Tema · ' + themeName + ' · externo',
+            title: 'Tema cambiado fuera de Theme Auto-Presets: ' + themeName,
+            variant: 'is-external'
+        };
+    }
+    const source = THEME_SOURCE_LABELS[state.activationSource];
+    return {
+        label: 'Tema · ' + themeName + (source ? ' · ' + source : ''),
+        title: 'Tema activo: ' + themeName + (source ? ' (origen: ' + source + ')' : ''),
+        variant: state.status === 'active' ? 'is-active' : 'is-idle'
+    };
 }
 function getPlaybackStatePresentation(state) {
     switch (state) {
@@ -62,6 +117,8 @@ const FaIcon = ({ name }) => <i className={'fa ' + name} aria-hidden="true" />;
 
 export default function StatusBar({ message, playbackController, playlists = [], activePlaylist = null, items = [], selectedIndices = [] }) {
     const [dspState, setDspState] = useState(() => getDspAutoPresetState());
+    const [themeState, setThemeState] = useState(() => getThemeAutoPresetState());
+    const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [visibility, setVisibility] = useState(readStatusVisibility);
     const [contextMenu, setContextMenu] = useState(null);
     const menuRef = useRef(null);
@@ -71,6 +128,12 @@ export default function StatusBar({ message, playbackController, playlists = [],
         setDspState(getDspAutoPresetState());
         return unsubscribe;
     }, []);
+    useEffect(() => {
+        const unsubscribe = subscribeThemeAutoPresetState(setThemeState);
+        setThemeState(getThemeAutoPresetState());
+        return unsubscribe;
+    }, []);
+    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
     useEffect(() => {
         try { window.localStorage.setItem(STATUS_VISIBILITY_KEY, JSON.stringify(visibility)); } catch {}
     }, [visibility]);
@@ -88,11 +151,12 @@ export default function StatusBar({ message, playbackController, playlists = [],
 
     const selectedStats = useMemo(() => getSelectedTrackStats(items, selectedIndices), [items, selectedIndices]);
     const dsp = getDspStatusPresentation(dspState);
+    const theme = getThemeStatusPresentation(themeState, themeSnapshot);
     const player = getPlayerStatusPresentation(playbackController);
     const playback = getPlaybackStatePresentation(playbackController?.playbackState);
     const openMenu = (event) => {
         event.preventDefault();
-        const width = 270, height = 360;
+        const width = 270, height = 410;
         const pointerX = Number.isFinite(event.clientX) ? event.clientX : window.innerWidth - width - 12;
         const pointerY = Number.isFinite(event.clientY) ? event.clientY : window.innerHeight - height - 12;
         setContextMenu({
@@ -134,6 +198,9 @@ export default function StatusBar({ message, playbackController, playlists = [],
             </span>}
             {visibility.dspPreset && <span className={'statusbar-item statusbar-dsp ' + dsp.variant} title={dsp.title}>
                 <FaIcon name="fa-sliders" /><span>{dsp.label}</span>
+            </span>}
+            {visibility.themePreset && <span className={'statusbar-item statusbar-theme ' + theme.variant} title={theme.title}>
+                <FaIcon name="fa-paint-brush" /><span>{theme.label}</span>
             </span>}
             {contextMenu && createPortal(
                 <div ref={menuRef} className="statusbar-context-menu" role="menu"
