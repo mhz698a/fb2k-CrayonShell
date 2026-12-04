@@ -110,7 +110,8 @@ export function createThemeAutoPresetController({
             const themeSnapshot = getThemeSnapshot();
             const resolved = resolveThemeAutoPreset(settings, trackPath, {
                 themes: themeSnapshot.themes,
-                defaultThemeId: themeSnapshot.defaultThemeId
+                defaultThemeId: themeSnapshot.defaultThemeId,
+                preferredThemeId: themeSnapshot.preferredThemeId
             });
             const targetTheme = themeSnapshot.themes?.find((theme) => theme.id === resolved.themeId);
 

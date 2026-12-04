@@ -56,6 +56,7 @@ export function createThemeService({
     const themes = new Map(BUILT_IN_THEMES.map((theme) => [theme.id, theme]));
     const listeners = new Set();
     let activeThemeId = 'default';
+    let preferredThemeId = 'default';
     let defaultThemeId = 'default';
     let previewTheme = null;
     let initialized = false;
@@ -77,6 +78,7 @@ export function createThemeService({
         return Object.freeze({
             initialized,
             activeThemeId,
+            preferredThemeId,
             defaultThemeId,
             activeTheme: themes.get(activeThemeId) || themes.get('default'),
             previewTheme,
@@ -115,6 +117,7 @@ export function createThemeService({
         root?.removeAttribute?.('data-crayonshell-theme-preview');
         activeThemeId = theme.id;
         if (options.persist !== false) {
+            preferredThemeId = theme.id;
             try {
                 storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({
                     activeThemeId: theme.id
@@ -387,6 +390,14 @@ export function createThemeService({
         }
         themes.delete(id);
         if (defaultThemeId === id) setDefaultTheme('default');
+        if (preferredThemeId === id && activeThemeId !== id) {
+            preferredThemeId = themes.has(defaultThemeId) ? defaultThemeId : 'default';
+            try {
+                storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({ activeThemeId: preferredThemeId }));
+            } catch {
+                // Keep the valid in-memory fallback when storage is unavailable.
+            }
+        }
         if (activeThemeId === id) {
             applyTheme(defaultThemeId === id ? 'default' : defaultThemeId, { fallbackToDefault: true });
             try {

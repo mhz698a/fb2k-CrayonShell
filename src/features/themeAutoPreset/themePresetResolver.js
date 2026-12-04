@@ -27,11 +27,17 @@ export function resolveThemeAutoPreset(settingsValue, trackPath, options = {}) {
     const settings = normalizeThemeAutoPresetSettings(settingsValue);
     const themeIds = getThemeIds(options.themes);
     const defaultThemeId = String(options.defaultThemeId || 'default').trim().toLocaleLowerCase();
+    const preferredThemeId = String(options.preferredThemeId || defaultThemeId).trim().toLocaleLowerCase();
     const hasTheme = (themeId) => !themeIds || themeIds.has(themeId);
+    const fallbackThemeId = hasTheme(preferredThemeId)
+        ? preferredThemeId
+        : hasTheme(defaultThemeId) ? defaultThemeId : 'default';
 
     const fallback = {
-        themeId: hasTheme(defaultThemeId) ? defaultThemeId : 'default',
-        source: settings.enabled ? 'default' : 'disabled',
+        themeId: fallbackThemeId,
+        source: settings.enabled
+            ? (fallbackThemeId === defaultThemeId ? 'default' : 'manual')
+            : 'disabled',
         ruleId: null,
         matchedPath: ''
     };
