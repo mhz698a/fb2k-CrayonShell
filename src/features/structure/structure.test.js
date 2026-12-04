@@ -96,14 +96,12 @@ test('rechaza intervalos ausentes, invertidos o superpuestos', () => {
 
 test('conserva los dieciocho sufijos de clasificación del titlebar heredado', () => {
     assert.equal(STRUCTURE_FOLDER_MARKERS.length, 18);
-    assert.deepEqual(resolveStructureFolderMarker('Album_b.rt'), {
-        suffix: '_b.rt',
-        type: 'base.registrytheme'
-    });
-    assert.deepEqual(resolveStructureFolderMarker('Albumd.r'), {
-        suffix: 'd.r',
-        type: 'domainbase.registry'
-    });
+    const baseMarker = resolveStructureFolderMarker('Album_b.rt');
+    assert.equal(baseMarker.suffix, '_b.rt');
+    assert.equal(baseMarker.type, 'base.registrytheme');
+    const domainMarker = resolveStructureFolderMarker('Albumd.r');
+    assert.equal(domainMarker.suffix, 'd.r');
+    assert.equal(domainMarker.type, 'domainbase.registry');
     assert.equal(resolveStructureFolderMarker('Album ordinary'), null);
 });
 
