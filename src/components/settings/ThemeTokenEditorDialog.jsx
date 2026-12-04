@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RgbaColorPicker } from 'react-colorful';
 import { THEME_COLOR_TOKEN_KEYS, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
 
@@ -105,12 +106,15 @@ export default function ThemeTokenEditorDialog({
     error = '',
     onCancel,
     onSave,
-    onPreview
+    onPreview,
+    onColorPickerOpenChange
 }) {
     const [draft, setDraft] = useState(null);
     const [activeCategory, setActiveCategory] = useState('colors');
     const [activeColorToken, setActiveColorToken] = useState(null);
     const dialogRef = useRef(null);
+    const colorDialogRef = useRef(null);
+    const activeColorTokenRef = useRef(null);
     const previousFocusRef = useRef(null);
     const onPreviewRef = useRef(onPreview);
     const onCancelRef = useRef(onCancel);
@@ -118,6 +122,7 @@ export default function ThemeTokenEditorDialog({
     onPreviewRef.current = onPreview;
     onCancelRef.current = onCancel;
     busyRef.current = busy;
+    activeColorTokenRef.current = activeColorToken;
 
     const categories = useMemo(() => {
         const values = [...new Set(THEME_TOKEN_DEFINITIONS.map((item) => item.category))];
@@ -135,6 +140,8 @@ export default function ThemeTokenEditorDialog({
     useEffect(() => {
         if (!open || !theme) {
             setDraft(null);
+            setActiveColorToken(null);
+            onColorPickerOpenChange?.(false);
             return;
         }
         const colorKeys = new Set(THEME_COLOR_TOKEN_KEYS);
@@ -150,6 +157,20 @@ export default function ThemeTokenEditorDialog({
         setActiveCategory('colors');
         setActiveColorToken(null);
     }, [open, theme?.id]);
+
+    useEffect(() => {
+        if (!activeColorToken || !draft) {
+            onColorPickerOpenChange?.(false);
+            return undefined;
+        }
+        const dialog = colorDialogRef.current;
+        if (dialog && !dialog.open) dialog.showModal();
+        onColorPickerOpenChange?.(true);
+        return () => {
+            if (dialog?.open) dialog.close();
+            onColorPickerOpenChange?.(false);
+        };
+    }, [activeColorToken, onColorPickerOpenChange]);
 
     useEffect(() => {
         if (!open || !draft) return;
@@ -168,7 +189,8 @@ export default function ThemeTokenEditorDialog({
         function handleKeyDown(event) {
             if (event.key === 'Escape' && !busyRef.current) {
                 event.preventDefault();
-                onCancelRef.current?.();
+                if (activeColorTokenRef.current) setActiveColorToken(null);
+                else onCancelRef.current?.();
                 return;
             }
             if (event.key !== 'Tab' || !dialogRef.current) return;
@@ -209,7 +231,13 @@ export default function ThemeTokenEditorDialog({
         }));
     }
 
+    function closeColorPicker() {
+        setActiveColorToken(null);
+    }
+
     return (
+        <>
+        {!activeColorToken && (
         <div
             className="theme-token-editor-backdrop"
             role="presentation"
@@ -277,21 +305,6 @@ export default function ThemeTokenEditorDialog({
                     </nav>
 
                     <div className="theme-token-editor-list">
-                        {activeColorToken && activeCategory === 'colors' && (
-                            <section className="theme-token-picker-panel" aria-label="Selector de color RGBA">
-                                <div>
-                                    <strong>{activeColorToken}</strong>
-                                    <span>RGBA · {toRgbaText(draft.tokens[activeColorToken])}</span>
-                                </div>
-                                <RgbaColorPicker
-                                    color={toRgbaColor(draft.tokens[activeColorToken])}
-                                    onChange={(color) => updateToken(
-                                        activeColorToken,
-                                        updatePickedColor(color)
-                                    )}
-                                />
-                            </section>
-                        )}
                         {visibleTokens.map((definition) => {
                             const value = draft.tokens[definition.key];
                             const isColor = definition.type === 'color';
@@ -375,5 +388,60 @@ export default function ThemeTokenEditorDialog({
                 </footer>
             </section>
         </div>
+        )}
+        {activeColorToken && typeof document !== 'undefined' && createPortal(
+            <dialog
+                ref={colorDialogRef}
+                className="theme-color-editor-dialog"
+                aria-labelledby="ThemeColorEditorTitle"
+                onCancel={(event) => {
+                    event.preventDefault();
+                    closeColorPicker();
+                }}
+            >
+                <div className="theme-color-editor-dialog-content">
+                    <header className="theme-color-editor-dialog-heading">
+                        <div>
+                            <strong id="ThemeColorEditorTitle">Editar color: {activeColorToken}</strong>
+                            <span>El resto de la interfaz permanece visible mientras previsualizas este color.</span>
+                        </div>
+                        <button type="button" onClick={closeColorPicker} autoFocus>
+                            Cerrar
+                        </button>
+                    </header>
+                    <div className="theme-color-editor-dialog-body">
+                        <div className="theme-color-editor-value">
+                            <span
+                                className="theme-token-color-preview"
+                                style={{ backgroundColor: draft.tokens[activeColorToken] }}
+                                aria-label="Vista previa del color"
+                            />
+                            <input
+                                className="theme-token-value theme-token-rgba-value"
+                                type="text"
+                                value={toRgbaText(draft.tokens[activeColorToken])}
+                                spellCheck={false}
+                                aria-label="Código RGBA"
+                                onChange={(event) => {
+                                    const inputValue = event.target.value;
+                                    updateToken(activeColorToken, parseCssColor(inputValue)
+                                        ? toRgbaText(inputValue)
+                                        : inputValue);
+                                }}
+                            />
+                        </div>
+                        <RgbaColorPicker
+                            color={toRgbaColor(draft.tokens[activeColorToken])}
+                            onChange={(color) => updateToken(
+                                activeColorToken,
+                                updatePickedColor(color)
+                            )}
+                        />
+                    </div>
+                </div>
+            </dialog>,
+            document.body
+        )}
+        </>
     );
 }

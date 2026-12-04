@@ -108,6 +108,7 @@ export default function SettingsCenterDialog({
     const [themeBusy, setThemeBusy] = useState(false);
     const [themeMessage, setThemeMessage] = useState('');
     const [editingTheme, setEditingTheme] = useState(null);
+    const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
     const themeImportRef = useRef(null);
@@ -385,7 +386,8 @@ export default function SettingsCenterDialog({
         <>
         <dialog
             ref={dialogRef}
-            className="activitybar-manager-dialog settings-center-dialog"
+            className={'activitybar-manager-dialog settings-center-dialog'
+                + (themeColorPickerOpen ? ' is-theme-color-picker-suspended' : '')}
             aria-labelledby="SettingsCenterTitle"
             onCancel={(event) => {
                 event.preventDefault();
@@ -749,6 +751,7 @@ export default function SettingsCenterDialog({
             onCancel={handleCancelThemeEditor}
             onSave={handleSaveThemeEdits}
             onPreview={(draft) => themeService.previewThemeDefinition(draft)}
+            onColorPickerOpenChange={setThemeColorPickerOpen}
         />
         <ThemeActionDialog
             open={Boolean(themeActionDialog)}

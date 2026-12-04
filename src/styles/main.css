@@ -6496,10 +6496,19 @@ button.play-btn {
 
 .theme-token-editor-color-control {
     display: grid;
-    grid-template-columns: 38px 38px minmax(0, 1fr);
+    grid-template-columns: 38px minmax(0, 1fr) max-content;
     align-items: center;
     gap: 7px;
     min-width: 0;
+}
+
+.theme-token-picker-trigger {
+    justify-self: start;
+    width: max-content;
+    min-width: 88px;
+    max-width: 100%;
+    padding: 6px 9px;
+    white-space: nowrap;
 }
 
 .theme-token-color-preview {
@@ -6563,6 +6572,114 @@ button.play-btn {
     }
 }
 
+
+
+/* Floating color editor: keep the application visible during color preview. */
+.theme-color-editor-dialog {
+    width: min(470px, calc(100vw - 32px));
+    max-width: 470px;
+    max-height: calc(100vh - 32px);
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-lg);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.theme-color-editor-dialog::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+}
+
+.theme-color-editor-dialog-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.theme-color-editor-dialog-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cs-spacing-lg);
+    padding: 15px 17px;
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-color-editor-dialog-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.theme-color-editor-dialog-heading strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-md);
+    font-weight: var(--cs-font-weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+.theme-color-editor-dialog-heading span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.theme-color-editor-dialog-heading > button {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+}
+
+.theme-color-editor-dialog-heading > button:hover {
+    background: var(--cs-hover-background);
+}
+
+.theme-color-editor-dialog-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding: 18px;
+}
+
+.theme-color-editor-value {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.theme-color-editor-dialog-body .react-colorful {
+    width: 100%;
+    height: 210px;
+}
+
+.settings-center-dialog.is-theme-color-picker-suspended {
+    visibility: hidden;
+}
+
+.settings-center-dialog.is-theme-color-picker-suspended::backdrop {
+    background: transparent;
+    backdrop-filter: none;
+}
+
+@media (max-width: 520px) {
+    .theme-color-editor-dialog-body {
+        padding: 14px;
+    }
+
+    .theme-color-editor-dialog-body .react-colorful {
+        height: 180px;
+    }
+}
 
 /* Theme Auto-Presets */
 .theme-auto-preset-dialog {
