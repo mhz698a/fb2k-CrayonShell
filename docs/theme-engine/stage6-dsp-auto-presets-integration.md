@@ -17,17 +17,17 @@ Cada consumidor conserva su resolver y su política de fallback. Una excepción 
 
 ## Fallbacks y no-match
 
-Theme Auto-Presets vuelve al tema predeterminado del Theme Engine cuando no hay coincidencia, las reglas están desactivadas o una regla referencia un tema que ya no existe.
+Theme Auto-Presets vuelve al último tema elegido manualmente y persistido (`preferredThemeId`) cuando no hay coincidencia o las reglas están desactivadas. Si la preferencia ya no existe, usa `defaultThemeId`. Las referencias de reglas a temas eliminados se ignoran y siguen la misma política de fallback.
 
 DSP Auto Presets aplica su DSP Preset predeterminado cuando no hay coincidencia. Si no existe un preset predeterminado configurado, el controlador no borra ni reemplaza la cadena DSP del host: informa el estado `unmanaged` y conserva el procesamiento vigente.
 
-El fin de reproducción sigue usando el fallback propio de cada módulo. La falta de una regla de tema nunca modifica el DSP, y la ausencia de una regla DSP nunca selecciona un tema.
+Al detener la reproducción, Theme Auto-Presets restaura la preferencia manual del usuario, no fuerza el tema integrado `Default`. La falta de una regla de tema nunca modifica el DSP, y la ausencia de una regla DSP nunca selecciona un tema.
 
 ## Cambios externos
 
 DSP escucha `audio:dspPresetChanged` y consulta primero `config.getActiveDspPreset()`; cuando esa API no está disponible utiliza `dsp.getChain()`. Un cambio que no corresponde a una solicitud automática se muestra con procedencia externa.
 
-Theme Auto-Presets observa los cambios de `activeThemeId` del Theme Engine. Una selección manual externa se identifica como tal y no se revierte inmediatamente por la regla de la canción actual. La siguiente transición de pista vuelve a evaluar las reglas. Los cambios de catálogo o de tema predeterminado sí fuerzan una nueva resolución para evitar referencias obsoletas.
+Theme Auto-Presets observa los cambios de `activeThemeId` del Theme Engine. Una selección manual externa se guarda como preferencia y no se revierte por reevaluar la misma pista. Solo un cambio real de pista o el inicio desde `stopped` vuelve a evaluar las reglas; pausar y reanudar la misma pista no vuelve a ejecutarlas. Los cambios de catálogo o de tema predeterminado sí fuerzan una nueva resolución para evitar referencias obsoletas.
 
 La vista previa temporal del editor no se clasifica como selección externa, porque no modifica `activeThemeId`.
 
