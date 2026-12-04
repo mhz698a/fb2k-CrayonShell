@@ -6112,3 +6112,112 @@ button.play-btn {
         width: 40px;
     }
 }
+
+
+.settings-center-theme-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+
+.settings-center-theme-card-actions button {
+    min-height: 26px;
+    padding: 4px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-center-theme-card-actions button:hover:not(:disabled) {
+    border-color: var(--cs-accent);
+}
+
+.settings-center-theme-card-actions button.is-danger:hover:not(:disabled) {
+    color: var(--cs-danger-text);
+    background: var(--cs-danger-surface);
+    border-color: var(--cs-danger-border-strong);
+}
+
+.settings-center-theme-card-actions button:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+
+.settings-center-theme-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 12px 0;
+    padding: 12px;
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-md);
+}
+
+.settings-center-theme-edit-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-center-theme-edit-field input,
+.settings-center-theme-token input {
+    min-width: 0;
+    padding: 6px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+}
+
+.settings-center-theme-token-list {
+    max-height: 340px;
+    overflow: auto;
+    padding: 8px;
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.settings-center-theme-token-list summary {
+    padding: 4px 0 8px;
+    color: var(--cs-text-primary);
+    cursor: pointer;
+    font-size: var(--cs-font-size-sm);
+    font-weight: var(--cs-font-weight-semibold);
+}
+
+.settings-center-theme-token {
+    display: grid;
+    grid-template-columns: minmax(130px, .8fr) minmax(180px, 1.2fr);
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border-top: var(--cs-border-width) solid var(--cs-border-subtle);
+}
+
+.settings-center-theme-token > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--cs-text-primary);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-center-theme-token small {
+    color: var(--cs-text-muted);
+    font-family: var(--cs-font-family-ui);
+}
+
+.settings-center-theme-editor > button {
+    align-self: flex-start;
+}

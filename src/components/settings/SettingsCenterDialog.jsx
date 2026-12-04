@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
-import { themeService } from '../../features/theme/index.js';
+import { themeService, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
+import { createThemeArchive, readThemeArchive } from '../../features/theme/themeArchive.js';
 
 const SECTIONS = Object.freeze([
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
@@ -98,6 +99,7 @@ export default function SettingsCenterDialog({
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [themeBusy, setThemeBusy] = useState(false);
     const [themeMessage, setThemeMessage] = useState('');
+    const [editingThemeDraft, setEditingThemeDraft] = useState(null);
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -178,14 +180,79 @@ export default function SettingsCenterDialog({
         }
     }
 
-    async function handleThemeExport() {
+    async function runThemeAction(action, message) {
         setThemeBusy(true);
         setThemeMessage('');
         try {
-            const result = await themeService.saveActiveTheme();
-            setThemeMessage('Tema guardado en ' + result.path);
+            await action();
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage(message);
+            return true;
         } catch (error) {
-            setThemeMessage(error?.message || 'No se pudo guardar el tema.');
+            setThemeMessage(error?.message || 'No se pudo completar la operación.');
+            return false;
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    function handleCreateTheme() {
+        const name = window.prompt('Nombre del nuevo tema:');
+        if (name?.trim()) void runThemeAction(() => themeService.createTheme(name.trim()), 'Tema creado: ' + name.trim());
+    }
+
+    function handleDuplicateTheme(theme) {
+        const name = window.prompt('Nombre de la copia:', theme.name + ' (copia)');
+        if (name?.trim()) void runThemeAction(() => themeService.duplicateTheme(theme.id, name.trim()), 'Tema duplicado.');
+    }
+
+    function handleRenameTheme(theme) {
+        const name = window.prompt('Nuevo nombre:', theme.name);
+        if (name?.trim() && name.trim() !== theme.name) void runThemeAction(() => themeService.renameTheme(theme.id, name.trim()), 'Tema renombrado.');
+    }
+
+    function handleDeleteTheme(theme) {
+        if (window.confirm('Enviar "' + theme.name + '" a la Papelera de reciclaje?')) {
+            void runThemeAction(() => themeService.deleteTheme(theme.id), 'Tema eliminado.');
+        }
+    }
+
+    function handleEditTheme(theme) {
+        setEditingThemeDraft({ ...theme, tokens: { ...theme.tokens } });
+    }
+
+    async function handleSaveThemeEdits() {
+        if (!editingThemeDraft) return;
+        const saved = await runThemeAction(
+            () => themeService.updateThemeDefinition(editingThemeDraft),
+            'Tema actualizado: ' + editingThemeDraft.name
+        );
+        if (saved) setEditingThemeDraft(null);
+    }
+
+    function handleSetDefaultTheme(theme) {
+        void runThemeAction(() => themeService.setDefaultTheme(theme.id), 'Tema predeterminado actualizado.');
+    }
+
+    async function handleThemeExport(themeOverride = null) {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            const theme = themeOverride || themeService.getSnapshot().activeTheme;
+            if (!theme) throw new Error('No hay un tema activo que se pueda exportar.');
+            const archive = createThemeArchive(theme);
+            const blob = new Blob([archive], { type: 'application/zip' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = theme.id + '.zip';
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setThemeMessage('Tema exportado: ' + theme.name + '.zip');
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
             setThemeBusy(false);
         }
@@ -202,8 +269,26 @@ export default function SettingsCenterDialog({
             if (file.size > 256 * 1024) {
                 throw new Error('El archivo de tema supera el límite de 256 KB.');
             }
-            const definition = JSON.parse(await file.text());
-            const imported = await themeService.importThemeDefinition(definition);
+            const isZip = file.name.toLocaleLowerCase().endsWith('.zip');
+            const definition = isZip
+                ? await readThemeArchive(await file.arrayBuffer())
+                : JSON.parse(await file.text());
+            let imported;
+            try {
+                imported = await themeService.importThemeDefinition(definition);
+            } catch (error) {
+                if (!/ID/.test(error?.message || '')) throw error;
+                const suggestedId = String(definition.id || 'tema-importado')
+                    .toLocaleLowerCase()
+                    .replace(/[^a-z0-9_-]+/g, '-')
+                    .replace(/^-+|-+$/g, '') + '-importado';
+                const newId = window.prompt(
+                    'El ID "' + definition.id + '" ya existe. Asigna un ID nuevo para importar sin sobrescribir.',
+                    suggestedId
+                );
+                if (!newId?.trim()) throw new Error('Importación cancelada: no se asignó un ID nuevo.');
+                imported = await themeService.importThemeDefinition(definition, { newId });
+            }
             await settingsService.applySettings('theme.active', {
                 activeThemeId: imported.id
             });
@@ -306,42 +391,112 @@ export default function SettingsCenterDialog({
                                                 ))}
                                             </div>
                                             <p>{theme.description || theme.id}</p>
-                                            <button
-                                                type="button"
-                                                disabled={themeBusy || theme.active}
-                                                onClick={() => void handleThemeSelection(theme.id)}
-                                            >
-                                                {theme.active ? 'Tema activo' : 'Aplicar tema'}
-                                            </button>
+                                            <div className="settings-center-theme-card-actions">
+                                                <button type="button" disabled={themeBusy || theme.active}
+                                                    onClick={() => void handleThemeSelection(theme.id)}>
+                                                    {theme.active ? 'Tema activo' : 'Aplicar'}
+                                                </button>
+                                                <button type="button" disabled={themeBusy}
+                                                    onClick={() => handleSetDefaultTheme(theme)}>
+                                                    {theme.isDefault ? 'Predeterminado' : 'Predeterminar'}
+                                                </button>
+                                                <button type="button" disabled={themeBusy}
+                                                    onClick={() => void handleThemeExport(theme)}>
+                                                    <FaIcon name="download"/> ZIP
+                                                </button>
+                                                {theme.builtIn && (
+                                                    <button type="button" disabled={themeBusy}
+                                                        onClick={() => void runThemeAction(
+                                                            () => themeService.restoreBuiltInTheme(theme.id),
+                                                            'Tema integrado restaurado.'
+                                                        )}>
+                                                        Restaurar original
+                                                    </button>
+                                                )}
+                                                {!theme.builtIn && (
+                                                    <>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleEditTheme(theme)}>Editar</button>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleRenameTheme(theme)}>Renombrar</button>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleDuplicateTheme(theme)}>Duplicar</button>
+                                                        <button type="button" disabled={themeBusy} className="is-danger" onClick={() => handleDeleteTheme(theme)}>Eliminar</button>
+                                                    </>
+                                                )}
+                                            </div>
                                         </article>
                                     ))}
                                 </div>
 
+                                {editingThemeDraft && (
+                                    <section className="settings-center-theme-editor" aria-label="Editor de tema">
+                                        <div className="settings-center-page-heading">
+                                            <div>
+                                                <strong>Editar tema: {editingThemeDraft.id}</strong>
+                                                <span>Los valores se validan contra el esquema tipado de 107 tokens.</span>
+                                            </div>
+                                            <button type="button" onClick={() => setEditingThemeDraft(null)}>Cancelar</button>
+                                        </div>
+                                        <label className="settings-center-theme-edit-field">
+                                            Nombre
+                                            <input value={editingThemeDraft.name} maxLength={64}
+                                                onChange={(event) => setEditingThemeDraft((current) => ({ ...current, name: event.target.value }))} />
+                                        </label>
+                                        <label className="settings-center-theme-edit-field">
+                                            Descripción
+                                            <input value={editingThemeDraft.description || ''} maxLength={180}
+                                                onChange={(event) => setEditingThemeDraft((current) => ({ ...current, description: event.target.value }))} />
+                                        </label>
+                                        <details className="settings-center-theme-token-list">
+                                            <summary>Tokens visuales ({THEME_TOKEN_DEFINITIONS.length})</summary>
+                                            {THEME_TOKEN_DEFINITIONS.map((definition) => (
+                                                <label className="settings-center-theme-token" key={definition.key}>
+                                                    <span>{definition.key}<small>{definition.category} · {definition.type}</small></span>
+                                                    <input value={String(editingThemeDraft.tokens[definition.key] ?? '')}
+                                                        spellCheck={false}
+                                                        onChange={(event) => setEditingThemeDraft((current) => ({
+                                                            ...current,
+                                                            tokens: {
+                                                                ...current.tokens,
+                                                                [definition.key]: definition.type === 'font-weight' || definition.type === 'line-height'
+                                                                    ? Number(event.target.value)
+                                                                    : event.target.value
+                                                            }
+                                                        }))} />
+                                                </label>
+                                            ))}
+                                        </details>
+                                        <button type="button" disabled={themeBusy || !editingThemeDraft.name.trim()}
+                                            onClick={() => void handleSaveThemeEdits()}>
+                                            <FaIcon name="save"/> Guardar cambios
+                                        </button>
+                                    </section>
+                                )}
+
                                 <div className="settings-center-theme-files">
                                     <div>
-                                        <strong>Archivos de tema</strong>
+                                        <strong>Administración de temas</strong>
                                         <span>%profile%\CrayonShell\themes</span>
                                     </div>
                                     <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy} onClick={handleCreateTheme}><FaIcon name="plus"/> Crear tema</button>
                                         <button
                                             type="button"
                                             disabled={themeBusy}
                                             onClick={() => void handleThemeExport()}
                                         >
-                                            <FaIcon name="save"/> Guardar tema activo
+                                            <FaIcon name="download"/> Exportar tema activo (.zip)
                                         </button>
                                         <button
                                             type="button"
                                             disabled={themeBusy}
                                             onClick={() => themeImportRef.current?.click()}
                                         >
-                                            <FaIcon name="upload"/> Importar JSON
+                                            <FaIcon name="upload"/> Importar ZIP o JSON
                                         </button>
                                         <input
                                             ref={themeImportRef}
                                             className="settings-center-theme-file-input"
                                             type="file"
-                                            accept=".json,application/json"
+                                            accept=".zip,.json,application/zip,application/json"
                                             onChange={(event) => void handleThemeImport(event)}
                                         />
                                     </div>

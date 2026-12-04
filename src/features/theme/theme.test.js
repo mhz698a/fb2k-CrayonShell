@@ -13,7 +13,8 @@ import {
 } from './themePresets.js';
 import {
     createThemeService,
-    THEME_DIRECTORY
+    THEME_DIRECTORY,
+    THEME_DEFAULT_STORAGE_KEY
 } from './themeService.js';
 import {
     createThemeSettingsProvider,
@@ -78,6 +79,10 @@ function createSdk(files = {}) {
                 writes.push({ path, content, options });
                 documents.set(path, content);
                 return { success: true, bytesWritten: content.length };
+            },
+            async delete(path, options) {
+                documents.delete(path);
+                return { success: true, path, options };
             }
         }
     };
@@ -265,7 +270,7 @@ test('importa temas personalizados, recarga su archivo y permite activarlos', as
     await assert.rejects(service.importThemeDefinition({
         ...makeCustomTheme(),
         id: 'white'
-    }), /No se permite reemplazar/);
+    }), /Ya existe un tema/);
 });
 
 test('el proveedor de ajustes persiste solo el ID activo y permite respaldarlo', async () => {
@@ -296,3 +301,91 @@ test('el proveedor de ajustes persiste solo el ID activo y permite respaldarlo',
         activeThemeId: 'black'
     });
 });
+
+
+test('crea, duplica, renombra y actualiza temas personalizados sin modificar los integrados', async () => {
+    const sdk = createSdk();
+    const service = createThemeService({
+        getSdk: () => sdk,
+        root: createRoot(),
+        storage: createStorage()
+    });
+    await service.initialize();
+
+    const created = await service.createTheme('Mi tema');
+    assert.equal(created.id, 'mi-tema');
+    assert.equal(created.name, 'Mi tema');
+
+    const duplicate = await service.duplicateTheme(created.id, 'Mi copia');
+    assert.equal(duplicate.id, 'mi-copia');
+
+    const renamed = await service.renameTheme(duplicate.id, 'Tema renombrado');
+    assert.equal(renamed.name, 'Tema renombrado');
+
+    const updated = await service.updateThemeDefinition({
+        ...renamed,
+        tokens: { ...renamed.tokens, accent: '#123456' }
+    });
+    assert.equal(updated.tokens.accent, '#123456');
+    assert.equal(JSON.parse(sdk.documents.get(
+        THEME_DIRECTORY + String.fromCharCode(92) + 'mi-copia.json'
+    )).tokens.accent, '#123456');
+
+    await assert.rejects(service.updateThemeDefinition({
+        ...BUILT_IN_THEMES[1],
+        name: 'White modificado'
+    }), /integrados no se pueden modificar/);
+});
+
+test('persiste el tema predeterminado de forma independiente y elimina personalizados a la papelera', async () => {
+    const sdk = createSdk();
+    const storage = createStorage();
+    const service = createThemeService({
+        getSdk: () => sdk,
+        root: createRoot(),
+        storage
+    });
+    await service.initialize();
+
+    const custom = await service.createTheme('Tema temporal');
+    service.setDefaultTheme(custom.id);
+    assert.equal(storage.getItem(THEME_DEFAULT_STORAGE_KEY), custom.id);
+    assert.equal(service.getSnapshot().defaultThemeId, custom.id);
+
+    service.applyTheme(custom.id);
+    await service.deleteTheme(custom.id);
+    assert.equal(sdk.documents.has(
+        THEME_DIRECTORY + String.fromCharCode(92) + custom.id + '.json'
+    ), false);
+    assert.equal(service.getSnapshot().activeThemeId, 'default');
+    assert.equal(service.getSnapshot().defaultThemeId, 'default');
+    assert.throws(() => service.deleteTheme('default'), /integrados no se pueden eliminar/);
+});
+
+test('rechaza sobrescribir IDs existentes y permite importar con un ID alternativo explícito', async () => {
+    const sdk = createSdk();
+    const service = createThemeService({
+        getSdk: () => sdk,
+        root: createRoot(),
+        storage: createStorage()
+    });
+    await service.initialize();
+    await service.createTheme('Tema original');
+
+    await assert.rejects(
+        service.importThemeDefinition(makeCustomTheme('tema-original')),
+        /Ya existe.*ID/
+    );
+    const imported = await service.importThemeDefinition(
+        makeCustomTheme('tema-original'),
+        { newId: 'tema-original-importado' }
+    );
+    assert.equal(imported.id, 'tema-original-importado');
+    assert.ok(service.getSnapshot().themes.some(
+        (theme) => theme.id === 'tema-original'
+    ));
+    assert.ok(service.getSnapshot().themes.some(
+        (theme) => theme.id === 'tema-original-importado'
+    ));
+});
+
