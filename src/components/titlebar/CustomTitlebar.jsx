@@ -44,7 +44,9 @@ function BrandMark() {
  */
 export default function CustomTitlebar({
     currentTrackPath = '',
-    playbackState = 'stopped'
+    playbackState = 'stopped',
+    menuActions = null,
+    onStandaloneModeChange
 }) {
     const [windowSdk, setWindowSdk] = useState(null);
     const [visible, setVisible] = useState(false);
@@ -103,6 +105,7 @@ export default function CustomTitlebar({
                         document.documentElement.dataset.crayonshellHostMode =
                             mode.mode || (mode.panelMode ? 'panel' : 'unknown');
                         setVisible(false);
+                        onStandaloneModeChange?.(false);
                     }
                     return;
                 }
@@ -161,6 +164,7 @@ export default function CustomTitlebar({
                 setFullscreen(readFullscreenState(initialState) === true);
                 document.documentElement.dataset.crayonshellHostMode = 'standalone';
                 setVisible(true);
+                onStandaloneModeChange?.(true);
 
                 if (typeof sdk.on === 'function') {
                     const unsubscribe = sdk.on('window:stateChanged', (payload = {}) => {
@@ -181,6 +185,7 @@ export default function CustomTitlebar({
                     console.warn('[CustomTitlebar] Se conserva el marco nativo de foobar2000.', error);
                     document.documentElement.dataset.crayonshellHostMode = 'standalone-fallback';
                     setVisible(false);
+                    onStandaloneModeChange?.(false);
                 }
             }
         }
@@ -191,6 +196,7 @@ export default function CustomTitlebar({
             active = false;
             nativeStateRef.current.unsubscribe?.();
             nativeStateRef.current.unsubscribe = null;
+            onStandaloneModeChange?.(false);
 
             void restoreNativeWindowShell();
         };
@@ -379,6 +385,7 @@ export default function CustomTitlebar({
             </span>
 
             <span slot="right" className="crayonshell-titlebar-controls">
+                {menuActions}
                 <button
                     type="button"
                     className="crayonshell-window-button"

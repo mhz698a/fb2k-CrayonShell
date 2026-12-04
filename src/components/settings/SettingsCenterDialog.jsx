@@ -96,7 +96,9 @@ export default function SettingsCenterDialog({
     onOpenYearbook,
     onOpenLibrary,
     onOpenSpectrumSettings,
-    onOpenMultimediaDiagnostics
+    onOpenMultimediaDiagnostics,
+    menuPresentationMode = 'traditional',
+    onMenuPresentationModeChange
 }) {
     const dialogRef = useRef(null);
     const [section, setSection] = useState(initialSection);
@@ -302,6 +304,23 @@ export default function SettingsCenterDialog({
         }
     }
 
+    async function handleSaveThemeMetadata(draft) {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            const saved = await themeService.updateThemeDefinition(draft);
+            themeService.previewThemeDefinition(saved);
+            setThemeSnapshot(themeService.getSnapshot());
+            setEditingTheme({ ...saved, tokens: { ...saved.tokens } });
+            return saved;
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo guardar la información del tema.');
+            throw error;
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
     function handleCancelThemeEditor() {
         themeService.cancelThemePreview();
         setEditingTheme(null);
@@ -445,6 +464,23 @@ export default function SettingsCenterDialog({
                                         Activo: {themeSnapshot.activeTheme?.name || 'Default'}
                                     </span>
                                 </div>
+
+                                <label className="settings-center-menu-presentation">
+                                    <input
+                                        type="checkbox"
+                                        checked={menuPresentationMode === 'contextual'}
+                                        onChange={(event) => onMenuPresentationModeChange?.(
+                                            event.target.checked ? 'contextual' : 'traditional'
+                                        )}
+                                    />
+                                    <span>
+                                        <strong>Usar menú contextual compacto</strong>
+                                        <small>
+                                            Agrupa los menús principales en un desplegable. En Standalone,
+                                            las acciones rápidas se colocan a la izquierda de los controles de ventana.
+                                        </small>
+                                    </span>
+                                </label>
 
                                 <div className="settings-center-theme-grid">
                                     {themeSnapshot.themes.map((theme) => (
@@ -750,6 +786,7 @@ export default function SettingsCenterDialog({
             error={themeMessage}
             onCancel={handleCancelThemeEditor}
             onSave={handleSaveThemeEdits}
+            onSaveMetadata={handleSaveThemeMetadata}
             onPreview={(draft) => themeService.previewThemeDefinition(draft)}
             onColorPickerOpenChange={setThemeColorPickerOpen}
         />

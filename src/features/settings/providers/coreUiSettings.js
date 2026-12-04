@@ -126,6 +126,17 @@ export function writeCoreUiSettings(value, storageOverride) {
     return settings;
 }
 
+export function readMenuPresentationMode(storage) {
+    return readCoreUiSettings(storage).menuPresentation;
+}
+
+export function writeMenuPresentationMode(value, storageOverride) {
+    const storage = requireSettingsStorage(storageOverride);
+    const mode = value === 'contextual' ? 'contextual' : 'traditional';
+    storage.setItem(MENU_PRESENTATION_STORAGE_KEY, mode);
+    return mode;
+}
+
 export function readSidebarWidth(storage) {
     return readCoreUiSettings(storage).sidebar.width;
 }

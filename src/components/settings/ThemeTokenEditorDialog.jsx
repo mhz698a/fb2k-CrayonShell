@@ -106,12 +106,14 @@ export default function ThemeTokenEditorDialog({
     error = '',
     onCancel,
     onSave,
+    onSaveMetadata,
     onPreview,
     onColorPickerOpenChange
 }) {
     const [draft, setDraft] = useState(null);
     const [activeCategory, setActiveCategory] = useState('colors');
     const [activeColorToken, setActiveColorToken] = useState(null);
+    const [metadataMessage, setMetadataMessage] = useState('');
     const dialogRef = useRef(null);
     const colorDialogRef = useRef(null);
     const activeColorTokenRef = useRef(null);
@@ -231,6 +233,17 @@ export default function ThemeTokenEditorDialog({
         }));
     }
 
+    async function saveMetadata() {
+        if (busy || typeof onSaveMetadata !== 'function') return;
+        setMetadataMessage('');
+        try {
+            await onSaveMetadata(draft);
+            setMetadataMessage('Información guardada.');
+        } catch {
+            setMetadataMessage('');
+        }
+    }
+
     function closeColorPicker() {
         setActiveColorToken(null);
     }
@@ -284,6 +297,13 @@ export default function ThemeTokenEditorDialog({
                             }))}
                         />
                     </label>
+                    <div className="theme-token-editor-meta-actions">
+                        <button type="button" onClick={() => void saveMetadata()}
+                            disabled={busy || !draft.name.trim() || typeof onSaveMetadata !== 'function'}>
+                            Guardar
+                        </button>
+                        {metadataMessage && <small role="status">{metadataMessage}</small>}
+                    </div>
                 </div>
 
                 <div className="theme-token-editor-content">

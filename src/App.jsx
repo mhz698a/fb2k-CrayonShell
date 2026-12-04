@@ -16,7 +16,7 @@ import SpotlightDialog from './components/SpotlightDialog.jsx';
 import PlaylistTable from './components/PlaylistTable.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import PlaybackBar from './components/PlaybackBar.jsx';
-import FoobarMenuBar from './components/FoobarMenuBar.jsx';
+import FoobarMenuBar, { FoobarMenuActions } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
@@ -39,6 +39,8 @@ import {
     MIN_SIDEBAR_WIDTH,
     readPropertiesCollapsed,
     readPropertiesWidth,
+    readMenuPresentationMode,
+    writeMenuPresentationMode,
     readSidebarCollapsed,
     readSidebarView,
     readSidebarWidth
@@ -93,6 +95,8 @@ function AppContent() {
     const playlistManagerOpen = !sidebarCollapsed && sidebarView === 'playlists';
     const [propertiesCollapsed, setPropertiesCollapsed] = useState(readPropertiesCollapsed);
     const [propertiesWidth, setPropertiesWidth] = useState(readPropertiesWidth);
+    const [menuPresentationMode, setMenuPresentationMode] = useState(readMenuPresentationMode);
+    const [standaloneHost, setStandaloneHost] = useState(false);
     const [spotlightOpen, setSpotlightOpen] = useState(false);
     const [contentView, setContentView] = useState('playlist');
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -518,16 +522,31 @@ function AppContent() {
         setPropertiesWidth(clampPropertiesWidth(DEFAULT_PROPERTIES_WIDTH, width));
     }
 
+    const menuActions = (
+        <FoobarMenuActions
+            contentView={contentView}
+            propertiesVisible={!propertiesCollapsed}
+            onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
+            onExecuteAction={executeActivityBarAction}
+            onOpenSpotlight={openSpotlight}
+        />
+    );
+    const moveMenuActionsToTitlebar = menuPresentationMode === 'contextual' && standaloneHost;
+
     return (
         <div className="app-shell">
             <CustomTitlebar
                 currentTrackPath={playingTrackPath}
                 playbackState={playbackController.playbackState}
+                menuActions={moveMenuActionsToTitlebar ? menuActions : null}
+                onStandaloneModeChange={setStandaloneHost}
             />
             <FoobarMenuBar
                 isDemoMode={isDemoMode}
                 contentView={contentView}
                 propertiesVisible={!propertiesCollapsed}
+                presentationMode={menuPresentationMode}
+                showActions={!moveMenuActionsToTitlebar}
                 onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
                 onExecuteAction={executeActivityBarAction}
                 onOpenSpotlight={openSpotlight}
@@ -571,6 +590,14 @@ function AppContent() {
                     }}
                     onOpenSpectrumSettings={openSpectrumSettings}
                     onOpenMultimediaDiagnostics={openDiagnostics}
+                    menuPresentationMode={menuPresentationMode}
+                    onMenuPresentationModeChange={(value) => {
+                        try {
+                            setMenuPresentationMode(writeMenuPresentationMode(value));
+                        } catch (error) {
+                            console.error('[Settings] No se pudo guardar el modo de menú.', error);
+                        }
+                    }}
                 />
 
                 <ExternalToolsDialog
