@@ -211,7 +211,7 @@ textarea {
     padding: 6px 0;
     overflow: hidden;
     background-color: var(--bg-sidebar);
-    border-right: var(--cs-border-subtle);
+    border-right: 1px solid --cs-border-subtle;
 }
 
 .activitybar-actions {
@@ -327,7 +327,7 @@ textarea {
     gap: 12px;
     padding: 14px 15px 12px;
     background: var(--cs-panel-raised);
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 0;
 }
 
 .activitybar-manager-heading > div {
@@ -376,7 +376,7 @@ textarea {
     gap: 9px;
     min-width: 0;
     padding: 12px 15px;
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid var(--cs-border);
 }
 
 .activitybar-manager-section-heading {
@@ -804,7 +804,7 @@ textarea {
     padding: 9px 11px;
     color: var(--cs-danger-text);
     background: var(--cs-danger-surface);
-    border: var(--cs-danger-border-strong);
+    border: 2px solid var(--cs-border);
     border-radius: 4px;
     box-shadow: var(--cs-shadow-sm);
     font-size: 11px;
@@ -954,7 +954,7 @@ textarea {
 #PlaylistTable td {
     padding: 5px 8px;
     overflow: hidden;
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid var(--cs-border);
     white-space: normal;
 }
 
@@ -1023,7 +1023,7 @@ textarea {
     overflow: visible;
     color: GrayText;
     background: var(--cs-panel-raised);
-    border-top: var(--cs-border-subtle);
+    border-top: 1px solid var(--cs-border);
     font-size: 10px;
     font-variant-numeric: tabular-nums;
 }
@@ -1037,7 +1037,7 @@ textarea {
     max-width: none;
     padding: 0 8px;
     overflow: hidden;
-    border-left: var(--cs-border-subtle);
+    border-left: 0;
     white-space: nowrap;
 }
 
@@ -1351,7 +1351,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--texto-color);
     background: var(--cs-panel-raised);
-    border: var(--cs-border-subtle);
+    border: 1px solid --cs-border-subtle;
     border-radius: 6px;
     box-shadow: var(--cs-shadow-lg);
 }
@@ -1403,7 +1403,7 @@ button.play-btn {
     flex: 0 0 auto;
     padding: 3px 6px;
     color: var(--cs-text-secondary);
-    border: var(--cs-border-subtle);
+    border: 1px solid --cs-border-subtle;
     border-radius: 3px;
     white-space: nowrap;
 }
@@ -1420,7 +1420,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: var(--cs-border-subtle);
+    border: 1px solid --cs-border-subtle;
     border-radius: 3px;
     cursor: pointer;
     font-size: 18px;
@@ -1442,7 +1442,7 @@ button.play-btn {
 
 .media-probe-details > div {
     padding-bottom: 3px;
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid var(--cs-border);
 }
 
 .media-probe-details b {
@@ -1468,7 +1468,7 @@ button.play-btn {
     padding: 4px 9px;
     color: var(--texto-color);
     background: var(--cs-control-background);
-    border: var(--cs-border-subtle);
+    border: 0;
     border-radius: 3px;
     cursor: pointer;
     font-size: 10px;
@@ -1493,7 +1493,7 @@ button.play-btn {
 
 .media-probe-log {
     margin-top: 12px;
-    border-top: var(--cs-border-subtle);
+    border-top: 1px solid --cs-border-subtle;
     padding-top: 7px;
 }
 
@@ -1613,7 +1613,7 @@ button.play-btn {
     min-height: 28px;
     padding: 3px 9px;
     color: var(--cs-text-primary);
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid --cs-border-subtle;
 }
 
 .sidebar-section-heading strong {
@@ -1768,7 +1768,7 @@ button.play-btn {
     overflow: auto;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: var(--cs-border-subtle);
+    border: 1px solid var(--cs-border-strong);
     border-radius: 6px;
     box-shadow: var(--cs-shadow-lg);
 }
@@ -1815,7 +1815,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: var(--cs-border-subtle);
+    border: 1px solid var(--cs-accent);
     border-radius: 3px;
     cursor: pointer;
     font-size: 18px;
@@ -1885,7 +1885,7 @@ button.play-btn {
     justify-content: space-between;
     gap: 8px;
     padding-top: 10px;
-    border-top: var(--cs-border-subtle);
+    border-top: 1px solid transparent;
 }
 
 .spectrum-settings-actions > div {
@@ -2184,11 +2184,11 @@ button.play-btn {
 }
 .spectrum-settings-note.is-limited {
     padding: 6px 7px; color: var(--cs-warning); background: rgba(176,139,56,.09);
-    border-left: var(--cs-warning-border);
+    border-left: 1px solid var(--cs-border-strong);
 }
 .spectrum-settings-warning {
     margin: 0; padding: 6px 7px; color: var(--cs-danger);
-    background: rgba(170,74,58,.1); border-left: var(--cs-danger-border);
+    background: rgba(170,74,58,.1); border-left: 1px solid --cs-danger-border;
     font-size: 10px; line-height: 1.4;
 }
 
@@ -2586,7 +2586,7 @@ button.play-btn {
     padding: 6px 7px;
     color: var(--cs-danger);
     background: rgba(170,74,58,.1);
-    border-left: var(--cs-danger-border);
+    border-left: 0;
     font-size: 10px;
     line-height: 1.4;
     overflow-wrap: anywhere;
@@ -2930,13 +2930,13 @@ button.play-btn {
     padding: 5px 7px;
     color: var(--cs-warning);
     background: rgba(176,139,56,.09);
-    border-left: var(--cs-warning-border);
+    border-left: 1px solid --cs-warning-border;
 }
 .settings-backup-provider-main > .settings-backup-error {
     padding: 5px 7px;
     color: var(--cs-danger);
     background: rgba(170,74,58,.1);
-    border-left: var(--cs-danger-border);
+    border-left: 1px solid --cs-danger-border;
 }
 .settings-backup-machine-confirm {
     display: flex;
@@ -3076,7 +3076,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border-left: var(--cs-border-subtle);
+    border-left: 1px solid --cs-border-subtle;
     font-size: 10px;
 }
 
@@ -3092,7 +3092,7 @@ button.play-btn {
     min-height: 42px;
     padding: 5px 11px;
     background: var(--cs-panel-raised);
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 2px solid --cs-border-subtle;
 }
 
 .properties-panel-heading > div,
@@ -3148,7 +3148,7 @@ button.play-btn {
 
 .properties-track-heading {
     padding: 2px 1px 9px;
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid --cs-border-subtle;
 }
 
 .properties-track-heading strong {
@@ -3172,7 +3172,7 @@ button.play-btn {
     margin: 0;
     padding-bottom: 5px;
     color: var(--cs-text-secondary);
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid var(--cs-border);
     font-size: 9px;
     font-weight: 600;
     letter-spacing: .35px;
@@ -3238,7 +3238,7 @@ button.play-btn {
     padding: 6px 7px;
     color: var(--cs-warning-text);
     background: var(--cs-warning-background);
-    border-left: var(--cs-warning-border);
+    border-left: 1px solid var(--cs-border);
     font-size: 9px;
     line-height: 1.4;
     overflow-wrap: anywhere;
@@ -3248,7 +3248,7 @@ button.play-btn {
     padding: 6px 7px;
     color: var(--cs-danger);
     background: var(--cs-danger-background);
-    border-left: var(--cs-danger-border);
+    border-left: 0;
     font-size: 9px;
     line-height: 1.4;
     overflow-wrap: anywhere;
@@ -3296,7 +3296,7 @@ button.play-btn {
     min-height: calc(var(--waveform-seekbar-height, 25px) + 10px);
     padding: 0 10px;
     background: var(--cs-panel-raised);
-    border-top: var(--cs-border-subtle);
+    border-top: 1px solid var(--cs-border);
 }
 
 .waveform-seekbar-time {
@@ -3629,7 +3629,7 @@ button.play-btn {
     padding: 5px 10px;
     color: var(--cs-danger-text);
     background: #4a2928;
-    border: var(--cs-danger-border-strong);
+    border: 1px solid var(--border-color, var(--cs-border));
     border-radius: 3px;
     cursor: pointer;
     font-size: 10px;
@@ -4010,7 +4010,7 @@ button.play-btn {
     padding: 4px 9px;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border-top: var(--cs-border-subtle);
+    border-top: 1px solid var(--cs-border-strong);
 }
 
 .playback-bar-transport {
@@ -4175,7 +4175,7 @@ button.play-btn {
     margin-top: -3.5px;
     appearance: none;
     background: var(--accent-color);
-    border: var(--cs-border-strong);
+    border: 1px solid var(--cs-border-strong);
     border-radius: 50%;
 }
 
@@ -4189,7 +4189,7 @@ button.play-btn {
     width: 9px;
     height: 9px;
     background: var(--accent-color);
-    border: var(--cs-border-strong);
+    border: 1px solid --cs-border-strong;
     border-radius: 50%;
 }
 
@@ -4298,7 +4298,7 @@ button.play-btn {
     padding: 0 7px;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid transparent;
     font-size: 11px;
 }
 
@@ -4634,7 +4634,7 @@ button.play-btn {
     color: var(--cs-text-primary);
     background: transparent;
     border: 0;
-    border-bottom: var(--cs-border-subtle);
+    border-bottom: 1px solid var(--cs-border-strong);
     text-align: left;
     cursor: pointer;
 }
@@ -4721,7 +4721,7 @@ button.play-btn {
     padding: 7px 13px;
     color: var(--cs-success-text);
     background: var(--cs-success-background);
-    border-top: var(--cs-success-border);
+    border-top: 1px solid var(--cs-border-strong);
     font-size: 10px;
     line-height: 1.45;
 }
@@ -5583,7 +5583,7 @@ button.play-btn {
     gap: 12px;
     padding: 9px 14px;
     background: var(--cs-panel-raised);
-    border-top: var(--cs-border-subtle);
+    border-top: 1px solid var(--cs-border-strong);
 }
 
 .settings-center-footer > span {
