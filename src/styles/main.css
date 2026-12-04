@@ -6112,3 +6112,38 @@ button.play-btn {
         width: 40px;
     }
 }
+
+
+.settings-center-theme-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+
+.settings-center-theme-card-actions button {
+    min-height: 26px;
+    padding: 4px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-center-theme-card-actions button:hover:not(:disabled) {
+    border-color: var(--cs-accent);
+}
+
+.settings-center-theme-card-actions button.is-danger:hover:not(:disabled) {
+    color: var(--cs-danger-text);
+    background: var(--cs-danger-surface);
+    border-color: var(--cs-danger-border-strong);
+}
+
+.settings-center-theme-card-actions button:disabled {
+    opacity: .55;
+    cursor: default;
+}
