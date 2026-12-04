@@ -54,6 +54,7 @@ test('resuelve la paleta del tema activo cuando la sincronización está activad
 
 test('conserva los colores manuales cuando la sincronización está desactivada', () => {
     const settings = normalizeSpectrumSettings({
+        syncThemeColors: false,
         backgroundColor: '#101418',
         barColorStart: '#1477b8',
         barColorMid: '#29a9d8',

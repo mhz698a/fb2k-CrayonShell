@@ -236,7 +236,10 @@ test('restaura el tema activo desde el respaldo local y aplica variables CSS', a
     assert.equal(root.properties.get('--cs-waveform-color'), 'rgba(70, 80, 90, .78)');
     assert.equal(root.properties.get('--cs-facets-background'), '#ffffff');
     assert.equal(root.properties.get('--cs-titlebar-background'), '#ffffff');
-    assert.equal(root.properties.get('--cs-spectrum-background'), '#101418');
+    assert.equal(root.properties.get('--cs-spectrum-background'), '#ffffff');
+    assert.equal(root.properties.get('--cs-spectrum-bar-color-start'), '#075f95');
+    assert.equal(root.properties.get('--cs-spectrum-bar-color-mid'), '#0067a8');
+    assert.equal(root.properties.get('--cs-spectrum-bar-color-end'), '#55a7c9');
     assert.equal(root.properties.get('--cs-shadow-lg'), '0px 16px 48px rgba(0, 0, 0, .55)');
     for (const key of THEME_TOKEN_KEYS) {
         const cssKey = '--cs-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
