@@ -72,6 +72,10 @@ function normalizeRule(rule) {
     if (!path || path.length > 32768) {
         throw new TypeError('Cada regla Theme Auto-Preset debe contener una ruta válida.');
     }
+    const normalizedPath = normalizeThemeAutoPresetPath(path);
+    if (!/^[a-z]:\\/i.test(normalizedPath) && !normalizedPath.startsWith('\\\\')) {
+        throw new TypeError('Las reglas Theme Auto-Preset requieren una ruta absoluta local (unidad o UNC).');
+    }
     if (!Number.isFinite(priority)) {
         throw new TypeError('La prioridad de la regla debe ser numérica.');
     }

@@ -212,13 +212,18 @@ export default function ThemeAutoPresetDialog({
             }
             writeThemeAutoPresetSettings(normalized);
             setConfig(normalized);
+            let applyError = '';
             if (activeTrackPath && !isDemoMode) {
                 const result = syncThemeAutoPresetTrack(activeTrackPath, { force: true });
-                if (result?.status === 'error') {
-                    setInfo('Las reglas se guardaron, pero no se pudo aplicar el tema: ' + result.error);
+                if (result?.status === 'error' || result?.status === 'unavailable') {
+                    applyError = result.error || 'El controlador automático no está disponible.';
                 }
             }
-            onClose?.();
+            if (applyError) {
+                setInfo('Las reglas se guardaron, pero no se pudo aplicar el tema: ' + applyError);
+            } else {
+                onClose?.();
+            }
         } catch (saveError) {
             setError(saveError?.message || String(saveError));
         } finally {

@@ -140,13 +140,16 @@ test('global disable and deleted theme references fall back safely', () => {
     }).themeId, 'black');
 });
 
-test('invalid duplicate rule IDs and malformed priorities are rejected', () => {
+test('rejects relative paths and invalid rule identifiers or priorities', () => {
     assert.throws(() => normalizeThemeAutoPresetSettings({
         folderRules: [
             { id: 'same', path: 'D:\\Music', themeId: 'white' },
             { id: 'same', path: 'D:\\Music\\Classical', themeId: 'black' }
         ]
     }), /identificador/);
+    assert.throws(() => normalizeThemeAutoPresetSettings({
+        trackRules: [{ id: 'relative', path: 'Music/Track.flac', themeId: 'white' }]
+    }), /ruta absoluta local/);
     assert.throws(() => normalizeThemeAutoPresetSettings({
         trackRules: [{ id: 'bad', path: 'D:\\Music\\Track.flac', themeId: 'white', priority: 'bad' }]
     }), /numérica/);
@@ -227,4 +230,45 @@ test('a newly disabled rule takes effect when the next track is resolved', () =>
     controller.syncTrack('D:\\Music\\Classical\\special.flac', { force: true });
     assert.equal(activeThemeId, 'black');
     assert.deepEqual(applied, ['custom-blue', 'black']);
+});
+
+
+test('re-resolves the current track when saved themes or the Theme Engine default change', () => {
+    let activeThemeId = 'default';
+    const themesAvailable = [themes[0]];
+    let themeUpdateListener = null;
+    const settings = createSettings();
+    const applied = [];
+    const controller = createThemeAutoPresetController({
+        getSettings: () => settings,
+        getThemeSnapshot: () => ({
+            themes: themesAvailable,
+            defaultThemeId: 'default',
+            activeThemeId,
+            activeTheme: themes.find((theme) => theme.id === activeThemeId)
+        }),
+        applyTheme: (id) => {
+            activeThemeId = id;
+            applied.push(id);
+        },
+        isAvailable: () => true,
+        subscribeEvents: () => () => {},
+        subscribeThemeUpdates: (listener) => {
+            themeUpdateListener = listener;
+            return () => { themeUpdateListener = null; };
+        }
+    });
+
+    controller.start();
+    controller.syncTrack('D:\\Music\\Classical\\special.flac');
+    assert.equal(activeThemeId, 'default');
+
+    themesAvailable.push(...themes.slice(1));
+    themeUpdateListener?.({
+        themes: themesAvailable,
+        defaultThemeId: 'default'
+    });
+    assert.equal(activeThemeId, 'custom-blue');
+    assert.deepEqual(applied, ['custom-blue']);
+    controller.stop();
 });

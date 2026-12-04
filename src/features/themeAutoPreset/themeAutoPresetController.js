@@ -43,6 +43,7 @@ export function createThemeAutoPresetController({
     getThemeSnapshot = () => themeService.getSnapshot(),
     applyTheme = (themeId) => themeService.applyTheme(themeId),
     subscribeEvents = subscribePlaybackEvent,
+    subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
     isAvailable = hasNativePlaybackBridge
 } = {}) {
     let state = {
@@ -61,6 +62,7 @@ export function createThemeAutoPresetController({
     const unsubscribers = [];
     let started = false;
     let requestSequence = 0;
+    let lastThemeCatalogSignature = null;
 
     function publish(patch) {
         state = { ...state, ...patch, updatedAt: new Date().toISOString() };
@@ -136,6 +138,24 @@ export function createThemeAutoPresetController({
         }
     }
 
+    function getThemeCatalogSignature(snapshot) {
+        const ids = (snapshot?.themes || []).map((theme) => theme.id).filter(Boolean).sort();
+        return [snapshot?.defaultThemeId || '', ...ids].join('|');
+    }
+
+    function handleThemeCatalogChanged(snapshot = getThemeSnapshot()) {
+        const signature = getThemeCatalogSignature(snapshot);
+        if (lastThemeCatalogSignature === null) {
+            lastThemeCatalogSignature = signature;
+            return;
+        }
+        if (signature === lastThemeCatalogSignature) return;
+        lastThemeCatalogSignature = signature;
+        if (state.trackPath || state.status !== 'idle') {
+            syncTrack(state.trackPath, { force: true });
+        }
+    }
+
     function handleTrackChanged(payload) {
         const path = extractTrackPath(payload);
         if (path) syncTrack(path);
@@ -150,9 +170,11 @@ export function createThemeAutoPresetController({
     function start() {
         if (started || !isAvailable()) return () => stop();
         started = true;
+        lastThemeCatalogSignature = getThemeCatalogSignature(getThemeSnapshot());
         unsubscribers.push(
             subscribeEvents('playback:trackChanged', handleTrackChanged),
-            subscribeEvents('playback:stopped', handleStopped)
+            subscribeEvents('playback:stopped', handleStopped),
+            subscribeThemeUpdates(handleThemeCatalogChanged)
         );
         return () => stop();
     }
@@ -166,6 +188,7 @@ export function createThemeAutoPresetController({
             }
         }
         started = false;
+        lastThemeCatalogSignature = null;
     }
 
     return Object.freeze({

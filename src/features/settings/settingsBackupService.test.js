@@ -216,6 +216,7 @@ test('provider factories are usable with injected storage without browser global
         'refacets',
         'spectrum',
         'waveform.cache',
-        'dsp.auto-preset'
+        'dsp.auto-preset',
+        'theme.auto-preset'
     ]);
 });
