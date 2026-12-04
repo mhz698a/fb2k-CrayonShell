@@ -411,12 +411,14 @@ test('previsualiza tokens en vivo sin cambiar el tema activo y revierte al cance
 
     assert.equal(preview.id, 'midnight-blue');
     assert.equal(service.getSnapshot().activeThemeId, 'default');
+    assert.equal(service.getSnapshot().previewTheme.id, 'midnight-blue');
     assert.equal(root.properties.get('--cs-accent'), '#287bd1');
     assert.equal(root.attributes.get('data-crayonshell-theme'), 'default');
     assert.equal(root.attributes.get('data-crayonshell-theme-preview'), 'midnight-blue');
 
     service.cancelThemePreview();
     assert.equal(service.getSnapshot().activeThemeId, 'default');
+    assert.equal(service.getSnapshot().previewTheme, null);
     assert.equal(root.properties.get('--cs-accent'), activeAccent);
     assert.equal(root.attributes.has('data-crayonshell-theme-preview'), false);
 });
