@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RgbaColorPicker } from 'react-colorful';
 import { THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
 
 const CATEGORY_LABELS = Object.freeze({
@@ -62,28 +63,39 @@ function parseCssColor(value) {
     return null;
 }
 
-function toPickerHex(value) {
-    const color = parseCssColor(value);
-    if (!color) return '#808080';
-    return '#' + [color.red, color.green, color.blue]
-        .map((channel) => Math.round(channel).toString(16).padStart(2, '0'))
-        .join('');
+function toRgbaColor(value) {
+    const color = parseCssColor(value) || {
+        red: 128,
+        green: 128,
+        blue: 128,
+        alpha: 1
+    };
+    return {
+        r: Math.round(color.red),
+        g: Math.round(color.green),
+        b: Math.round(color.blue),
+        a: Math.max(0, Math.min(1, color.alpha))
+    };
 }
 
-function updatePickedColor(previousValue, nextHex) {
-    const color = parseHexColor(nextHex);
-    if (!color) return nextHex;
-    const previous = parseCssColor(previousValue);
-    const alpha = previous?.alpha;
-    if (alpha !== undefined && alpha > 0 && alpha < 1) {
-        return 'rgba(' + [
-            Math.round(color.red),
-            Math.round(color.green),
-            Math.round(color.blue),
-            Number(alpha.toFixed(3))
-        ].join(', ') + ')';
-    }
-    return nextHex.toLowerCase();
+function toRgbaText(value) {
+    const color = parseCssColor(value);
+    if (!color) return String(value ?? '');
+    return 'rgba(' + [
+        Math.round(color.red),
+        Math.round(color.green),
+        Math.round(color.blue),
+        Number(color.alpha.toFixed(3))
+    ].join(', ') + ')';
+}
+
+function updatePickedColor(color) {
+    return 'rgba(' + [
+        Math.round(color.r),
+        Math.round(color.g),
+        Math.round(color.b),
+        Number(Math.max(0, Math.min(1, color.a)).toFixed(3))
+    ].join(', ') + ')';
 }
 
 export default function ThemeTokenEditorDialog({
@@ -283,19 +295,22 @@ export default function ThemeTokenEditorDialog({
                                                 title="Vista previa del color"
                                                 aria-label={'Vista previa ' + definition.key}
                                             />
+                                            <div className="theme-token-color-picker-wrap">
+                                                <RgbaColorPicker
+                                                    color={toRgbaColor(value)}
+                                                    onChange={(color) => updateToken(
+                                                        definition.key,
+                                                        updatePickedColor(color)
+                                                    )}
+                                                />
+                                            </div>
                                             <input
-                                                className="theme-token-color-picker"
-                                                type="color"
-                                                value={toPickerHex(value)}
-                                                aria-label={'Elegir color para ' + definition.key}
-                                                onChange={(event) => updatePickedToken(definition.key, event.target.value)}
-                                            />
-                                            <input
-                                                className="theme-token-value"
+                                                className="theme-token-value theme-token-rgba-value"
                                                 type="text"
-                                                value={String(value ?? '')}
+                                                value={toRgbaText(value)}
                                                 spellCheck={false}
-                                                aria-label={'Valor CSS para ' + definition.key}
+                                                aria-label={'Código RGBA para ' + definition.key}
+                                                placeholder="rgba(0, 0, 0, 1)"
                                                 onChange={(event) => updateToken(definition.key, event.target.value)}
                                             />
                                         </span>
