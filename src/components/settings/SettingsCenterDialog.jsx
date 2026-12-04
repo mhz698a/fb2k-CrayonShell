@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
 import { themeService } from '../../features/theme/index.js';
+import { createThemeArchive, readThemeArchive } from '../../features/theme/themeArchive.js';
 
 const SECTIONS = Object.freeze([
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
@@ -228,10 +229,21 @@ export default function SettingsCenterDialog({
         setThemeBusy(true);
         setThemeMessage('');
         try {
-            const result = await themeService.saveActiveTheme();
-            setThemeMessage('Tema guardado en ' + result.path);
+            const theme = themeService.getSnapshot().activeTheme;
+            if (!theme) throw new Error('No hay un tema activo que se pueda exportar.');
+            const archive = createThemeArchive(theme);
+            const blob = new Blob([archive], { type: 'application/zip' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = theme.id + '.zip';
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+            setThemeMessage('Tema exportado: ' + theme.name + '.zip');
         } catch (error) {
-            setThemeMessage(error?.message || 'No se pudo guardar el tema.');
+            setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
             setThemeBusy(false);
         }
@@ -248,7 +260,10 @@ export default function SettingsCenterDialog({
             if (file.size > 256 * 1024) {
                 throw new Error('El archivo de tema supera el límite de 256 KB.');
             }
-            const definition = JSON.parse(await file.text());
+            const isZip = file.name.toLocaleLowerCase().endsWith('.zip');
+            const definition = isZip
+                ? await readThemeArchive(await file.arrayBuffer())
+                : JSON.parse(await file.text());
             const imported = await themeService.importThemeDefinition(definition);
             await settingsService.applySettings('theme.active', {
                 activeThemeId: imported.id
@@ -386,20 +401,20 @@ export default function SettingsCenterDialog({
                                             disabled={themeBusy}
                                             onClick={() => void handleThemeExport()}
                                         >
-                                            <FaIcon name="save"/> Guardar tema activo
+                                            <FaIcon name="download"/> Exportar tema activo (.zip)
                                         </button>
                                         <button
                                             type="button"
                                             disabled={themeBusy}
                                             onClick={() => themeImportRef.current?.click()}
                                         >
-                                            <FaIcon name="upload"/> Importar JSON
+                                            <FaIcon name="upload"/> Importar ZIP o JSON
                                         </button>
                                         <input
                                             ref={themeImportRef}
                                             className="settings-center-theme-file-input"
                                             type="file"
-                                            accept=".json,application/json"
+                                            accept=".zip,.json,application/zip,application/json"
                                             onChange={(event) => void handleThemeImport(event)}
                                         />
                                     </div>
