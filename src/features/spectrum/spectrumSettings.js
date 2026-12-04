@@ -114,11 +114,16 @@ export function resolveSpectrumAppearance(settings, themeTokens = {}) {
         };
     }
 
-    const validThemeColor = (value, fallback) => (
-        typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
-            ? value
-            : fallback
-    );
+    const validThemeColor = (value, fallback) => {
+        if (typeof value !== 'string') return fallback;
+        const color = value.trim();
+        const isHex = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color);
+        const isRgb = /^rgba?\(\s*[\d.%+\-\s,]+\)$/i.test(color);
+        const isHsl = /^hsla?\(\s*[\d.%+\-\s,]+\)$/i.test(color);
+        return isHex || isRgb || isHsl || color === 'transparent'
+            ? color
+            : fallback;
+    };
 
     return {
         backgroundColor: validThemeColor(themeTokens.surfaceBackground, source.backgroundColor),
