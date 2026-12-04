@@ -432,9 +432,7 @@ test('cambiar el tema predeterminado no altera la selección activa', async () =
 
     assert.equal(service.getSnapshot().defaultThemeId, 'white');
     assert.equal(service.getSnapshot().activeThemeId, 'default');
-    assert.equal(storage.getItem(THEME_ACTIVE_STORAGE_KEY), JSON.stringify({
-        activeThemeId: 'default'
-    }));
+    assert.equal(storage.getItem(THEME_ACTIVE_STORAGE_KEY), null);
     assert.equal(storage.getItem(THEME_DEFAULT_STORAGE_KEY), 'white');
     assert.equal(root.properties.get('--cs-app-background'), BUILT_IN_THEMES[0].tokens.appBackground);
 });
