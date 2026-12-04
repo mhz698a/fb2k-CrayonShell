@@ -253,8 +253,8 @@ export function createThemeService({
 
     async function importThemeDefinition(value) {
         const theme = normalizeThemeDefinition(value);
-        if (BUILT_IN_THEME_IDS.includes(theme.id)) {
-            throw new Error('No se permite reemplazar los temas integrados. Cambia el ID del tema importado.');
+        if (themes.has(theme.id)) {
+            throw new Error('Ya existe un tema con el ID "' + theme.id + '". Cambia el ID del archivo importado para evitar sobrescribirlo.');
         }
         await writeThemeFile(theme);
         themes.set(theme.id, theme);
