@@ -213,7 +213,7 @@ textarea {
     padding: 6px 0;
     overflow: hidden;
     background-color: var(--bg-sidebar);
-    border-right: var(--cs-border-width) solid --cs-border-subtle;
+    border-right: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 
 .activitybar-actions {
@@ -1353,7 +1353,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--texto-color);
     background: var(--cs-panel-raised);
-    border: var(--cs-border-width) solid --cs-border-subtle;
+    border: var(--cs-border-width) solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -1405,7 +1405,7 @@ button.play-btn {
     flex: 0 0 auto;
     padding: 3px 6px;
     color: var(--cs-text-secondary);
-    border: var(--cs-border-width) solid --cs-border-subtle;
+    border: var(--cs-border-width) solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-sm);
     white-space: nowrap;
 }
@@ -1422,7 +1422,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: var(--cs-border-width) solid --cs-border-subtle;
+    border: var(--cs-border-width) solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xl);
@@ -1495,7 +1495,7 @@ button.play-btn {
 
 .media-probe-log {
     margin-top: 12px;
-    border-top: var(--cs-border-width) solid --cs-border-subtle;
+    border-top: var(--cs-border-width) solid var(--cs-border-subtle);
     padding-top: 7px;
 }
 
@@ -1615,7 +1615,7 @@ button.play-btn {
     min-height: 28px;
     padding: 3px 9px;
     color: var(--cs-text-primary);
-    border-bottom: var(--cs-border-width) solid --cs-border-subtle;
+    border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 
 .sidebar-section-heading strong {
@@ -2190,7 +2190,7 @@ button.play-btn {
 }
 .spectrum-settings-warning {
     margin: 0; padding: 6px 7px; color: var(--cs-danger);
-    background: var(--cs-danger-background); border-left: var(--cs-border-width) solid --cs-danger-border;
+    background: var(--cs-danger-background); border-left: var(--cs-border-width) solid var(--cs-danger-border);
     font-size: var(--cs-font-size-xs); line-height: var(--cs-line-height-normal);
 }
 
@@ -2932,13 +2932,13 @@ button.play-btn {
     padding: 5px 7px;
     color: var(--cs-warning);
     background: var(--cs-warning-background);
-    border-left: var(--cs-border-width) solid --cs-warning-border;
+    border-left: var(--cs-border-width) solid var(--cs-warning-border);
 }
 .settings-backup-provider-main > .settings-backup-error {
     padding: 5px 7px;
     color: var(--cs-danger);
     background: var(--cs-danger-background);
-    border-left: var(--cs-border-width) solid --cs-danger-border;
+    border-left: var(--cs-border-width) solid var(--cs-danger-border);
 }
 .settings-backup-machine-confirm {
     display: flex;
@@ -3078,7 +3078,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border-left: var(--cs-border-width) solid --cs-border-subtle;
+    border-left: var(--cs-border-width) solid var(--cs-border-subtle);
     font-size: var(--cs-font-size-xs);
 }
 
@@ -3094,7 +3094,7 @@ button.play-btn {
     min-height: 42px;
     padding: 5px 11px;
     background: var(--cs-panel-raised);
-    border-bottom: calc(var(--cs-border-width) * 2) solid --cs-border-subtle;
+    border-bottom: calc(var(--cs-border-width) * 2) solid var(--cs-border-subtle);
 }
 
 .properties-panel-heading > div,
@@ -3150,7 +3150,7 @@ button.play-btn {
 
 .properties-track-heading {
     padding: 2px 1px 9px;
-    border-bottom: var(--cs-border-width) solid --cs-border-subtle;
+    border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 
 .properties-track-heading strong {
@@ -4191,7 +4191,7 @@ button.play-btn {
     width: 9px;
     height: 9px;
     background: var(--accent-color);
-    border: var(--cs-border-width) solid --cs-border-strong;
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: 50%;
 }
 
