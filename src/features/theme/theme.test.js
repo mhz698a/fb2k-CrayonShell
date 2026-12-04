@@ -288,20 +288,23 @@ test('el proveedor de ajustes persiste solo el ID activo y permite respaldarlo',
 
     const provider = createThemeSettingsProvider(service, storage);
     assert.equal(provider.id, 'theme.active');
-    assert.deepEqual(provider.readSettings(), { activeThemeId: 'default' });
+    assert.deepEqual(provider.readSettings(), { activeThemeId: 'default', defaultThemeId: 'default' });
 
-    provider.applySettings({ activeThemeId: 'black' });
-    assert.deepEqual(provider.readSettings(), { activeThemeId: 'black' });
+    provider.applySettings({ activeThemeId: 'black', defaultThemeId: 'white' });
+    assert.deepEqual(provider.readSettings(), { activeThemeId: 'black', defaultThemeId: 'white' });
     assert.equal(service.getSnapshot().activeThemeId, 'black');
+    assert.equal(service.getSnapshot().defaultThemeId, 'white');
 
     assert.equal(provider.getImportWarnings({ activeThemeId: 'black' }).length, 0);
     assert.equal(provider.getImportWarnings({ activeThemeId: 'midnight-blue' }).length, 1);
+    assert.equal(provider.getImportWarnings({ activeThemeId: 'black', defaultThemeId: 'custom-night' }).length, 1);
 
     const registry = createSettingsRegistry();
     registerThemeSettingsProvider(registry, service, storage);
     assert.ok(registry.has('theme.active'));
     assert.deepEqual(registry.getProvider('theme.active').readSettings(), {
-        activeThemeId: 'black'
+        activeThemeId: 'black',
+        defaultThemeId: 'white'
     });
 });
 
