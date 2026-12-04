@@ -48,6 +48,9 @@ function createRoot() {
         },
         setAttribute(key, value) {
             attributes.set(key, value);
+        },
+        removeAttribute(key) {
+            attributes.delete(key);
         }
     };
 }
@@ -389,3 +392,49 @@ test('rechaza sobrescribir IDs existentes y permite importar con un ID alternati
     ));
 });
 
+
+
+test('previsualiza tokens en vivo sin cambiar el tema activo y revierte al cancelar', async () => {
+    const root = createRoot();
+    const service = createThemeService({
+        getSdk: () => createSdk(),
+        root,
+        storage: createStorage()
+    });
+    await service.initialize();
+
+    const activeAccent = BUILT_IN_THEMES[0].tokens.accent;
+    const preview = service.previewThemeDefinition(makeCustomTheme());
+
+    assert.equal(preview.id, 'midnight-blue');
+    assert.equal(service.getSnapshot().activeThemeId, 'default');
+    assert.equal(root.properties.get('--cs-accent'), '#287bd1');
+    assert.equal(root.attributes.get('data-crayonshell-theme'), 'default');
+    assert.equal(root.attributes.get('data-crayonshell-theme-preview'), 'midnight-blue');
+
+    service.cancelThemePreview();
+    assert.equal(service.getSnapshot().activeThemeId, 'default');
+    assert.equal(root.properties.get('--cs-accent'), activeAccent);
+    assert.equal(root.attributes.has('data-crayonshell-theme-preview'), false);
+});
+
+test('cambiar el tema predeterminado no altera la selección activa', async () => {
+    const storage = createStorage();
+    const root = createRoot();
+    const service = createThemeService({
+        getSdk: () => createSdk(),
+        root,
+        storage
+    });
+    await service.initialize();
+
+    service.setDefaultTheme('white');
+
+    assert.equal(service.getSnapshot().defaultThemeId, 'white');
+    assert.equal(service.getSnapshot().activeThemeId, 'default');
+    assert.equal(storage.getItem(THEME_ACTIVE_STORAGE_KEY), JSON.stringify({
+        activeThemeId: 'default'
+    }));
+    assert.equal(storage.getItem(THEME_DEFAULT_STORAGE_KEY), 'white');
+    assert.equal(root.properties.get('--cs-app-background'), BUILT_IN_THEMES[0].tokens.appBackground);
+});
