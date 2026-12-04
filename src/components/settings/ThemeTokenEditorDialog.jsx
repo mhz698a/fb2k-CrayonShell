@@ -33,7 +33,7 @@ function parseCssColor(value) {
 
     const rgb = /^rgba?\(\s*([\d.]+)%?\s*,\s*([\d.]+)%?\s*,\s*([\d.]+)%?\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(text);
     if (rgb) {
-        const isPercent = text.slice(0, text.indexOf('(')).includes('%');
+        const isPercent = text.includes('%');
         return {
             red: Math.max(0, Math.min(255, Number(rgb[1]) * (isPercent ? 2.55 : 1))),
             green: Math.max(0, Math.min(255, Number(rgb[2]) * (isPercent ? 2.55 : 1))),
@@ -101,8 +101,10 @@ export default function ThemeTokenEditorDialog({
     const previousFocusRef = useRef(null);
     const onPreviewRef = useRef(onPreview);
     const onCancelRef = useRef(onCancel);
+    const busyRef = useRef(busy);
     onPreviewRef.current = onPreview;
     onCancelRef.current = onCancel;
+    busyRef.current = busy;
 
     const categories = useMemo(() => {
         const values = [...new Set(THEME_TOKEN_DEFINITIONS.map((item) => item.category))];
@@ -146,9 +148,29 @@ export default function ThemeTokenEditorDialog({
         dialogRef.current?.focus();
 
         function handleKeyDown(event) {
-            if (event.key === 'Escape' && !busy) {
+            if (event.key === 'Escape' && !busyRef.current) {
                 event.preventDefault();
                 onCancelRef.current?.();
+                return;
+            }
+            if (event.key !== 'Tab' || !dialogRef.current) return;
+
+            const controls = Array.from(dialogRef.current.querySelectorAll(
+                'button:not(:disabled), input:not(:disabled), [tabindex="0"]'
+            ));
+            if (controls.length === 0) {
+                event.preventDefault();
+                dialogRef.current.focus();
+                return;
+            }
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
             }
         }
 
@@ -158,7 +180,7 @@ export default function ThemeTokenEditorDialog({
             const previous = previousFocusRef.current;
             if (previous?.isConnected) previous.focus();
         };
-    }, [open, busy]);
+    }, [open]);
 
     if (!open || !draft) return null;
 
