@@ -23,6 +23,87 @@
     --cs-danger: #e6a09a;
     --cs-scroll-track: #1b1b1b;
     --cs-scroll-thumb: #505050;
+    --cs-border-subtle: rgba(128, 128, 128, .22);
+    --cs-separator: rgba(255, 255, 255, .12);
+    --cs-text-disabled: #777777;
+    --cs-text-link: #8ab4d8;
+    --cs-icon-primary: #c5d0d9;
+    --cs-icon-muted: #8f9aa5;
+    --cs-selection-background: rgba(0, 122, 204, .36);
+    --cs-selection-foreground: #ffffff;
+    --cs-focus-ring: #168de2;
+    --cs-hover-overlay: rgba(128, 128, 128, .16);
+    --cs-active-background: rgba(0, 122, 204, .28);
+    --cs-disabled-background: rgba(128, 128, 128, .08);
+    --cs-overlay-scrim: rgba(0, 0, 0, .62);
+    --cs-tooltip-background: #20252b;
+    --cs-tooltip-text: #f0f4f8;
+    --cs-info: #8fc7e8;
+    --cs-info-background: rgba(55, 148, 255, .13);
+    --cs-info-border: rgba(55, 148, 255, .25);
+    --cs-success-background: rgba(78, 155, 92, .10);
+    --cs-success-border: rgba(78, 155, 92, .25);
+    --cs-success-text: #a8d9b0;
+    --cs-warning-background: rgba(176, 139, 56, .09);
+    --cs-warning-border: #9c8244;
+    --cs-warning-text: #e2c7a3;
+    --cs-danger-background: rgba(170, 74, 58, .10);
+    --cs-danger-border: #b75b50;
+    --cs-danger-text: #f5d7d7;
+    --cs-danger-surface: #402626;
+    --cs-danger-hover-surface: #7a3030;
+    --cs-danger-border-strong: #a04a4a;
+    --cs-warning-surface: #3d3527;
+    --cs-warning-hover-surface: #50442d;
+    --cs-warning-border-strong: #80683a;
+    --cs-success-surface: #254d3a;
+    --cs-success-border-strong: #3d805e;
+    --cs-focus-surface: #094771;
+    --cs-waveform-background: rgba(0, 0, 0, .12);
+    --cs-waveform-color: rgba(174, 187, 198, .88);
+    --cs-waveform-played: rgba(0, 122, 204, .14);
+    --cs-gold-accent: #c6a86b;
+    --cs-accent-subtle: rgba(0, 122, 204, .16);
+    --cs-font-family-ui: Calibri, sans-serif;
+    --cs-font-family-mono: Consolas, monospace;
+    --cs-font-size-xs: 9px;
+    --cs-font-size-sm: 11px;
+    --cs-font-size-md: 13px;
+    --cs-font-size-lg: 15px;
+    --cs-font-size-xl: 18px;
+    --cs-font-size-xxl: 22px;
+    --cs-font-weight-normal: 400;
+    --cs-font-weight-medium: 500;
+    --cs-font-weight-semibold: 600;
+    --cs-font-weight-bold: 700;
+    --cs-line-height-tight: 1.2;
+    --cs-line-height-normal: 1.45;
+    --cs-line-height-relaxed: 1.65;
+    --cs-spacing-xs: 4px;
+    --cs-spacing-sm: 6px;
+    --cs-spacing-md: 8px;
+    --cs-spacing-lg: 12px;
+    --cs-spacing-xl: 16px;
+    --cs-spacing-xxl: 24px;
+    --cs-control-height-sm: 24px;
+    --cs-control-height-md: 30px;
+    --cs-control-height-lg: 36px;
+    --cs-icon-size-sm: 12px;
+    --cs-icon-size-md: 14px;
+    --cs-icon-size-lg: 16px;
+    --cs-scrollbar-size: 10px;
+    --cs-radius-sm: 3px;
+    --cs-radius-md: 5px;
+    --cs-radius-lg: 8px;
+    --cs-radius-pill: 999px;
+    --cs-border-width: 1px;
+    --cs-focus-ring-width: 2px;
+    --cs-shadow-sm: 0px 2px 8px rgba(0, 0, 0, .25);
+    --cs-shadow-md: 0px 8px 24px rgba(0, 0, 0, .38);
+    --cs-shadow-lg: 0px 16px 48px rgba(0, 0, 0, .55);
+    --cs-transition-fast: 100ms;
+    --cs-transition-normal: 160ms;
+    --cs-transition-slow: 240ms;
 
     --bg-principal: var(--cs-app-background);
     --bg-sidebar: var(--cs-sidebar-background);
@@ -58,16 +139,41 @@ body {
     overflow: hidden;
     background-color: var(--bg-principal);
     color: var(--texto-color);
-    font-family: Calibri, sans-serif;
-    font-size: 90%;
-    line-height: 1.2;
+    font-family: var(--cs-font-family-ui);
+    font-size: var(--cs-font-size-md);
+    line-height: var(--cs-line-height-tight);
     margin: 0;
 }
 
 button,
 input,
-select {
+select,
+textarea {
     font: inherit;
+}
+
+:focus-visible {
+    outline-color: var(--cs-focus-ring);
+    outline-width: var(--cs-focus-ring-width);
+}
+
+* {
+    scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
+    scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+    width: var(--cs-scrollbar-size);
+    height: var(--cs-scrollbar-size);
+}
+
+::-webkit-scrollbar-track {
+    background: var(--cs-scroll-track);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--cs-scroll-thumb);
+    border-radius: var(--cs-radius-pill);
 }
 
 .app-shell {
@@ -1885,10 +1991,10 @@ button.play-btn {
     overflow-wrap: anywhere;
 }
 .refacets-message.is-error, .refacets-message.is-unavailable {
-    color: var(--cs-danger); border-left-color: #b75b50;
+    color: var(--cs-danger); border-left-color: var(--cs-danger-border);
 }
 .refacets-message.is-disabled, .refacets-message.is-waiting {
-    color: var(--cs-warning); border-left-color: #9c8244;
+    color: var(--cs-warning); border-left-color: var(--cs-warning-border);
 }
 .refacets-columns {
     display: grid;
@@ -2018,7 +2124,7 @@ button.play-btn {
 .facet-item-count {
     flex: 0 0 auto; color: var(--cs-text-muted); font-size: 9px; font-variant-numeric: tabular-nums;
 }
-.facet-item.is-selected .facet-item-count { color: #c5e5f9; }
+.facet-item.is-selected .facet-item-count { color: var(--cs-selection-foreground); }
 .facet-empty { padding: 12px 7px; color: var(--cs-text-muted); text-align: center; font-size: 10px; }
 .refacets-footer {
     display: flex; flex: 0 0 auto; align-items: center; gap: 7px;
@@ -2242,7 +2348,7 @@ button.play-btn {
 .refacets-diagnostic-entry strong { color: var(--cs-text-secondary); font-weight: 500; overflow-wrap: anywhere; }
 .refacets-diagnostic-entry span { color: var(--cs-text-muted); overflow-wrap: anywhere; }
 .refacets-diagnostic-entry.is-error strong { color: var(--cs-danger); }
-.refacets-diagnostic-entry.is-success strong { color: #a7d4a7; }
+.refacets-diagnostic-entry.is-success strong { color: var(--cs-success-text); }
 .refacets-diagnostics > footer {
     justify-content: flex-end;
     border-top: 1px solid rgba(255,255,255,.12);
@@ -2467,7 +2573,7 @@ button.play-btn {
     border-bottom: 1px solid rgba(128,128,128,.16);
     font-size: 9px;
 }
-.yearbook-explorer-root > i { flex: 0 0 auto; color: #c6a86b; }
+.yearbook-explorer-root > i { flex: 0 0 auto; color: var(--cs-gold-accent); }
 .yearbook-explorer-root > span {
     min-width: 0;
     overflow: hidden;
@@ -2573,7 +2679,7 @@ button.play-btn {
     font-size: 10px;
 }
 .yearbook-tree-row.is-selected .yearbook-tree-label { color: var(--cs-text-primary); }
-.yearbook-tree-label > i { flex: 0 0 auto; color: #c6a86b; }
+.yearbook-tree-label > i { flex: 0 0 auto; color: var(--cs-gold-accent); }
 .yearbook-tree-label > span {
     min-width: 0;
     overflow: hidden;
