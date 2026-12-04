@@ -374,7 +374,7 @@ test('rechaza sobrescribir IDs existentes y permite importar con un ID alternati
 
     await assert.rejects(
         service.importThemeDefinition(makeCustomTheme('tema-original')),
-        /ID.*ya existe/
+        /Ya existe.*ID/
     );
     const imported = await service.importThemeDefinition(
         makeCustomTheme('tema-original'),
