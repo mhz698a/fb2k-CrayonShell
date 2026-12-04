@@ -1,5 +1,9 @@
 # Etapa 5 — Theme Auto-Presets
 
+## Acceso
+
+El administrador se abre desde **Ajustes → Apariencia → Theme Auto-Presets**. El módulo también está disponible como proveedor independiente en Configuración y Respaldo.
+
 ## Responsabilidad y separación
 
 Theme Auto-Presets es un subsistema independiente de DSP Auto Presets. Mantiene su propia configuración, normalizador, resolver y controlador. Solo comparte con el resto de CrayonShell el contexto de reproducción y el Theme Engine como destino de aplicación.
