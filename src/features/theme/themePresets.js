@@ -67,6 +67,9 @@ const EXTENDED_COLOR_TOKEN_KEYS = Object.freeze([
     'successSurface',
     'successBorderStrong',
     'focusSurface',
+    'waveformBackground',
+    'waveformColor',
+    'waveformPlayed',
     'goldAccent',
     'accentSubtle'
 ]);
@@ -151,6 +154,9 @@ const DEFAULT_EXTENDED_COLORS = Object.freeze({
     successSurface: '#254d3a',
     successBorderStrong: '#3d805e',
     focusSurface: '#094771',
+    waveformBackground: 'rgba(0, 0, 0, .12)',
+    waveformColor: 'rgba(174, 187, 198, .88)',
+    waveformPlayed: 'rgba(0, 122, 204, .14)',
     goldAccent: '#c6a86b',
     accentSubtle: 'rgba(0, 122, 204, .16)'
 });
@@ -193,6 +199,9 @@ const EXTENDED_COLOR_OVERRIDES = Object.freeze({
         successSurface: '#e6f4e9',
         successBorderStrong: '#6b9e72',
         focusSurface: '#dcecf7',
+        waveformBackground: 'rgba(0, 0, 0, .04)',
+        waveformColor: 'rgba(70, 80, 90, .78)',
+        waveformPlayed: 'rgba(0, 103, 168, .12)',
         goldAccent: '#8a6414',
         accentSubtle: 'rgba(0, 103, 168, .10)'
     },
@@ -233,6 +242,9 @@ const EXTENDED_COLOR_OVERRIDES = Object.freeze({
         successSurface: '#18331f',
         successBorderStrong: '#39754d',
         focusSurface: '#123c59',
+        waveformBackground: 'rgba(0, 0, 0, .22)',
+        waveformColor: 'rgba(190, 200, 210, .90)',
+        waveformPlayed: 'rgba(22, 141, 226, .18)',
         goldAccent: '#c6a86b',
         accentSubtle: 'rgba(22, 141, 226, .18)'
     }
