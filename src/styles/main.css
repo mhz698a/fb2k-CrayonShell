@@ -39,8 +39,8 @@
     --cs-tooltip-background: #20252b;
     --cs-tooltip-text: #f0f4f8;
     --cs-info: #8fc7e8;
-    --cs-info-background: var(--cs-info-background);
-    --cs-info-border: var(--cs-info-border);
+    --cs-info-background: rgba(55, 148, 255, .13);
+    --cs-info-border: rgba(55, 148, 255, .25);
     --cs-success-background: rgba(78, 155, 92, .10);
     --cs-success-border: rgba(78, 155, 92, .25);
     --cs-success-text: #a8d9b0;
@@ -60,6 +60,7 @@
     --cs-success-border-strong: #3d805e;
     --cs-focus-surface: #094771;
     --cs-waveform-background: rgba(0, 0, 0, .12);
+    --cs-waveform-baseline: rgba(150, 160, 170, .18);
     --cs-waveform-color: rgba(174, 187, 198, .88);
     --cs-waveform-played: rgba(0, 122, 204, .14);
     --cs-gold-accent: #c6a86b;
@@ -68,10 +69,10 @@
     --cs-font-family-mono: Consolas, monospace;
     --cs-font-size-xs: 9px;
     --cs-font-size-sm: 11px;
-    --cs-font-size-md: 13px;
+    --cs-font-size-md: 14px;
     --cs-font-size-lg: 15px;
     --cs-font-size-xl: 18px;
-    --cs-font-size-xxl: 22px;
+    --cs-font-size-xxl: 24px;
     --cs-font-weight-normal: 400;
     --cs-font-weight-medium: 500;
     --cs-font-weight-semibold: 600;
