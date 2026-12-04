@@ -7,6 +7,7 @@ import SettingsBackupDialog from './components/settings/SettingsBackupDialog.jsx
 import SettingsCenterDialog from './components/settings/SettingsCenterDialog.jsx';
 import WaveformCacheSettingsDialog from './components/settings/WaveformCacheSettingsDialog.jsx';
 import DspAutoPresetDialog from './components/dspAutoPreset/DspAutoPresetDialog.jsx';
+import ThemeAutoPresetDialog from './components/themeAutoPreset/ThemeAutoPresetDialog.jsx';
 import { useExternalToolsConfig } from './features/activitybar/hooks/useExternalToolsConfig.js';
 import { useActivityBarConfig } from './features/activitybar/hooks/useActivityBarConfig.js';
 import { useActivityBarActions } from './features/activitybar/hooks/useActivityBarActions.js';
@@ -50,6 +51,10 @@ import {
     startDspAutoActivationController,
     syncDspAutoPresetTrack
 } from './features/dspAutoPreset/index.js';
+import {
+    startThemeAutoPresetController,
+    syncThemeAutoPresetTrack
+} from './features/themeAutoPreset/index.js';
 
 registerCoreSettingsProviders(settingsRegistry);
 registerThemeSettingsProvider(settingsRegistry, themeService);
@@ -107,6 +112,7 @@ function AppContent() {
     const [waveformCacheActions, setWaveformCacheActions] = useState(null);
     const [waveformCacheProgress, setWaveformCacheProgress] = useState(null);
     const [dspAutoPresetManagerOpen, setDspAutoPresetManagerOpen] = useState(false);
+    const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const {
         config: activityBarConfig,
@@ -211,7 +217,16 @@ function AppContent() {
         setDspAutoPresetManagerOpen(false);
     }, []);
 
+    const openThemeAutoPresetManager = useCallback(() => {
+        setThemeAutoPresetManagerOpen(true);
+    }, []);
+
+    const closeThemeAutoPresetManager = useCallback(() => {
+        setThemeAutoPresetManagerOpen(false);
+    }, []);
+
     useEffect(() => startDspAutoActivationController(), []);
+    useEffect(() => startThemeAutoPresetController(), []);
 
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
@@ -324,6 +339,7 @@ function AppContent() {
             && !isDemoMode
         ) {
             void syncDspAutoPresetTrack(playingTrackPath);
+            syncThemeAutoPresetTrack(playingTrackPath);
         }
     }, [playingTrackPath, playbackController.playbackState, isDemoMode]);
 
@@ -552,6 +568,7 @@ function AppContent() {
                     onOpenExternalToolsSettings={openExternalToolsSettings}
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
                     onOpenDspAutoPresetManager={openDspAutoPresetManager}
+                    onOpenThemeAutoPresetManager={openThemeAutoPresetManager}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenYearbook={() => selectSidebarView('yearbook')}
                     onOpenLibrary={() => {
@@ -583,6 +600,12 @@ function AppContent() {
                     currentTrackPath={playingTrackPath}
                     isDemoMode={isDemoMode}
                     onClose={closeDspAutoPresetManager}
+                />
+                <ThemeAutoPresetDialog
+                    open={themeAutoPresetManagerOpen}
+                    currentTrackPath={playingTrackPath}
+                    isDemoMode={isDemoMode}
+                    onClose={closeThemeAutoPresetManager}
                 />
                 <SpotlightDialog
                     open={spotlightOpen}

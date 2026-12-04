@@ -40,6 +40,10 @@ const MODULE_ACTIONS = Object.freeze({
     'dsp.auto-preset': {
         label: 'Configurar',
         callback: 'onOpenDspAutoPresetManager'
+    },
+    'theme.auto-preset': {
+        label: 'Administrar',
+        callback: 'onOpenThemeAutoPresetManager'
     }
 });
 
@@ -51,7 +55,8 @@ const MODULE_HINTS = Object.freeze({
     refacets: 'Presentación, selección de filtros y proporción del panel.',
     spectrum: 'Visualizador de audio, sensibilidad, FFT y presentación.',
     'waveform.cache': 'Presupuesto de almacenamiento y mantenimiento de cachés.',
-    'dsp.auto-preset': 'Preset predeterminado y reglas automáticas por carpeta o canción.'
+    'dsp.auto-preset': 'Preset predeterminado y reglas automáticas por carpeta o canción.',
+    'theme.auto-preset': 'Tema predeterminado y reglas automáticas de apariencia por carpeta o canción.'
 });
 
 function FaIcon({ name }) {
@@ -86,6 +91,7 @@ export default function SettingsCenterDialog({
     onOpenExternalToolsSettings,
     onOpenWaveformCacheSettings,
     onOpenDspAutoPresetManager,
+    onOpenThemeAutoPresetManager,
     onOpenSettingsBackup,
     onOpenYearbook,
     onOpenLibrary,
@@ -526,6 +532,18 @@ export default function SettingsCenterDialog({
                                             accept=".zip,.json,application/zip,application/json"
                                             onChange={(event) => void handleThemeImport(event)}
                                         />
+                                    </div>
+                                </div>
+
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Theme Auto-Presets</strong>
+                                        <span>Aplica un tema según la canción o la carpeta que se está reproduciendo.</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" onClick={onOpenThemeAutoPresetManager}>
+                                            <FaIcon name="magic"/> Administrar reglas automáticas
+                                        </button>
                                     </div>
                                 </div>
 

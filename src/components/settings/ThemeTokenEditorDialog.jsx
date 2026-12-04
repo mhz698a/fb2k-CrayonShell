@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RgbaColorPicker } from 'react-colorful';
-import { THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
+import { THEME_COLOR_TOKEN_KEYS, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
 
 const CATEGORY_LABELS = Object.freeze({
     colors: 'Colores',
@@ -137,11 +137,15 @@ export default function ThemeTokenEditorDialog({
             setDraft(null);
             return;
         }
+        const colorKeys = new Set(THEME_COLOR_TOKEN_KEYS);
+        const tokens = Object.fromEntries(Object.entries(theme.tokens).map(([key, value]) => (
+            [key, colorKeys.has(key) ? toRgbaText(value) : value]
+        )));
         setDraft({
             id: theme.id,
             name: theme.name,
             description: theme.description || '',
-            tokens: { ...theme.tokens }
+            tokens
         });
         setActiveCategory('colors');
         setActiveColorToken(null);
@@ -202,16 +206,6 @@ export default function ThemeTokenEditorDialog({
         setDraft((current) => ({
             ...current,
             tokens: { ...current.tokens, [key]: value }
-        }));
-    }
-
-    function updatePickedToken(key, value) {
-        setDraft((current) => ({
-            ...current,
-            tokens: {
-                ...current.tokens,
-                [key]: updatePickedColor(current.tokens[key], value)
-            }
         }));
     }
 
@@ -322,7 +316,12 @@ export default function ThemeTokenEditorDialog({
                                                     spellCheck={false}
                                                     aria-label={'Código RGBA para ' + definition.key}
                                                     placeholder="rgba(0, 0, 0, 1)"
-                                                    onChange={(event) => updateToken(definition.key, event.target.value)}
+                                                    onChange={(event) => {
+                                                        const inputValue = event.target.value;
+                                                        updateToken(definition.key, parseCssColor(inputValue)
+                                                            ? toRgbaText(inputValue)
+                                                            : inputValue);
+                                                    }}
                                                 />
                                                 <button
                                                     type="button"

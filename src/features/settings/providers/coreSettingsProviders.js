@@ -44,6 +44,11 @@ import {
     readDspAutoPresetSettings,
     writeDspAutoPresetSettings
 } from '../../dspAutoPreset/dspAutoPresetSettings.js';
+import {
+    normalizeThemeAutoPresetSettings,
+    readThemeAutoPresetSettings,
+    writeThemeAutoPresetSettings
+} from '../../themeAutoPreset/themeAutoPresetSettings.js';
 
 function getStorage(storage) {
     return resolveSettingsStorage(storage);
@@ -174,6 +179,16 @@ export function createCoreSettingsProviders(storageOverride) {
             readSettings: () => readDspAutoPresetSettings(storage),
             validateSettings: normalizeDspAutoPresetSettings,
             applySettings: (value) => writeDspAutoPresetSettings(value, storage)
+        },
+        {
+            id: 'theme.auto-preset',
+            label: 'Theme Auto-Presets',
+            description: 'Tema predeterminado del Theme Engine y reglas automáticas por carpeta y canción.',
+            version: 1,
+            order: 85,
+            readSettings: () => readThemeAutoPresetSettings(storage),
+            validateSettings: normalizeThemeAutoPresetSettings,
+            applySettings: (value) => writeThemeAutoPresetSettings(value, storage)
         }
     ];
 }
