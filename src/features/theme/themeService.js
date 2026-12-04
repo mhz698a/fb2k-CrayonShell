@@ -287,7 +287,7 @@ export function createThemeService({
     function createThemeId(name) {
         const base = String(name || 'tema')
             .normalize('NFD')
-            .replace(/[\\u0300-\\u036f]/g, '')
+            .replace(/[\u0300-\u036f]/g, '')
             .toLocaleLowerCase()
             .replace(/[^a-z0-9]+/g, '-')
             .replace(/^-+|-+$/g, '')
