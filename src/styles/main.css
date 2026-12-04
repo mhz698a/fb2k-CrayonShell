@@ -806,7 +806,7 @@ textarea {
     background: var(--cs-danger-surface);
     border: 2px solid var(--cs-border);
     border-radius: 4px;
-    box-shadow: var(--cs-shadow-sm);
+    box-shadow: inset 2px 0 0 var(--accent-color);
     font-size: 11px;
 }
 
@@ -2115,7 +2115,7 @@ button.play-btn {
 .facet-item:hover { color: var(--cs-text-primary); background: rgba(128,128,128,.16); }
 .facet-item.is-selected, .facet-item[aria-selected="true"] {
     color: var(--cs-text-primary); background: rgba(0,122,204,.36);
-    box-shadow: var(--cs-shadow-sm);
+    box-shadow: inset 2px 0 0 var(--accent-color, var(--cs-accent));
 }
 .facet-item-label {
     flex: 1 1 auto; min-width: 0; overflow: hidden;
@@ -4214,7 +4214,7 @@ button.play-btn {
     background: var(--cs-control-background);
     border: 1px solid var(--cs-border-strong);
     border-radius: 3px;
-    box-shadow: var(--cs-shadow-sm);
+    box-shadow: inset 0 0 0 1px var(--cs-accent);
     font-size: 10px;
     font-variant-numeric: tabular-nums;
     line-height: 1;
