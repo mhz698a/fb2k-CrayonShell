@@ -18,6 +18,7 @@ const SOURCE_LABELS = Object.freeze({
     track: 'Canción exacta',
     folder: 'Carpeta contenedora',
     default: 'Tema predeterminado',
+    manual: 'Tema elegido manualmente',
     disabled: 'Reglas desactivadas',
     external: 'Cambio manual externo'
 });

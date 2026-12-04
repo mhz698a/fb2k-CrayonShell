@@ -110,6 +110,23 @@ test('priority chooses between multiple rules matching the same track or folder'
     );
 });
 
+
+test('a no-match track and an empty stopped context preserve the manually selected theme', () => {
+    const settings = createSettings();
+    const options = {
+        themes,
+        defaultThemeId: 'default',
+        preferredThemeId: 'white'
+    };
+
+    assert.deepEqual(
+        resolveThemeAutoPreset(settings, 'E:\\Other\\Track.flac', options),
+        { themeId: 'white', source: 'manual', ruleId: null, matchedPath: '' }
+    );
+    assert.equal(resolveThemeAutoPreset(settings, '', options).themeId, 'white');
+    assert.equal(resolveThemeAutoPreset({ enabled: false }, '', options).themeId, 'white');
+});
+
 test('disabled rules are skipped and the default theme is used for streams and non-matches', () => {
     const settings = createSettings();
     settings.folderRules.forEach((rule) => { rule.enabled = false; });
@@ -162,14 +179,15 @@ test('rule factory creates enabled rules with a bounded numeric priority', () =>
     assert.equal(rule.priority, 4);
 });
 
-test('controller applies a theme once, reports its origin and restores the default on stop', () => {
+test('controller applies a rule and restores the manually selected theme when playback stops', () => {
     const handlers = new Map();
     const applied = [];
     const applyOptions = [];
-    let activeThemeId = 'default';
+    let activeThemeId = 'white';
     const snapshot = () => ({
         themes,
         defaultThemeId: 'default',
+        preferredThemeId: 'white',
         activeThemeId,
         activeTheme: themes.find((theme) => theme.id === activeThemeId)
     });
@@ -201,9 +219,9 @@ test('controller applies a theme once, reports its origin and restores the defau
     assert.deepEqual(applied, ['custom-blue']);
 
     handlers.get('playback:stopped')({ reason: 'user' });
-    assert.equal(controller.getState().activeThemeId, 'default');
-    assert.equal(controller.getState().activationSource, 'default');
-    assert.deepEqual(applied, ['custom-blue', 'default']);
+    assert.equal(controller.getState().activeThemeId, 'white');
+    assert.equal(controller.getState().activationSource, 'manual');
+    assert.deepEqual(applied, ['custom-blue', 'white']);
     assert.deepEqual(applyOptions, [{ persist: false }, { persist: false }]);
     controller.stop();
 });

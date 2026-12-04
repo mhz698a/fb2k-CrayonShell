@@ -209,6 +209,40 @@ test('valida los tipos de tokens tipográficos, métricos y de efectos', () => {
     }), /tipo shadow/);
 });
 
+
+test('las aplicaciones temporales de Auto-Presets no reemplazan la preferencia manual persistida', async () => {
+    const storage = createStorage({
+        [THEME_ACTIVE_STORAGE_KEY]: JSON.stringify({ activeThemeId: 'white' })
+    });
+    const service = createThemeService({
+        storage,
+        root: createRoot(),
+        getSdk: () => ({
+            file: {
+                async list() {
+                    return { success: false, code: 'NOT_FOUND', error: 'Not found' };
+                }
+            }
+        })
+    });
+
+    await service.initialize();
+    service.applyTheme('black', { persist: false });
+
+    assert.equal(service.getSnapshot().activeThemeId, 'black');
+    assert.equal(service.getSnapshot().preferredThemeId, 'white');
+    assert.deepEqual(JSON.parse(storage.getItem(THEME_ACTIVE_STORAGE_KEY)), {
+        activeThemeId: 'white'
+    });
+
+    service.applyTheme('default');
+    assert.equal(service.getSnapshot().activeThemeId, 'default');
+    assert.equal(service.getSnapshot().preferredThemeId, 'default');
+    assert.deepEqual(JSON.parse(storage.getItem(THEME_ACTIVE_STORAGE_KEY)), {
+        activeThemeId: 'default'
+    });
+});
+
 test('restaura el tema activo desde el respaldo local y aplica variables CSS', async () => {
     const storage = createStorage({
         [THEME_ACTIVE_STORAGE_KEY]: JSON.stringify({ activeThemeId: 'white' })
@@ -228,6 +262,7 @@ test('restaura el tema activo desde el respaldo local y aplica variables CSS', a
 
     const snapshot = await service.initialize();
     assert.equal(snapshot.activeThemeId, 'white');
+    assert.equal(snapshot.preferredThemeId, 'white');
     assert.equal(root.attributes.get('data-crayonshell-theme'), 'white');
     assert.equal(root.properties.get('--cs-app-background'), '#f4f4f4');
     assert.equal(root.properties.get('--cs-accent'), '#0067a8');
