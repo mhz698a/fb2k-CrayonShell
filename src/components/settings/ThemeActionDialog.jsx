@@ -7,6 +7,7 @@ export default function ThemeActionDialog({
     description = '',
     label = 'Nombre',
     value = '',
+    maxLength = 64,
     placeholder = '',
     confirmLabel = 'Aceptar',
     cancelLabel = 'Cancelar',
@@ -105,7 +106,7 @@ export default function ThemeActionDialog({
                                 type="text"
                                 defaultValue={value}
                                 placeholder={placeholder}
-                                maxLength={64}
+                                maxLength={maxLength}
                                 required
                                 disabled={busy}
                             />
