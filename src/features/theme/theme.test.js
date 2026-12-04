@@ -148,6 +148,20 @@ test('migra definiciones JSON v1 y completa los tokens tipados con valores prede
     const serialized = JSON.parse(serializeThemeDefinition(migrated));
     assert.equal(serialized.formatVersion, 2);
     assert.equal(Object.keys(serialized.tokens).length, THEME_TOKEN_KEYS.length);
+
+    const legacyWhiteTokens = Object.fromEntries(LEGACY_THEME_COLOR_TOKEN_KEYS.map((key) => [
+        key,
+        BUILT_IN_THEMES[1].tokens[key]
+    ]));
+    const migratedWhite = normalizeThemeDefinition({
+        format: THEME_FILE_FORMAT,
+        formatVersion: 1,
+        id: 'custom-light',
+        name: 'Custom Light',
+        tokens: legacyWhiteTokens
+    });
+    assert.equal(migratedWhite.tokens.borderSubtle, 'rgba(0, 0, 0, .16)');
+    assert.equal(migratedWhite.tokens.waveformColor, 'rgba(70, 80, 90, .78)');
 });
 
 test('valida los tipos de tokens tipográficos, métricos y de efectos', () => {
