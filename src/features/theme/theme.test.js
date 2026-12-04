@@ -4,6 +4,9 @@ import {
     BUILT_IN_THEMES,
     THEME_ACTIVE_STORAGE_KEY,
     THEME_FILE_FORMAT,
+    THEME_COLOR_TOKEN_KEYS,
+    LEGACY_THEME_COLOR_TOKEN_KEYS,
+    THEME_TOKEN_DEFINITIONS,
     THEME_TOKEN_KEYS,
     normalizeThemeDefinition,
     serializeThemeDefinition
@@ -89,9 +92,15 @@ function makeCustomTheme(id = 'midnight-blue') {
     };
 }
 
-test('registra tres temas integrados con todos los tokens de color', () => {
+test('registra los tres temas integrados con el esquema visual tipado completo', () => {
     assert.deepEqual(BUILT_IN_THEMES.map((theme) => theme.id), ['default', 'white', 'black']);
-    assert.equal(THEME_TOKEN_KEYS.length, 24);
+    assert.equal(LEGACY_THEME_COLOR_TOKEN_KEYS.length, 24);
+    assert.equal(THEME_COLOR_TOKEN_KEYS.length, 66);
+    assert.equal(THEME_TOKEN_KEYS.length, 107);
+    assert.equal(new Set(THEME_TOKEN_KEYS).size, THEME_TOKEN_KEYS.length);
+    assert.ok(THEME_TOKEN_DEFINITIONS.some((definition) => definition.category === 'typography'));
+    assert.ok(THEME_TOKEN_DEFINITIONS.some((definition) => definition.category === 'spacing'));
+    assert.ok(THEME_TOKEN_DEFINITIONS.some((definition) => definition.category === 'effects'));
     for (const theme of BUILT_IN_THEMES) {
         assert.deepEqual(Object.keys(theme.tokens).sort(), [...THEME_TOKEN_KEYS].sort());
     }
@@ -102,7 +111,7 @@ test('valida las definiciones y serializa el formato de archivo de tema', () => 
     const parsed = JSON.parse(serializeThemeDefinition(theme));
 
     assert.equal(parsed.format, THEME_FILE_FORMAT);
-    assert.equal(parsed.formatVersion, 1);
+    assert.equal(parsed.formatVersion, 2);
     assert.equal(parsed.id, 'midnight-blue');
     assert.equal(parsed.tokens.accent, '#287bd1');
     assert.throws(() => normalizeThemeDefinition({
@@ -112,11 +121,76 @@ test('valida las definiciones y serializa el formato de archivo de tema', () => 
     assert.throws(() => normalizeThemeDefinition({
         ...makeCustomTheme(),
         tokens: { ...makeCustomTheme().tokens, accent: 'red' }
-    }), /#RRGGBB/);
+    }), /tipo color/);
     assert.throws(() => normalizeThemeDefinition({
         ...makeCustomTheme(),
         tokens: { ...makeCustomTheme().tokens, unexpected: '#ffffff' }
     }), /tokens desconocidos/);
+});
+
+
+test('migra definiciones JSON v1 y completa los tokens tipados con valores predeterminados', () => {
+    const legacyTokens = Object.fromEntries(LEGACY_THEME_COLOR_TOKEN_KEYS.map((key) => [
+        key,
+        BUILT_IN_THEMES[0].tokens[key]
+    ]));
+    const migrated = normalizeThemeDefinition({
+        format: THEME_FILE_FORMAT,
+        formatVersion: 1,
+        id: 'legacy-theme',
+        name: 'Legacy Theme',
+        tokens: legacyTokens
+    });
+
+    assert.equal(migrated.tokens.accent, BUILT_IN_THEMES[0].tokens.accent);
+    assert.equal(migrated.tokens.fontFamilyUi, 'Calibri, sans-serif');
+    assert.equal(migrated.tokens.waveformColor, BUILT_IN_THEMES[0].tokens.waveformColor);
+    const serialized = JSON.parse(serializeThemeDefinition(migrated));
+    assert.equal(serialized.formatVersion, 2);
+    assert.equal(Object.keys(serialized.tokens).length, THEME_TOKEN_KEYS.length);
+
+    const legacyWhiteTokens = Object.fromEntries(LEGACY_THEME_COLOR_TOKEN_KEYS.map((key) => [
+        key,
+        BUILT_IN_THEMES[1].tokens[key]
+    ]));
+    const migratedWhite = normalizeThemeDefinition({
+        format: THEME_FILE_FORMAT,
+        formatVersion: 1,
+        id: 'custom-light',
+        name: 'Custom Light',
+        tokens: legacyWhiteTokens
+    });
+    assert.equal(migratedWhite.tokens.borderSubtle, 'rgba(0, 0, 0, .16)');
+    assert.equal(migratedWhite.tokens.waveformColor, 'rgba(70, 80, 90, .78)');
+
+    const legacyBlackTokens = Object.fromEntries(LEGACY_THEME_COLOR_TOKEN_KEYS.map((key) => [
+        key,
+        BUILT_IN_THEMES[2].tokens[key]
+    ]));
+    const migratedBlack = normalizeThemeDefinition({
+        format: THEME_FILE_FORMAT,
+        formatVersion: 1,
+        id: 'custom-black',
+        name: 'Custom Black',
+        tokens: legacyBlackTokens
+    });
+    assert.equal(migratedBlack.tokens.waveformColor, 'rgba(190, 200, 210, .90)');
+});
+
+test('valida los tipos de tokens tipográficos, métricos y de efectos', () => {
+    const base = makeCustomTheme();
+    assert.throws(() => normalizeThemeDefinition({
+        ...base,
+        tokens: { ...base.tokens, fontSizeMd: 'calc(100%);color:red' }
+    }), /tipo length/);
+    assert.throws(() => normalizeThemeDefinition({
+        ...base,
+        tokens: { ...base.tokens, fontWeightMedium: 950 }
+    }), /tipo font-weight/);
+    assert.throws(() => normalizeThemeDefinition({
+        ...base,
+        tokens: { ...base.tokens, shadowMd: 'url(javascript:alert(1))' }
+    }), /tipo shadow/);
 });
 
 test('restaura el tema activo desde el respaldo local y aplica variables CSS', async () => {
@@ -141,6 +215,14 @@ test('restaura el tema activo desde el respaldo local y aplica variables CSS', a
     assert.equal(root.attributes.get('data-crayonshell-theme'), 'white');
     assert.equal(root.properties.get('--cs-app-background'), '#f4f4f4');
     assert.equal(root.properties.get('--accent-color'), '#0067a8');
+    assert.equal(root.properties.get('--cs-font-family-ui'), 'Calibri, sans-serif');
+    assert.equal(root.properties.get('--cs-border-subtle'), 'rgba(0, 0, 0, .16)');
+    assert.equal(root.properties.get('--cs-waveform-color'), 'rgba(70, 80, 90, .78)');
+    assert.equal(root.properties.get('--cs-shadow-lg'), '0px 16px 48px rgba(0, 0, 0, .55)');
+    for (const key of THEME_TOKEN_KEYS) {
+        const cssKey = '--cs-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
+        assert.ok(root.properties.has(cssKey), 'Falta aplicar el token CSS ' + cssKey);
+    }
 });
 
 test('guarda los temas en la carpeta CrayonShell del perfil con escritura atómica', async () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../services/fooSdk.js';
 import { readWaveformCacheSettings } from '../features/waveform/waveformCacheSettings.js';
+import { themeService } from '../features/theme/index.js';
 import { WaveformPlaybackController } from '../services/waveform/waveformPlaybackController.js';
 import {
     clampWaveformPosition,
@@ -30,12 +31,17 @@ function drawWaveform(canvas, segmentMap, duration, position, accentColor) {
     context.clearRect(0, 0, width, height);
 
     const center = height / 2;
-    const accent = accentColor || '#007acc';
+    const styles = canvas.ownerDocument?.defaultView?.getComputedStyle(canvas);
+    const readThemeColor = (name, fallback) => styles?.getPropertyValue(name).trim() || fallback;
+    const accent = readThemeColor('--cs-accent', accentColor || '#007acc');
+    const baselineColor = readThemeColor('--cs-waveform-baseline', 'rgba(150, 160, 170, .18)');
+    const waveformColor = readThemeColor('--cs-waveform-color', 'rgba(174, 187, 198, .88)');
+    const playedColor = readThemeColor('--cs-waveform-played', 'rgba(0, 122, 204, .14)');
     const safeDuration = Number(duration) > 0 ? Number(duration) : 0;
     const safePosition = clampWaveformPosition(position, safeDuration);
     const cursorX = safeDuration > 0 ? (safePosition / safeDuration) * width : 0;
 
-    context.fillStyle = 'rgba(150, 160, 170, .18)';
+    context.fillStyle = baselineColor;
     context.fillRect(0, center - 0.5, width, 1);
 
     if (safeDuration > 0) {
@@ -49,7 +55,7 @@ function drawWaveform(canvas, segmentMap, duration, position, accentColor) {
             if (segmentWidth <= 0) continue;
 
             const columnWidth = Math.max(0.7, (segmentWidth / segment.peaks.length) * 0.78);
-            context.fillStyle = 'rgba(174, 187, 198, .88)';
+            context.fillStyle = waveformColor;
 
             for (let index = 0; index < segment.peaks.length; index += 1) {
                 const amplitude = Math.max(0, Math.min(1, Number(segment.peaks[index]) || 0));
@@ -62,7 +68,7 @@ function drawWaveform(canvas, segmentMap, duration, position, accentColor) {
         }
 
         if (cursorX > 0) {
-            context.fillStyle = 'rgba(0, 122, 204, .14)';
+            context.fillStyle = playedColor;
             context.fillRect(0, 0, cursorX, height);
         }
 
@@ -248,6 +254,10 @@ export default function WaveformSeekbar({ onCacheControllerChange, onCacheProgre
         const color = getComputedStyle(canvas).getPropertyValue('--accent-color').trim();
         if (color) accentColorRef.current = color;
     }, []);
+
+    useEffect(() => themeService.subscribe(() => {
+        setSegmentsRevision((revision) => revision + 1);
+    }), []);
 
     useEffect(() => {
         const canvas = canvasRef.current;

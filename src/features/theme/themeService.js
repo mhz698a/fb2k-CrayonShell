@@ -3,38 +3,20 @@ import {
     BUILT_IN_THEMES,
     BUILT_IN_THEME_IDS,
     THEME_ACTIVE_STORAGE_KEY,
+    THEME_TOKEN_KEYS,
     normalizeThemeDefinition,
     serializeThemeDefinition
 } from './themePresets.js';
 
 export const THEME_DIRECTORY = '%profile%\\CrayonShell\\themes';
 
-const CSS_TOKEN_PROPERTIES = Object.freeze({
-    appBackground: '--cs-app-background',
-    sidebarBackground: '--cs-sidebar-background',
-    panelBackground: '--cs-panel-background',
-    panelRaised: '--cs-panel-raised',
-    surfaceBackground: '--cs-surface-background',
-    surfaceRaised: '--cs-surface-raised',
-    inputBackground: '--cs-input-background',
-    controlBackground: '--cs-control-background',
-    hoverBackground: '--cs-hover-background',
-    border: '--cs-border',
-    borderStrong: '--cs-border-strong',
-    textPrimary: '--cs-text-primary',
-    textSecondary: '--cs-text-secondary',
-    textMuted: '--cs-text-muted',
-    textSubtle: '--cs-text-subtle',
-    accent: '--cs-accent',
-    accentStrong: '--cs-accent-strong',
-    accentHover: '--cs-accent-hover',
-    textOnAccent: '--cs-text-on-accent',
-    success: '--cs-success',
-    warning: '--cs-warning',
-    danger: '--cs-danger',
-    scrollTrack: '--cs-scroll-track',
-    scrollThumb: '--cs-scroll-thumb'
-});
+function toCssTokenProperty(key) {
+    return '--cs-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
+}
+
+const CSS_TOKEN_PROPERTIES = Object.freeze(Object.fromEntries(
+    THEME_TOKEN_KEYS.map((key) => [key, toCssTokenProperty(key)])
+));
 
 function normalizeFilename(value) {
     const filename = typeof value === 'string' ? value.trim() : '';
