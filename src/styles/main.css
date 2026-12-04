@@ -107,18 +107,6 @@
     --cs-transition-normal: 160ms;
     --cs-transition-slow: 240ms;
 
-    --bg-principal: var(--cs-app-background);
-    --bg-sidebar: var(--cs-sidebar-background);
-    --texto-color: var(--cs-text-primary);
-    --accent-color: var(--cs-accent);
-    --text-primary: var(--cs-text-primary);
-    --primary-text: var(--cs-text-primary);
-    --panel-background: var(--cs-panel-background);
-    --background: var(--cs-app-background);
-    --border-color: var(--cs-border);
-    --text-secondary: var(--cs-text-muted);
-    --hover-background: var(--cs-hover-background);
-    --input-background: var(--cs-input-background);
     --activitybar-width: 54px;
     --sidebar-width: 250px;
     --waveform-seekbar-height: 25px;
@@ -139,8 +127,8 @@ body {
     min-height: 0;
     height: 100vh;
     overflow: hidden;
-    background-color: var(--bg-principal);
-    color: var(--texto-color);
+    background-color: var(--cs-app-background);
+    color: var(--cs-text-primary);
     font-family: var(--cs-font-family-ui);
     font-size: var(--cs-font-size-md);
     line-height: var(--cs-line-height-tight);
@@ -212,7 +200,7 @@ textarea {
     min-height: 0;
     padding: 6px 0;
     overflow: hidden;
-    background-color: var(--bg-sidebar);
+    background-color: var(--cs-sidebar-background);
     border-right: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 
@@ -273,7 +261,7 @@ textarea {
 }
 
 .activitybar-button.is-active {
-    border-left-color: var(--accent-color);
+    border-left-color: var(--cs-accent);
 }
 
 .activitybar-button:focus-visible {
@@ -426,7 +414,7 @@ textarea {
 
 .activitybar-manager-item.is-dragging {
     opacity: .48;
-    border-color: var(--accent-color);
+    border-color: var(--cs-accent);
 }
 
 .activitybar-manager-grip {
@@ -628,7 +616,7 @@ textarea {
 .activitybar-manager-icon-grid button.is-selected {
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border-color: var(--accent-color);
+    border-color: var(--cs-accent);
 }
 
 .activitybar-manager-icon-grid button.is-selected > span {
@@ -786,8 +774,8 @@ textarea {
 }
 
 .activitybar-button.is-running {
-    color: var(--accent-color);
-    border-left-color: var(--accent-color);
+    color: var(--cs-accent);
+    border-left-color: var(--cs-accent);
 }
 
 .activitybar-button.is-running .fa {
@@ -808,7 +796,7 @@ textarea {
     background: var(--cs-danger-surface);
     border: calc(var(--cs-border-width) * 2) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
-    box-shadow: inset 2px 0 0 var(--accent-color);
+    box-shadow: inset 2px 0 0 var(--cs-accent);
     font-size: var(--cs-font-size-sm);
 }
 
@@ -835,8 +823,8 @@ textarea {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background-color: var(--bg-sidebar);
-    border-right: var(--cs-border-width) solid var(--accent-color);
+    background-color: var(--cs-sidebar-background);
+    border-right: var(--cs-border-width) solid var(--cs-accent);
 }
 
 .sidebar-resizer {
@@ -863,7 +851,7 @@ textarea {
 .sidebar-resizer:hover::after,
 .sidebar-resizer:focus-visible::after,
 .cui-container.resizing .sidebar-resizer::after {
-    background: var(--accent-color);
+    background: var(--cs-accent);
 }
 
 .cui-container.sidebar-collapsed {
@@ -1224,7 +1212,7 @@ textarea {
 }
 
 button.play-btn {
-    background-color: var(--accent-color);
+    background-color: var(--cs-accent);
     color: white;
     border: none;
     padding: 10px;
@@ -1336,7 +1324,7 @@ button.play-btn {
 .toolbar-action[aria-pressed="true"] {
     color: white;
     background: var(--cs-selection-background);
-    border-color: var(--accent-color);
+    border-color: var(--cs-accent);
 }
 
 .diagnostics-toolbar-action {
@@ -1351,7 +1339,7 @@ button.play-btn {
     margin: auto;
     padding: 0;
     overflow: hidden;
-    color: var(--texto-color);
+    color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
     border: var(--cs-border-width) solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-md);
@@ -1372,7 +1360,7 @@ button.play-btn {
     margin: 0;
     padding: 14px;
     min-width: 0;
-    color: var(--texto-color);
+    color: var(--cs-text-primary);
     background: transparent;
     font-size: var(--cs-font-size-sm);
 }
@@ -1468,7 +1456,7 @@ button.play-btn {
 .media-probe-actions button {
     min-height: 27px;
     padding: 4px 9px;
-    color: var(--texto-color);
+    color: var(--cs-text-primary);
     background: var(--cs-control-background);
     border: 0;
     border-radius: var(--cs-radius-sm);
@@ -1479,7 +1467,7 @@ button.play-btn {
 .media-probe-actions button:hover:not(:disabled),
 .media-probe-close:hover {
     background: var(--cs-control-background);
-    border-color: var(--accent-color);
+    border-color: var(--cs-accent);
 }
 
 .media-probe-actions button:disabled {
@@ -1666,7 +1654,7 @@ button.play-btn {
 .sidebar-section-splitter:hover::after,
 .sidebar-section-splitter:focus-visible::after,
 .sidebar-layout.is-resizing .sidebar-section-splitter::after {
-    background: var(--accent-color);
+    background: var(--cs-accent);
 }
 
 .spectrum-section {
@@ -1826,7 +1814,7 @@ button.play-btn {
 
 .spectrum-settings-close:hover {
     background: var(--cs-control-background);
-    border-color: var(--accent-color);
+    border-color: var(--cs-accent);
 }
 
 .spectrum-settings-grid {
@@ -1878,7 +1866,7 @@ button.play-btn {
 .spectrum-range-field input {
     width: 100%;
     margin: 4px 0 2px;
-    accent-color: var(--accent-color);
+    accent-color: var(--cs-accent);
 }
 
 .spectrum-settings-actions {
@@ -1983,7 +1971,7 @@ button.play-btn {
     height: 3px; overflow: hidden; background: var(--cs-control-background); border-radius: var(--cs-radius-sm);
 }
 .refacets-progress-track > span {
-    display: block; height: 100%; background: var(--accent-color);
+    display: block; height: 100%; background: var(--cs-accent);
     transition: width var(--cs-transition-fast) linear;
 }
 .refacets-message {
@@ -2033,7 +2021,7 @@ button.play-btn {
 .refacets-columns.is-resizing .refacets-column-splitter::after {
     left: 1px;
     width: 4px;
-    background: var(--accent-color);
+    background: var(--cs-accent);
 }
 .refacets-columns.is-resizing {
     cursor: col-resize;
@@ -2117,7 +2105,7 @@ button.play-btn {
 .facet-item:hover { color: var(--cs-text-primary); background: var(--cs-hover-overlay); }
 .facet-item.is-selected, .facet-item[aria-selected="true"] {
     color: var(--cs-text-primary); background: var(--cs-selection-background);
-    box-shadow: inset 2px 0 0 var(--accent-color, var(--cs-accent));
+    box-shadow: inset 2px 0 0 var(--cs-accent, var(--cs-accent));
 }
 .facet-item-label {
     flex: 1 1 auto; min-width: 0; overflow: hidden;
@@ -2156,7 +2144,7 @@ button.play-btn {
     display: flex; grid-column: 1 / -1; align-items: center; gap: 7px;
     min-width: 0; color: var(--cs-text-secondary); font-size: var(--cs-font-size-xs);
 }
-.spectrum-check-field input { flex: 0 0 auto; accent-color: var(--accent-color); }
+.spectrum-check-field input { flex: 0 0 auto; accent-color: var(--cs-accent); }
 .spectrum-theme-sync-field {
     align-items: flex-start;
     padding: 8px;
@@ -2445,7 +2433,7 @@ button.play-btn {
 }
 
 .external-tools-field input:focus {
-    border-color: var(--accent-color);
+    border-color: var(--cs-accent);
 }
 
 .external-tools-field small {
@@ -2880,7 +2868,7 @@ button.play-btn {
 .settings-backup-machine-confirm input {
     flex: 0 0 auto;
     margin: 3px 0 0;
-    accent-color: var(--accent-color);
+    accent-color: var(--cs-accent);
 }
 .settings-backup-provider-main {
     display: flex;
@@ -3066,7 +3054,7 @@ button.play-btn {
 .properties-resizer:hover::after,
 .properties-resizer:focus-visible::after,
 .cui-container.resizing-properties .properties-resizer::after {
-    background: var(--accent-color);
+    background: var(--cs-accent);
 }
 
 .properties-panel {
@@ -3631,7 +3619,7 @@ button.play-btn {
     padding: 5px 10px;
     color: var(--cs-danger-text);
     background: var(--cs-danger-surface);
-    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -3727,9 +3715,9 @@ button.play-btn {
     max-width: 920px;
     max-height: min(88vh, 900px);
     padding: 0;
-    color: var(--text-primary, var(--primary-text, var(--cs-text-primary)));
-    background: var(--panel-background, var(--background, var(--cs-panel-raised)));
-    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    color: var(--cs-text-primary, var(--cs-text-primary, var(--cs-text-primary)));
+    background: var(--cs-panel-background, var(--cs-app-background, var(--cs-panel-raised)));
+    border: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
     border-radius: var(--cs-radius-lg);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -3753,7 +3741,7 @@ button.play-btn {
     justify-content: space-between;
     gap: var(--cs-spacing-xl);
     padding: 18px 20px;
-    border-bottom: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border-bottom: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
 }
 
 .dsp-auto-preset-heading > div,
@@ -3772,7 +3760,7 @@ button.play-btn {
 .dsp-auto-preset-heading span,
 .dsp-auto-preset-section-heading span,
 .dsp-auto-preset-footer > span {
-    color: var(--text-secondary, var(--cs-text-muted));
+    color: var(--cs-text-muted, var(--cs-text-muted));
     font-size: var(--cs-font-size-sm);
 }
 
@@ -3782,7 +3770,7 @@ button.play-btn {
     width: 32px;
     height: 32px;
     flex: 0 0 32px;
-    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
     border-radius: var(--cs-radius-md);
     color: inherit;
     background: transparent;
@@ -3803,7 +3791,7 @@ button.play-btn {
     flex-direction: column;
     gap: 11px;
     padding: 16px 20px;
-    border-bottom: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border-bottom: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
     min-height: 0;
 }
 
@@ -3831,7 +3819,7 @@ button.play-btn {
     padding: 0 9px;
     color: inherit;
     background: var(--cs-hover-overlay);
-    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
     border-radius: var(--cs-radius-md);
     font: inherit;
     font-size: var(--cs-font-size-sm);
@@ -3858,7 +3846,7 @@ button.play-btn {
 .dsp-auto-preset-rule input:focus,
 .dsp-auto-preset-rule select:focus {
     outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
-    border-color: var(--accent-color, var(--cs-accent));
+    border-color: var(--cs-accent, var(--cs-accent));
 }
 
 .dsp-auto-preset-rules {
@@ -3882,9 +3870,9 @@ button.play-btn {
 
 .dsp-auto-preset-empty {
     padding: 12px;
-    color: var(--text-secondary, var(--cs-text-muted));
+    color: var(--cs-text-muted, var(--cs-text-muted));
     background: var(--cs-hover-overlay);
-    border: var(--cs-border-width) dashed var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) dashed var(--cs-border, var(--cs-border));
     border-radius: var(--cs-radius-md);
     font-size: var(--cs-font-size-sm);
 }
@@ -3896,9 +3884,9 @@ button.play-btn {
     gap: var(--cs-spacing-md);
     min-height: 32px;
     padding: 0 11px;
-    color: var(--text-primary, var(--cs-text-primary));
+    color: var(--cs-text-primary, var(--cs-text-primary));
     background: transparent;
-    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
     border-radius: var(--cs-radius-md);
     font-size: var(--cs-font-size-sm);
     cursor: pointer;
@@ -3916,7 +3904,7 @@ button.play-btn {
 
 .dsp-auto-preset-current-path {
     overflow: hidden;
-    color: var(--text-secondary, var(--cs-text-muted));
+    color: var(--cs-text-muted, var(--cs-text-muted));
     font-size: var(--cs-font-size-sm);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3935,9 +3923,9 @@ button.play-btn {
 .dsp-auto-preset-message {
     margin: 12px 20px 0;
     padding: 10px 12px;
-    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
     border-radius: var(--cs-radius-md);
-    color: var(--text-secondary, var(--cs-text-muted));
+    color: var(--cs-text-muted, var(--cs-text-muted));
     font-size: var(--cs-font-size-sm);
 }
 
@@ -3973,13 +3961,13 @@ button.play-btn {
 .dsp-auto-preset-secondary {
     color: inherit;
     background: transparent;
-    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--cs-border, var(--cs-border));
 }
 
 .dsp-auto-preset-primary {
     color: var(--cs-text-primary);
-    background: var(--accent-color, var(--cs-accent));
-    border: var(--cs-border-width) solid var(--accent-color, var(--cs-accent));
+    background: var(--cs-accent, var(--cs-accent));
+    border: var(--cs-border-width) solid var(--cs-accent, var(--cs-accent));
 }
 
 @media (max-width: 680px) {
@@ -4176,7 +4164,7 @@ button.play-btn {
     height: 11px;
     margin-top: -3.5px;
     appearance: none;
-    background: var(--accent-color);
+    background: var(--cs-accent);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: 50%;
 }
@@ -4190,7 +4178,7 @@ button.play-btn {
 .playback-volume-range input::-moz-range-thumb {
     width: 9px;
     height: 9px;
-    background: var(--accent-color);
+    background: var(--cs-accent);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: 50%;
 }
@@ -4815,7 +4803,7 @@ button.play-btn {
 
 .playlist-manager-dialog-content > input:focus {
     outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
-    border-color: var(--accent-color, var(--cs-accent));
+    border-color: var(--cs-accent, var(--cs-accent));
 }
 
 .playlist-manager-dialog-actions {
