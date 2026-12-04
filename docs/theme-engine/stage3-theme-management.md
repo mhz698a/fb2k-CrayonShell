@@ -8,12 +8,12 @@ La administración se integra en Configuración → Apariencia. No introduce tod
 
 - Crear un tema personalizado a partir del tema activo.
 - Duplicar un tema integrado o personalizado, asignando un ID nuevo.
-- Editar la definición JSON completa de un tema personalizado. El servicio valida todos los tokens contra el esquema tipado de la etapa 2.
+- Editar un tema personalizado desde un modal organizado por categorías de tokens. Los colores muestran muestras visuales y un selector; el servicio valida los valores contra el esquema tipado de la etapa 2.
 - Renombrar un tema personalizado sin cambiar su ID de archivo.
 - Eliminar temas personalizados mediante `file.delete` con `moveToTrash: true`; los temas integrados están protegidos.
 - Establecer un tema predeterminado independiente del tema activo. El ID predeterminado se guarda en `crayonshell.theme.default.v1`.
 - Restaurar un tema integrado aplicando su definición original inmutable.
-- Exportar el tema activo como ZIP con `theme.json` en la raíz.
+- Exportar cualquier tema como ZIP con `theme.json` en la raíz.
 - Importar ZIP o JSON. La importación no sobrescribe IDs existentes; ante una colisión, la interfaz solicita un ID alternativo.
 
 ## Persistencia
