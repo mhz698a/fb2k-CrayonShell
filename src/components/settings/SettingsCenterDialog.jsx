@@ -732,8 +732,6 @@ export default function SettingsCenterDialog({
             onSave={handleSaveThemeEdits}
             onPreview={(draft) => themeService.previewThemeDefinition(draft)}
         />
-        </dialog>
-
         <ThemeActionDialog
             open={Boolean(themeActionDialog)}
             mode={themeActionDialog?.mode}
@@ -749,6 +747,9 @@ export default function SettingsCenterDialog({
             onCancel={handleCancelThemeAction}
             onConfirm={handleConfirmThemeAction}
         />
+        </dialog>
+
+
         </>
     );
 }
