@@ -27,7 +27,7 @@ Las reglas solo comparan rutas absolutas locales Windows (unidad o UNC). Las URI
 
 ## Aplicación y concurrencia
 
-El controlador escucha los eventos nativos `playback:trackChanged` y `playback:stopped`. También se sincroniza con el path actual del controlador de reproducción al cambiar de pista para cubrir casos donde el host actualice la interfaz antes o después del evento.
+El controlador escucha los eventos nativos `playback:trackChanged` y `playback:stopped`. También se sincroniza con el path actual del controlador de reproducción al cambiar de pista para cubrir casos donde el host actualice la interfaz antes o después del evento. Si el catálogo de temas o el tema predeterminado cambia mientras hay una pista activa, vuelve a resolver la regla para evitar referencias a temas recién eliminados o todavía no cargados.
 
 La aplicación es idempotente: si el tema solicitado ya está activo no vuelve a aplicar los tokens ni emite un cambio visual. Al detenerse la reproducción se recupera el tema predeterminado. Cambiar de tema no reconstruye paneles, no reinicia selección/foco de playlist y no modifica el estado DSP.
 
