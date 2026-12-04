@@ -39,6 +39,23 @@ export function getPlaybackTrackPath(value) {
     return String(track.absolutePath || track.path || value.absolutePath || value.path || '').trim();
 }
 
+
+export function shouldPublishPlaybackTrackChange({
+    currentPath = '',
+    previousPath = '',
+    playbackState = 'stopped',
+    previousPlaybackState = 'stopped'
+} = {}) {
+    const path = String(currentPath || '').trim();
+    const previous = String(previousPath || '').trim();
+    if (!path || playbackState === 'stopped') return false;
+
+    const trackChanged = path !== previous;
+    const startedFromStopped = previousPlaybackState === 'stopped'
+        && playbackState === 'playing';
+    return trackChanged || startedFromStopped;
+}
+
 export function createPlaybackTrackContext(value, metadata = {}) {
     const sourceValue = value && typeof value === 'object' ? value : {};
     const path = getPlaybackTrackPath(value);

@@ -51,7 +51,10 @@ import { createStructureService, createStructureDiagnosticsProvider } from './fe
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
-import { publishPlaybackTrackChanged } from './features/playbackAutomation/playbackTrackContext.js';
+import {
+    publishPlaybackTrackChanged,
+    shouldPublishPlaybackTrackChange
+} from './features/playbackAutomation/playbackTrackContext.js';
 
 registerCoreSettingsProviders(settingsRegistry);
 registerThemeSettingsProvider(settingsRegistry, themeService);
@@ -330,13 +333,21 @@ function AppContent() {
     // Both automation systems use the actual now-playing path. The Facets/Refacets
     // row index can temporarily point to a different track while subfolder rows load.
     const playingTrackPath = playbackController.currentTrackPath || '';
+    const previousPlaybackStateRef = useRef(playbackController.playbackState);
+    const previousPlayingTrackPathRef = useRef('');
 
     useEffect(() => {
-        if (
-            playbackController.playbackState !== 'stopped'
-            && playingTrackPath
-            && !isDemoMode
-        ) {
+        const previousPlaybackState = previousPlaybackStateRef.current;
+        const previousTrackPath = previousPlayingTrackPathRef.current;
+        previousPlaybackStateRef.current = playbackController.playbackState;
+        previousPlayingTrackPathRef.current = playingTrackPath;
+
+        if (!isDemoMode && shouldPublishPlaybackTrackChange({
+            currentPath: playingTrackPath,
+            previousPath: previousTrackPath,
+            playbackState: playbackController.playbackState,
+            previousPlaybackState
+        })) {
             publishPlaybackTrackChanged(playingTrackPath, { source: 'playback-controller' });
         }
     }, [playingTrackPath, playbackController.playbackState, isDemoMode]);

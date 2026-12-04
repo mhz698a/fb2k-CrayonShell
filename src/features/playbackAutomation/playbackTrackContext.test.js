@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
     createPlaybackTrackContext,
     createPlaybackTrackContextService,
+    shouldPublishPlaybackTrackChange,
     getPlaybackTrackPath
 } from './playbackTrackContext.js';
 
@@ -89,4 +90,39 @@ test('a failing consumer does not prevent other automation consumers from receiv
     assert.equal(received[0].context.path, 'D:\\Music\\Song.flac');
     unsubscribeA();
     unsubscribeB();
+});
+
+
+test('only publishes a changed track or a real start from stopped, not pause/resume', () => {
+    const base = {
+        currentPath: 'D:\\Music\\Track.flac',
+        previousPath: 'D:\\Music\\Track.flac'
+    };
+
+    assert.equal(shouldPublishPlaybackTrackChange({
+        ...base,
+        previousPlaybackState: 'playing',
+        playbackState: 'paused'
+    }), false);
+    assert.equal(shouldPublishPlaybackTrackChange({
+        ...base,
+        previousPlaybackState: 'paused',
+        playbackState: 'playing'
+    }), false);
+    assert.equal(shouldPublishPlaybackTrackChange({
+        ...base,
+        previousPlaybackState: 'stopped',
+        playbackState: 'playing'
+    }), true);
+    assert.equal(shouldPublishPlaybackTrackChange({
+        ...base,
+        currentPath: 'D:\\Music\\Next.flac',
+        previousPlaybackState: 'playing',
+        playbackState: 'playing'
+    }), true);
+    assert.equal(shouldPublishPlaybackTrackChange({
+        ...base,
+        previousPlaybackState: 'playing',
+        playbackState: 'stopped'
+    }), false);
 });
