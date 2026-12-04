@@ -213,7 +213,7 @@ textarea {
     padding: 6px 0;
     overflow: hidden;
     background-color: var(--bg-sidebar);
-    border-right: 1px solid --cs-border-subtle;
+    border-right: var(--cs-border-width) solid --cs-border-subtle;
 }
 
 .activitybar-actions {
@@ -221,7 +221,7 @@ textarea {
     flex: 1 1 auto;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     width: 100%;
     min-height: 0;
     overflow-x: hidden;
@@ -238,7 +238,7 @@ textarea {
     flex: 0 0 auto;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     width: 100%;
     padding-top: 6px;
 }
@@ -258,12 +258,12 @@ textarea {
     height: 44px;
     padding: 0;
     border: 0;
-    border-left: 2px solid transparent;
+    border-left: calc(var(--cs-border-width) * 2) solid transparent;
     border-radius: var(--cs-radius-sm);
     background: transparent;
     color: var(--cs-text-secondary);
     cursor: pointer;
-    transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+    transition: background-color var(--cs-transition-normal) ease, color var(--cs-transition-normal) ease, border-color var(--cs-transition-normal) ease;
 }
 
 .activitybar-button:hover,
@@ -277,7 +277,7 @@ textarea {
 }
 
 .activitybar-button:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: -2px;
 }
 
@@ -306,7 +306,7 @@ textarea {
     overflow: hidden;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -326,7 +326,7 @@ textarea {
     display: flex;
     flex: 0 0 auto;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     padding: 14px 15px 12px;
     background: var(--cs-panel-raised);
     border-bottom: 0;
@@ -336,7 +336,7 @@ textarea {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
 }
 
@@ -358,7 +358,7 @@ textarea {
     padding: 0;
     color: var(--cs-text-primary);
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xl);
@@ -378,7 +378,7 @@ textarea {
     gap: 9px;
     min-width: 0;
     padding: 12px 15px;
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
 }
 
 .activitybar-manager-section-heading {
@@ -415,12 +415,12 @@ textarea {
     display: grid;
     grid-template-columns: 20px 34px minmax(120px, 1fr) auto;
     align-items: center;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-width: 0;
     padding: 6px 7px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -469,7 +469,7 @@ textarea {
     padding: 3px 6px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-sm);
 }
@@ -477,7 +477,7 @@ textarea {
 .activitybar-manager-label:focus-visible,
 .activitybar-manager-add-row select:focus-visible,
 .activitybar-manager-icon-picker input:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: 1px;
 }
 
@@ -509,7 +509,7 @@ textarea {
     padding: 0;
     color: var(--cs-text-secondary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
 }
@@ -536,7 +536,7 @@ textarea {
     padding: 20px 12px;
     color: var(--cs-text-muted);
     background: var(--cs-panel-raised);
-    border: 1px dashed var(--cs-border);
+    border: var(--cs-border-width) dashed var(--cs-border);
     text-align: center;
     font-size: var(--cs-font-size-xs);
     line-height: var(--cs-line-height-normal);
@@ -548,7 +548,7 @@ textarea {
     gap: 7px;
     padding: 9px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -556,7 +556,7 @@ textarea {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
 }
 
 .activitybar-manager-icon-picker-heading strong {
@@ -578,7 +578,7 @@ textarea {
     padding: 5px 8px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xs);
 }
@@ -586,7 +586,7 @@ textarea {
 .activitybar-manager-icon-grid {
     display: grid;
     grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     max-height: 190px;
     overflow: auto;
     padding-right: 3px;
@@ -599,13 +599,13 @@ textarea {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
     min-height: 46px;
     padding: 4px 2px;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
 }
@@ -654,7 +654,7 @@ textarea {
     padding: 5px 8px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xs);
 }
@@ -671,12 +671,12 @@ textarea {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 30px;
+    gap: var(--cs-spacing-sm);
+    min-height: var(--cs-control-height-md);
     padding: 5px 9px;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -701,7 +701,7 @@ textarea {
 .activitybar-manager-config-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
 }
 
 .activitybar-manager-config-actions button:hover,
@@ -733,7 +733,7 @@ textarea {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     padding: 10px 15px;
     background: var(--cs-panel-raised);
 }
@@ -801,12 +801,12 @@ textarea {
     bottom: 34px;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     max-width: min(520px, calc(100vw - var(--activitybar-width) - 24px));
     padding: 9px 11px;
     color: var(--cs-danger-text);
     background: var(--cs-danger-surface);
-    border: 2px solid var(--cs-border);
+    border: calc(var(--cs-border-width) * 2) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     box-shadow: inset 2px 0 0 var(--accent-color);
     font-size: var(--cs-font-size-sm);
@@ -836,7 +836,7 @@ textarea {
     min-height: 0;
     overflow: hidden;
     background-color: var(--bg-sidebar);
-    border-right: 1px solid var(--accent-color);
+    border-right: var(--cs-border-width) solid var(--accent-color);
 }
 
 .sidebar-resizer {
@@ -857,7 +857,7 @@ textarea {
     left: 2px;
     width: 2px;
     background: transparent;
-    transition: background-color .12s ease;
+    transition: background-color var(--cs-transition-normal) ease;
 }
 
 .sidebar-resizer:hover::after,
@@ -901,7 +901,7 @@ textarea {
     padding: 4px 9px;
     color: var(--cs-warning);
     background: var(--cs-warning-background);
-    border-bottom: 1px solid var(--cs-warning-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-warning-border);
     font-size: var(--cs-font-size-xs);
 }
 
@@ -919,7 +919,7 @@ textarea {
 }
 
 .playlist-table-wrap:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: -1px;
 }
 
@@ -934,7 +934,7 @@ textarea {
 
 .playlist-table-wrap::-webkit-scrollbar-thumb {
     background: var(--cs-hover-background);
-    border: 2px solid var(--cs-border);
+    border: calc(var(--cs-border-width) * 2) solid var(--cs-border);
     border-radius: var(--cs-radius-lg);
 }
 
@@ -956,7 +956,7 @@ textarea {
 #PlaylistTable td {
     padding: 5px 8px;
     overflow: hidden;
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
     white-space: normal;
 }
 
@@ -1025,7 +1025,7 @@ textarea {
     overflow: visible;
     color: GrayText;
     background: var(--cs-panel-raised);
-    border-top: 1px solid var(--cs-border);
+    border-top: var(--cs-border-width) solid var(--cs-border);
     font-size: var(--cs-font-size-xs);
     font-variant-numeric: tabular-nums;
 }
@@ -1131,7 +1131,7 @@ textarea {
     overflow: auto;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     box-shadow: var(--cs-shadow-md);
 }
@@ -1139,7 +1139,7 @@ textarea {
 .statusbar-context-menu-heading {
     padding: 5px 7px 7px;
     color: var(--cs-text-muted);
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
     font-size: var(--cs-font-size-xs);
     font-weight: var(--cs-font-weight-semibold);
 }
@@ -1147,7 +1147,7 @@ textarea {
 .statusbar-context-menu-item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-height: 27px;
     padding: 4px 7px;
     color: var(--cs-text-primary);
@@ -1207,7 +1207,7 @@ textarea {
     }
 
     .statusbar-item {
-        gap: 4px;
+        gap: var(--cs-spacing-xs);
         padding-right: 5px;
         padding-left: 5px;
     }
@@ -1353,7 +1353,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--texto-color);
     background: var(--cs-panel-raised);
-    border: 1px solid --cs-border-subtle;
+    border: var(--cs-border-width) solid --cs-border-subtle;
     border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -1380,7 +1380,7 @@ button.play-btn {
 .media-probe-heading {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     margin-bottom: 10px;
 }
 
@@ -1405,7 +1405,7 @@ button.play-btn {
     flex: 0 0 auto;
     padding: 3px 6px;
     color: var(--cs-text-secondary);
-    border: 1px solid --cs-border-subtle;
+    border: var(--cs-border-width) solid --cs-border-subtle;
     border-radius: var(--cs-radius-sm);
     white-space: nowrap;
 }
@@ -1422,7 +1422,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid --cs-border-subtle;
+    border: var(--cs-border-width) solid --cs-border-subtle;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xl);
@@ -1444,7 +1444,7 @@ button.play-btn {
 
 .media-probe-details > div {
     padding-bottom: 3px;
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
 }
 
 .media-probe-details b {
@@ -1461,7 +1461,7 @@ button.play-btn {
 .media-probe-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     margin-top: 12px;
 }
 
@@ -1495,7 +1495,7 @@ button.play-btn {
 
 .media-probe-log {
     margin-top: 12px;
-    border-top: 1px solid --cs-border-subtle;
+    border-top: var(--cs-border-width) solid --cs-border-subtle;
     padding-top: 7px;
 }
 
@@ -1509,7 +1509,7 @@ button.play-btn {
 .media-probe-log-list {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     max-height: 220px;
     overflow: auto;
     margin-top: 7px;
@@ -1519,7 +1519,7 @@ button.play-btn {
 .media-probe-log-entry {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr);
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     color: var(--cs-text-secondary);
     font-size: var(--cs-font-size-xs);
     overflow-wrap: anywhere;
@@ -1611,11 +1611,11 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-height: 28px;
     padding: 3px 9px;
     color: var(--cs-text-primary);
-    border-bottom: 1px solid --cs-border-subtle;
+    border-bottom: var(--cs-border-width) solid --cs-border-subtle;
 }
 
 .sidebar-section-heading strong {
@@ -1660,7 +1660,7 @@ button.play-btn {
     right: 0;
     height: 2px;
     background: transparent;
-    transition: background-color .12s ease;
+    transition: background-color var(--cs-transition-normal) ease;
 }
 
 .sidebar-section-splitter:hover::after,
@@ -1721,7 +1721,7 @@ button.play-btn {
     font-size: var(--cs-font-size-xs);
     pointer-events: none;
     opacity: 0;
-    transition: opacity .15s ease;
+    transition: opacity var(--cs-transition-normal) ease;
 }
 
 .spectrum-canvas-wrap:hover .spectrum-hint {
@@ -1735,7 +1735,7 @@ button.play-btn {
     padding: 4px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     box-shadow: var(--cs-shadow-md);
 }
@@ -1743,7 +1743,7 @@ button.play-btn {
 .spectrum-context-menu button {
     display: block;
     width: 100%;
-    min-height: 30px;
+    min-height: var(--cs-control-height-md);
     padding: 5px 9px;
     color: inherit;
     background: transparent;
@@ -1770,7 +1770,7 @@ button.play-btn {
     overflow: auto;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -1789,14 +1789,14 @@ button.play-btn {
 .spectrum-settings-heading {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
 }
 
 .spectrum-settings-heading > div {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
 }
 
@@ -1817,7 +1817,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-accent);
+    border: var(--cs-border-width) solid var(--cs-accent);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xl);
@@ -1850,13 +1850,13 @@ button.play-btn {
     padding: 4px 7px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
 }
 
 .spectrum-field select:focus-visible,
 .spectrum-field input:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: 1px;
 }
 
@@ -1885,9 +1885,9 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     padding-top: 10px;
-    border-top: 1px solid transparent;
+    border-top: var(--cs-border-width) solid transparent;
 }
 
 .spectrum-settings-actions > div {
@@ -1907,7 +1907,7 @@ button.play-btn {
 .spectrum-secondary-button {
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
 }
 
 .spectrum-secondary-button:hover {
@@ -1918,7 +1918,7 @@ button.play-btn {
 .spectrum-primary-button {
     color: var(--cs-text-on-accent);
     background: var(--cs-accent-strong);
-    border: 1px solid var(--cs-accent);
+    border: var(--cs-border-width) solid var(--cs-accent);
 }
 
 .spectrum-primary-button:hover {
@@ -1953,10 +1953,10 @@ button.play-btn {
 }
 .refacets-heading {
     display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
-    gap: 8px; min-height: 29px; padding: 3px 8px 3px 9px;
-    border-bottom: 1px solid var(--cs-border-subtle);
+    gap: var(--cs-spacing-md); min-height: 29px; padding: 3px 8px 3px 9px;
+    border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
 }
-.refacets-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.refacets-title { display: flex; align-items: center; gap: var(--cs-spacing-md); min-width: 0; }
 .refacets-title strong { color: var(--cs-text-primary); font-size: var(--cs-font-size-sm); }
 .refacets-status {
     overflow: hidden; color: var(--cs-text-muted); text-overflow: ellipsis;
@@ -1967,7 +1967,7 @@ button.play-btn {
 .refacets-status.is-disabled, .refacets-status.is-waiting { color: var(--cs-warning); }
 .refacets-refresh {
     flex: 0 0 auto; width: 24px; height: 23px; padding: 0;
-    color: var(--cs-text-secondary); background: transparent; border: 1px solid transparent;
+    color: var(--cs-text-secondary); background: transparent; border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm); cursor: pointer; font-size: var(--cs-font-size-lg);
 }
 .refacets-refresh:hover:not(:disabled) {
@@ -1975,7 +1975,7 @@ button.play-btn {
 }
 .refacets-refresh:disabled { opacity: .38; cursor: default; }
 .refacets-progress {
-    display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px;
+    display: flex; flex: 0 0 auto; flex-direction: column; gap: var(--cs-spacing-xs);
     padding: 5px 8px 6px; color: var(--cs-text-muted); font-size: var(--cs-font-size-xs);
     font-variant-numeric: tabular-nums;
 }
@@ -1984,12 +1984,12 @@ button.play-btn {
 }
 .refacets-progress-track > span {
     display: block; height: 100%; background: var(--accent-color);
-    transition: width .1s linear;
+    transition: width var(--cs-transition-fast) linear;
 }
 .refacets-message {
     flex: 0 0 auto; margin: 5px 8px; padding: 5px 7px;
     color: var(--cs-text-secondary); background: var(--cs-hover-overlay);
-    border-left: 2px solid var(--cs-border-strong); font-size: var(--cs-font-size-xs); line-height: var(--cs-line-height-normal);
+    border-left: calc(var(--cs-border-width) * 2) solid var(--cs-border-strong); font-size: var(--cs-font-size-xs); line-height: var(--cs-line-height-normal);
     overflow-wrap: anywhere;
 }
 .refacets-message.is-error, .refacets-message.is-unavailable {
@@ -2026,7 +2026,7 @@ button.play-btn {
     left: 2px;
     width: 2px;
     background: var(--cs-hover-overlay);
-    transition: background-color .12s ease, width .12s ease, left .12s ease;
+    transition: background-color var(--cs-transition-normal) ease, width var(--cs-transition-normal) ease, left var(--cs-transition-normal) ease;
 }
 .refacets-column-splitter:hover::after,
 .refacets-column-splitter:focus-visible::after,
@@ -2042,11 +2042,11 @@ button.play-btn {
 .facet-column {
     display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
 }
-.facet-column + .facet-column { border-left: 1px solid var(--cs-border-subtle); }
+.facet-column + .facet-column { border-left: var(--cs-border-width) solid var(--cs-border-subtle); }
 .facet-column-heading {
     display: flex; flex: 0 0 auto; align-items: center; gap: 5px;
     min-width: 0; min-height: 25px; padding: 3px 6px; color: var(--cs-text-secondary);
-    background: var(--cs-panel-raised); border-bottom: 1px solid var(--cs-border-subtle);
+    background: var(--cs-panel-raised); border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 .facet-column-heading strong {
     flex: 1 1 auto; overflow: hidden; color: var(--cs-text-primary);
@@ -2092,7 +2092,7 @@ button.play-btn {
 .facet-items::-webkit-scrollbar { width: 8px; }
 .facet-items::-webkit-scrollbar-track { background: var(--cs-panel-raised); }
 .facet-items::-webkit-scrollbar-thumb {
-    background: var(--cs-hover-background); border: 1px solid var(--cs-border); border-radius: var(--cs-radius-md);
+    background: var(--cs-hover-background); border: var(--cs-border-width) solid var(--cs-border); border-radius: var(--cs-radius-md);
 }
 .facet-items.is-button-navigation {
     scrollbar-width: none;
@@ -2110,7 +2110,7 @@ button.play-btn {
 }
 .facet-item {
     display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
-    gap: 6px; width: 100%; min-width: 0; min-height: 23px; padding: 3px 6px;
+    gap: var(--cs-spacing-sm); width: 100%; min-width: 0; min-height: 23px; padding: 3px 6px;
     color: var(--cs-text-secondary); background: transparent; border: 0; border-radius: 0;
     text-align: left; cursor: pointer; font-size: var(--cs-font-size-xs);
 }
@@ -2131,7 +2131,7 @@ button.play-btn {
 .refacets-footer {
     display: flex; flex: 0 0 auto; align-items: center; gap: 7px;
     min-width: 0; min-height: 23px; padding: 3px 8px; color: var(--cs-text-muted);
-    background: var(--cs-panel-raised); border-top: 1px solid var(--cs-border-subtle);
+    background: var(--cs-panel-raised); border-top: var(--cs-border-width) solid var(--cs-border-subtle);
     font-size: var(--cs-font-size-xs); font-variant-numeric: tabular-nums;
 }
 .refacets-footer > span:first-child { color: var(--cs-text-secondary); font-weight: var(--cs-font-weight-semibold); }
@@ -2142,13 +2142,13 @@ button.play-btn {
     display: flex; flex-direction: column; gap: 9px; min-width: 0;
 }
 .spectrum-settings-section + .spectrum-settings-section {
-    padding-top: 10px; border-top: 1px solid var(--cs-border-subtle);
+    padding-top: 10px; border-top: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 .spectrum-settings-section > strong { color: var(--cs-text-primary); font-size: var(--cs-font-size-sm); font-weight: var(--cs-font-weight-semibold); }
 .spectrum-number-control { display: flex; align-items: center; gap: 5px; }
 .spectrum-number-control input {
     width: 100%; min-width: 0; min-height: 29px; padding: 4px 7px;
-    color: var(--cs-text-primary); background: var(--cs-surface-background); border: 1px solid var(--cs-border-strong);
+    color: var(--cs-text-primary); background: var(--cs-surface-background); border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm); font: inherit;
 }
 .spectrum-number-control > span { flex: 0 0 auto; color: var(--cs-text-muted); font-size: var(--cs-font-size-xs); }
@@ -2161,14 +2161,14 @@ button.play-btn {
     align-items: flex-start;
     padding: 8px;
     background: var(--cs-surface-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 .spectrum-theme-sync-field > span {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     color: var(--cs-text-primary);
     line-height: var(--cs-line-height-normal);
 }
@@ -2186,11 +2186,11 @@ button.play-btn {
 }
 .spectrum-settings-note.is-limited {
     padding: 6px 7px; color: var(--cs-warning); background: var(--cs-warning-background);
-    border-left: 1px solid var(--cs-border-strong);
+    border-left: var(--cs-border-width) solid var(--cs-border-strong);
 }
 .spectrum-settings-warning {
     margin: 0; padding: 6px 7px; color: var(--cs-danger);
-    background: var(--cs-danger-background); border-left: 1px solid --cs-danger-border;
+    background: var(--cs-danger-background); border-left: var(--cs-border-width) solid --cs-danger-border;
     font-size: var(--cs-font-size-xs); line-height: var(--cs-line-height-normal);
 }
 
@@ -2211,7 +2211,7 @@ button.play-btn {
     padding: 4px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     box-shadow: var(--cs-shadow-md);
 }
@@ -2270,7 +2270,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -2285,7 +2285,7 @@ button.play-btn {
     background: var(--cs-panel-raised);
 }
 .refacets-diagnostics > header {
-    border-bottom: 1px solid var(--cs-separator);
+    border-bottom: var(--cs-border-width) solid var(--cs-separator);
 }
 .refacets-diagnostics > header strong { font-size: var(--cs-font-size-sm); }
 .refacets-diagnostics > header button {
@@ -2310,7 +2310,7 @@ button.play-btn {
     min-width: 0;
     padding: 7px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 .refacets-diagnostics-summary span {
@@ -2334,15 +2334,15 @@ button.play-btn {
     min-height: 100px;
     margin: 0 12px 10px;
     overflow: auto;
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     background: var(--cs-surface-background);
 }
 .refacets-diagnostic-entry {
     display: grid;
     grid-template-columns: 64px minmax(0, 1fr);
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     padding: 6px 8px;
-    border-bottom: 1px solid var(--cs-separator);
+    border-bottom: var(--cs-border-width) solid var(--cs-separator);
     font-size: var(--cs-font-size-xs);
 }
 .refacets-diagnostic-entry time { color: var(--cs-text-muted); font-variant-numeric: tabular-nums; }
@@ -2353,7 +2353,7 @@ button.play-btn {
 .refacets-diagnostic-entry.is-success strong { color: var(--cs-success-text); }
 .refacets-diagnostics > footer {
     justify-content: flex-end;
-    border-top: 1px solid var(--cs-separator);
+    border-top: var(--cs-border-width) solid var(--cs-separator);
 }
 .refacets-diagnostics > footer button { min-height: 28px; }
 
@@ -2362,11 +2362,11 @@ button.play-btn {
 .spectrum-dialog-status {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     padding: 8px 9px;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xs);
 }
@@ -2381,7 +2381,7 @@ button.play-btn {
     height: 31px;
     padding: 2px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
 }
@@ -2438,7 +2438,7 @@ button.play-btn {
     padding: 5px 7px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font: inherit;
     outline: none;
@@ -2467,7 +2467,7 @@ button.play-btn {
 @media (max-width: 560px) {
     .external-tools-field {
         grid-template-columns: 1fr;
-        gap: 4px;
+        gap: var(--cs-spacing-xs);
     }
 
     .external-tools-field small {
@@ -2510,15 +2510,15 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    min-height: 30px;
+    gap: var(--cs-spacing-md);
+    min-height: var(--cs-control-height-md);
     padding: 3px 7px 3px 9px;
-    border-bottom: 1px solid var(--cs-border-subtle);
+    border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 .yearbook-explorer-title {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-width: 0;
 }
 .yearbook-explorer-title strong {
@@ -2548,11 +2548,11 @@ button.play-btn {
     align-items: center;
     justify-content: center;
     width: 25px;
-    height: 24px;
+    height: var(--cs-control-height-sm);
     padding: 0;
     color: var(--cs-text-secondary);
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
 }
@@ -2572,7 +2572,7 @@ button.play-btn {
     padding: 3px 9px;
     color: var(--cs-text-muted);
     background: var(--cs-panel-raised);
-    border-bottom: 1px solid var(--cs-hover-overlay);
+    border-bottom: var(--cs-border-width) solid var(--cs-hover-overlay);
     font-size: var(--cs-font-size-xs);
 }
 .yearbook-explorer-root > i { flex: 0 0 auto; color: var(--cs-gold-accent); }
@@ -2613,7 +2613,7 @@ button.play-btn {
     padding: 4px 8px;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -2635,7 +2635,7 @@ button.play-btn {
 .yearbook-tree::-webkit-scrollbar-track { background: var(--cs-panel-raised); }
 .yearbook-tree::-webkit-scrollbar-thumb {
     background: var(--cs-hover-background);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-md);
 }
 .yearbook-tree-row {
@@ -2643,7 +2643,7 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     min-width: 0;
-    min-height: 24px;
+    min-height: var(--cs-control-height-sm);
     padding-right: 7px;
     padding-left: calc(5px + var(--tree-depth,0) * 15px);
 }
@@ -2704,7 +2704,7 @@ button.play-btn {
     padding: 3px 7px 3px 9px;
     color: var(--cs-text-muted);
     background: var(--cs-panel-raised);
-    border-top: 1px solid var(--cs-border-subtle);
+    border-top: var(--cs-border-width) solid var(--cs-border-subtle);
     font-size: var(--cs-font-size-xs);
 }
 .yearbook-explorer-footer > span:first-child {
@@ -2723,7 +2723,7 @@ button.play-btn {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     min-height: 25px;
 }
 .yearbook-explorer-footer button:disabled { opacity: .4; cursor: default; }
@@ -2740,7 +2740,7 @@ button.play-btn {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     min-height: 0;
     padding: 13px 15px;
     overflow: auto;
@@ -2751,10 +2751,10 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     padding: 10px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 .settings-backup-intro > div {
@@ -2772,7 +2772,7 @@ button.play-btn {
 .settings-backup-intro > div > div {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
 }
 .settings-backup-intro strong {
@@ -2791,11 +2791,11 @@ button.play-btn {
     align-items: center;
     justify-content: center;
     gap: 7px;
-    min-height: 30px;
+    min-height: var(--cs-control-height-md);
     padding: 5px 9px;
     color: var(--cs-text-on-accent);
     background: var(--cs-accent-strong);
-    border: 1px solid var(--cs-accent);
+    border: var(--cs-border-width) solid var(--cs-accent);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -2808,7 +2808,7 @@ button.play-btn {
 .settings-backup-preview {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-width: 0;
 }
 .settings-backup-file-row {
@@ -2837,7 +2837,7 @@ button.play-btn {
     min-width: 0;
     padding: 7px 8px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 .settings-backup-summary strong {
@@ -2869,11 +2869,11 @@ button.play-btn {
     display: grid;
     grid-template-columns: 18px minmax(0, 1fr);
     align-items: start;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-width: 0;
     padding: 8px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 .settings-backup-provider > input,
@@ -2885,7 +2885,7 @@ button.play-btn {
 .settings-backup-provider-main {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
 }
 .settings-backup-provider-heading {
@@ -2932,22 +2932,22 @@ button.play-btn {
     padding: 5px 7px;
     color: var(--cs-warning);
     background: var(--cs-warning-background);
-    border-left: 1px solid --cs-warning-border;
+    border-left: var(--cs-border-width) solid --cs-warning-border;
 }
 .settings-backup-provider-main > .settings-backup-error {
     padding: 5px 7px;
     color: var(--cs-danger);
     background: var(--cs-danger-background);
-    border-left: 1px solid --cs-danger-border;
+    border-left: var(--cs-border-width) solid --cs-danger-border;
 }
 .settings-backup-machine-confirm {
     display: flex;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     padding: 8px;
     color: var(--cs-warning-text);
     background: var(--cs-warning-background);
-    border: 1px solid var(--cs-warning-border);
+    border: var(--cs-border-width) solid var(--cs-warning-border);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xs);
     line-height: var(--cs-line-height-normal);
@@ -2957,7 +2957,7 @@ button.play-btn {
     padding: 7px 9px;
     color: var(--cs-success);
     background: var(--cs-success-background);
-    border-left: 2px solid var(--cs-success-border-strong);
+    border-left: calc(var(--cs-border-width) * 2) solid var(--cs-success-border-strong);
     font-size: var(--cs-font-size-xs);
     line-height: var(--cs-line-height-normal);
     overflow-wrap: anywhere;
@@ -3060,7 +3060,7 @@ button.play-btn {
     left: 2px;
     width: 2px;
     background: transparent;
-    transition: background-color .12s ease;
+    transition: background-color var(--cs-transition-normal) ease;
 }
 
 .properties-resizer:hover::after,
@@ -3078,7 +3078,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border-left: 1px solid --cs-border-subtle;
+    border-left: var(--cs-border-width) solid --cs-border-subtle;
     font-size: var(--cs-font-size-xs);
 }
 
@@ -3094,14 +3094,14 @@ button.play-btn {
     min-height: 42px;
     padding: 5px 11px;
     background: var(--cs-panel-raised);
-    border-bottom: 2px solid --cs-border-subtle;
+    border-bottom: calc(var(--cs-border-width) * 2) solid --cs-border-subtle;
 }
 
 .properties-panel-heading > div,
 .properties-track-heading {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
 }
 
@@ -3125,7 +3125,7 @@ button.play-btn {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     min-width: 0;
     min-height: 0;
     overflow: auto;
@@ -3144,13 +3144,13 @@ button.play-btn {
 
 .properties-panel-content::-webkit-scrollbar-thumb {
     background: var(--cs-hover-background);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-md);
 }
 
 .properties-track-heading {
     padding: 2px 1px 9px;
-    border-bottom: 1px solid --cs-border-subtle;
+    border-bottom: var(--cs-border-width) solid --cs-border-subtle;
 }
 
 .properties-track-heading strong {
@@ -3166,7 +3166,7 @@ button.play-btn {
     display: flex;
     flex: 0 0 auto;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     min-width: 0;
 }
 
@@ -3174,7 +3174,7 @@ button.play-btn {
     margin: 0;
     padding-bottom: 5px;
     color: var(--cs-text-secondary);
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
     font-size: var(--cs-font-size-xs);
     font-weight: var(--cs-font-weight-semibold);
     letter-spacing: .35px;
@@ -3193,7 +3193,7 @@ button.play-btn {
     display: grid;
     grid-template-columns: minmax(88px, .85fr) minmax(0, 1.15fr);
     align-items: start;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-width: 0;
 }
 
@@ -3240,7 +3240,7 @@ button.play-btn {
     padding: 6px 7px;
     color: var(--cs-warning-text);
     background: var(--cs-warning-background);
-    border-left: 1px solid var(--cs-border);
+    border-left: var(--cs-border-width) solid var(--cs-border);
     font-size: var(--cs-font-size-xs);
     line-height: var(--cs-line-height-normal);
     overflow-wrap: anywhere;
@@ -3298,13 +3298,13 @@ button.play-btn {
     min-height: calc(var(--waveform-seekbar-height, 25px) + 10px);
     padding: 0 10px;
     background: var(--cs-panel-raised);
-    border-top: 1px solid var(--cs-border);
+    border-top: var(--cs-border-width) solid var(--cs-border);
 }
 
 .waveform-seekbar-time {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     min-width: 0;
     color: var(--cs-text-secondary);
     font-size: var(--cs-font-size-xs);
@@ -3322,7 +3322,7 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
     white-space: nowrap;
 }
@@ -3356,13 +3356,13 @@ button.play-btn {
 }
 
 .waveform-seekbar-canvas.is-seekable:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: 1px;
 }
 
 @media (max-width: 560px) {
     .waveform-seekbar {
-        gap: 6px;
+        gap: var(--cs-spacing-sm);
         padding-right: 7px;
         padding-left: 7px;
     }
@@ -3387,7 +3387,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -3407,7 +3407,7 @@ button.play-btn {
     justify-content: space-between;
     gap: 14px;
     padding: 15px 17px 12px;
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
 }
 .waveform-cache-heading > div {
     display: flex;
@@ -3460,7 +3460,7 @@ button.play-btn {
     min-width: 0;
     padding: 11px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 .waveform-cache-section-heading {
@@ -3487,12 +3487,12 @@ button.play-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     min-height: 29px;
     padding: 5px 9px;
     color: var(--cs-text-secondary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -3516,7 +3516,7 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
 }
 .waveform-cache-budget-row > label {
     color: var(--cs-text-secondary);
@@ -3533,7 +3533,7 @@ button.play-btn {
     padding: 4px 7px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-sm);
     font-variant-numeric: tabular-nums;
@@ -3564,11 +3564,11 @@ button.play-btn {
 .waveform-cache-stats > div {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
     padding: 8px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 .waveform-cache-stats strong {
@@ -3595,7 +3595,7 @@ button.play-btn {
     height: 100%;
     background: var(--cs-accent-hover);
     border-radius: inherit;
-    transition: width .2s ease;
+    transition: width var(--cs-transition-slow) ease;
 }
 .waveform-cache-meter.is-over-budget > span {
     background: var(--cs-warning-border-strong);
@@ -3603,7 +3603,7 @@ button.play-btn {
 .waveform-cache-meta {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
 }
@@ -3626,12 +3626,12 @@ button.play-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 30px;
+    gap: var(--cs-spacing-sm);
+    min-height: var(--cs-control-height-md);
     padding: 5px 10px;
     color: var(--cs-danger-text);
     background: var(--cs-danger-surface);
-    border: 1px solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -3649,7 +3649,7 @@ button.play-btn {
     gap: 9px;
     padding: 9px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-danger-border-strong);
+    border: var(--cs-border-width) solid var(--cs-danger-border-strong);
     border-radius: var(--cs-radius-sm);
 }
 .waveform-cache-confirm > span {
@@ -3679,9 +3679,9 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     padding: 10px 16px;
-    border-top: 1px solid var(--cs-border);
+    border-top: var(--cs-border-width) solid var(--cs-border);
 }
 .waveform-cache-footer > span {
     color: var(--cs-text-muted);
@@ -3699,7 +3699,7 @@ button.play-btn {
     .waveform-cache-budget-row input { width: 100%; }
     .waveform-cache-budget-row > div > span { display: none; }
     .waveform-cache-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .waveform-cache-meta { flex-direction: column; gap: 4px; }
+    .waveform-cache-meta { flex-direction: column; gap: var(--cs-spacing-xs); }
     .waveform-cache-section-heading { align-items: flex-start; }
     .waveform-cache-section-heading > span { text-align: right; }
     .waveform-cache-footer { align-items: flex-start; flex-direction: column; }
@@ -3729,7 +3729,7 @@ button.play-btn {
     padding: 0;
     color: var(--text-primary, var(--primary-text, var(--cs-text-primary)));
     background: var(--panel-background, var(--background, var(--cs-panel-raised)));
-    border: 1px solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
     border-radius: var(--cs-radius-lg);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -3751,16 +3751,16 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--cs-spacing-xl);
     padding: 18px 20px;
-    border-bottom: 1px solid var(--border-color, var(--cs-border));
+    border-bottom: var(--cs-border-width) solid var(--border-color, var(--cs-border));
 }
 
 .dsp-auto-preset-heading > div,
 .dsp-auto-preset-section-heading > div {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
 }
 
@@ -3782,7 +3782,7 @@ button.play-btn {
     width: 32px;
     height: 32px;
     flex: 0 0 32px;
-    border: 1px solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
     border-radius: var(--cs-radius-md);
     color: inherit;
     background: transparent;
@@ -3803,7 +3803,7 @@ button.play-btn {
     flex-direction: column;
     gap: 11px;
     padding: 16px 20px;
-    border-bottom: 1px solid var(--border-color, var(--cs-border));
+    border-bottom: var(--cs-border-width) solid var(--border-color, var(--cs-border));
     min-height: 0;
 }
 
@@ -3811,7 +3811,7 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
 }
 
 .dsp-auto-preset-section-heading strong {
@@ -3831,7 +3831,7 @@ button.play-btn {
     padding: 0 9px;
     color: inherit;
     background: var(--cs-hover-overlay);
-    border: 1px solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
     border-radius: var(--cs-radius-md);
     font: inherit;
     font-size: var(--cs-font-size-sm);
@@ -3857,7 +3857,7 @@ button.play-btn {
 .dsp-auto-preset-default:focus,
 .dsp-auto-preset-rule input:focus,
 .dsp-auto-preset-rule select:focus {
-    outline: 1px solid var(--accent-color, var(--cs-accent));
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     border-color: var(--accent-color, var(--cs-accent));
 }
 
@@ -3872,7 +3872,7 @@ button.play-btn {
 .dsp-auto-preset-rule {
     display: grid;
     grid-template-columns: minmax(180px, 1fr) minmax(150px, 220px) 32px;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     align-items: center;
 }
 
@@ -3884,7 +3884,7 @@ button.play-btn {
     padding: 12px;
     color: var(--text-secondary, var(--cs-text-muted));
     background: var(--cs-hover-overlay);
-    border: 1px dashed var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) dashed var(--border-color, var(--cs-border));
     border-radius: var(--cs-radius-md);
     font-size: var(--cs-font-size-sm);
 }
@@ -3893,12 +3893,12 @@ button.play-btn {
     align-self: flex-start;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     min-height: 32px;
     padding: 0 11px;
     color: var(--text-primary, var(--cs-text-primary));
     background: transparent;
-    border: 1px solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
     border-radius: var(--cs-radius-md);
     font-size: var(--cs-font-size-sm);
     cursor: pointer;
@@ -3935,7 +3935,7 @@ button.play-btn {
 .dsp-auto-preset-message {
     margin: 12px 20px 0;
     padding: 10px 12px;
-    border: 1px solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
     border-radius: var(--cs-radius-md);
     color: var(--text-secondary, var(--cs-text-muted));
     font-size: var(--cs-font-size-sm);
@@ -3954,7 +3954,7 @@ button.play-btn {
 .dsp-auto-preset-footer > div {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
 }
 
 .dsp-auto-preset-secondary,
@@ -3973,13 +3973,13 @@ button.play-btn {
 .dsp-auto-preset-secondary {
     color: inherit;
     background: transparent;
-    border: 1px solid var(--border-color, var(--cs-border));
+    border: var(--cs-border-width) solid var(--border-color, var(--cs-border));
 }
 
 .dsp-auto-preset-primary {
     color: var(--cs-text-primary);
     background: var(--accent-color, var(--cs-accent));
-    border: 1px solid var(--accent-color, var(--cs-accent));
+    border: var(--cs-border-width) solid var(--accent-color, var(--cs-accent));
 }
 
 @media (max-width: 680px) {
@@ -4005,14 +4005,14 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     min-width: 0;
     min-height: 38px;
     box-sizing: border-box;
     padding: 4px 9px;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border-top: 1px solid var(--cs-border-strong);
+    border-top: var(--cs-border-width) solid var(--cs-border-strong);
 }
 
 .playback-bar-transport {
@@ -4020,7 +4020,7 @@ button.play-btn {
     flex: 0 1 auto;
     align-items: center;
     justify-content: flex-start;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -4036,7 +4036,7 @@ button.play-btn {
     margin-left: auto;
     padding: 3px 7px 3px 10px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -4051,12 +4051,12 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-secondary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-sm);
     line-height: 1;
-    transition: color .12s ease, background-color .12s ease, border-color .12s ease;
+    transition: color var(--cs-transition-normal) ease, background-color var(--cs-transition-normal) ease, border-color var(--cs-transition-normal) ease;
 }
 
 .playback-control:hover:not(:disabled) {
@@ -4066,7 +4066,7 @@ button.play-btn {
 }
 
 .playback-control:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: 1px;
 }
 
@@ -4096,7 +4096,7 @@ button.play-btn {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     margin-left: 4px;
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
@@ -4110,13 +4110,13 @@ button.play-btn {
     color: var(--cs-text-primary);
     color-scheme: dark;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xs);
 }
 
 .playback-order-control select:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: 1px;
 }
 
@@ -4177,7 +4177,7 @@ button.play-btn {
     margin-top: -3.5px;
     appearance: none;
     background: var(--accent-color);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: 50%;
 }
 
@@ -4191,12 +4191,12 @@ button.play-btn {
     width: 9px;
     height: 9px;
     background: var(--accent-color);
-    border: 1px solid --cs-border-strong;
+    border: var(--cs-border-width) solid --cs-border-strong;
     border-radius: 50%;
 }
 
 .playback-volume-range input:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: 3px;
 }
 
@@ -4214,7 +4214,7 @@ button.play-btn {
     padding: 4px 6px;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     box-shadow: inset 0 0 0 1px var(--cs-accent);
     font-size: var(--cs-font-size-xs);
@@ -4231,8 +4231,8 @@ button.play-btn {
     width: 6px;
     height: 6px;
     background: var(--cs-control-background);
-    border-right: 1px solid var(--cs-border-strong);
-    border-bottom: 1px solid var(--cs-border-strong);
+    border-right: var(--cs-border-width) solid var(--cs-border-strong);
+    border-bottom: var(--cs-border-width) solid var(--cs-border-strong);
     content: "";
     transform: translate(-50%, -50%) rotate(45deg);
 }
@@ -4300,7 +4300,7 @@ button.play-btn {
     padding: 0 7px;
     color: var(--cs-text-secondary);
     background: var(--cs-panel-raised);
-    border-bottom: 1px solid transparent;
+    border-bottom: var(--cs-border-width) solid transparent;
     font-size: var(--cs-font-size-sm);
 }
 
@@ -4322,7 +4322,7 @@ button.play-btn {
     padding: 0 9px;
     color: var(--cs-text-secondary);
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font: inherit;
@@ -4338,7 +4338,7 @@ button.play-btn {
 
 .foobar-menubar-root-button:focus-visible,
 .foobar-menubar-item:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: -1px;
 }
 
@@ -4363,7 +4363,7 @@ button.play-btn {
     padding: 4px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     box-shadow: var(--cs-shadow-md);
     scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
@@ -4390,7 +4390,7 @@ button.play-btn {
     padding: 4px 8px;
     color: var(--cs-text-secondary);
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     text-align: left;
     cursor: pointer;
@@ -4474,12 +4474,12 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-secondary);
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-sm);
     line-height: 1;
-    transition: color .12s ease, background-color .12s ease, border-color .12s ease;
+    transition: color var(--cs-transition-normal) ease, background-color var(--cs-transition-normal) ease, border-color var(--cs-transition-normal) ease;
 }
 
 .foobar-menubar-action:hover:not(:disabled),
@@ -4490,7 +4490,7 @@ button.play-btn {
 }
 
 .foobar-menubar-action:focus-visible {
-    outline: 1px solid var(--accent-color);
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: -1px;
 }
 
@@ -4558,11 +4558,11 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     min-height: 42px;
     padding: 5px 12px 5px 15px;
     background: var(--cs-panel-raised);
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
 }
 
 .playlist-manager-heading > div {
@@ -4592,7 +4592,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-secondary);
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-sm);
@@ -4606,7 +4606,7 @@ button.play-btn {
 
 .playlist-manager-toolbar button:focus-visible,
 .playlist-manager-row:focus-visible {
-    outline: 1px solid var(--accent-color, var(--cs-accent));
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: -1px;
 }
 
@@ -4628,7 +4628,7 @@ button.play-btn {
     flex: 0 0 auto;
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     width: 100%;
     min-width: 0;
     min-height: 56px;
@@ -4636,7 +4636,7 @@ button.play-btn {
     color: var(--cs-text-primary);
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--cs-border-strong);
+    border-bottom: var(--cs-border-width) solid var(--cs-border-strong);
     text-align: left;
     cursor: pointer;
 }
@@ -4677,7 +4677,7 @@ button.play-btn {
     padding: 2px 6px;
     color: var(--cs-info);
     background: var(--cs-info-background);
-    border: 1px solid var(--cs-info-border);
+    border: var(--cs-border-width) solid var(--cs-info-border);
     border-radius: var(--cs-radius-lg);
     font-size: var(--cs-font-size-xs);
     line-height: var(--cs-line-height-tight);
@@ -4723,7 +4723,7 @@ button.play-btn {
     padding: 7px 13px;
     color: var(--cs-success-text);
     background: var(--cs-success-background);
-    border-top: 1px solid var(--cs-border-strong);
+    border-top: var(--cs-border-width) solid var(--cs-border-strong);
     font-size: var(--cs-font-size-xs);
     line-height: var(--cs-line-height-normal);
 }
@@ -4744,7 +4744,7 @@ button.play-btn {
     min-height: 43px;
     padding: 5px 10px;
     background: var(--cs-panel-raised);
-    border-top: 1px solid var(--cs-border);
+    border-top: var(--cs-border-width) solid var(--cs-border);
 }
 
 .playlist-manager-toolbar button:disabled {
@@ -4765,7 +4765,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-lg);
     box-shadow: var(--cs-shadow-sm);
 }
@@ -4778,7 +4778,7 @@ button.play-btn {
 .playlist-manager-dialog-content {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     padding: 18px;
 }
 
@@ -4807,21 +4807,21 @@ button.play-btn {
     padding: 6px 9px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font: inherit;
     font-size: var(--cs-font-size-sm);
 }
 
 .playlist-manager-dialog-content > input:focus {
-    outline: 1px solid var(--accent-color, var(--cs-accent));
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     border-color: var(--accent-color, var(--cs-accent));
 }
 
 .playlist-manager-dialog-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     padding-top: 3px;
 }
 
@@ -4831,7 +4831,7 @@ button.play-btn {
     padding: 5px 11px;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font: inherit;
     font-size: var(--cs-font-size-sm);
@@ -4863,7 +4863,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-lg);
     box-shadow: var(--cs-shadow-lg);
 }
@@ -4888,7 +4888,7 @@ button.play-btn {
     min-height: 48px;
     padding: 0 12px;
     color: var(--cs-text-muted);
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
 }
 
 .spotlight-search-field > .fa-search {
@@ -4927,7 +4927,7 @@ button.play-btn {
     padding: 0;
     color: var(--cs-text-secondary);
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
 }
@@ -4965,7 +4965,7 @@ button.play-btn {
     display: flex;
     flex: 0 0 auto;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     width: 100%;
     min-width: 0;
     padding: 8px 14px;
@@ -4983,7 +4983,7 @@ button.play-btn {
 }
 
 .spotlight-result:focus-visible {
-    outline: 1px solid var(--accent-color, var(--cs-accent));
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
     outline-offset: -1px;
 }
 
@@ -5012,12 +5012,12 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     min-height: 31px;
     padding: 4px 12px;
     color: var(--cs-text-muted);
     background: var(--cs-panel-raised);
-    border-top: 1px solid var(--cs-border);
+    border-top: var(--cs-border-width) solid var(--cs-border);
     font-size: var(--cs-font-size-xs);
 }
 
@@ -5025,7 +5025,7 @@ button.play-btn {
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
 }
 
 .spotlight-footer kbd {
@@ -5033,7 +5033,7 @@ button.play-btn {
     padding: 2px 4px;
     color: var(--cs-text-secondary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font: inherit;
     text-align: center;
@@ -5041,7 +5041,7 @@ button.play-btn {
 
 @media (max-width: 540px) {
     .playlist-manager-secondary {
-        gap: 4px;
+        gap: var(--cs-spacing-xs);
         font-size: var(--cs-font-size-xs);
     }
 
@@ -5075,12 +5075,12 @@ button.play-btn {
 .app-runtime-failure-panel {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     width: min(760px, 100%);
     padding: 22px;
     box-sizing: border-box;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-lg);
 }
 
@@ -5110,7 +5110,7 @@ button.play-btn {
     overflow: auto;
     color: var(--cs-text-secondary);
     background: var(--cs-surface-background);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font: 11px/1.5 Consolas, monospace;
     white-space: pre-wrap;
@@ -5123,7 +5123,7 @@ button.play-btn {
     padding: 5px 12px;
     color: var(--cs-text-on-accent);
     background: var(--cs-accent-strong);
-    border: 1px solid var(--cs-accent-hover);
+    border: var(--cs-border-width) solid var(--cs-accent-hover);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font: inherit;
@@ -5162,7 +5162,7 @@ button.play-btn {
     padding: 5px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-md);
 }
@@ -5177,7 +5177,7 @@ button.play-btn {
     color: var(--cs-text-secondary);
     text-align: left;
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-sm);
@@ -5241,19 +5241,19 @@ button.play-btn {
     gap: 3px;
     padding: 12px 8px;
     background: var(--cs-panel-raised);
-    border-right: 1px solid var(--cs-border);
+    border-right: var(--cs-border-width) solid var(--cs-border);
 }
 
 .settings-center-navigation button {
     display: flex;
-    min-height: 36px;
+    min-height: var(--cs-control-height-lg);
     align-items: center;
     gap: 10px;
     padding: 7px 10px;
     color: var(--cs-text-secondary);
     text-align: left;
     background: transparent;
-    border: 1px solid transparent;
+    border: var(--cs-border-width) solid transparent;
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-sm);
@@ -5301,7 +5301,7 @@ button.play-btn {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
 }
 
 .settings-center-page-heading > div {
@@ -5338,7 +5338,7 @@ button.play-btn {
     padding: 5px 9px;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -5370,10 +5370,10 @@ button.play-btn {
     min-height: 116px;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     padding: 11px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -5382,7 +5382,7 @@ button.play-btn {
     width: 100%;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
 }
 
 .settings-center-module-heading strong {
@@ -5427,7 +5427,7 @@ button.play-btn {
     color: var(--cs-text-muted);
     text-align: center;
     background: var(--cs-panel-raised);
-    border: 1px dashed var(--cs-border);
+    border: var(--cs-border-width) dashed var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xs);
 }
@@ -5444,7 +5444,7 @@ button.play-btn {
     gap: 9px;
     padding: 12px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -5452,14 +5452,14 @@ button.play-btn {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
 }
 
 .settings-center-diagnostic-heading > div {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
 }
 
 .settings-center-diagnostic-heading strong {
@@ -5530,10 +5530,10 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     margin-top: auto;
     padding-top: 9px;
-    border-top: 1px solid var(--cs-border);
+    border-top: var(--cs-border-width) solid var(--cs-border);
 }
 
 .settings-center-secondary-action > span {
@@ -5545,10 +5545,10 @@ button.play-btn {
 .settings-center-backup-card {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     padding: 14px;
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -5582,10 +5582,10 @@ button.play-btn {
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     padding: 9px 14px;
     background: var(--cs-panel-raised);
-    border-top: 1px solid var(--cs-border-strong);
+    border-top: var(--cs-border-width) solid var(--cs-border-strong);
 }
 
 .settings-center-footer > span {
@@ -5669,7 +5669,7 @@ button.play-btn {
     padding: 2px 4px;
     color: var(--cs-text-muted);
     background: var(--cs-panel-raised);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font: inherit;
     font-size: var(--cs-font-size-xxs);
@@ -5695,11 +5695,11 @@ button.play-btn {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--cs-spacing-md);
     padding: 10px;
     color: var(--cs-text-primary);
     background: var(--cs-panel-background);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -5733,7 +5733,7 @@ button.play-btn {
     display: flex;
     height: 29px;
     overflow: hidden;
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -5755,12 +5755,12 @@ button.play-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     min-height: 29px;
     padding: 5px 8px;
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
@@ -5782,11 +5782,11 @@ button.play-btn {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--cs-spacing-lg);
     margin-top: 4px;
     padding: 11px;
     background: var(--cs-panel-background);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
 
@@ -5794,7 +5794,7 @@ button.play-btn {
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
 }
 
 .settings-center-theme-files strong {
@@ -5813,7 +5813,7 @@ button.play-btn {
     display: flex;
     flex: 0 0 auto;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
 }
 
 .settings-center-theme-file-input {
@@ -5869,7 +5869,7 @@ button.play-btn {
     overflow: hidden;
     color: var(--cs-text-primary);
     background: var(--cs-panel-background);
-    border-bottom: 1px solid var(--cs-border);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
     font-family: inherit;
     user-select: none;
 }
@@ -5908,7 +5908,7 @@ button.play-btn {
     display: flex;
     flex: 0 1 auto;
     align-items: center;
-    gap: 4px;
+    gap: var(--cs-spacing-xs);
     min-width: 0;
     max-width: 100%;
     white-space: nowrap;
@@ -5929,7 +5929,7 @@ button.play-btn {
     align-items: center;
     justify-content: flex-start;
     flex: 0 0 auto;
-    gap: 6px;
+    gap: var(--cs-spacing-sm);
     color: var(--cs-text-primary);
     white-space: nowrap;
 }
@@ -5985,7 +5985,7 @@ button.play-btn {
     padding: 1px 5px;
     color: var(--cs-text-secondary);
     background: var(--cs-hover-background);
-    border: 1px solid var(--cs-border);
+    border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xxs);
     line-height: 13px;
@@ -6016,7 +6016,7 @@ button.play-btn {
     border: 0;
     border-radius: 0;
     cursor: pointer;
-    transition: background-color .12s ease, color .12s ease;
+    transition: background-color var(--cs-transition-normal) ease, color var(--cs-transition-normal) ease;
 }
 
 .crayonshell-window-button:hover {
@@ -6025,7 +6025,7 @@ button.play-btn {
 }
 
 .crayonshell-window-button:focus-visible {
-    outline: 1px solid var(--cs-accent);
+    outline: var(--cs-border-width) solid var(--cs-accent);
     outline-offset: -3px;
 }
 
@@ -6045,7 +6045,7 @@ button.play-btn {
     display: block;
     width: 10px;
     height: 10px;
-    border: 1px solid currentColor;
+    border: var(--cs-border-width) solid currentColor;
 }
 
 .crayonshell-restore-glyph {
@@ -6061,7 +6061,7 @@ button.play-btn {
     width: 9px;
     height: 8px;
     box-sizing: border-box;
-    border: 1px solid currentColor;
+    border: var(--cs-border-width) solid currentColor;
     content: "";
 }
 
