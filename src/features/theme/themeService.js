@@ -395,7 +395,16 @@ export function createThemeService({
         if (!BUILT_IN_THEME_IDS.includes(id)) {
             throw new Error('Solo se pueden restaurar los temas integrados.');
         }
-        return applyTheme(id);
+        const restored = applyTheme(id);
+        try {
+            storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({
+                activeThemeId: id
+            }));
+        } catch (error) {
+            throw new Error('El tema integrado se restauró, pero no se pudo persistir la selección: '
+                + (error instanceof Error ? error.message : String(error)));
+        }
+        return restored;
     }
 
     function subscribe(listener) {
