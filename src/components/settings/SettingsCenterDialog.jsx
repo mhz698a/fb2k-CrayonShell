@@ -723,7 +723,6 @@ export default function SettingsCenterDialog({
                     <button type="button" onClick={onClose}>Cerrar</button>
                 </footer>
             </div>
-        </dialog>
         <ThemeTokenEditorDialog
             open={Boolean(editingTheme)}
             theme={editingTheme}
@@ -733,6 +732,8 @@ export default function SettingsCenterDialog({
             onSave={handleSaveThemeEdits}
             onPreview={(draft) => themeService.previewThemeDefinition(draft)}
         />
+        </dialog>
+
         <ThemeActionDialog
             open={Boolean(themeActionDialog)}
             mode={themeActionDialog?.mode}
