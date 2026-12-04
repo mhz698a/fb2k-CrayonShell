@@ -463,7 +463,7 @@ function getMigrationColorDefaults(tokens, id) {
         + 0.0722 * linearize(blue);
 
     if (luminance >= 0.65) return EXTENDED_COLOR_OVERRIDES.white;
-    if (luminance <= 0.04) return EXTENDED_COLOR_OVERRIDES.black;
+    if (luminance <= 0.006) return EXTENDED_COLOR_OVERRIDES.black;
     return DEFAULT_EXTENDED_COLORS;
 }
 
