@@ -222,7 +222,7 @@ test('restaura el tema activo desde el respaldo local y aplica variables CSS', a
     assert.equal(snapshot.activeThemeId, 'white');
     assert.equal(root.attributes.get('data-crayonshell-theme'), 'white');
     assert.equal(root.properties.get('--cs-app-background'), '#f4f4f4');
-    assert.equal(root.properties.get('--accent-color'), '#0067a8');
+    assert.equal(root.properties.get('--cs-accent'), '#0067a8');
     assert.equal(root.properties.get('--cs-font-family-ui'), 'Calibri, sans-serif');
     assert.equal(root.properties.get('--cs-border-subtle'), 'rgba(0, 0, 0, .16)');
     assert.equal(root.properties.get('--cs-waveform-color'), 'rgba(70, 80, 90, .78)');
@@ -365,7 +365,7 @@ test('persiste el tema predeterminado de forma independiente y elimina personali
     ), false);
     assert.equal(service.getSnapshot().activeThemeId, 'default');
     assert.equal(service.getSnapshot().defaultThemeId, 'default');
-    assert.throws(() => service.deleteTheme('default'), /integrados no se pueden eliminar/);
+    await assert.rejects(service.deleteTheme('default'), /integrados no se pueden eliminar/);
 });
 
 test('rechaza sobrescribir IDs existentes y permite importar con un ID alternativo explícito', async () => {
