@@ -6221,3 +6221,356 @@ button.play-btn {
 .settings-center-theme-editor > button {
     align-self: flex-start;
 }
+
+
+/* Theme Engine: custom in-app management and token editor modals. */
+.theme-action-modal-backdrop,
+.theme-token-editor-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10020;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    padding: 18px;
+    background: var(--cs-overlay-scrim);
+}
+
+.theme-action-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(430px, 100%);
+    max-height: calc(100vh - 36px);
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-lg);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.theme-action-modal-heading,
+.theme-token-editor-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--cs-spacing-lg);
+    padding: 15px 17px;
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-action-modal-heading strong,
+.theme-token-editor-heading strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-lg);
+    font-weight: var(--cs-font-weight-semibold);
+}
+
+.theme-action-modal-heading > button,
+.theme-token-editor-heading > button {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font-size: var(--cs-font-size-xl);
+}
+
+.theme-action-modal-heading > button:hover:not(:disabled),
+.theme-token-editor-heading > button:hover:not(:disabled) {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+}
+
+.theme-action-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cs-spacing-lg);
+    min-height: 0;
+    padding: 16px 17px;
+}
+
+.theme-action-modal-body > p {
+    margin: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-sm);
+    line-height: var(--cs-line-height-normal);
+}
+
+.theme-action-modal-field,
+.theme-token-editor-meta > label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+}
+
+.theme-action-modal-field input,
+.theme-token-editor-meta input,
+.theme-token-value {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 32px;
+    padding: 6px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+}
+
+.theme-action-modal-field input:focus,
+.theme-token-editor-meta input:focus,
+.theme-token-value:focus {
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
+    outline-offset: 1px;
+}
+
+.theme-action-modal-error,
+.theme-token-editor-error {
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--cs-danger-text);
+    background: var(--cs-danger-background);
+    border: var(--cs-border-width) solid var(--cs-danger-border);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xs);
+}
+
+.theme-action-modal-footer,
+.theme-token-editor-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--cs-spacing-sm);
+    padding: 12px 17px;
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-action-modal-footer button,
+.theme-token-editor-footer button,
+.theme-token-editor-meta + button {
+    min-height: 30px;
+    padding: 5px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+}
+
+.theme-action-modal-footer button.is-primary,
+.theme-token-editor-footer button.is-primary {
+    color: var(--cs-text-on-accent);
+    background: var(--cs-accent);
+    border-color: var(--cs-accent-strong);
+}
+
+.theme-action-modal-footer button.is-danger {
+    color: var(--cs-danger-text);
+    background: var(--cs-danger-surface);
+    border-color: var(--cs-danger-border-strong);
+}
+
+.theme-action-modal-footer button:disabled,
+.theme-token-editor-footer button:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+.theme-token-editor-backdrop {
+    z-index: 10010;
+}
+
+.theme-token-editor-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(920px, 100%);
+    max-height: calc(100vh - 36px);
+    min-height: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-lg);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.theme-token-editor-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.theme-token-editor-heading span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.theme-token-editor-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: var(--cs-spacing-md);
+    padding: 12px 16px;
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-token-editor-content {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.theme-token-editor-categories {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px 8px;
+    background: var(--cs-sidebar-background);
+    border-right: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-token-editor-categories button {
+    padding: 8px 9px;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: var(--cs-border-width) solid transparent;
+    border-radius: var(--cs-radius-sm);
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+}
+
+.theme-token-editor-categories button:hover {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+}
+
+.theme-token-editor-categories button.is-active {
+    color: var(--cs-text-primary);
+    background: var(--cs-active-background);
+    border-color: var(--cs-border);
+}
+
+.theme-token-editor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px 15px;
+}
+
+.theme-token-editor-item {
+    display: grid;
+    grid-template-columns: minmax(155px, .8fr) minmax(220px, 1.2fr);
+    align-items: center;
+    gap: 12px;
+    min-height: 43px;
+    padding: 5px 0;
+    border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
+}
+
+.theme-token-editor-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.theme-token-editor-label strong {
+    overflow-wrap: anywhere;
+    color: var(--cs-text-primary);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+}
+
+.theme-token-editor-label small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.theme-token-editor-color-control {
+    display: grid;
+    grid-template-columns: 38px 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.theme-token-color-preview {
+    display: block;
+    width: 36px;
+    height: 27px;
+    box-sizing: border-box;
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+    background-image: linear-gradient(45deg, var(--cs-border-subtle) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--cs-border-subtle) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--cs-border-subtle) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--cs-border-subtle) 75%);
+    background-size: 8px 8px;
+    background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+    background-blend-mode: normal;
+    background-origin: border-box;
+}
+
+.theme-token-color-picker {
+    width: 36px;
+    height: 29px;
+    padding: 1px;
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+}
+
+.theme-token-editor-error {
+    margin: 8px 16px 0;
+}
+
+@media (max-width: 640px) {
+    .theme-token-editor-backdrop {
+        padding: 8px;
+    }
+
+    .theme-token-editor-modal {
+        max-height: calc(100vh - 16px);
+    }
+
+    .theme-token-editor-meta,
+    .theme-token-editor-content {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .theme-token-editor-categories {
+        flex-direction: row;
+        border-right: 0;
+        border-bottom: var(--cs-border-width) solid var(--cs-border);
+    }
+
+    .theme-token-editor-categories button {
+        white-space: nowrap;
+    }
+
+    .theme-token-editor-item {
+        grid-template-columns: minmax(0, .75fr) minmax(160px, 1.25fr);
+        gap: 8px;
+    }
+}
