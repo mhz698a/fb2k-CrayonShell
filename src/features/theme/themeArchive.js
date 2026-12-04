@@ -93,23 +93,51 @@ export function createThemeArchive(theme) {
 export async function readThemeArchive(input) {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    let offset = 0;
+    const minimumEnd = Math.max(0, bytes.length - 65557);
+    let endOffset = -1;
 
-    while (offset + 30 <= bytes.length) {
-        const signature = view.getUint32(offset, true);
-        if (signature !== 0x04034b50) break;
+    for (let offset = bytes.length - 22; offset >= minimumEnd; offset -= 1) {
+        if (offset + 4 <= bytes.length && view.getUint32(offset, true) === 0x06054b50) {
+            endOffset = offset;
+            break;
+        }
+    }
+    if (endOffset < 0) throw new Error('El archivo no contiene un directorio ZIP válido.');
 
-        const method = view.getUint16(offset + 8, true);
-        const compressedSize = view.getUint32(offset + 18, true);
-        const filenameLength = view.getUint16(offset + 26, true);
-        const extraLength = view.getUint16(offset + 28, true);
-        const filenameStart = offset + 30;
-        const filename = decoder.decode(bytes.subarray(filenameStart, filenameStart + filenameLength));
-        const dataStart = filenameStart + filenameLength + extraLength;
-        const dataEnd = dataStart + compressedSize;
+    const entryCount = view.getUint16(endOffset + 10, true);
+    let centralOffset = view.getUint32(endOffset + 16, true);
 
-        if (dataEnd > bytes.length) throw new Error('El archivo ZIP está truncado.');
+    for (let index = 0; index < entryCount; index += 1) {
+        if (centralOffset + 46 > bytes.length
+            || view.getUint32(centralOffset, true) !== 0x02014b50) {
+            throw new Error('El directorio central del ZIP está dañado.');
+        }
+
+        const method = view.getUint16(centralOffset + 10, true);
+        const expectedCrc = view.getUint32(centralOffset + 16, true);
+        const compressedSize = view.getUint32(centralOffset + 20, true);
+        const uncompressedSize = view.getUint32(centralOffset + 24, true);
+        const filenameLength = view.getUint16(centralOffset + 28, true);
+        const extraLength = view.getUint16(centralOffset + 30, true);
+        const commentLength = view.getUint16(centralOffset + 32, true);
+        const localOffset = view.getUint32(centralOffset + 42, true);
+        const filenameStart = centralOffset + 46;
+        const filename = decoder.decode(bytes.subarray(
+            filenameStart,
+            filenameStart + filenameLength
+        ));
+
         if (filename.toLocaleLowerCase() === 'theme.json') {
+            if (localOffset + 30 > bytes.length
+                || view.getUint32(localOffset, true) !== 0x04034b50) {
+                throw new Error('La entrada theme.json tiene una cabecera local inválida.');
+            }
+            const localFilenameLength = view.getUint16(localOffset + 26, true);
+            const localExtraLength = view.getUint16(localOffset + 28, true);
+            const dataStart = localOffset + 30 + localFilenameLength + localExtraLength;
+            const dataEnd = dataStart + compressedSize;
+            if (dataEnd > bytes.length) throw new Error('El archivo ZIP está truncado.');
+
             let payload = bytes.slice(dataStart, dataEnd);
             if (method === 8) {
                 if (typeof DecompressionStream !== 'function') {
@@ -121,10 +149,14 @@ export async function readThemeArchive(input) {
             } else if (method !== 0) {
                 throw new Error('El archivo ZIP utiliza un método de compresión no compatible.');
             }
+
+            if (payload.length !== uncompressedSize || crc32(payload) !== expectedCrc) {
+                throw new Error('La integridad de theme.json no es válida.');
+            }
             return JSON.parse(decoder.decode(payload));
         }
 
-        offset = dataEnd;
+        centralOffset += 46 + filenameLength + extraLength + commentLength;
     }
 
     throw new Error('El archivo ZIP no contiene theme.json en su raíz.');
