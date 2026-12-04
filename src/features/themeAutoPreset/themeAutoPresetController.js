@@ -45,7 +45,7 @@ function extractTrackPath(payload) {
 export function createThemeAutoPresetController({
     getSettings = readThemeAutoPresetSettings,
     getThemeSnapshot = () => themeService.getSnapshot(),
-    applyTheme = (themeId) => themeService.applyTheme(themeId),
+    applyTheme = (themeId, options) => themeService.applyTheme(themeId, options),
     subscribeEvents = subscribePlaybackEvent,
     subscribeTrackContext = null,
     subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
@@ -122,7 +122,7 @@ export function createThemeAutoPresetController({
             if (themeSnapshot.activeThemeId !== resolved.themeId) {
                 applyingThemeInternally = true;
                 try {
-                    applyTheme(resolved.themeId);
+                    applyTheme(resolved.themeId, { persist: false });
                 } finally {
                     applyingThemeInternally = false;
                 }

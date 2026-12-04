@@ -37,17 +37,17 @@ test('resuelve la paleta del tema activo cuando la sincronización está activad
         barColorEnd: '#79d7e8'
     });
     const appearance = resolveSpectrumAppearance(settings, {
-        surfaceBackground: '#080808',
-        accentStrong: '#0969a8',
-        accent: '#168de2',
-        accentHover: '#239df2'
+        spectrumBackground: '#05070a',
+        spectrumBarColorStart: '#0a5c94',
+        spectrumBarColorMid: '#1485ba',
+        spectrumBarColorEnd: '#45c9e8'
     });
 
     assert.deepEqual(appearance, {
-        backgroundColor: '#080808',
-        barColorStart: '#0969a8',
-        barColorMid: '#168de2',
-        barColorEnd: '#239df2'
+        backgroundColor: '#05070a',
+        barColorStart: '#0a5c94',
+        barColorMid: '#1485ba',
+        barColorEnd: '#45c9e8'
     });
 });
 

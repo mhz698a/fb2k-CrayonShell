@@ -72,7 +72,22 @@ const EXTENDED_COLOR_TOKEN_KEYS = Object.freeze([
     'waveformColor',
     'waveformPlayed',
     'goldAccent',
-    'accentSubtle'
+    'accentSubtle',
+    'facetsBackground',
+    'titlebarBackground',
+    'menubarBackground',
+    'seekbarBackground',
+    'playbackBarBackground',
+    'statusBarBackground',
+    'activitybarButtonBackground',
+    'playbackButtonBackground',
+    'volumeButtonBackground',
+    'dialogButtonBackground',
+    'activitybarBorder',
+    'spectrumBackground',
+    'spectrumBarColorStart',
+    'spectrumBarColorMid',
+    'spectrumBarColorEnd'
 ]);
 
 const NON_COLOR_TOKEN_DEFINITIONS = Object.freeze([
@@ -161,7 +176,22 @@ const DEFAULT_EXTENDED_COLORS = Object.freeze({
     waveformColor: 'rgba(174, 187, 198, .88)',
     waveformPlayed: 'rgba(0, 122, 204, .14)',
     goldAccent: '#c6a86b',
-    accentSubtle: 'rgba(0, 122, 204, .16)'
+    accentSubtle: 'rgba(0, 122, 204, .16)',
+    facetsBackground: '#252526',
+    titlebarBackground: '#252526',
+    menubarBackground: '#2b2b2d',
+    seekbarBackground: '#2b2b2d',
+    playbackBarBackground: '#2b2b2d',
+    statusBarBackground: '#2b2b2d',
+    activitybarButtonBackground: '#353538',
+    playbackButtonBackground: '#353538',
+    volumeButtonBackground: '#353538',
+    dialogButtonBackground: '#353538',
+    activitybarBorder: 'rgba(128, 128, 128, .22)',
+    spectrumBackground: '#101418',
+    spectrumBarColorStart: '#1477b8',
+    spectrumBarColorMid: '#29a9d8',
+    spectrumBarColorEnd: '#79d7e8'
 });
 
 const EXTENDED_COLOR_OVERRIDES = Object.freeze({
@@ -207,7 +237,18 @@ const EXTENDED_COLOR_OVERRIDES = Object.freeze({
         waveformColor: 'rgba(70, 80, 90, .78)',
         waveformPlayed: 'rgba(0, 103, 168, .12)',
         goldAccent: '#8a6414',
-        accentSubtle: 'rgba(0, 103, 168, .10)'
+        accentSubtle: 'rgba(0, 103, 168, .10)',
+        facetsBackground: '#ffffff',
+        titlebarBackground: '#ffffff',
+        menubarBackground: '#f0f0f0',
+        seekbarBackground: '#f0f0f0',
+        playbackBarBackground: '#f0f0f0',
+        statusBarBackground: '#f0f0f0',
+        activitybarButtonBackground: '#e5e5e5',
+        playbackButtonBackground: '#e5e5e5',
+        volumeButtonBackground: '#e5e5e5',
+        dialogButtonBackground: '#e5e5e5',
+        activitybarBorder: 'rgba(0, 0, 0, .16)'
     },
     black: {
         borderSubtle: 'rgba(255, 255, 255, .16)',
@@ -251,7 +292,18 @@ const EXTENDED_COLOR_OVERRIDES = Object.freeze({
         waveformColor: 'rgba(190, 200, 210, .90)',
         waveformPlayed: 'rgba(22, 141, 226, .18)',
         goldAccent: '#c6a86b',
-        accentSubtle: 'rgba(22, 141, 226, .18)'
+        accentSubtle: 'rgba(22, 141, 226, .18)',
+        facetsBackground: '#141414',
+        titlebarBackground: '#141414',
+        menubarBackground: '#1c1c1c',
+        seekbarBackground: '#1c1c1c',
+        playbackBarBackground: '#1c1c1c',
+        statusBarBackground: '#1c1c1c',
+        activitybarButtonBackground: '#242424',
+        playbackButtonBackground: '#242424',
+        volumeButtonBackground: '#242424',
+        dialogButtonBackground: '#242424',
+        activitybarBorder: 'rgba(255, 255, 255, .16)'
     }
 });
 
@@ -445,26 +497,41 @@ const SHADOW_PATTERN = /^(?:none|(?:inset\s+)?-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)
 const DURATION_PATTERN = /^\d+(?:\.\d+)?(?:ms|s)$/i;
 
 function getMigrationColorDefaults(tokens, id) {
-    if (EXTENDED_COLOR_OVERRIDES[id]) return EXTENDED_COLOR_OVERRIDES[id];
-
-    const background = tokens?.appBackground;
-    if (typeof background !== 'string' || !/^#[0-9a-f]{6}$/i.test(background)) {
-        return DEFAULT_EXTENDED_COLORS;
+    let palette = EXTENDED_COLOR_OVERRIDES[id] || DEFAULT_EXTENDED_COLORS;
+    if (!EXTENDED_COLOR_OVERRIDES[id]) {
+        const background = tokens?.appBackground;
+        if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) {
+            const red = Number.parseInt(background.slice(1, 3), 16) / 255;
+            const green = Number.parseInt(background.slice(3, 5), 16) / 255;
+            const blue = Number.parseInt(background.slice(5, 7), 16) / 255;
+            const linearize = (channel) => channel <= 0.04045
+                ? channel / 12.92
+                : ((channel + 0.055) / 1.055) ** 2.4;
+            const luminance = 0.2126 * linearize(red)
+                + 0.7152 * linearize(green)
+                + 0.0722 * linearize(blue);
+            if (luminance >= 0.65) palette = EXTENDED_COLOR_OVERRIDES.white;
+            else if (luminance <= 0.006) palette = EXTENDED_COLOR_OVERRIDES.black;
+        }
     }
 
-    const red = Number.parseInt(background.slice(1, 3), 16) / 255;
-    const green = Number.parseInt(background.slice(3, 5), 16) / 255;
-    const blue = Number.parseInt(background.slice(5, 7), 16) / 255;
-    const linearize = (channel) => channel <= 0.04045
-        ? channel / 12.92
-        : ((channel + 0.055) / 1.055) ** 2.4;
-    const luminance = 0.2126 * linearize(red)
-        + 0.7152 * linearize(green)
-        + 0.0722 * linearize(blue);
-
-    if (luminance >= 0.65) return EXTENDED_COLOR_OVERRIDES.white;
-    if (luminance <= 0.006) return EXTENDED_COLOR_OVERRIDES.black;
-    return DEFAULT_EXTENDED_COLORS;
+    const panel = tokens?.panelBackground || palette.facetsBackground || DEFAULT_EXTENDED_COLORS.facetsBackground;
+    const raised = tokens?.panelRaised || palette.menubarBackground || DEFAULT_EXTENDED_COLORS.menubarBackground;
+    const control = tokens?.controlBackground || palette.dialogButtonBackground || DEFAULT_EXTENDED_COLORS.dialogButtonBackground;
+    return {
+        ...palette,
+        facetsBackground: panel,
+        titlebarBackground: panel,
+        menubarBackground: raised,
+        seekbarBackground: raised,
+        playbackBarBackground: raised,
+        statusBarBackground: raised,
+        activitybarButtonBackground: control,
+        playbackButtonBackground: control,
+        volumeButtonBackground: control,
+        dialogButtonBackground: control,
+        activitybarBorder: palette.activitybarBorder || palette.borderSubtle || DEFAULT_EXTENDED_COLORS.activitybarBorder
+    };
 }
 
 function isValidTokenValue(definition, value) {

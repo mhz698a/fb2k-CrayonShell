@@ -103,8 +103,8 @@ function makeCustomTheme(id = 'midnight-blue') {
 test('registra los tres temas integrados con el esquema visual tipado completo', () => {
     assert.deepEqual(BUILT_IN_THEMES.map((theme) => theme.id), ['default', 'white', 'black']);
     assert.equal(LEGACY_THEME_COLOR_TOKEN_KEYS.length, 24);
-    assert.equal(THEME_COLOR_TOKEN_KEYS.length, 66);
-    assert.equal(THEME_TOKEN_KEYS.length, 107);
+    assert.equal(THEME_COLOR_TOKEN_KEYS.length, 82);
+    assert.equal(THEME_TOKEN_KEYS.length, 123);
     assert.equal(new Set(THEME_TOKEN_KEYS).size, THEME_TOKEN_KEYS.length);
     assert.ok(THEME_TOKEN_DEFINITIONS.some((definition) => definition.category === 'typography'));
     assert.ok(THEME_TOKEN_DEFINITIONS.some((definition) => definition.category === 'spacing'));
@@ -226,6 +226,9 @@ test('restaura el tema activo desde el respaldo local y aplica variables CSS', a
     assert.equal(root.properties.get('--cs-font-family-ui'), 'Calibri, sans-serif');
     assert.equal(root.properties.get('--cs-border-subtle'), 'rgba(0, 0, 0, .16)');
     assert.equal(root.properties.get('--cs-waveform-color'), 'rgba(70, 80, 90, .78)');
+    assert.equal(root.properties.get('--cs-facets-background'), '#ffffff');
+    assert.equal(root.properties.get('--cs-titlebar-background'), '#ffffff');
+    assert.equal(root.properties.get('--cs-spectrum-background'), '#101418');
     assert.equal(root.properties.get('--cs-shadow-lg'), '0px 16px 48px rgba(0, 0, 0, .55)');
     for (const key of THEME_TOKEN_KEYS) {
         const cssKey = '--cs-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
@@ -269,6 +272,9 @@ test('importa temas personalizados, recarga su archivo y permite activarlos', as
     service.applyTheme('midnight-blue');
     assert.equal(service.getSnapshot().activeThemeId, 'midnight-blue');
     assert.equal(service.getSnapshot().activeTheme.tokens.accent, '#287bd1');
+    assert.deepEqual(JSON.parse(storage.getItem(THEME_ACTIVE_STORAGE_KEY)), {
+        activeThemeId: 'midnight-blue'
+    });
     assert.throws(() => service.applyTheme('not-installed'), /No existe un tema disponible/);
     await assert.rejects(service.importThemeDefinition({
         ...makeCustomTheme(),
@@ -437,7 +443,7 @@ test('cambiar el tema predeterminado no altera la selección activa', async () =
 
     assert.equal(service.getSnapshot().defaultThemeId, 'white');
     assert.equal(service.getSnapshot().activeThemeId, 'default');
-    assert.equal(storage.getItem(THEME_ACTIVE_STORAGE_KEY), null);
+    assert.deepEqual(JSON.parse(storage.getItem(THEME_ACTIVE_STORAGE_KEY)), { activeThemeId: 'default' });
     assert.equal(storage.getItem(THEME_DEFAULT_STORAGE_KEY), 'white');
     assert.equal(root.properties.get('--cs-app-background'), BUILT_IN_THEMES[0].tokens.appBackground);
 });

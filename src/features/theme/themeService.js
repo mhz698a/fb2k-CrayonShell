@@ -114,6 +114,16 @@ export function createThemeService({
         root?.setAttribute?.('data-crayonshell-theme', theme.id);
         root?.removeAttribute?.('data-crayonshell-theme-preview');
         activeThemeId = theme.id;
+        if (options.persist !== false) {
+            try {
+                storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({
+                    activeThemeId: theme.id
+                }));
+            } catch (error) {
+                lastError = 'No se pudo guardar la selección del tema: '
+                    + (error instanceof Error ? error.message : String(error));
+            }
+        }
         emit();
         return theme;
     }

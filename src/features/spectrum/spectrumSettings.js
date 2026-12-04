@@ -126,9 +126,21 @@ export function resolveSpectrumAppearance(settings, themeTokens = {}) {
     };
 
     return {
-        backgroundColor: validThemeColor(themeTokens.surfaceBackground, source.backgroundColor),
-        barColorStart: validThemeColor(themeTokens.accentStrong, source.barColorStart),
-        barColorMid: validThemeColor(themeTokens.accent, source.barColorMid),
-        barColorEnd: validThemeColor(themeTokens.accentHover, source.barColorEnd)
+        backgroundColor: validThemeColor(
+            themeTokens.spectrumBackground ?? themeTokens.surfaceBackground,
+            source.backgroundColor
+        ),
+        barColorStart: validThemeColor(
+            themeTokens.spectrumBarColorStart ?? themeTokens.accentStrong,
+            source.barColorStart
+        ),
+        barColorMid: validThemeColor(
+            themeTokens.spectrumBarColorMid ?? themeTokens.accent,
+            source.barColorMid
+        ),
+        barColorEnd: validThemeColor(
+            themeTokens.spectrumBarColorEnd ?? themeTokens.accentHover,
+            source.barColorEnd
+        )
     };
 }
