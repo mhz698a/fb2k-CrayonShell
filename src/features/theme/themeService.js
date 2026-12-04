@@ -95,19 +95,6 @@ export function createThemeService({
             root?.style?.setProperty(property, theme.tokens[key]);
         }
 
-        // Keep aliases while the remaining legacy selectors are migrated.
-        root?.style?.setProperty('--bg-principal', theme.tokens.appBackground);
-        root?.style?.setProperty('--bg-sidebar', theme.tokens.sidebarBackground);
-        root?.style?.setProperty('--texto-color', theme.tokens.textPrimary);
-        root?.style?.setProperty('--accent-color', theme.tokens.accent);
-        root?.style?.setProperty('--text-primary', theme.tokens.textPrimary);
-        root?.style?.setProperty('--primary-text', theme.tokens.textPrimary);
-        root?.style?.setProperty('--panel-background', theme.tokens.panelBackground);
-        root?.style?.setProperty('--background', theme.tokens.appBackground);
-        root?.style?.setProperty('--border-color', theme.tokens.border);
-        root?.style?.setProperty('--text-secondary', theme.tokens.textMuted);
-        root?.style?.setProperty('--hover-background', theme.tokens.hoverBackground);
-        root?.style?.setProperty('--input-background', theme.tokens.inputBackground);
     }
 
     function applyTheme(themeId, options = {}) {
