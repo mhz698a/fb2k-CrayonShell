@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
 import { createThemeArchive, readThemeArchive } from '../../features/theme/themeArchive.js';
+import ThemeActionDialog from './ThemeActionDialog.jsx';
+import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
 
 const SECTIONS = Object.freeze([
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
@@ -99,7 +101,9 @@ export default function SettingsCenterDialog({
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [themeBusy, setThemeBusy] = useState(false);
     const [themeMessage, setThemeMessage] = useState('');
-    const [editingThemeDraft, setEditingThemeDraft] = useState(null);
+    const [editingTheme, setEditingTheme] = useState(null);
+    const [themeActionDialog, setThemeActionDialog] = useState(null);
+    const [pendingThemeImport, setPendingThemeImport] = useState(null);
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -197,37 +201,104 @@ export default function SettingsCenterDialog({
     }
 
     function handleCreateTheme() {
-        const name = window.prompt('Nombre del nuevo tema:');
-        if (name?.trim()) void runThemeAction(() => themeService.createTheme(name.trim()), 'Tema creado: ' + name.trim());
+        setThemeActionDialog({
+            action: 'create', mode: 'input', title: 'Crear tema',
+            description: 'Se creará una copia del tema activo para personalizarla.',
+            label: 'Nombre del tema', value: '', confirmLabel: 'Crear'
+        });
+        setThemeMessage('');
     }
 
     function handleDuplicateTheme(theme) {
-        const name = window.prompt('Nombre de la copia:', theme.name + ' (copia)');
-        if (name?.trim()) void runThemeAction(() => themeService.duplicateTheme(theme.id, name.trim()), 'Tema duplicado.');
+        setThemeActionDialog({
+            action: 'duplicate', theme, mode: 'input', title: 'Duplicar tema',
+            description: 'La copia tendrá un identificador propio y no modificará el tema de origen.',
+            label: 'Nombre de la copia', value: theme.name + ' (copia)', confirmLabel: 'Duplicar'
+        });
+        setThemeMessage('');
     }
 
     function handleRenameTheme(theme) {
-        const name = window.prompt('Nuevo nombre:', theme.name);
-        if (name?.trim() && name.trim() !== theme.name) void runThemeAction(() => themeService.renameTheme(theme.id, name.trim()), 'Tema renombrado.');
+        setThemeActionDialog({
+            action: 'rename', theme, mode: 'input', title: 'Renombrar tema',
+            description: 'El identificador y el archivo del tema permanecerán sin cambios.',
+            label: 'Nuevo nombre', value: theme.name, confirmLabel: 'Guardar'
+        });
+        setThemeMessage('');
     }
 
     function handleDeleteTheme(theme) {
-        if (window.confirm('Enviar "' + theme.name + '" a la Papelera de reciclaje?')) {
-            void runThemeAction(() => themeService.deleteTheme(theme.id), 'Tema eliminado.');
+        setThemeActionDialog({
+            action: 'delete', theme, mode: 'confirm', title: 'Eliminar tema',
+            description: 'El tema "' + theme.name + '" se enviará a la Papelera de reciclaje. Esta acción no afecta a los temas integrados.',
+            confirmLabel: 'Enviar a la Papelera', danger: true
+        });
+        setThemeMessage('');
+    }
+
+    async function handleConfirmThemeAction(value) {
+        const action = themeActionDialog;
+        if (!action) return;
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            let message = '';
+            if (action.action === 'create') {
+                const theme = await themeService.createTheme(value);
+                message = 'Tema creado: ' + theme.name;
+            } else if (action.action === 'duplicate') {
+                const theme = await themeService.duplicateTheme(action.theme.id, value);
+                message = 'Tema duplicado: ' + theme.name;
+            } else if (action.action === 'rename') {
+                const theme = await themeService.renameTheme(action.theme.id, value);
+                message = 'Tema renombrado: ' + theme.name;
+            } else if (action.action === 'delete') {
+                await themeService.deleteTheme(action.theme.id);
+                message = 'Tema eliminado: ' + action.theme.name;
+            } else if (action.action === 'import') {
+                const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
+                await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+                message = 'Tema importado y activado: ' + imported.name;
+            }
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage(message);
+            setThemeActionDialog(null);
+            setPendingThemeImport(null);
+        } catch (error) {
+            setThemeActionDialog((current) => current
+                ? { ...current, error: error?.message || 'No se pudo completar la operación.' }
+                : current);
+        } finally {
+            setThemeBusy(false);
         }
     }
 
-    function handleEditTheme(theme) {
-        setEditingThemeDraft({ ...theme, tokens: { ...theme.tokens } });
+    function handleCancelThemeAction() {
+        if (themeBusy) return;
+        setThemeActionDialog(null);
+        setPendingThemeImport(null);
     }
 
-    async function handleSaveThemeEdits() {
-        if (!editingThemeDraft) return;
+    function handleEditTheme(theme) {
+        setThemeMessage('');
+        setEditingTheme({ ...theme, tokens: { ...theme.tokens } });
+    }
+
+    async function handleSaveThemeEdits(draft) {
         const saved = await runThemeAction(
-            () => themeService.updateThemeDefinition(editingThemeDraft),
-            'Tema actualizado: ' + editingThemeDraft.name
+            () => themeService.updateThemeDefinition(draft),
+            'Tema actualizado: ' + draft.name
         );
-        if (saved) setEditingThemeDraft(null);
+        if (saved) {
+            themeService.cancelThemePreview();
+            setEditingTheme(null);
+        }
+    }
+
+    function handleCancelThemeEditor() {
+        themeService.cancelThemePreview();
+        setEditingTheme(null);
+        setThemeMessage('');
     }
 
     function handleSetDefaultTheme(theme) {
@@ -277,21 +348,21 @@ export default function SettingsCenterDialog({
             try {
                 imported = await themeService.importThemeDefinition(definition);
             } catch (error) {
-                if (!/ID/.test(error?.message || '')) throw error;
-                const suggestedId = String(definition.id || 'tema-importado')
+                if (error?.code !== 'THEME_ID_CONFLICT') throw error;
+                const suggestedId = (String(definition.id || 'tema-importado')
                     .toLocaleLowerCase()
                     .replace(/[^a-z0-9_-]+/g, '-')
-                    .replace(/^-+|-+$/g, '') + '-importado';
-                const newId = window.prompt(
-                    'El ID "' + definition.id + '" ya existe. Asigna un ID nuevo para importar sin sobrescribir.',
-                    suggestedId
-                );
-                if (!newId?.trim()) throw new Error('Importación cancelada: no se asignó un ID nuevo.');
-                imported = await themeService.importThemeDefinition(definition, { newId });
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 31) || 'tema') + '-importado';
+                setPendingThemeImport(definition);
+                setThemeActionDialog({
+                    action: 'import', mode: 'input', title: 'Identificador de tema duplicado',
+                    description: 'Ya existe un tema con ese identificador. Asigna uno nuevo para importar sin sobrescribir el existente.',
+                    label: 'Nuevo identificador', value: suggestedId, maxLength: 40, confirmLabel: 'Importar'
+                });
+                return;
             }
-            await settingsService.applySettings('theme.active', {
-                activeThemeId: imported.id
-            });
+            await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage('Tema importado y activado: ' + imported.name);
         } catch (error) {
@@ -305,6 +376,7 @@ export default function SettingsCenterDialog({
     const diagnostics = diagnosticsSnapshot?.providers || [];
 
     return (
+        <>
         <dialog
             ref={dialogRef}
             className="activitybar-manager-dialog settings-center-dialog"
@@ -425,51 +497,6 @@ export default function SettingsCenterDialog({
                                         </article>
                                     ))}
                                 </div>
-
-                                {editingThemeDraft && (
-                                    <section className="settings-center-theme-editor" aria-label="Editor de tema">
-                                        <div className="settings-center-page-heading">
-                                            <div>
-                                                <strong>Editar tema: {editingThemeDraft.id}</strong>
-                                                <span>Los valores se validan contra el esquema tipado de 107 tokens.</span>
-                                            </div>
-                                            <button type="button" onClick={() => setEditingThemeDraft(null)}>Cancelar</button>
-                                        </div>
-                                        <label className="settings-center-theme-edit-field">
-                                            Nombre
-                                            <input value={editingThemeDraft.name} maxLength={64}
-                                                onChange={(event) => setEditingThemeDraft((current) => ({ ...current, name: event.target.value }))} />
-                                        </label>
-                                        <label className="settings-center-theme-edit-field">
-                                            Descripción
-                                            <input value={editingThemeDraft.description || ''} maxLength={180}
-                                                onChange={(event) => setEditingThemeDraft((current) => ({ ...current, description: event.target.value }))} />
-                                        </label>
-                                        <details className="settings-center-theme-token-list">
-                                            <summary>Tokens visuales ({THEME_TOKEN_DEFINITIONS.length})</summary>
-                                            {THEME_TOKEN_DEFINITIONS.map((definition) => (
-                                                <label className="settings-center-theme-token" key={definition.key}>
-                                                    <span>{definition.key}<small>{definition.category} · {definition.type}</small></span>
-                                                    <input value={String(editingThemeDraft.tokens[definition.key] ?? '')}
-                                                        spellCheck={false}
-                                                        onChange={(event) => setEditingThemeDraft((current) => ({
-                                                            ...current,
-                                                            tokens: {
-                                                                ...current.tokens,
-                                                                [definition.key]: definition.type === 'font-weight' || definition.type === 'line-height'
-                                                                    ? Number(event.target.value)
-                                                                    : event.target.value
-                                                            }
-                                                        }))} />
-                                                </label>
-                                            ))}
-                                        </details>
-                                        <button type="button" disabled={themeBusy || !editingThemeDraft.name.trim()}
-                                            onClick={() => void handleSaveThemeEdits()}>
-                                            <FaIcon name="save"/> Guardar cambios
-                                        </button>
-                                    </section>
-                                )}
 
                                 <div className="settings-center-theme-files">
                                     <div>
@@ -697,5 +724,30 @@ export default function SettingsCenterDialog({
                 </footer>
             </div>
         </dialog>
+        <ThemeTokenEditorDialog
+            open={Boolean(editingTheme)}
+            theme={editingTheme}
+            busy={themeBusy}
+            error={themeMessage}
+            onCancel={handleCancelThemeEditor}
+            onSave={handleSaveThemeEdits}
+            onPreview={(draft) => themeService.previewThemeDefinition(draft)}
+        />
+        <ThemeActionDialog
+            open={Boolean(themeActionDialog)}
+            mode={themeActionDialog?.mode}
+            title={themeActionDialog?.title}
+            description={themeActionDialog?.description}
+            label={themeActionDialog?.label}
+            value={themeActionDialog?.value}
+            maxLength={themeActionDialog?.maxLength}
+            confirmLabel={themeActionDialog?.confirmLabel}
+            danger={themeActionDialog?.danger}
+            busy={themeBusy}
+            error={themeActionDialog?.error}
+            onCancel={handleCancelThemeAction}
+            onConfirm={handleConfirmThemeAction}
+        />
+        </>
     );
 }
