@@ -525,7 +525,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                                 />
                                 <span>
                                     Sincronizar colores con el tema global de CrayonShell
-                                    <small>Usa el fondo y los colores de acento del tema activo. Puedes desactivarlo para personalizar Spectrum.</small>
+                                    <small>Usa los cuatro tokens Spectrum del tema activo. Desactívalo para conservar los colores independientes de Spectrum.</small>
                                 </span>
                             </label>
                             <label className="spectrum-field spectrum-color-field">

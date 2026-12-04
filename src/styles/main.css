@@ -65,6 +65,21 @@
     --cs-waveform-played: rgba(0, 122, 204, .14);
     --cs-gold-accent: #c6a86b;
     --cs-accent-subtle: rgba(0, 122, 204, .16);
+    --cs-facets-background: #252526;
+    --cs-titlebar-background: #252526;
+    --cs-menubar-background: #2b2b2d;
+    --cs-seekbar-background: #2b2b2d;
+    --cs-playback-bar-background: #2b2b2d;
+    --cs-status-bar-background: #2b2b2d;
+    --cs-activitybar-button-background: #353538;
+    --cs-playback-button-background: #353538;
+    --cs-volume-button-background: #353538;
+    --cs-dialog-button-background: #353538;
+    --cs-activitybar-border: rgba(128, 128, 128, .22);
+    --cs-spectrum-background: #101418;
+    --cs-spectrum-bar-color-start: #1477b8;
+    --cs-spectrum-bar-color-mid: #29a9d8;
+    --cs-spectrum-bar-color-end: #79d7e8;
     --cs-font-family-ui: Calibri, sans-serif;
     --cs-font-family-mono: Consolas, monospace;
     --cs-font-size-xxs: 8px;
@@ -201,7 +216,7 @@ textarea {
     padding: 6px 0;
     overflow: hidden;
     background-color: var(--cs-sidebar-background);
-    border-right: var(--cs-border-width) solid var(--cs-border-subtle);
+    border-right: var(--cs-border-width) solid var(--cs-activitybar-border);
 }
 
 .activitybar-actions {
@@ -256,7 +271,7 @@ textarea {
 
 .activitybar-button:hover,
 .activitybar-button.is-active {
-    background-color: var(--cs-control-background);
+    background-color: var(--cs-activitybar-button-background);
     color: var(--cs-text-primary);
 }
 
@@ -355,7 +370,7 @@ textarea {
 
 .activitybar-manager-close:hover {
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border-color: var(--cs-border-strong);
 }
 
@@ -496,7 +511,7 @@ textarea {
     height: 26px;
     padding: 0;
     color: var(--cs-text-secondary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -663,7 +678,7 @@ textarea {
     min-height: var(--cs-control-height-md);
     padding: 5px 9px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -1012,7 +1027,7 @@ textarea {
     padding: 3px 8px;
     overflow: visible;
     color: GrayText;
-    background: var(--cs-panel-raised);
+    background: var(--cs-status-bar-background);
     border-top: var(--cs-border-width) solid var(--cs-border);
     font-size: var(--cs-font-size-xs);
     font-variant-numeric: tabular-nums;
@@ -1902,7 +1917,7 @@ button.play-btn {
 
 .spectrum-secondary-button {
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
 }
 
@@ -1945,7 +1960,7 @@ button.play-btn {
 .refacets-panel {
     display: flex; flex: 1 1 auto; flex-direction: column;
     min-width: 0; min-height: 0; overflow: hidden;
-    color: var(--cs-text-primary); background: var(--cs-panel-background); font-size: var(--cs-font-size-sm);
+    color: var(--cs-text-primary); background: var(--cs-facets-background); font-size: var(--cs-font-size-sm);
 }
 .refacets-heading {
     display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between;
@@ -2974,7 +2989,7 @@ button.play-btn {
 }
 .settings-backup-footer button:not(.activitybar-manager-primary) {
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border-color: var(--cs-border-strong);
 }
 .settings-backup-footer button:not(.activitybar-manager-primary):hover:not(:disabled) {
@@ -3293,7 +3308,7 @@ button.play-btn {
     min-width: 0;
     min-height: calc(var(--waveform-seekbar-height, 25px) + 10px);
     padding: 0 10px;
-    background: var(--cs-panel-raised);
+    background: var(--cs-seekbar-background);
     border-top: var(--cs-border-width) solid var(--cs-border);
 }
 
@@ -3487,7 +3502,7 @@ button.play-btn {
     min-height: 29px;
     padding: 5px 9px;
     color: var(--cs-text-secondary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -4007,7 +4022,7 @@ button.play-btn {
     box-sizing: border-box;
     padding: 4px 9px;
     color: var(--cs-text-secondary);
-    background: var(--cs-panel-raised);
+    background: var(--cs-playback-bar-background);
     border-top: var(--cs-border-width) solid var(--cs-border-strong);
 }
 
@@ -4031,7 +4046,7 @@ button.play-btn {
     gap: 5px;
     margin-left: auto;
     padding: 3px 7px 3px 10px;
-    background: var(--cs-panel-raised);
+    background: var(--cs-playback-bar-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
@@ -4046,7 +4061,7 @@ button.play-btn {
     box-sizing: border-box;
     padding: 0;
     color: var(--cs-text-secondary);
-    background: var(--cs-control-background);
+    background: var(--cs-playback-button-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -4057,7 +4072,7 @@ button.play-btn {
 
 .playback-control:hover:not(:disabled) {
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-playback-button-background);
     border-color: var(--cs-border-strong);
 }
 
@@ -4120,6 +4135,11 @@ button.play-btn {
     flex-basis: 27px;
     width: 27px;
     height: 26px;
+    background: var(--cs-volume-button-background);
+}
+
+.playback-volume-step:hover:not(:disabled) {
+    background: var(--cs-volume-button-background);
 }
 
 .playback-volume-slider {
@@ -4295,7 +4315,7 @@ button.play-btn {
     min-height: 29px;
     padding: 0 7px;
     color: var(--cs-text-secondary);
-    background: var(--cs-panel-raised);
+    background: var(--cs-menubar-background);
     border-bottom: var(--cs-border-width) solid transparent;
     font-size: var(--cs-font-size-sm);
 }
@@ -4307,6 +4327,48 @@ button.play-btn {
     gap: 2px;
     min-width: 0;
     height: 100%;
+}
+
+.foobar-menubar-items.is-contextual {
+    flex: 0 0 auto;
+}
+
+.foobar-menubar-context-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 76px;
+    height: 25px;
+    padding: 0 9px;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: var(--cs-border-width) solid transparent;
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+}
+
+.foobar-menubar-context-trigger:hover:not(:disabled),
+.foobar-menubar-context-trigger.is-open {
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border-color: var(--cs-border-strong);
+}
+
+.foobar-menubar-context-trigger:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.foobar-menubar-context-dropdown {
+    width: min(280px, calc(100vw - 16px));
+    min-width: 238px;
+}
+
+.crayonshell-titlebar-menu-actions {
+    flex: 0 0 auto;
+    padding-right: 4px;
 }
 
 .foobar-menubar-root-button {
@@ -4497,13 +4559,13 @@ button.play-btn {
 
 .playback-volume-mute {
     color: var(--cs-text-secondary);
-    background: var(--cs-control-background);
+    background: var(--cs-volume-button-background);
     border-color: var(--cs-border-strong);
 }
 
 .playback-volume-mute:hover:not(:disabled) {
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-volume-button-background);
     border-color: var(--cs-border-strong);
 }
 
@@ -4826,7 +4888,7 @@ button.play-btn {
     min-height: 31px;
     padding: 5px 11px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     font: inherit;
@@ -5293,6 +5355,41 @@ button.play-btn {
     padding: 16px;
 }
 
+.settings-center-menu-presentation {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.settings-center-menu-presentation input {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    accent-color: var(--cs-accent);
+}
+
+.settings-center-menu-presentation > span {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.settings-center-menu-presentation strong {
+    font-size: var(--cs-font-size-sm);
+}
+
+.settings-center-menu-presentation small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
 .settings-center-page-heading {
     display: flex;
     align-items: flex-start;
@@ -5333,7 +5430,7 @@ button.play-btn {
     gap: 7px;
     padding: 5px 9px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -5755,7 +5852,7 @@ button.play-btn {
     min-height: 29px;
     padding: 5px 8px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -5864,7 +5961,7 @@ button.play-btn {
     padding: 0 0 0 11px;
     overflow: hidden;
     color: var(--cs-text-primary);
-    background: var(--cs-panel-background);
+    background: var(--cs-titlebar-background);
     border-bottom: var(--cs-border-width) solid var(--cs-border);
     font-family: inherit;
     user-select: none;
@@ -6121,7 +6218,7 @@ button.play-btn {
     min-height: 26px;
     padding: 4px 8px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -6351,12 +6448,11 @@ button.play-btn {
 }
 
 .theme-action-modal-footer button,
-.theme-token-editor-footer button,
-.theme-token-editor-meta + button {
+.theme-token-editor-footer button {
     min-height: 30px;
     padding: 5px 12px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -6415,10 +6511,48 @@ button.play-btn {
 
 .theme-token-editor-meta {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) max-content;
+    align-items: end;
     gap: var(--cs-spacing-md);
     padding: 12px 16px;
     border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-token-editor-meta-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 4px;
+    min-width: 0;
+}
+
+.theme-token-editor-meta-actions button {
+    min-height: 30px;
+    padding: 5px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    white-space: nowrap;
+}
+
+.theme-token-editor-meta-actions button:hover:not(:disabled) {
+    border-color: var(--cs-border-strong);
+}
+
+.theme-token-editor-meta-actions button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.theme-token-editor-meta-actions small {
+    color: var(--cs-success);
+    font-size: var(--cs-font-size-xxs);
+    white-space: nowrap;
 }
 
 .theme-token-editor-content {
@@ -6562,6 +6696,10 @@ button.play-btn {
     .theme-token-editor-meta,
     .theme-token-editor-content {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .theme-token-editor-meta-actions {
+        align-items: flex-start;
     }
 
     .theme-token-editor-categories {
@@ -6925,7 +7063,7 @@ button.play-btn {
     min-height: 30px;
     padding: 5px 10px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -6994,7 +7132,7 @@ button.play-btn {
     min-height: 32px;
     padding: 6px 12px;
     color: var(--cs-text-primary);
-    background: var(--cs-control-background);
+    background: var(--cs-dialog-button-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;

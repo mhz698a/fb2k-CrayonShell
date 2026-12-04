@@ -103,8 +103,8 @@ function makeCustomTheme(id = 'midnight-blue') {
 test('registra los tres temas integrados con el esquema visual tipado completo', () => {
     assert.deepEqual(BUILT_IN_THEMES.map((theme) => theme.id), ['default', 'white', 'black']);
     assert.equal(LEGACY_THEME_COLOR_TOKEN_KEYS.length, 24);
-    assert.equal(THEME_COLOR_TOKEN_KEYS.length, 82);
-    assert.equal(THEME_TOKEN_KEYS.length, 123);
+    assert.equal(THEME_COLOR_TOKEN_KEYS.length, 81);
+    assert.equal(THEME_TOKEN_KEYS.length, 122);
     assert.equal(new Set(THEME_TOKEN_KEYS).size, THEME_TOKEN_KEYS.length);
     assert.ok(THEME_TOKEN_DEFINITIONS.some((definition) => definition.category === 'typography'));
     assert.ok(THEME_TOKEN_DEFINITIONS.some((definition) => definition.category === 'spacing'));
