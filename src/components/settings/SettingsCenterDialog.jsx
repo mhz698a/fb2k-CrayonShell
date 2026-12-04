@@ -264,7 +264,22 @@ export default function SettingsCenterDialog({
             const definition = isZip
                 ? await readThemeArchive(await file.arrayBuffer())
                 : JSON.parse(await file.text());
-            const imported = await themeService.importThemeDefinition(definition);
+            let imported;
+            try {
+                imported = await themeService.importThemeDefinition(definition);
+            } catch (error) {
+                if (!/ID/.test(error?.message || '')) throw error;
+                const suggestedId = String(definition.id || 'tema-importado')
+                    .toLocaleLowerCase()
+                    .replace(/[^a-z0-9_-]+/g, '-')
+                    .replace(/^-+|-+$/g, '') + '-importado';
+                const newId = window.prompt(
+                    'El ID "' + definition.id + '" ya existe. Asigna un ID nuevo para importar sin sobrescribir.',
+                    suggestedId
+                );
+                if (!newId?.trim()) throw new Error('Importación cancelada: no se asignó un ID nuevo.');
+                imported = await themeService.importThemeDefinition(definition, { newId });
+            }
             await settingsService.applySettings('theme.active', {
                 activeThemeId: imported.id
             });
@@ -376,6 +391,15 @@ export default function SettingsCenterDialog({
                                                     onClick={() => handleSetDefaultTheme(theme)}>
                                                     {theme.isDefault ? 'Predeterminado' : 'Predeterminar'}
                                                 </button>
+                                                {theme.builtIn && (
+                                                    <button type="button" disabled={themeBusy}
+                                                        onClick={() => void runThemeAction(
+                                                            () => themeService.restoreBuiltInTheme(theme.id),
+                                                            'Tema integrado restaurado.'
+                                                        )}>
+                                                        Restaurar original
+                                                    </button>
+                                                )}
                                                 {!theme.builtIn && (
                                                     <>
                                                         <button type="button" disabled={themeBusy} onClick={() => handleEditTheme(theme)}>Editar</button>
