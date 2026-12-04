@@ -278,11 +278,15 @@ export function createThemeService({
                 ? options.newId.trim().toLocaleLowerCase()
                 : '';
             if (!requestedId) {
-                throw new Error('Ya existe un tema con el ID "' + theme.id + '". Asigna un ID nuevo para importarlo sin sobrescribir el existente.');
+                const error = new Error('Ya existe un tema con el ID "' + theme.id + '". Asigna un ID nuevo para importarlo sin sobrescribir el existente.');
+                error.code = 'THEME_ID_CONFLICT';
+                throw error;
             }
             theme = normalizeThemeDefinition({ ...theme, id: requestedId });
             if (themes.has(theme.id)) {
-                throw new Error('El ID nuevo "' + theme.id + '" también está ocupado. Elige otro.');
+                const error = new Error('El ID nuevo "' + theme.id + '" también está ocupado. Elige otro.');
+                error.code = 'THEME_ID_CONFLICT';
+                throw error;
             }
         }
         await writeThemeFile(theme);
