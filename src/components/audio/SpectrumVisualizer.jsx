@@ -138,7 +138,10 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     const currentRef = useRef([]);
     const receivedRef = useRef(false);
     const fallbackMessageRef = useRef('');
-    const themeTokensRef = useRef(themeService.getSnapshot().activeTheme?.tokens || {});
+    const initialTheme = themeService.getSnapshot();
+    const themeTokensRef = useRef(
+        initialTheme.previewTheme?.tokens || initialTheme.activeTheme?.tokens || {}
+    );
 
     const [settings, setSettings] = useState(readSpectrumSettings);
     const [draft, setDraft] = useState(settings);
@@ -158,7 +161,9 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     }, []);
 
     useEffect(() => themeService.subscribe((snapshot) => {
-        themeTokensRef.current = snapshot.activeTheme?.tokens || {};
+        themeTokensRef.current = snapshot.previewTheme?.tokens
+            || snapshot.activeTheme?.tokens
+            || {};
         if (settingsRef.current?.syncThemeColors) redraw();
     }), [redraw]);
 
