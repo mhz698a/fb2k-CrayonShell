@@ -187,8 +187,10 @@ export default function SettingsCenterDialog({
             await action();
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage(message);
+            return true;
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo completar la operación.');
+            return false;
         } finally {
             setThemeBusy(false);
         }
@@ -221,11 +223,11 @@ export default function SettingsCenterDialog({
 
     async function handleSaveThemeEdits() {
         if (!editingThemeDraft) return;
-        await runThemeAction(
+        const saved = await runThemeAction(
             () => themeService.updateThemeDefinition(editingThemeDraft),
             'Tema actualizado: ' + editingThemeDraft.name
         );
-        setEditingThemeDraft(null);
+        if (saved) setEditingThemeDraft(null);
     }
 
     function handleSetDefaultTheme(theme) {
