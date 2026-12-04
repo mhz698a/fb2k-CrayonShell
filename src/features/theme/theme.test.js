@@ -162,6 +162,19 @@ test('migra definiciones JSON v1 y completa los tokens tipados con valores prede
     });
     assert.equal(migratedWhite.tokens.borderSubtle, 'rgba(0, 0, 0, .16)');
     assert.equal(migratedWhite.tokens.waveformColor, 'rgba(70, 80, 90, .78)');
+
+    const legacyBlackTokens = Object.fromEntries(LEGACY_THEME_COLOR_TOKEN_KEYS.map((key) => [
+        key,
+        BUILT_IN_THEMES[2].tokens[key]
+    ]));
+    const migratedBlack = normalizeThemeDefinition({
+        format: THEME_FILE_FORMAT,
+        formatVersion: 1,
+        id: 'custom-black',
+        name: 'Custom Black',
+        tokens: legacyBlackTokens
+    });
+    assert.equal(migratedBlack.tokens.waveformColor, 'rgba(190, 200, 210, .90)');
 });
 
 test('valida los tipos de tokens tipográficos, métricos y de efectos', () => {
