@@ -20,7 +20,7 @@ function comparePriority(left, right) {
 
 /**
  * Resolves a theme using strict specificity:
- * exact track > deepest containing folder > Theme Engine default.
+ * exact track > deepest containing folder > manually preferred theme > Theme Engine default.
  * Priority breaks ties among rules with equal specificity.
  */
 export function resolveThemeAutoPreset(settingsValue, trackPath, options = {}) {

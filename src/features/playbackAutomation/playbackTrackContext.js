@@ -52,7 +52,7 @@ export function shouldPublishPlaybackTrackChange({
 
     const trackChanged = path !== previous;
     const startedFromStopped = previousPlaybackState === 'stopped'
-        && playbackState === 'playing';
+        && (playbackState === 'playing' || playbackState === 'opening');
     return trackChanged || startedFromStopped;
 }
 

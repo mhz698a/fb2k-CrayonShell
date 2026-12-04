@@ -116,6 +116,11 @@ test('only publishes a changed track or a real start from stopped, not pause/res
     }), true);
     assert.equal(shouldPublishPlaybackTrackChange({
         ...base,
+        previousPlaybackState: 'stopped',
+        playbackState: 'opening'
+    }), true);
+    assert.equal(shouldPublishPlaybackTrackChange({
+        ...base,
         currentPath: 'D:\\Music\\Next.flac',
         previousPlaybackState: 'playing',
         playbackState: 'playing'
