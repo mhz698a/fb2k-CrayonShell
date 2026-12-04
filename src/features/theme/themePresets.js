@@ -81,7 +81,7 @@ const NON_COLOR_TOKEN_DEFINITIONS = Object.freeze([
     ['fontSizeXxs', 'length', '8px', 'typography'],
     ['fontSizeXs', 'length', '10px', 'typography'],
     ['fontSizeSm', 'length', '11px', 'typography'],
-    ['fontSizeMd', 'length', '13px', 'typography'],
+    ['fontSizeMd', 'length', '14px', 'typography'],
     ['fontSizeLg', 'length', '15px', 'typography'],
     ['fontSizeXl', 'length', '18px', 'typography'],
     ['fontSizeXxl', 'length', '22px', 'typography'],
@@ -444,6 +444,29 @@ const FONT_FAMILY_PATTERN = /^[\w\s"',-]{1,120}$/;
 const SHADOW_PATTERN = /^(?:none|(?:inset\s+)?-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)?px\s+\d+(?:\.\d+)?px(?:\s+-?\d+(?:\.\d+)?px)?\s+(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.,\s%]+\))(?:,\s*(?:inset\s+)?-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)?px\s+\d+(?:\.\d+)?px(?:\s+-?\d+(?:\.\d+)?px)?\s+(?:#[0-9a-f]{3,8}|rgba?\(\s*[\d.,\s%]+\)))*)$/i;
 const DURATION_PATTERN = /^\d+(?:\.\d+)?(?:ms|s)$/i;
 
+function getMigrationColorDefaults(tokens, id) {
+    if (EXTENDED_COLOR_OVERRIDES[id]) return EXTENDED_COLOR_OVERRIDES[id];
+
+    const background = tokens?.appBackground;
+    if (typeof background !== 'string' || !/^#[0-9a-f]{6}$/i.test(background)) {
+        return DEFAULT_EXTENDED_COLORS;
+    }
+
+    const red = Number.parseInt(background.slice(1, 3), 16) / 255;
+    const green = Number.parseInt(background.slice(3, 5), 16) / 255;
+    const blue = Number.parseInt(background.slice(5, 7), 16) / 255;
+    const linearize = (channel) => channel <= 0.04045
+        ? channel / 12.92
+        : ((channel + 0.055) / 1.055) ** 2.4;
+    const luminance = 0.2126 * linearize(red)
+        + 0.7152 * linearize(green)
+        + 0.0722 * linearize(blue);
+
+    if (luminance >= 0.65) return EXTENDED_COLOR_OVERRIDES.white;
+    if (luminance <= 0.04) return EXTENDED_COLOR_OVERRIDES.black;
+    return DEFAULT_EXTENDED_COLORS;
+}
+
 function isValidTokenValue(definition, value) {
     switch (definition.type) {
         case 'color':
@@ -503,11 +526,14 @@ export function normalizeThemeDefinition(value) {
     }
 
     const tokens = {};
+    const migrationColors = getMigrationColorDefaults(value.tokens, id);
     for (const definition of THEME_TOKEN_DEFINITIONS) {
         const supplied = Object.hasOwn(value.tokens, definition.key);
         const tokenValue = supplied
             ? value.tokens[definition.key]
-            : definition.defaultValue ?? THEME_DEFAULTS[definition.key];
+            : definition.type === 'color'
+                ? migrationColors[definition.key] ?? definition.defaultValue
+                : definition.defaultValue ?? THEME_DEFAULTS[definition.key];
 
         if (tokenValue === null || tokenValue === undefined
             || !isValidTokenValue(definition, tokenValue)) {
