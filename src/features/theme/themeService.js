@@ -90,21 +90,12 @@ export function createThemeService({
         });
     }
 
-    function applyTheme(themeId, options = {}) {
-        const requestedId = typeof themeId === 'string' ? themeId.trim().toLocaleLowerCase() : '';
-        let theme = themes.get(requestedId);
-        if (!theme && options.fallbackToDefault === true) {
-            theme = themes.get('default');
-        }
-        if (!theme) {
-            throw new Error('No existe un tema disponible con el ID "' + requestedId + '".');
-        }
-
+    function applyThemeStyles(theme) {
         for (const [key, property] of Object.entries(CSS_TOKEN_PROPERTIES)) {
             root?.style?.setProperty(property, theme.tokens[key]);
         }
 
-        // Compatibility aliases keep existing component styles and layout variables stable.
+        // Keep aliases while the remaining legacy selectors are migrated.
         root?.style?.setProperty('--bg-principal', theme.tokens.appBackground);
         root?.style?.setProperty('--bg-sidebar', theme.tokens.sidebarBackground);
         root?.style?.setProperty('--texto-color', theme.tokens.textPrimary);
@@ -117,11 +108,40 @@ export function createThemeService({
         root?.style?.setProperty('--text-secondary', theme.tokens.textMuted);
         root?.style?.setProperty('--hover-background', theme.tokens.hoverBackground);
         root?.style?.setProperty('--input-background', theme.tokens.inputBackground);
-        root?.setAttribute?.('data-crayonshell-theme', theme.id);
+    }
 
+    function applyTheme(themeId, options = {}) {
+        const requestedId = typeof themeId === 'string' ? themeId.trim().toLocaleLowerCase() : '';
+        let theme = themes.get(requestedId);
+        if (!theme && options.fallbackToDefault === true) {
+            theme = themes.get('default');
+        }
+        if (!theme) {
+            throw new Error('No existe un tema disponible con el ID "' + requestedId + '".');
+        }
+
+        applyThemeStyles(theme);
+        root?.setAttribute?.('data-crayonshell-theme', theme.id);
+        root?.removeAttribute?.('data-crayonshell-theme-preview');
         activeThemeId = theme.id;
         emit();
         return theme;
+    }
+
+    function previewThemeDefinition(value) {
+        const theme = normalizeThemeDefinition(value);
+        applyThemeStyles(theme);
+        root?.setAttribute?.('data-crayonshell-theme-preview', theme.id);
+        emit();
+        return theme;
+    }
+
+    function cancelThemePreview() {
+        const activeTheme = themes.get(activeThemeId) || themes.get('default');
+        applyThemeStyles(activeTheme);
+        root?.removeAttribute?.('data-crayonshell-theme-preview');
+        emit();
+        return activeTheme;
     }
 
     async function refreshSavedThemes() {
@@ -422,6 +442,8 @@ export function createThemeService({
         initialize,
         refreshSavedThemes,
         applyTheme,
+        previewThemeDefinition,
+        cancelThemePreview,
         saveActiveTheme,
         importThemeDefinition,
         createTheme,
