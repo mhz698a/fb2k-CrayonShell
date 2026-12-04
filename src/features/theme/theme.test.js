@@ -192,6 +192,10 @@ test('restaura el tema activo desde el respaldo local y aplica variables CSS', a
     assert.equal(root.properties.get('--cs-border-subtle'), 'rgba(0, 0, 0, .16)');
     assert.equal(root.properties.get('--cs-waveform-color'), 'rgba(70, 80, 90, .78)');
     assert.equal(root.properties.get('--cs-shadow-lg'), '0px 16px 48px rgba(0, 0, 0, .55)');
+    for (const key of THEME_TOKEN_KEYS) {
+        const cssKey = '--cs-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
+        assert.ok(root.properties.has(cssKey), 'Falta aplicar el token CSS ' + cssKey);
+    }
 });
 
 test('guarda los temas en la carpeta CrayonShell del perfil con escritura atómica', async () => {
