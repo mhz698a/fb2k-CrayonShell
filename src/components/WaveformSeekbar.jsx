@@ -251,7 +251,7 @@ export default function WaveformSeekbar({ onCacheControllerChange, onCacheProgre
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
-        const color = getComputedStyle(canvas).getPropertyValue('--accent-color').trim();
+        const color = getComputedStyle(canvas).getPropertyValue('--cs-accent').trim();
         if (color) accentColorRef.current = color;
     }, []);
 
