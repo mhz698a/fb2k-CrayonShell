@@ -234,11 +234,11 @@ export default function SettingsCenterDialog({
         void runThemeAction(() => themeService.setDefaultTheme(theme.id), 'Tema predeterminado actualizado.');
     }
 
-    async function handleThemeExport() {
+    async function handleThemeExport(themeOverride = null) {
         setThemeBusy(true);
         setThemeMessage('');
         try {
-            const theme = themeService.getSnapshot().activeTheme;
+            const theme = themeOverride || themeService.getSnapshot().activeTheme;
             if (!theme) throw new Error('No hay un tema activo que se pueda exportar.');
             const archive = createThemeArchive(theme);
             const blob = new Blob([archive], { type: 'application/zip' });
@@ -399,6 +399,10 @@ export default function SettingsCenterDialog({
                                                 <button type="button" disabled={themeBusy}
                                                     onClick={() => handleSetDefaultTheme(theme)}>
                                                     {theme.isDefault ? 'Predeterminado' : 'Predeterminar'}
+                                                </button>
+                                                <button type="button" disabled={themeBusy}
+                                                    onClick={() => void handleThemeExport(theme)}>
+                                                    <FaIcon name="download"/> ZIP
                                                 </button>
                                                 {theme.builtIn && (
                                                     <button type="button" disabled={themeBusy}
