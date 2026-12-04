@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
-import { themeService } from '../../features/theme/index.js';
+import { themeService, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
 import { createThemeArchive, readThemeArchive } from '../../features/theme/themeArchive.js';
 
 const SECTIONS = Object.freeze([
@@ -99,6 +99,7 @@ export default function SettingsCenterDialog({
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [themeBusy, setThemeBusy] = useState(false);
     const [themeMessage, setThemeMessage] = useState('');
+    const [editingThemeDraft, setEditingThemeDraft] = useState(null);
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -215,10 +216,16 @@ export default function SettingsCenterDialog({
     }
 
     function handleEditTheme(theme) {
-        const source = JSON.stringify({ ...theme, format: 'crayonshell-theme', formatVersion: 2 }, null, 2);
-        const edited = window.prompt('Edita la definición JSON completa del tema:', source);
-        if (!edited) return;
-        void runThemeAction(() => themeService.updateThemeDefinition(JSON.parse(edited)), 'Tema actualizado.');
+        setEditingThemeDraft({ ...theme, tokens: { ...theme.tokens } });
+    }
+
+    async function handleSaveThemeEdits() {
+        if (!editingThemeDraft) return;
+        await runThemeAction(
+            () => themeService.updateThemeDefinition(editingThemeDraft),
+            'Tema actualizado: ' + editingThemeDraft.name
+        );
+        setEditingThemeDraft(null);
     }
 
     function handleSetDefaultTheme(theme) {
@@ -412,6 +419,51 @@ export default function SettingsCenterDialog({
                                         </article>
                                     ))}
                                 </div>
+
+                                {editingThemeDraft && (
+                                    <section className="settings-center-theme-editor" aria-label="Editor de tema">
+                                        <div className="settings-center-page-heading">
+                                            <div>
+                                                <strong>Editar tema: {editingThemeDraft.id}</strong>
+                                                <span>Los valores se validan contra el esquema tipado de 107 tokens.</span>
+                                            </div>
+                                            <button type="button" onClick={() => setEditingThemeDraft(null)}>Cancelar</button>
+                                        </div>
+                                        <label className="settings-center-theme-edit-field">
+                                            Nombre
+                                            <input value={editingThemeDraft.name} maxLength={64}
+                                                onChange={(event) => setEditingThemeDraft((current) => ({ ...current, name: event.target.value }))} />
+                                        </label>
+                                        <label className="settings-center-theme-edit-field">
+                                            Descripción
+                                            <input value={editingThemeDraft.description || ''} maxLength={180}
+                                                onChange={(event) => setEditingThemeDraft((current) => ({ ...current, description: event.target.value }))} />
+                                        </label>
+                                        <details className="settings-center-theme-token-list">
+                                            <summary>Tokens visuales ({THEME_TOKEN_DEFINITIONS.length})</summary>
+                                            {THEME_TOKEN_DEFINITIONS.map((definition) => (
+                                                <label className="settings-center-theme-token" key={definition.key}>
+                                                    <span>{definition.key}<small>{definition.category} · {definition.type}</small></span>
+                                                    <input value={String(editingThemeDraft.tokens[definition.key] ?? '')}
+                                                        spellCheck={false}
+                                                        onChange={(event) => setEditingThemeDraft((current) => ({
+                                                            ...current,
+                                                            tokens: {
+                                                                ...current.tokens,
+                                                                [definition.key]: definition.type === 'font-weight' || definition.type === 'line-height'
+                                                                    ? Number(event.target.value)
+                                                                    : event.target.value
+                                                            }
+                                                        }))} />
+                                                </label>
+                                            ))}
+                                        </details>
+                                        <button type="button" disabled={themeBusy || !editingThemeDraft.name.trim()}
+                                            onClick={() => void handleSaveThemeEdits()}>
+                                            <FaIcon name="save"/> Guardar cambios
+                                        </button>
+                                    </section>
+                                )}
 
                                 <div className="settings-center-theme-files">
                                     <div>
