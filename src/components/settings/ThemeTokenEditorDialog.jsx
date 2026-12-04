@@ -109,6 +109,7 @@ export default function ThemeTokenEditorDialog({
 }) {
     const [draft, setDraft] = useState(null);
     const [activeCategory, setActiveCategory] = useState('colors');
+    const [activeColorToken, setActiveColorToken] = useState(null);
     const dialogRef = useRef(null);
     const previousFocusRef = useRef(null);
     const onPreviewRef = useRef(onPreview);
@@ -143,6 +144,7 @@ export default function ThemeTokenEditorDialog({
             tokens: { ...theme.tokens }
         });
         setActiveCategory('colors');
+        setActiveColorToken(null);
     }, [open, theme?.id]);
 
     useEffect(() => {
@@ -270,7 +272,10 @@ export default function ThemeTokenEditorDialog({
                                 type="button"
                                 className={activeCategory === category.id ? 'is-active' : ''}
                                 aria-pressed={activeCategory === category.id}
-                                onClick={() => setActiveCategory(category.id)}
+                                onClick={() => {
+                                    setActiveCategory(category.id);
+                                    if (category.id !== 'colors') setActiveColorToken(null);
+                                }}
                             >
                                 {category.label}
                             </button>
@@ -278,6 +283,21 @@ export default function ThemeTokenEditorDialog({
                     </nav>
 
                     <div className="theme-token-editor-list">
+                        {activeColorToken && activeCategory === 'colors' && (
+                            <section className="theme-token-picker-panel" aria-label="Selector de color RGBA">
+                                <div>
+                                    <strong>{activeColorToken}</strong>
+                                    <span>RGBA · {toRgbaText(draft.tokens[activeColorToken])}</span>
+                                </div>
+                                <RgbaColorPicker
+                                    color={toRgbaColor(draft.tokens[activeColorToken])}
+                                    onChange={(color) => updateToken(
+                                        activeColorToken,
+                                        updatePickedColor(color)
+                                    )}
+                                />
+                            </section>
+                        )}
                         {visibleTokens.map((definition) => {
                             const value = draft.tokens[definition.key];
                             const isColor = definition.type === 'color';
@@ -289,31 +309,32 @@ export default function ThemeTokenEditorDialog({
                                     </span>
                                     {isColor ? (
                                         <span className="theme-token-editor-color-control">
-                                            <span
-                                                className="theme-token-color-preview"
-                                                style={{ backgroundColor: value }}
-                                                title="Vista previa del color"
-                                                aria-label={'Vista previa ' + definition.key}
-                                            />
-                                            <div className="theme-token-color-picker-wrap">
-                                                <RgbaColorPicker
-                                                    color={toRgbaColor(value)}
-                                                    onChange={(color) => updateToken(
-                                                        definition.key,
-                                                        updatePickedColor(color)
-                                                    )}
+                                                <span
+                                                    className="theme-token-color-preview"
+                                                    style={{ backgroundColor: value }}
+                                                    title="Vista previa del color"
+                                                    aria-label={'Vista previa ' + definition.key}
                                                 />
-                                            </div>
-                                            <input
-                                                className="theme-token-value theme-token-rgba-value"
-                                                type="text"
-                                                value={toRgbaText(value)}
-                                                spellCheck={false}
-                                                aria-label={'Código RGBA para ' + definition.key}
-                                                placeholder="rgba(0, 0, 0, 1)"
-                                                onChange={(event) => updateToken(definition.key, event.target.value)}
-                                            />
-                                        </span>
+                                                <input
+                                                    className="theme-token-value theme-token-rgba-value"
+                                                    type="text"
+                                                    value={toRgbaText(value)}
+                                                    spellCheck={false}
+                                                    aria-label={'Código RGBA para ' + definition.key}
+                                                    placeholder="rgba(0, 0, 0, 1)"
+                                                    onChange={(event) => updateToken(definition.key, event.target.value)}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    className="theme-token-picker-trigger"
+                                                    aria-expanded={activeColorToken === definition.key}
+                                                    onClick={() => setActiveColorToken((current) => (
+                                                        current === definition.key ? null : definition.key
+                                                    ))}
+                                                >
+                                                    {activeColorToken === definition.key ? 'Cerrar' : 'Editar color'}
+                                                </button>
+                                            </span>
                                     ) : (
                                         <input
                                             className="theme-token-value"
@@ -338,7 +359,9 @@ export default function ThemeTokenEditorDialog({
                     </div>
                 </div>
 
-                {error && <p className="theme-token-editor-error" role="alert">{error}</p>}
+                <div className="theme-token-editor-feedback-slot" aria-live="polite">
+                    {error && <p className="theme-token-editor-error" role="alert">{error}</p>}
+                </div>
 
                 <footer className="theme-token-editor-footer">
                     <button type="button" onClick={onCancel} disabled={busy}>Cancelar</button>
