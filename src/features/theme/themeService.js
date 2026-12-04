@@ -406,14 +406,11 @@ export function createThemeService({
         defaultThemeId = id;
         try {
             storage?.setItem(THEME_DEFAULT_STORAGE_KEY, id);
-            storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({
-                activeThemeId: id
-            }));
         } catch (error) {
             throw new Error('No se pudo guardar el tema predeterminado: '
                 + (error instanceof Error ? error.message : String(error)));
         }
-        applyTheme(id);
+        emit();
         return id;
     }
 
