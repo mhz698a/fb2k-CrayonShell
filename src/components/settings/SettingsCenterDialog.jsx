@@ -178,6 +178,52 @@ export default function SettingsCenterDialog({
         }
     }
 
+    async function runThemeAction(action, message) {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            await action();
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage(message);
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo completar la operación.');
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    function handleCreateTheme() {
+        const name = window.prompt('Nombre del nuevo tema:');
+        if (name?.trim()) void runThemeAction(() => themeService.createTheme(name.trim()), 'Tema creado: ' + name.trim());
+    }
+
+    function handleDuplicateTheme(theme) {
+        const name = window.prompt('Nombre de la copia:', theme.name + ' (copia)');
+        if (name?.trim()) void runThemeAction(() => themeService.duplicateTheme(theme.id, name.trim()), 'Tema duplicado.');
+    }
+
+    function handleRenameTheme(theme) {
+        const name = window.prompt('Nuevo nombre:', theme.name);
+        if (name?.trim() && name.trim() !== theme.name) void runThemeAction(() => themeService.renameTheme(theme.id, name.trim()), 'Tema renombrado.');
+    }
+
+    function handleDeleteTheme(theme) {
+        if (window.confirm('Enviar "' + theme.name + '" a la Papelera de reciclaje?')) {
+            void runThemeAction(() => themeService.deleteTheme(theme.id), 'Tema eliminado.');
+        }
+    }
+
+    function handleEditTheme(theme) {
+        const source = JSON.stringify({ ...theme, format: 'crayonshell-theme', formatVersion: 2 }, null, 2);
+        const edited = window.prompt('Edita la definición JSON completa del tema:', source);
+        if (!edited) return;
+        void runThemeAction(() => themeService.updateThemeDefinition(JSON.parse(edited)), 'Tema actualizado.');
+    }
+
+    function handleSetDefaultTheme(theme) {
+        void runThemeAction(() => themeService.setDefaultTheme(theme.id), 'Tema predeterminado actualizado.');
+    }
+
     async function handleThemeExport() {
         setThemeBusy(true);
         setThemeMessage('');
@@ -306,23 +352,35 @@ export default function SettingsCenterDialog({
                                                 ))}
                                             </div>
                                             <p>{theme.description || theme.id}</p>
-                                            <button
-                                                type="button"
-                                                disabled={themeBusy || theme.active}
-                                                onClick={() => void handleThemeSelection(theme.id)}
-                                            >
-                                                {theme.active ? 'Tema activo' : 'Aplicar tema'}
-                                            </button>
+                                            <div className="settings-center-theme-card-actions">
+                                                <button type="button" disabled={themeBusy || theme.active}
+                                                    onClick={() => void handleThemeSelection(theme.id)}>
+                                                    {theme.active ? 'Tema activo' : 'Aplicar'}
+                                                </button>
+                                                <button type="button" disabled={themeBusy}
+                                                    onClick={() => handleSetDefaultTheme(theme)}>
+                                                    {theme.isDefault ? 'Predeterminado' : 'Predeterminar'}
+                                                </button>
+                                                {!theme.builtIn && (
+                                                    <>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleEditTheme(theme)}>Editar</button>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleRenameTheme(theme)}>Renombrar</button>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleDuplicateTheme(theme)}>Duplicar</button>
+                                                        <button type="button" disabled={themeBusy} className="is-danger" onClick={() => handleDeleteTheme(theme)}>Eliminar</button>
+                                                    </>
+                                                )}
+                                            </div>
                                         </article>
                                     ))}
                                 </div>
 
                                 <div className="settings-center-theme-files">
                                     <div>
-                                        <strong>Archivos de tema</strong>
+                                        <strong>Administración de temas</strong>
                                         <span>%profile%\CrayonShell\themes</span>
                                     </div>
                                     <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy} onClick={handleCreateTheme}><FaIcon name="plus"/> Crear tema</button>
                                         <button
                                             type="button"
                                             disabled={themeBusy}
