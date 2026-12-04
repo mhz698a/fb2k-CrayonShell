@@ -8,6 +8,9 @@ export {
     THEME_FILE_FORMAT,
     THEME_FILE_FORMAT_VERSION,
     THEME_TOKEN_KEYS,
+    THEME_COLOR_TOKEN_KEYS,
+    THEME_TOKEN_DEFINITIONS,
+    LEGACY_THEME_COLOR_TOKEN_KEYS,
     normalizeThemeDefinition,
     serializeThemeDefinition
 } from './themePresets.js';
