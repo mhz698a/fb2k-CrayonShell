@@ -270,7 +270,7 @@ test('importa temas personalizados, recarga su archivo y permite activarlos', as
     await assert.rejects(service.importThemeDefinition({
         ...makeCustomTheme(),
         id: 'white'
-    }), /No se permite reemplazar/);
+    }), /Ya existe un tema/);
 });
 
 test('el proveedor de ajustes persiste solo el ID activo y permite respaldarlo', async () => {
@@ -361,3 +361,31 @@ test('persiste el tema predeterminado de forma independiente y elimina personali
     assert.equal(service.getSnapshot().defaultThemeId, 'default');
     assert.throws(() => service.deleteTheme('default'), /integrados no se pueden eliminar/);
 });
+
+test('rechaza sobrescribir IDs existentes y permite importar con un ID alternativo explícito', async () => {
+    const sdk = createSdk();
+    const service = createThemeService({
+        getSdk: () => sdk,
+        root: createRoot(),
+        storage: createStorage()
+    });
+    await service.initialize();
+    await service.createTheme('Tema original');
+
+    await assert.rejects(
+        service.importThemeDefinition(makeCustomTheme('tema-original')),
+        /ID.*ya existe/
+    );
+    const imported = await service.importThemeDefinition(
+        makeCustomTheme('tema-original'),
+        { newId: 'tema-original-importado' }
+    );
+    assert.equal(imported.id, 'tema-original-importado');
+    assert.ok(service.getSnapshot().themes.some(
+        (theme) => theme.id === 'tema-original'
+    ));
+    assert.ok(service.getSnapshot().themes.some(
+        (theme) => theme.id === 'tema-original-importado'
+    ));
+});
+
