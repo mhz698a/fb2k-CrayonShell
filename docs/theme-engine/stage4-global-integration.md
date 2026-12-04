@@ -10,7 +10,7 @@ La etapa 4 consolida el Theme Engine como la fuente central de estilos de Crayon
 - `themeService.applyTheme` aplica las variables desde el esquema tipado; no mantiene una segunda paleta de alias heredados.
 - Los selectores que usaban los alias `--bg-principal`, `--accent-color`, `--border-color` y equivalentes ahora consumen sus tokens canónicos.
 - Se retiraron las 12 declaraciones/propiedades de compatibilidad únicamente después de migrar las referencias internas de CSS y componentes React.
-- Waveform consulta `--cs-accent`, `--cs-waveform-baseline`, `--cs-waveform-color` y `--cs-waveform-played` para pintar el canvas.
+- Waveform consulta `--cs-accent`, `--cs-waveform-baseline`, `--cs-waveform-color` y `--cs-waveform-played` para pintar el canvas. Spectrum recibe el snapshot de tokens por suscripción y, cuando su opción de sincronización está activada, resuelve la paleta desde `surfaceBackground`, `accentStrong`, `accent` y `accentHover`. Acepta colores hex, `rgb(a)`, `hsl(a)` y `transparent`; los valores inválidos usan la paleta manual configurada.
 
 ## Previsualización en vivo
 
