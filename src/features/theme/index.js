@@ -1,6 +1,7 @@
 import { createThemeService } from './themeService.js';
 
-export { createThemeService, THEME_DIRECTORY } from './themeService.js';
+export { createThemeService, THEME_DIRECTORY, THEME_DEFAULT_STORAGE_KEY } from './themeService.js';
+export { createThemeArchive, readThemeArchive } from './themeArchive.js';
 export {
     BUILT_IN_THEMES,
     BUILT_IN_THEME_IDS,
