@@ -249,7 +249,7 @@ export default function SettingsCenterDialog({
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
-            URL.revokeObjectURL(url);
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
             setThemeMessage('Tema exportado: ' + theme.name + '.zip');
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo exportar el tema.');
