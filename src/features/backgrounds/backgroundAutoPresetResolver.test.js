@@ -15,14 +15,14 @@ test('exact song rule wins and matches CUE subsongs', () => {
     assert.equal(resolveBackgroundImageForTrack(settings, { path: 'C:\\Music\\2026\\Artist\\album.cue', subsong: 3 }).source, 'song');
     assert.equal(resolveBackgroundImageForTrack(settings, { path: 'C:\\Music\\2026\\Artist\\album.cue', subsong: 4 }, { activeThemeId: 'custom' }).source, 'theme');
 });
-test('deepest matching folder precedes parent folders', () => {
+test('only the deepest matching folder is selected, as in DSP and Theme Auto-Presets', () => {
     const resolved = resolveBackgroundImageForTrack(config({ subfolderRules: [
         { id: 'year', path: 'C:\\Music\\2026', image: PARENT },
         { id: 'artist', path: 'C:\\Music\\2026\\Artist', image: FOLDER }
     ] }), TRACK, { activeThemeId: 'custom' });
-    assert.deepEqual(resolved.candidates.map((x) => x.source), ['subfolder', 'subfolder', 'theme', 'default']);
+    assert.deepEqual(resolved.candidates.map((x) => x.source), ['subfolder', 'theme', 'default']);
     assert.equal(resolved.candidates[0].reference, FOLDER);
-    assert.equal(resolved.candidates[1].reference, PARENT);
+    assert.equal(resolved.candidates.some((candidate) => candidate.reference === PARENT), false);
 });
 test('no exact song match falls through to playing folder, theme and default', () => {
     const resolved = resolveBackgroundImageForTrack(config({
