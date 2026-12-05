@@ -375,16 +375,12 @@ function AppContent() {
             throw new Error('El resultado de Spotlight no contiene una identidad nativa válida.');
         }
 
-        // Avoid rebuilding ReFacets when the exact track is already in the
-        // active playlist. The hook resolves the current playlist row by
-        // handle/path/subsong and uses the established selection/playback flow.
-        const activeMatch = await playTrackByIdentity(item);
-        if (!isCurrentRequest()) return { stale: true };
-        if (activeMatch?.found) return { success: true, route: 'active-playlist' };
-
         setContentView('playlist');
 
         if (item.location?.kind === 'yearbook') {
+            // Yearbook results always pass through exact ReFacets selection
+            // and Library Viewer Selection, even if a personal playlist also
+            // happens to contain the same handle.
             setSidebarView('library');
             setSidebarCollapsed(false);
 
@@ -422,8 +418,13 @@ function AppContent() {
             return { success: true, route: 'yearbook', index: located.index };
         }
 
-        // A non-Yearbook result has no valid Year/Subfolder facet. Keep user
-        // playlists untouched and place only this track in the managed helper.
+        // A non-Yearbook result has no valid Year/Subfolder facet. If it is
+        // already present in the active playlist, reuse that real row. Otherwise
+        // use only the managed helper playlist, never a personal playlist.
+        const activeMatch = await playTrackByIdentity(item);
+        if (!isCurrentRequest()) return { stale: true };
+        if (activeMatch?.found) return { success: true, route: 'active-playlist' };
+
         const auxiliary = await spotlightNavigationService.setSpotlightSearchTrack(item, {
             shouldApply: isCurrentRequest
         });
