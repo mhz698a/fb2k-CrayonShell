@@ -1,5 +1,36 @@
 export const SPOTLIGHT_RESULT_WINDOW_SIZE = 80;
 
+/**
+ * Maps horizontal arrows to Spotlight scopes. When the search input owns
+ * focus, only its caret boundaries switch scopes; otherwise the arrows keep
+ * their normal text-editing behavior.
+ */
+export function getSpotlightScopeFromHorizontalArrow(currentScope, key, {
+    isSearchInput = false,
+    selectionStart = 0,
+    selectionEnd = 0,
+    valueLength = 0
+} = {}) {
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null;
+
+    if (isSearchInput) {
+        const start = Number.isFinite(Number(selectionStart))
+            ? Number(selectionStart)
+            : 0;
+        const end = Number.isFinite(Number(selectionEnd))
+            ? Number(selectionEnd)
+            : start;
+        const length = Math.max(0, Number(valueLength) || 0);
+
+        if (start !== end) return null;
+        if (key === 'ArrowLeft' && start !== 0) return null;
+        if (key === 'ArrowRight' && end !== length) return null;
+    }
+
+    const nextScope = key === 'ArrowLeft' ? 'library' : 'playlist';
+    return currentScope === nextScope ? null : nextScope;
+}
+
 export function getNextSpotlightActiveIndex(activeIndex, direction, resultCount) {
     const count = Math.max(0, Math.floor(Number(resultCount) || 0));
     if (count === 0) return 0;
