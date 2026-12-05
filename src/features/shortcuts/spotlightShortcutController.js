@@ -113,10 +113,6 @@ export function createSpotlightShortcutController({
         void activateNativeHotkey();
     }
 
-    function handleWindowBlur() {
-        deactivateNativeHotkey();
-    }
-
     function handleKeydown(event) {
         if (event?.defaultPrevented || event?.altKey || !(event?.ctrlKey || event?.metaKey)) return;
         if (String(event?.key || '').toLocaleLowerCase() !== 'p') return;
@@ -130,7 +126,6 @@ export function createSpotlightShortcutController({
 
         windowRef?.addEventListener?.('keydown', handleKeydown, true);
         windowRef?.addEventListener?.('focus', handleWindowFocus);
-        windowRef?.addEventListener?.('blur', handleWindowBlur);
 
         try {
             sdk = getSdk();
@@ -160,7 +155,6 @@ export function createSpotlightShortcutController({
 
         windowRef?.removeEventListener?.('keydown', handleKeydown, true);
         windowRef?.removeEventListener?.('focus', handleWindowFocus);
-        windowRef?.removeEventListener?.('blur', handleWindowBlur);
 
         while (unsubscribers.length) {
             try {
