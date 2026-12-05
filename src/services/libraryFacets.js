@@ -197,7 +197,7 @@ export async function buildLibraryFacetTree(sdk, options = {}) {
 }
 
 
-function normalizeDirectoryPath(value) {
+export function normalizeDirectoryPath(value) {
     let path = String(value || '');
     if (/^file:\/\//i.test(path)) {
         path = path.replace(/^file:\/\//i, '');
@@ -206,7 +206,16 @@ function normalizeDirectoryPath(value) {
     return path.replace(/\//g, '\\').replace(/[\\]+$/, '').toLocaleLowerCase('en-US');
 }
 
-function getTrackDirectoryPath(track) {
+/** Returns true only for the root itself or a child path separated by a directory boundary. */
+export function isPathWithinRoot(candidatePath, rootPath) {
+    const candidate = normalizeDirectoryPath(candidatePath);
+    const root = normalizeDirectoryPath(rootPath);
+    if (!candidate || !root) return false;
+    return candidate === root || candidate.startsWith(root + '\\');
+}
+
+
+export function getTrackDirectoryPath(track) {
     const path = String(track?.absolutePath || track?.path || '')
         .replace(/\//g, '\\');
     const separator = path.lastIndexOf('\\');
