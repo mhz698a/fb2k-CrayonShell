@@ -58,6 +58,7 @@ export default function SpotlightDialog({
         : null;
     const canAdvanceResults = windowStart + SPOTLIGHT_RESULT_WINDOW_SIZE < sourceResults.length
         || (scope === 'library' && globalState.hasMore);
+    const facetCatalogReady = directoryCatalog?.status === 'ready';
 
     useEffect(() => {
         if (!open) {
@@ -249,6 +250,11 @@ export default function SpotlightDialog({
             return;
         }
         if (!item || activatingGlobal) return;
+        if (!facetCatalogReady) {
+            setActivationError(directoryCatalog?.message
+                || 'Espera a que ReFacets termine de consultar la estructura de carpetas antes de activar este resultado.');
+            return;
+        }
 
         setSelectedGlobalKey(getGlobalSpotlightResultKey(item));
         setActivationError('');
@@ -298,6 +304,11 @@ export default function SpotlightDialog({
 
         if (event.key === 'Enter' && sourceResults.length > 0) {
             event.preventDefault();
+            if (scope === 'library' && !facetCatalogReady) {
+                setActivationError(directoryCatalog?.message
+                    || 'Espera a que ReFacets termine de consultar la estructura de carpetas antes de activar este resultado.');
+                return;
+            }
             const item = sourceResults[Math.max(
                 0,
                 Math.min(sourceResults.length - 1, activeIndex)
@@ -414,6 +425,14 @@ export default function SpotlightDialog({
                         Resolviendo ubicaciones de Yearbook…
                     </div>
                 )}
+                {scope === 'library'
+                    && ['error', 'disabled', 'unavailable'].includes(directoryCatalog?.status)
+                    && query.trim() && (
+                        <div className="spotlight-catalog-status" role="alert">
+                            {directoryCatalog?.message
+                                || 'No se pudo consultar el catálogo de ReFacets; la activación global permanece deshabilitada.'}
+                        </div>
+                    )}
 
                 <div ref={resultsRef} id="SpotlightResults" className="spotlight-results"
                     role="listbox"
@@ -431,7 +450,7 @@ export default function SpotlightDialog({
 
                         return (
                             <button key={key} type="button" role="option"
-                                disabled={activatingGlobal}
+                                disabled={activatingGlobal || (scope === 'library' && !facetCatalogReady)}
                                 aria-selected={isSelected}
                                 data-spotlight-index={index}
                                 className={'spotlight-result'
