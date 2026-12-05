@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
+import { backgroundImageService } from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
@@ -266,6 +267,12 @@ export default function SettingsCenterDialog({
             } else if (action.action === 'delete') {
                 await themeService.deleteTheme(action.theme.id);
                 message = 'Tema eliminado: ' + action.theme.name;
+                try {
+                    await backgroundImageService.removeThemeImage(action.theme.id);
+                } catch (cleanupError) {
+                    message += '. No se pudo limpiar su referencia de fondo: '
+                        + (cleanupError?.message || 'error desconocido');
+                }
             } else if (action.action === 'import') {
                 const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
