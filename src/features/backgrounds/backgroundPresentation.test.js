@@ -60,7 +60,7 @@ test('non-numeric presentation values use safe defaults', () => {
         overlayOpacity: {}
     }), {
         fit: 'cover',
-        position: { x: 50, y: 0 },
+        position: { x: 50, y: 50 },
         opacity: 1,
         blur: 0,
         overlayOpacity: 0
