@@ -7,6 +7,7 @@ import SettingsBackupDialog from './components/settings/SettingsBackupDialog.jsx
 import SettingsCenterDialog from './components/settings/SettingsCenterDialog.jsx';
 import WaveformCacheSettingsDialog from './components/settings/WaveformCacheSettingsDialog.jsx';
 import DspAutoPresetDialog from './components/dspAutoPreset/DspAutoPresetDialog.jsx';
+import ThemeAutoPresetDialog from './components/themeAutoPreset/ThemeAutoPresetDialog.jsx';
 import { useExternalToolsConfig } from './features/activitybar/hooks/useExternalToolsConfig.js';
 import { useActivityBarConfig } from './features/activitybar/hooks/useActivityBarConfig.js';
 import { useActivityBarActions } from './features/activitybar/hooks/useActivityBarActions.js';
@@ -15,7 +16,7 @@ import SpotlightDialog from './components/SpotlightDialog.jsx';
 import PlaylistTable from './components/PlaylistTable.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import PlaybackBar from './components/PlaybackBar.jsx';
-import FoobarMenuBar from './components/FoobarMenuBar.jsx';
+import FoobarMenuBar, { FoobarMenuActions } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
@@ -38,6 +39,8 @@ import {
     MIN_SIDEBAR_WIDTH,
     readPropertiesCollapsed,
     readPropertiesWidth,
+    readMenuPresentationMode,
+    writeMenuPresentationMode,
     readSidebarCollapsed,
     readSidebarView,
     readSidebarWidth
@@ -46,10 +49,12 @@ import { settingsRegistry, diagnosticsRegistry } from './features/settings/index
 import { registerCoreSettingsProviders } from './features/settings/providers/coreSettingsProviders.js';
 import { createStructureService, createStructureDiagnosticsProvider } from './features/structure/index.js';
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
+import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
+import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
 import {
-    startDspAutoActivationController,
-    syncDspAutoPresetTrack
-} from './features/dspAutoPreset/index.js';
+    publishPlaybackTrackChanged,
+    shouldPublishPlaybackTrackChange
+} from './features/playbackAutomation/playbackTrackContext.js';
 
 registerCoreSettingsProviders(settingsRegistry);
 registerThemeSettingsProvider(settingsRegistry, themeService);
@@ -93,6 +98,13 @@ function AppContent() {
     const playlistManagerOpen = !sidebarCollapsed && sidebarView === 'playlists';
     const [propertiesCollapsed, setPropertiesCollapsed] = useState(readPropertiesCollapsed);
     const [propertiesWidth, setPropertiesWidth] = useState(readPropertiesWidth);
+    const [menuPresentationMode, setMenuPresentationMode] = useState(readMenuPresentationMode);
+    // null means the host is still being identified; true/false are resolved modes.
+    const [standaloneHost, setStandaloneHost] = useState(null);
+    const [titlebarMenuTrigger, setTitlebarMenuTrigger] = useState(null);
+    const registerTitlebarMenuTrigger = useCallback((trigger) => {
+        setTitlebarMenuTrigger(() => trigger);
+    }, []);
     const [spotlightOpen, setSpotlightOpen] = useState(false);
     const [contentView, setContentView] = useState('playlist');
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -107,6 +119,7 @@ function AppContent() {
     const [waveformCacheActions, setWaveformCacheActions] = useState(null);
     const [waveformCacheProgress, setWaveformCacheProgress] = useState(null);
     const [dspAutoPresetManagerOpen, setDspAutoPresetManagerOpen] = useState(false);
+    const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const {
         config: activityBarConfig,
@@ -211,7 +224,16 @@ function AppContent() {
         setDspAutoPresetManagerOpen(false);
     }, []);
 
+    const openThemeAutoPresetManager = useCallback(() => {
+        setThemeAutoPresetManagerOpen(true);
+    }, []);
+
+    const closeThemeAutoPresetManager = useCallback(() => {
+        setThemeAutoPresetManagerOpen(false);
+    }, []);
+
     useEffect(() => startDspAutoActivationController(), []);
+    useEffect(() => startThemeAutoPresetController(), []);
 
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
@@ -313,17 +335,25 @@ function AppContent() {
         return () => window.removeEventListener('keydown', handleGlobalShortcut);
     }, []);
 
-    // DSP rules must use the actual native now-playing path. The Facets/Refacets
+    // Both automation systems use the actual now-playing path. The Facets/Refacets
     // row index can temporarily point to a different track while subfolder rows load.
     const playingTrackPath = playbackController.currentTrackPath || '';
+    const previousPlaybackStateRef = useRef(playbackController.playbackState);
+    const previousPlayingTrackPathRef = useRef('');
 
     useEffect(() => {
-        if (
-            playbackController.playbackState !== 'stopped'
-            && playingTrackPath
-            && !isDemoMode
-        ) {
-            void syncDspAutoPresetTrack(playingTrackPath);
+        const previousPlaybackState = previousPlaybackStateRef.current;
+        const previousTrackPath = previousPlayingTrackPathRef.current;
+        previousPlaybackStateRef.current = playbackController.playbackState;
+        previousPlayingTrackPathRef.current = playingTrackPath;
+
+        if (!isDemoMode && shouldPublishPlaybackTrackChange({
+            currentPath: playingTrackPath,
+            previousPath: previousTrackPath,
+            playbackState: playbackController.playbackState,
+            previousPlaybackState
+        })) {
+            publishPlaybackTrackChanged(playingTrackPath, { source: 'playback-controller' });
         }
     }, [playingTrackPath, playbackController.playbackState, isDemoMode]);
 
@@ -508,16 +538,35 @@ function AppContent() {
         setPropertiesWidth(clampPropertiesWidth(DEFAULT_PROPERTIES_WIDTH, width));
     }
 
+    const menuActions = (
+        <FoobarMenuActions
+            contentView={contentView}
+            propertiesVisible={!propertiesCollapsed}
+            onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
+            onExecuteAction={executeActivityBarAction}
+            onOpenSpotlight={openSpotlight}
+        />
+    );
+    const moveMenuActionsToTitlebar = menuPresentationMode === 'contextual' && standaloneHost;
+
     return (
         <div className="app-shell">
             <CustomTitlebar
                 currentTrackPath={playingTrackPath}
                 playbackState={playbackController.playbackState}
+                menuActions={moveMenuActionsToTitlebar ? menuActions : null}
+                onOpenMenu={moveMenuActionsToTitlebar ? titlebarMenuTrigger : null}
+                onStandaloneModeChange={setStandaloneHost}
             />
             <FoobarMenuBar
                 isDemoMode={isDemoMode}
                 contentView={contentView}
                 propertiesVisible={!propertiesCollapsed}
+                presentationMode={menuPresentationMode}
+                showActions={!moveMenuActionsToTitlebar}
+                contextualMenuInTitlebar={moveMenuActionsToTitlebar}
+                hostModeResolved={standaloneHost !== null}
+                onRegisterTitlebarMenuTrigger={registerTitlebarMenuTrigger}
                 onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
                 onExecuteAction={executeActivityBarAction}
                 onOpenSpotlight={openSpotlight}
@@ -552,6 +601,7 @@ function AppContent() {
                     onOpenExternalToolsSettings={openExternalToolsSettings}
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
                     onOpenDspAutoPresetManager={openDspAutoPresetManager}
+                    onOpenThemeAutoPresetManager={openThemeAutoPresetManager}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenYearbook={() => selectSidebarView('yearbook')}
                     onOpenLibrary={() => {
@@ -560,6 +610,14 @@ function AppContent() {
                     }}
                     onOpenSpectrumSettings={openSpectrumSettings}
                     onOpenMultimediaDiagnostics={openDiagnostics}
+                    menuPresentationMode={menuPresentationMode}
+                    onMenuPresentationModeChange={(value) => {
+                        try {
+                            setMenuPresentationMode(writeMenuPresentationMode(value));
+                        } catch (error) {
+                            console.error('[Settings] No se pudo guardar el modo de menú.', error);
+                        }
+                    }}
                 />
 
                 <ExternalToolsDialog
@@ -583,6 +641,12 @@ function AppContent() {
                     currentTrackPath={playingTrackPath}
                     isDemoMode={isDemoMode}
                     onClose={closeDspAutoPresetManager}
+                />
+                <ThemeAutoPresetDialog
+                    open={themeAutoPresetManagerOpen}
+                    currentTrackPath={playingTrackPath}
+                    isDemoMode={isDemoMode}
+                    onClose={closeThemeAutoPresetManager}
                 />
                 <SpotlightDialog
                     open={spotlightOpen}

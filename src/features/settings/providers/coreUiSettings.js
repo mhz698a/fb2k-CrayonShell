@@ -9,6 +9,7 @@ export const SIDEBAR_VIEW_STORAGE_KEY = 'crayonshell.sidebar.view.v1';
 export const REFACETS_HEIGHT_STORAGE_KEY = 'crayonshell.sidebar.refacetsHeight.v1';
 export const PROPERTIES_WIDTH_STORAGE_KEY = 'crayonshell.properties.width.v1';
 export const PROPERTIES_COLLAPSED_STORAGE_KEY = 'crayonshell.properties.collapsed.v1';
+export const MENU_PRESENTATION_STORAGE_KEY = 'crayonshell.menu.presentation.v1';
 
 export const DEFAULT_SIDEBAR_WIDTH = 320;
 export const MIN_SIDEBAR_WIDTH = 240;
@@ -83,7 +84,10 @@ export function normalizeCoreUiSettings(value = {}) {
             collapsed: typeof properties.collapsed === 'boolean'
                 ? properties.collapsed
                 : false
-        }
+        },
+        menuPresentation: source.menuPresentation === 'contextual'
+            ? 'contextual'
+            : 'traditional'
     };
 }
 
@@ -104,7 +108,8 @@ export function readCoreUiSettings(storageOverride) {
         properties: {
             width: readStorageValue(storage, PROPERTIES_WIDTH_STORAGE_KEY),
             collapsed: propertiesCollapsed === null ? false : propertiesCollapsed === 'true'
-        }
+        },
+        menuPresentation: readStorageValue(storage, MENU_PRESENTATION_STORAGE_KEY)
     });
 }
 
@@ -117,7 +122,19 @@ export function writeCoreUiSettings(value, storageOverride) {
     storage.setItem(REFACETS_HEIGHT_STORAGE_KEY, String(settings.refacets.height));
     storage.setItem(PROPERTIES_WIDTH_STORAGE_KEY, String(settings.properties.width));
     storage.setItem(PROPERTIES_COLLAPSED_STORAGE_KEY, String(settings.properties.collapsed));
+    storage.setItem(MENU_PRESENTATION_STORAGE_KEY, settings.menuPresentation);
     return settings;
+}
+
+export function readMenuPresentationMode(storage) {
+    return readCoreUiSettings(storage).menuPresentation;
+}
+
+export function writeMenuPresentationMode(value, storageOverride) {
+    const storage = requireSettingsStorage(storageOverride);
+    const mode = value === 'contextual' ? 'contextual' : 'traditional';
+    storage.setItem(MENU_PRESENTATION_STORAGE_KEY, mode);
+    return mode;
 }
 
 export function readSidebarWidth(storage) {

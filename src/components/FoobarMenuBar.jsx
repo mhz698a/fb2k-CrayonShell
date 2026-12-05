@@ -120,34 +120,116 @@ function MenuEntries({
     });
 }
 
-export default function FoobarMenuBar({
-    isDemoMode = false,
+export function FoobarMenuActions({
     contentView = 'playlist',
     propertiesVisible = false,
     onToggleProperties,
     onExecuteAction,
     onOpenSpotlight
 }) {
+    return (
+        <div className="foobar-menubar-actions" role="toolbar" aria-label="Acciones de CrayonShell">
+            <button id="PlaylistSpotlight" type="button"
+                className="foobar-menubar-action"
+                aria-label="Buscar en la playlist actual (Ctrl+P)"
+                title="Buscar en la playlist actual (Ctrl+P)"
+                onClick={onOpenSpotlight}>
+                <i className="fa fa-search" aria-hidden="true" />
+            </button>
+            <button id="MediaViewToggle" type="button"
+                className="foobar-menubar-action"
+                aria-label={contentView === 'playlist' ? 'Mostrar visor de video' : 'Mostrar playlist'}
+                aria-pressed={contentView === 'video'}
+                title={contentView === 'playlist' ? 'Mostrar visor de video' : 'Mostrar playlist'}
+                onClick={() => onExecuteAction?.('ui.toggleContentView')}>
+                <i className={'fa ' + (contentView === 'playlist' ? 'fa-film' : 'fa-list')} aria-hidden="true" />
+            </button>
+            <button id="PlaylistRefresh" type="button"
+                className="foobar-menubar-action"
+                aria-label="Actualizar playlist"
+                title="Actualizar playlist"
+                onClick={() => onExecuteAction?.('playlist.refresh')}>
+                <i className="fa fa-refresh" aria-hidden="true" />
+            </button>
+            <button id="PropertiesToggle" type="button"
+                className={'foobar-menubar-action' + (propertiesVisible ? ' is-active' : '')}
+                aria-label={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
+                aria-pressed={propertiesVisible}
+                title={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
+                onClick={onToggleProperties}>
+                <i className="fa fa-info-circle" aria-hidden="true" />
+            </button>
+            <button id="MediaDiagnostics" type="button"
+                className="foobar-menubar-action"
+                aria-label="Abrir diagnóstico multimedia"
+                title="Abrir diagnóstico multimedia"
+                onClick={() => onExecuteAction?.('diagnostics.open')}>
+                <i className="fa fa-stethoscope" aria-hidden="true" />
+            </button>
+        </div>
+    );
+}
+
+export default function FoobarMenuBar({
+    isDemoMode = false,
+    contentView = 'playlist',
+    propertiesVisible = false,
+    presentationMode = 'traditional',
+    showActions = true,
+    contextualMenuInTitlebar = false,
+    hostModeResolved = false,
+    onRegisterTitlebarMenuTrigger,
+    onToggleProperties,
+    onExecuteAction,
+    onOpenSpotlight
+}) {
     const menuBarRef = useRef(null);
     const rootMenuRef = useRef(null);
+    const compactMenuButtonRef = useRef(null);
     const sdkRef = useRef(null);
     const loadRevisionRef = useRef(0);
     const executingRef = useRef(false);
     const [items, setItems] = useState([]);
     const [activeRoot, setActiveRoot] = useState(null);
+    const [compactMenuOpen, setCompactMenuOpen] = useState(false);
     const [rootMenuPosition, setRootMenuPosition] = useState(null);
     const [openSubmenus, setOpenSubmenus] = useState([]);
     const [submenuPositions, setSubmenuPositions] = useState({});
     const [loading, setLoading] = useState(!isDemoMode);
     const [executing, setExecuting] = useState(false);
     const [error, setError] = useState('');
+    const compactMenuOpenRef = useRef(compactMenuOpen);
+    const loadingRef = useRef(loading);
+    const menuItemCountRef = useRef(items.length);
+    compactMenuOpenRef.current = compactMenuOpen;
+    loadingRef.current = loading;
+    menuItemCountRef.current = items.length;
 
     const closeMenus = useCallback(() => {
         setActiveRoot(null);
+        setCompactMenuOpen(false);
         setRootMenuPosition(null);
         setOpenSubmenus([]);
         setSubmenuPositions({});
     }, []);
+
+    const toggleCompactMenu = useCallback((button) => {
+        if (executingRef.current || loadingRef.current || menuItemCountRef.current === 0) return;
+        const anchor = button || compactMenuButtonRef.current;
+        if (!anchor) return;
+        compactMenuButtonRef.current = anchor;
+
+        if (compactMenuOpenRef.current) {
+            closeMenus();
+            return;
+        }
+
+        setActiveRoot(null);
+        setOpenSubmenus([]);
+        setSubmenuPositions({});
+        setRootMenuPosition(getRootMenuPosition(anchor));
+        setCompactMenuOpen(true);
+    }, [closeMenus]);
 
     const loadMainMenu = useCallback(async () => {
         if (isDemoMode) {
@@ -189,21 +271,34 @@ export default function FoobarMenuBar({
     }, [loadMainMenu]);
 
     useEffect(() => {
-        if (activeRoot !== null) {
+        const shouldRegister = contextualMenuInTitlebar
+            && presentationMode === 'contextual'
+            && !isDemoMode
+            && !loading
+            && items.length > 0;
+        onRegisterTitlebarMenuTrigger?.(shouldRegister ? toggleCompactMenu : null);
+        return () => onRegisterTitlebarMenuTrigger?.(null);
+    }, [contextualMenuInTitlebar, isDemoMode, items.length, loading,
+        onRegisterTitlebarMenuTrigger, presentationMode, toggleCompactMenu]);
+
+    useEffect(() => {
+        if (activeRoot !== null || compactMenuOpen) {
             rootMenuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus();
         }
-    }, [activeRoot]);
+    }, [activeRoot, compactMenuOpen]);
 
     useEffect(() => {
         const handlePointerDown = (event) => {
             if (menuBarRef.current?.contains(event.target)) return;
             if (event.target?.closest?.('[data-foobar-menu-popup="true"]')) return;
+            if (event.target?.closest?.('[data-foobar-menu-trigger="true"]')) return;
             closeMenus();
         };
         const handleKeyDown = (event) => {
-            if (event.key === 'Escape' && activeRoot !== null) {
+            if (event.key === 'Escape' && (activeRoot !== null || compactMenuOpen)) {
                 event.preventDefault();
                 closeMenus();
+                compactMenuButtonRef.current?.focus();
             }
         };
 
@@ -213,7 +308,7 @@ export default function FoobarMenuBar({
             document.removeEventListener('pointerdown', handlePointerDown);
             document.removeEventListener('keydown', handleKeyDown);
         };
-    }, [activeRoot, closeMenus]);
+    }, [activeRoot, compactMenuOpen, closeMenus]);
 
     const openSubmenu = useCallback((path, button) => {
         if (!button) return;
@@ -351,13 +446,35 @@ export default function FoobarMenuBar({
     const activeChildren = Array.isArray(activeNode?.children) ? activeNode.children : [];
 
     return (
-        <nav ref={menuBarRef} className="foobar-menubar" aria-label="Menú principal de foobar2000">
+        <nav ref={menuBarRef}
+            className={'foobar-menubar'
+                + (contextualMenuInTitlebar && presentationMode === 'contextual' && !isDemoMode
+                && !loading && items.length > 0
+                    ? ' is-titlebar-contextual'
+                    : '')}
+            aria-label="Menú principal de foobar2000">
             {isDemoMode ? (
                 <span className="foobar-menubar-note">Menú principal disponible en foobar2000</span>
             ) : (
                 <>
-                    <div className="foobar-menubar-items">
-                        {items.map((node, index) => {
+                    <div className={'foobar-menubar-items'
+                        + (presentationMode === 'contextual' ? ' is-contextual' : '')}>
+                        {presentationMode === 'contextual' ? (
+                            contextualMenuInTitlebar || !hostModeResolved ? null : (
+                                <button ref={compactMenuButtonRef} type="button"
+                                    className={'foobar-menubar-context-trigger' + (compactMenuOpen ? ' is-open' : '')}
+                                    aria-haspopup="menu"
+                                    aria-expanded={compactMenuOpen}
+                                    aria-label="Abrir menú principal de foobar2000"
+                                    data-foobar-menu-trigger="true"
+                                    disabled={executing || loading || items.length === 0}
+                                    onClick={(event) => toggleCompactMenu(event.currentTarget)}>
+                                    <i className="fa fa-bars" aria-hidden="true" />
+                                    <span>Menú</span>
+                                    <i className="fa fa-angle-down" aria-hidden="true" />
+                                </button>
+                            )
+                        ) : items.map((node, index) => {
                             if (!node || node.hidden === true || node.type === 'separator') return null;
                             const rootId = String(index);
                             const hasSubmenu = node.type === 'submenu'
@@ -387,46 +504,35 @@ export default function FoobarMenuBar({
                     <div className="foobar-menubar-feedback" aria-live="polite">
                         {loading ? 'Cargando menús…' : error ? 'Menú no disponible' : ''}
                     </div>
-                    <div className="foobar-menubar-actions" role="toolbar" aria-label="Acciones de CrayonShell">
-                        <button id="PlaylistSpotlight" type="button"
-                            className="foobar-menubar-action"
-                            aria-label="Buscar en la playlist actual (Ctrl+P)"
-                            title="Buscar en la playlist actual (Ctrl+P)"
-                            onClick={onOpenSpotlight}>
-                            <i className="fa fa-search" aria-hidden="true" />
-                        </button>
-                        <button id="MediaViewToggle" type="button"
-                            className="foobar-menubar-action"
-                            aria-label={contentView === 'playlist' ? 'Mostrar visor de video' : 'Mostrar playlist'}
-                            aria-pressed={contentView === 'video'}
-                            title={contentView === 'playlist' ? 'Mostrar visor de video' : 'Mostrar playlist'}
-                            onClick={() => onExecuteAction?.('ui.toggleContentView')}>
-                            <i className={'fa ' + (contentView === 'playlist' ? 'fa-film' : 'fa-list')} aria-hidden="true" />
-                        </button>
-                        <button id="PlaylistRefresh" type="button"
-                            className="foobar-menubar-action"
-                            aria-label="Actualizar playlist"
-                            title="Actualizar playlist"
-                            onClick={() => onExecuteAction?.('playlist.refresh')}>
-                            <i className="fa fa-refresh" aria-hidden="true" />
-                        </button>
-                        <button id="PropertiesToggle" type="button"
-                            className={'foobar-menubar-action' + (propertiesVisible ? ' is-active' : '')}
-                            aria-label={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
-                            aria-pressed={propertiesVisible}
-                            title={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
-                            onClick={onToggleProperties}>
-                            <i className="fa fa-info-circle" aria-hidden="true" />
-                        </button>
-                        <button id="MediaDiagnostics" type="button"
-                            className="foobar-menubar-action"
-                            aria-label="Abrir diagnóstico multimedia"
-                            title="Abrir diagnóstico multimedia"
-                            onClick={() => onExecuteAction?.('diagnostics.open')}>
-                            <i className="fa fa-stethoscope" aria-hidden="true" />
-                        </button>
-                    </div>
+                    {showActions && <FoobarMenuActions
+                        contentView={contentView}
+                        propertiesVisible={propertiesVisible}
+                        onToggleProperties={onToggleProperties}
+                        onExecuteAction={onExecuteAction}
+                        onOpenSpotlight={onOpenSpotlight}
+                    />}
                     {error && <span className="sr-only" role="status">{error}</span>}
+                    {compactMenuOpen && rootMenuPosition && createPortal(
+                        <div ref={rootMenuRef}
+                            className="foobar-menubar-dropdown foobar-menubar-context-dropdown"
+                            role="menu"
+                            aria-label="Menú principal de foobar2000"
+                            data-foobar-menu-popup="true"
+                            style={{ left: rootMenuPosition.left, top: rootMenuPosition.top }}
+                            onKeyDown={handleMenuKeyDown}>
+                            <MenuEntries
+                                nodes={items}
+                                pathPrefix="contextual-root"
+                                openSubmenus={openSubmenus}
+                                submenuPositions={submenuPositions}
+                                onOpenSubmenu={openSubmenu}
+                                onRunCommand={runCommand}
+                                onMenuKeyDown={handleMenuKeyDown}
+                                executing={executing}
+                            />
+                        </div>,
+                        document.body
+                    )}
                     {activeNode && rootMenuPosition && createPortal(
                         <div ref={rootMenuRef}
                             className="foobar-menubar-dropdown"
@@ -450,7 +556,7 @@ export default function FoobarMenuBar({
                     )}
                 </>
             )}
-            {isDemoMode && (
+            {isDemoMode && showActions && (
                 <div className="foobar-menubar-actions" role="toolbar" aria-label="Acciones de CrayonShell">
                     <button id="PlaylistSpotlight" type="button"
                         className="foobar-menubar-action"

@@ -179,6 +179,44 @@ test('requires explicit confirmation before importing machine-dependent External
     assert.equal(imported.recycleBinPath, 'E:\\SourceRecycle');
 });
 
+
+test('exports and restores compact contextual menu and global Spectrum theme synchronization preferences', async () => {
+    const sourceStorage = createMemoryStorage({
+        'crayonshell.menu.presentation.v1': 'contextual',
+        'crayonshell.spectrum.settings.v1': JSON.stringify({
+            syncThemeColors: false,
+            backgroundColor: '#112233',
+            barColorStart: '#223344',
+            barColorMid: '#334455',
+            barColorEnd: '#445566'
+        })
+    });
+    const sourceRegistry = createSettingsRegistry();
+    registerCoreSettingsProviders(sourceRegistry, sourceStorage);
+    const backup = createSettingsBackup(sourceRegistry);
+
+    assert.equal(backup.providers['core.ui'].settings.menuPresentation, 'contextual');
+    assert.equal(backup.providers.spectrum.settings.syncThemeColors, false);
+
+    const destinationStorage = createMemoryStorage({
+        'crayonshell.menu.presentation.v1': 'traditional',
+        'crayonshell.spectrum.settings.v1': JSON.stringify({ syncThemeColors: true })
+    });
+    const destinationRegistry = createSettingsRegistry();
+    registerCoreSettingsProviders(destinationRegistry, destinationStorage);
+
+    const result = await applySettingsBackup(destinationRegistry, backup);
+
+    assert.equal(result.success, true);
+    assert.ok(result.importedProviderIds.includes('core.ui'));
+    assert.ok(result.importedProviderIds.includes('spectrum'));
+    assert.equal(destinationStorage.getItem('crayonshell.menu.presentation.v1'), 'contextual');
+    assert.equal(
+        JSON.parse(destinationStorage.getItem('crayonshell.spectrum.settings.v1')).syncThemeColors,
+        false
+    );
+});
+
 test('migrates older provider data through its registered migration function', () => {
     const registry = createSettingsRegistry();
     registry.register({

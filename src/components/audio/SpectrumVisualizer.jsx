@@ -138,7 +138,10 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     const currentRef = useRef([]);
     const receivedRef = useRef(false);
     const fallbackMessageRef = useRef('');
-    const themeTokensRef = useRef(themeService.getSnapshot().activeTheme?.tokens || {});
+    const initialTheme = themeService.getSnapshot();
+    const themeTokensRef = useRef(
+        initialTheme.previewTheme?.tokens || initialTheme.activeTheme?.tokens || {}
+    );
 
     const [settings, setSettings] = useState(readSpectrumSettings);
     const [draft, setDraft] = useState(settings);
@@ -158,7 +161,9 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     }, []);
 
     useEffect(() => themeService.subscribe((snapshot) => {
-        themeTokensRef.current = snapshot.activeTheme?.tokens || {};
+        themeTokensRef.current = snapshot.previewTheme?.tokens
+            || snapshot.activeTheme?.tokens
+            || {};
         if (settingsRef.current?.syncThemeColors) redraw();
     }), [redraw]);
 
@@ -520,7 +525,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                                 />
                                 <span>
                                     Sincronizar colores con el tema global de CrayonShell
-                                    <small>Usa el fondo y los colores de acento del tema activo. Puedes desactivarlo para personalizar Spectrum.</small>
+                                    <small>Usa los cuatro tokens Spectrum del tema activo. Desactívalo para conservar los colores independientes de Spectrum.</small>
                                 </span>
                             </label>
                             <label className="spectrum-field spectrum-color-field">

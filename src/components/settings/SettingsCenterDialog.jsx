@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
-import { themeService } from '../../features/theme/index.js';
+import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
+import { readThemeArchive } from '../../features/theme/themeArchive.js';
+import ThemeActionDialog from './ThemeActionDialog.jsx';
+import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
 
 const SECTIONS = Object.freeze([
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
@@ -37,18 +40,23 @@ const MODULE_ACTIONS = Object.freeze({
     'dsp.auto-preset': {
         label: 'Configurar',
         callback: 'onOpenDspAutoPresetManager'
+    },
+    'theme.auto-preset': {
+        label: 'Administrar',
+        callback: 'onOpenThemeAutoPresetManager'
     }
 });
 
 const MODULE_HINTS = Object.freeze({
-    'core.ui': 'Se ajusta desde los divisores y controles de visibilidad de la interfaz.',
+    'core.ui': 'Incluye el estado del Sidebar, propiedades, ReFacets y el modo de menú tradicional/contextual compacto.',
     activitybar: 'Accesos directos, acciones disponibles, orden e iconos.',
     'external-tools': 'Ejecutables, scripts, raíces de trabajo y ubicación de Structure.',
     'yearbook.explorer': 'Estado de expansión del explorador y su raíz de trabajo.',
     refacets: 'Presentación, selección de filtros y proporción del panel.',
-    spectrum: 'Visualizador de audio, sensibilidad, FFT y presentación.',
+    spectrum: 'Visualizador de audio, sensibilidad, FFT, colores manuales y sincronización con el tema global.',
     'waveform.cache': 'Presupuesto de almacenamiento y mantenimiento de cachés.',
-    'dsp.auto-preset': 'Preset predeterminado y reglas automáticas por carpeta o canción.'
+    'dsp.auto-preset': 'Preset predeterminado y reglas automáticas por carpeta o canción.',
+    'theme.auto-preset': 'Tema predeterminado y reglas automáticas de apariencia por carpeta o canción.'
 });
 
 function FaIcon({ name }) {
@@ -83,11 +91,14 @@ export default function SettingsCenterDialog({
     onOpenExternalToolsSettings,
     onOpenWaveformCacheSettings,
     onOpenDspAutoPresetManager,
+    onOpenThemeAutoPresetManager,
     onOpenSettingsBackup,
     onOpenYearbook,
     onOpenLibrary,
     onOpenSpectrumSettings,
-    onOpenMultimediaDiagnostics
+    onOpenMultimediaDiagnostics,
+    menuPresentationMode = 'traditional',
+    onMenuPresentationModeChange
 }) {
     const dialogRef = useRef(null);
     const [section, setSection] = useState(initialSection);
@@ -98,6 +109,10 @@ export default function SettingsCenterDialog({
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [themeBusy, setThemeBusy] = useState(false);
     const [themeMessage, setThemeMessage] = useState('');
+    const [editingTheme, setEditingTheme] = useState(null);
+    const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
+    const [themeActionDialog, setThemeActionDialog] = useState(null);
+    const [pendingThemeImport, setPendingThemeImport] = useState(null);
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -178,14 +193,164 @@ export default function SettingsCenterDialog({
         }
     }
 
-    async function handleThemeExport() {
+    async function runThemeAction(action, message) {
         setThemeBusy(true);
         setThemeMessage('');
         try {
-            const result = await themeService.saveActiveTheme();
-            setThemeMessage('Tema guardado en ' + result.path);
+            await action();
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage(message);
+            return true;
         } catch (error) {
-            setThemeMessage(error?.message || 'No se pudo guardar el tema.');
+            setThemeMessage(error?.message || 'No se pudo completar la operación.');
+            return false;
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    function handleCreateTheme() {
+        setThemeActionDialog({
+            action: 'create', mode: 'input', title: 'Crear tema',
+            description: 'Se creará una copia del tema activo para personalizarla.',
+            label: 'Nombre del tema', value: '', confirmLabel: 'Crear'
+        });
+        setThemeMessage('');
+    }
+
+    function handleDuplicateTheme(theme) {
+        setThemeActionDialog({
+            action: 'duplicate', theme, mode: 'input', title: 'Duplicar tema',
+            description: 'La copia tendrá un identificador propio y no modificará el tema de origen.',
+            label: 'Nombre de la copia', value: theme.name + ' (copia)', confirmLabel: 'Duplicar'
+        });
+        setThemeMessage('');
+    }
+
+    function handleRenameTheme(theme) {
+        setThemeActionDialog({
+            action: 'rename', theme, mode: 'input', title: 'Renombrar tema',
+            description: 'El identificador y el archivo del tema permanecerán sin cambios.',
+            label: 'Nuevo nombre', value: theme.name, confirmLabel: 'Guardar'
+        });
+        setThemeMessage('');
+    }
+
+    function handleDeleteTheme(theme) {
+        setThemeActionDialog({
+            action: 'delete', theme, mode: 'confirm', title: 'Eliminar tema',
+            description: 'El tema "' + theme.name + '" se enviará a la Papelera de reciclaje. Esta acción no afecta a los temas integrados.',
+            confirmLabel: 'Enviar a la Papelera', danger: true
+        });
+        setThemeMessage('');
+    }
+
+    async function handleConfirmThemeAction(value) {
+        const action = themeActionDialog;
+        if (!action) return;
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            let message = '';
+            if (action.action === 'create') {
+                const theme = await themeService.createTheme(value);
+                message = 'Tema creado: ' + theme.name;
+            } else if (action.action === 'duplicate') {
+                const theme = await themeService.duplicateTheme(action.theme.id, value);
+                message = 'Tema duplicado: ' + theme.name;
+            } else if (action.action === 'rename') {
+                const theme = await themeService.renameTheme(action.theme.id, value);
+                message = 'Tema renombrado: ' + theme.name;
+            } else if (action.action === 'delete') {
+                await themeService.deleteTheme(action.theme.id);
+                message = 'Tema eliminado: ' + action.theme.name;
+            } else if (action.action === 'import') {
+                const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
+                await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+                message = 'Tema importado y activado: ' + imported.name;
+            }
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage(message);
+            setThemeActionDialog(null);
+            setPendingThemeImport(null);
+        } catch (error) {
+            setThemeActionDialog((current) => current
+                ? { ...current, error: error?.message || 'No se pudo completar la operación.' }
+                : current);
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    function handleCancelThemeAction() {
+        if (themeBusy) return;
+        setThemeActionDialog(null);
+        setPendingThemeImport(null);
+    }
+
+    function handleEditTheme(theme) {
+        setThemeMessage('');
+        setEditingTheme({ ...theme, tokens: { ...theme.tokens } });
+    }
+
+    async function handleSaveThemeEdits(draft) {
+        const saved = await runThemeAction(
+            () => themeService.updateThemeDefinition(draft),
+            'Tema actualizado: ' + draft.name
+        );
+        if (saved) {
+            themeService.cancelThemePreview();
+            setEditingTheme(null);
+        }
+    }
+
+    async function handleSaveThemeMetadata(draft) {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            const saved = await themeService.updateThemeDefinition(draft);
+            themeService.previewThemeDefinition(saved);
+            setThemeSnapshot(themeService.getSnapshot());
+            setEditingTheme({ ...saved, tokens: { ...saved.tokens } });
+            return saved;
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo guardar la información del tema.');
+            throw error;
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    function handleCancelThemeEditor() {
+        themeService.cancelThemePreview();
+        setEditingTheme(null);
+        setThemeMessage('');
+    }
+
+    function handleSetDefaultTheme(theme) {
+        void runThemeAction(() => themeService.setDefaultTheme(theme.id), 'Tema predeterminado actualizado.');
+    }
+
+    async function handleThemeExport(themeOverride = null) {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            const theme = themeOverride || themeService.getSnapshot().activeTheme;
+            if (!theme) throw new Error('No hay un tema activo que se pueda exportar.');
+            const json = serializeThemeDefinition(theme);
+            const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+            const filename = `CrayonShell-Theme-${theme.id}.json`;
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setThemeMessage('Tema exportado: ' + filename);
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
             setThemeBusy(false);
         }
@@ -202,11 +367,29 @@ export default function SettingsCenterDialog({
             if (file.size > 256 * 1024) {
                 throw new Error('El archivo de tema supera el límite de 256 KB.');
             }
-            const definition = JSON.parse(await file.text());
-            const imported = await themeService.importThemeDefinition(definition);
-            await settingsService.applySettings('theme.active', {
-                activeThemeId: imported.id
-            });
+            const isZip = file.name.toLocaleLowerCase().endsWith('.zip');
+            const definition = isZip
+                ? await readThemeArchive(await file.arrayBuffer())
+                : JSON.parse(await file.text());
+            let imported;
+            try {
+                imported = await themeService.importThemeDefinition(definition);
+            } catch (error) {
+                if (error?.code !== 'THEME_ID_CONFLICT') throw error;
+                const suggestedId = (String(definition.id || 'tema-importado')
+                    .toLocaleLowerCase()
+                    .replace(/[^a-z0-9_-]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 31) || 'tema') + '-importado';
+                setPendingThemeImport(definition);
+                setThemeActionDialog({
+                    action: 'import', mode: 'input', title: 'Identificador de tema duplicado',
+                    description: 'Ya existe un tema con ese identificador. Asigna uno nuevo para importar sin sobrescribir el existente.',
+                    label: 'Nuevo identificador', value: suggestedId, maxLength: 40, confirmLabel: 'Importar'
+                });
+                return;
+            }
+            await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage('Tema importado y activado: ' + imported.name);
         } catch (error) {
@@ -220,9 +403,11 @@ export default function SettingsCenterDialog({
     const diagnostics = diagnosticsSnapshot?.providers || [];
 
     return (
+        <>
         <dialog
             ref={dialogRef}
-            className="activitybar-manager-dialog settings-center-dialog"
+            className={'activitybar-manager-dialog settings-center-dialog'
+                + (themeColorPickerOpen ? ' is-theme-color-picker-suspended' : '')}
             aria-labelledby="SettingsCenterTitle"
             onCancel={(event) => {
                 event.preventDefault();
@@ -281,6 +466,23 @@ export default function SettingsCenterDialog({
                                     </span>
                                 </div>
 
+                                <label className="settings-center-menu-presentation">
+                                    <input
+                                        type="checkbox"
+                                        checked={menuPresentationMode === 'contextual'}
+                                        onChange={(event) => onMenuPresentationModeChange?.(
+                                            event.target.checked ? 'contextual' : 'traditional'
+                                        )}
+                                    />
+                                    <span>
+                                        <strong>Usar menú contextual compacto</strong>
+                                        <small>
+                                            Agrupa los menús principales en un desplegable. En Standalone,
+                                            las acciones rápidas se colocan a la izquierda de los controles de ventana.
+                                        </small>
+                                    </span>
+                                </label>
+
                                 <div className="settings-center-theme-grid">
                                     {themeSnapshot.themes.map((theme) => (
                                         <article
@@ -306,44 +508,81 @@ export default function SettingsCenterDialog({
                                                 ))}
                                             </div>
                                             <p>{theme.description || theme.id}</p>
-                                            <button
-                                                type="button"
-                                                disabled={themeBusy || theme.active}
-                                                onClick={() => void handleThemeSelection(theme.id)}
-                                            >
-                                                {theme.active ? 'Tema activo' : 'Aplicar tema'}
-                                            </button>
+                                            <div className="settings-center-theme-card-actions">
+                                                <button type="button" disabled={themeBusy || theme.active}
+                                                    onClick={() => void handleThemeSelection(theme.id)}>
+                                                    {theme.active ? 'Tema activo' : 'Aplicar'}
+                                                </button>
+                                                <button type="button" disabled={themeBusy}
+                                                    onClick={() => handleSetDefaultTheme(theme)}>
+                                                    {theme.isDefault ? 'Predeterminado' : 'Predeterminar'}
+                                                </button>
+                                                <button type="button" disabled={themeBusy}
+                                                    onClick={() => void handleThemeExport(theme)}>
+                                                    <FaIcon name="download"/> JSON
+                                                </button>
+                                                {theme.builtIn && (
+                                                    <button type="button" disabled={themeBusy}
+                                                        onClick={() => void runThemeAction(
+                                                            () => themeService.restoreBuiltInTheme(theme.id),
+                                                            'Tema integrado restaurado.'
+                                                        )}>
+                                                        Restaurar original
+                                                    </button>
+                                                )}
+                                                {!theme.builtIn && (
+                                                    <>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleEditTheme(theme)}>Editar</button>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleRenameTheme(theme)}>Renombrar</button>
+                                                        <button type="button" disabled={themeBusy} onClick={() => handleDuplicateTheme(theme)}>Duplicar</button>
+                                                        <button type="button" disabled={themeBusy} className="is-danger" onClick={() => handleDeleteTheme(theme)}>Eliminar</button>
+                                                    </>
+                                                )}
+                                            </div>
                                         </article>
                                     ))}
                                 </div>
 
                                 <div className="settings-center-theme-files">
                                     <div>
-                                        <strong>Archivos de tema</strong>
+                                        <strong>Administración de temas</strong>
                                         <span>%profile%\CrayonShell\themes</span>
                                     </div>
                                     <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy} onClick={handleCreateTheme}><FaIcon name="plus"/> Crear tema</button>
                                         <button
                                             type="button"
                                             disabled={themeBusy}
                                             onClick={() => void handleThemeExport()}
                                         >
-                                            <FaIcon name="save"/> Guardar tema activo
+                                            <FaIcon name="download"/> Exportar tema activo (.json)
                                         </button>
                                         <button
                                             type="button"
                                             disabled={themeBusy}
                                             onClick={() => themeImportRef.current?.click()}
                                         >
-                                            <FaIcon name="upload"/> Importar JSON
+                                            <FaIcon name="upload"/> Importar JSON o ZIP anterior
                                         </button>
                                         <input
                                             ref={themeImportRef}
                                             className="settings-center-theme-file-input"
                                             type="file"
-                                            accept=".json,application/json"
+                                            accept=".zip,.json,application/zip,application/json"
                                             onChange={(event) => void handleThemeImport(event)}
                                         />
+                                    </div>
+                                </div>
+
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Theme Auto-Presets</strong>
+                                        <span>Aplica un tema según la canción o la carpeta que se está reproduciendo.</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" onClick={onOpenThemeAutoPresetManager}>
+                                            <FaIcon name="magic"/> Administrar reglas automáticas
+                                        </button>
                                     </div>
                                 </div>
 
@@ -541,6 +780,35 @@ export default function SettingsCenterDialog({
                     <button type="button" onClick={onClose}>Cerrar</button>
                 </footer>
             </div>
+        <ThemeTokenEditorDialog
+            open={Boolean(editingTheme)}
+            theme={editingTheme}
+            busy={themeBusy}
+            error={themeMessage}
+            onCancel={handleCancelThemeEditor}
+            onSave={handleSaveThemeEdits}
+            onSaveMetadata={handleSaveThemeMetadata}
+            onPreview={(draft) => themeService.previewThemeDefinition(draft)}
+            onColorPickerOpenChange={setThemeColorPickerOpen}
+        />
+        <ThemeActionDialog
+            open={Boolean(themeActionDialog)}
+            mode={themeActionDialog?.mode}
+            title={themeActionDialog?.title}
+            description={themeActionDialog?.description}
+            label={themeActionDialog?.label}
+            value={themeActionDialog?.value}
+            maxLength={themeActionDialog?.maxLength}
+            confirmLabel={themeActionDialog?.confirmLabel}
+            danger={themeActionDialog?.danger}
+            busy={themeBusy}
+            error={themeActionDialog?.error}
+            onCancel={handleCancelThemeAction}
+            onConfirm={handleConfirmThemeAction}
+        />
         </dialog>
+
+
+        </>
     );
 }

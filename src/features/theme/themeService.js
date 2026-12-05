@@ -3,38 +3,21 @@ import {
     BUILT_IN_THEMES,
     BUILT_IN_THEME_IDS,
     THEME_ACTIVE_STORAGE_KEY,
+    THEME_TOKEN_KEYS,
     normalizeThemeDefinition,
     serializeThemeDefinition
 } from './themePresets.js';
 
 export const THEME_DIRECTORY = '%profile%\\CrayonShell\\themes';
+export const THEME_DEFAULT_STORAGE_KEY = 'crayonshell.theme.default.v1';
 
-const CSS_TOKEN_PROPERTIES = Object.freeze({
-    appBackground: '--cs-app-background',
-    sidebarBackground: '--cs-sidebar-background',
-    panelBackground: '--cs-panel-background',
-    panelRaised: '--cs-panel-raised',
-    surfaceBackground: '--cs-surface-background',
-    surfaceRaised: '--cs-surface-raised',
-    inputBackground: '--cs-input-background',
-    controlBackground: '--cs-control-background',
-    hoverBackground: '--cs-hover-background',
-    border: '--cs-border',
-    borderStrong: '--cs-border-strong',
-    textPrimary: '--cs-text-primary',
-    textSecondary: '--cs-text-secondary',
-    textMuted: '--cs-text-muted',
-    textSubtle: '--cs-text-subtle',
-    accent: '--cs-accent',
-    accentStrong: '--cs-accent-strong',
-    accentHover: '--cs-accent-hover',
-    textOnAccent: '--cs-text-on-accent',
-    success: '--cs-success',
-    warning: '--cs-warning',
-    danger: '--cs-danger',
-    scrollTrack: '--cs-scroll-track',
-    scrollThumb: '--cs-scroll-thumb'
-});
+function toCssTokenProperty(key) {
+    return '--cs-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
+}
+
+const CSS_TOKEN_PROPERTIES = Object.freeze(Object.fromEntries(
+    THEME_TOKEN_KEYS.map((key) => [key, toCssTokenProperty(key)])
+));
 
 function normalizeFilename(value) {
     const filename = typeof value === 'string' ? value.trim() : '';
@@ -73,6 +56,9 @@ export function createThemeService({
     const themes = new Map(BUILT_IN_THEMES.map((theme) => [theme.id, theme]));
     const listeners = new Set();
     let activeThemeId = 'default';
+    let preferredThemeId = 'default';
+    let defaultThemeId = 'default';
+    let previewTheme = null;
     let initialized = false;
     let lastError = null;
     let lastSavedPath = null;
@@ -92,16 +78,27 @@ export function createThemeService({
         return Object.freeze({
             initialized,
             activeThemeId,
+            preferredThemeId,
+            defaultThemeId,
             activeTheme: themes.get(activeThemeId) || themes.get('default'),
+            previewTheme,
             themes: Object.freeze(Array.from(themes.values())
                 .map((theme) => Object.freeze({
                     ...theme,
                     builtIn: BUILT_IN_THEME_IDS.includes(theme.id),
-                    active: theme.id === activeThemeId
+                    active: theme.id === activeThemeId,
+                    isDefault: theme.id === defaultThemeId
                 }))),
             lastError,
             lastSavedPath
         });
+    }
+
+    function applyThemeStyles(theme) {
+        for (const [key, property] of Object.entries(CSS_TOKEN_PROPERTIES)) {
+            root?.style?.setProperty(property, theme.tokens[key]);
+        }
+
     }
 
     function applyTheme(themeId, options = {}) {
@@ -114,28 +111,42 @@ export function createThemeService({
             throw new Error('No existe un tema disponible con el ID "' + requestedId + '".');
         }
 
-        for (const [key, property] of Object.entries(CSS_TOKEN_PROPERTIES)) {
-            root?.style?.setProperty(property, theme.tokens[key]);
-        }
-
-        // Compatibility aliases keep existing component styles and layout variables stable.
-        root?.style?.setProperty('--bg-principal', theme.tokens.appBackground);
-        root?.style?.setProperty('--bg-sidebar', theme.tokens.sidebarBackground);
-        root?.style?.setProperty('--texto-color', theme.tokens.textPrimary);
-        root?.style?.setProperty('--accent-color', theme.tokens.accent);
-        root?.style?.setProperty('--text-primary', theme.tokens.textPrimary);
-        root?.style?.setProperty('--primary-text', theme.tokens.textPrimary);
-        root?.style?.setProperty('--panel-background', theme.tokens.panelBackground);
-        root?.style?.setProperty('--background', theme.tokens.appBackground);
-        root?.style?.setProperty('--border-color', theme.tokens.border);
-        root?.style?.setProperty('--text-secondary', theme.tokens.textMuted);
-        root?.style?.setProperty('--hover-background', theme.tokens.hoverBackground);
-        root?.style?.setProperty('--input-background', theme.tokens.inputBackground);
+        applyThemeStyles(theme);
+        previewTheme = null;
         root?.setAttribute?.('data-crayonshell-theme', theme.id);
-
+        root?.removeAttribute?.('data-crayonshell-theme-preview');
         activeThemeId = theme.id;
+        if (options.persist !== false) {
+            preferredThemeId = theme.id;
+            try {
+                storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({
+                    activeThemeId: theme.id
+                }));
+            } catch (error) {
+                lastError = 'No se pudo guardar la selección del tema: '
+                    + (error instanceof Error ? error.message : String(error));
+            }
+        }
         emit();
         return theme;
+    }
+
+    function previewThemeDefinition(value) {
+        const theme = normalizeThemeDefinition(value);
+        previewTheme = theme;
+        applyThemeStyles(theme);
+        root?.setAttribute?.('data-crayonshell-theme-preview', theme.id);
+        emit();
+        return theme;
+    }
+
+    function cancelThemePreview() {
+        const activeTheme = themes.get(activeThemeId) || themes.get('default');
+        previewTheme = null;
+        applyThemeStyles(activeTheme);
+        root?.removeAttribute?.('data-crayonshell-theme-preview');
+        emit();
+        return activeTheme;
     }
 
     async function refreshSavedThemes() {
@@ -225,6 +236,9 @@ export function createThemeService({
                 storedId = storedValue;
             }
         }
+        const storedDefault = getStorageValue(storage, THEME_DEFAULT_STORAGE_KEY);
+        if (storedDefault && themes.has(storedDefault)) defaultThemeId = storedDefault;
+        else defaultThemeId = 'default';
         applyTheme(storedId, { fallbackToDefault: true });
         return getSnapshot();
     }
@@ -262,16 +276,172 @@ export function createThemeService({
         return saved;
     }
 
-    async function importThemeDefinition(value) {
-        const theme = normalizeThemeDefinition(value);
-        if (BUILT_IN_THEME_IDS.includes(theme.id)) {
-            throw new Error('No se permite reemplazar los temas integrados. Cambia el ID del tema importado.');
+    async function importThemeDefinition(value, options = {}) {
+        let theme = normalizeThemeDefinition(value);
+        if (themes.has(theme.id)) {
+            const requestedId = typeof options.newId === 'string'
+                ? options.newId.trim().toLocaleLowerCase()
+                : '';
+            if (!requestedId) {
+                const error = new Error('Ya existe un tema con el ID "' + theme.id + '". Asigna un ID nuevo para importarlo sin sobrescribir el existente.');
+                error.code = 'THEME_ID_CONFLICT';
+                throw error;
+            }
+            theme = normalizeThemeDefinition({ ...theme, id: requestedId });
+            if (themes.has(theme.id)) {
+                const error = new Error('El ID nuevo "' + theme.id + '" también está ocupado. Elige otro.');
+                error.code = 'THEME_ID_CONFLICT';
+                throw error;
+            }
         }
         await writeThemeFile(theme);
         themes.set(theme.id, theme);
         lastError = null;
         emit();
         return theme;
+    }
+
+
+    function createThemeId(name) {
+        const base = String(name || 'tema')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLocaleLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 32) || 'tema';
+        let candidate = base;
+        let suffix = 2;
+        while (themes.has(candidate)) {
+            candidate = base.slice(0, 36 - String(suffix).length) + '-' + suffix;
+            suffix += 1;
+        }
+        return candidate;
+    }
+
+    async function createTheme(name, sourceId = activeThemeId) {
+        const cleanName = typeof name === 'string' ? name.trim() : '';
+        if (!cleanName || cleanName.length > 64) {
+            throw new TypeError('El nombre del tema debe tener entre 1 y 64 caracteres.');
+        }
+        const source = themes.get(String(sourceId || '').toLocaleLowerCase())
+            || themes.get('default');
+        const theme = normalizeThemeDefinition({
+            id: createThemeId(cleanName),
+            name: cleanName,
+            description: 'Tema personalizado creado en CrayonShell.',
+            tokens: { ...source.tokens }
+        });
+        await writeThemeFile(theme);
+        themes.set(theme.id, theme);
+        emit();
+        return theme;
+    }
+
+    async function duplicateTheme(themeId, name) {
+        const source = themes.get(String(themeId || '').toLocaleLowerCase());
+        if (!source) throw new Error('No existe el tema que se quiere duplicar.');
+        return createTheme(name || (source.name + ' (copia)'), source.id);
+    }
+
+    async function updateThemeDefinition(value) {
+        const theme = normalizeThemeDefinition(value);
+        if (BUILT_IN_THEME_IDS.includes(theme.id)) {
+            throw new Error('Los temas integrados no se pueden modificar.');
+        }
+        if (!themes.has(theme.id)) {
+            throw new Error('El tema personalizado ya no existe. Actualiza la lista antes de editarlo.');
+        }
+        await writeThemeFile(theme);
+        themes.set(theme.id, theme);
+        if (activeThemeId === theme.id) applyTheme(theme.id);
+        else emit();
+        return theme;
+    }
+
+    async function renameTheme(themeId, name) {
+        const current = themes.get(String(themeId || '').toLocaleLowerCase());
+        if (!current || BUILT_IN_THEME_IDS.includes(current.id)) {
+            throw new Error('Solo se pueden renombrar temas personalizados.');
+        }
+        return updateThemeDefinition({
+            ...current,
+            name: String(name || '').trim()
+        });
+    }
+
+    async function deleteTheme(themeId) {
+        const id = String(themeId || '').trim().toLocaleLowerCase();
+        const theme = themes.get(id);
+        if (!theme) throw new Error('El tema seleccionado ya no existe.');
+        if (BUILT_IN_THEME_IDS.includes(id)) {
+            throw new Error('Los temas integrados no se pueden eliminar.');
+        }
+        const sdk = getSdk();
+        if (typeof sdk?.file?.delete !== 'function') {
+            throw new Error('El SDK no ofrece file.delete para eliminar temas.');
+        }
+        const response = await sdk.file.delete(
+            THEME_DIRECTORY + String.fromCharCode(92) + id + '.json',
+            { moveToTrash: true }
+        );
+        if (!response || response.success === false) {
+            throw describeHostFailure(response, 'No se pudo eliminar el tema');
+        }
+        themes.delete(id);
+        if (defaultThemeId === id) setDefaultTheme('default');
+        if (preferredThemeId === id && activeThemeId !== id) {
+            preferredThemeId = themes.has(defaultThemeId) ? defaultThemeId : 'default';
+            try {
+                storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({ activeThemeId: preferredThemeId }));
+            } catch {
+                // Keep the valid in-memory fallback when storage is unavailable.
+            }
+        }
+        if (activeThemeId === id) {
+            applyTheme(defaultThemeId === id ? 'default' : defaultThemeId, { fallbackToDefault: true });
+            try {
+                storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({
+                    activeThemeId
+                }));
+            } catch {
+                // The in-memory theme remains active for this session.
+            }
+        } else {
+            emit();
+        }
+        return true;
+    }
+
+    function setDefaultTheme(themeId) {
+        const id = String(themeId || '').trim().toLocaleLowerCase();
+        if (!themes.has(id)) throw new Error('No existe el tema que se quiere establecer como predeterminado.');
+        defaultThemeId = id;
+        try {
+            storage?.setItem(THEME_DEFAULT_STORAGE_KEY, id);
+        } catch (error) {
+            throw new Error('No se pudo guardar el tema predeterminado: '
+                + (error instanceof Error ? error.message : String(error)));
+        }
+        emit();
+        return id;
+    }
+
+    function restoreBuiltInTheme(themeId) {
+        const id = String(themeId || '').trim().toLocaleLowerCase();
+        if (!BUILT_IN_THEME_IDS.includes(id)) {
+            throw new Error('Solo se pueden restaurar los temas integrados.');
+        }
+        const restored = applyTheme(id);
+        try {
+            storage?.setItem(THEME_ACTIVE_STORAGE_KEY, JSON.stringify({
+                activeThemeId: id
+            }));
+        } catch (error) {
+            throw new Error('El tema integrado se restauró, pero no se pudo persistir la selección: '
+                + (error instanceof Error ? error.message : String(error)));
+        }
+        return restored;
     }
 
     function subscribe(listener) {
@@ -286,8 +456,17 @@ export function createThemeService({
         initialize,
         refreshSavedThemes,
         applyTheme,
+        previewThemeDefinition,
+        cancelThemePreview,
         saveActiveTheme,
         importThemeDefinition,
+        createTheme,
+        duplicateTheme,
+        updateThemeDefinition,
+        renameTheme,
+        deleteTheme,
+        setDefaultTheme,
+        restoreBuiltInTheme,
         getTheme: (id) => themes.get(String(id || '').toLocaleLowerCase()) || null,
         getSnapshot,
         subscribe

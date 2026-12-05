@@ -73,7 +73,7 @@ test('Playing y Paused muestran los campos devueltos por Title Formatting', () =
     }), expected);
 });
 
-test('mantiene la clasificación antes del indicador Video, como el script CUI', () => {
+test('compone año, archivo, clasificación y Video en una sola cadena ordenada', () => {
     assert.equal(getTitlebarWindowCaption({
         playbackState: 'playing',
         formattedTrack: {
@@ -97,14 +97,16 @@ test('conserva el año literal que entrega Title Formatting y omite clasificacio
     }), 'track');
 });
 
-test('mantiene el caption en una línea y normaliza espacios en los campos recibidos', () => {
+test('produce un único texto en una línea y normaliza espacios en los campos recibidos', () => {
     const caption = getTitlebarWindowCaption({
         playbackState: 'playing',
         formattedTrack: { filename: 'single-line', isVideo: false },
         folderClassification: '[23_domain\nsubdomain.registrytheme]'
     });
+    assert.equal(typeof caption, 'string');
     assert.equal(caption, 'single-line [23_domain subdomain.registrytheme]');
     assert.doesNotMatch(caption, /[\r\n]/);
+    assert.doesNotMatch(caption, /\s{2,}/);
 });
 
 test('lee los estados maximizado y pantalla completa de eventos extensibles', () => {

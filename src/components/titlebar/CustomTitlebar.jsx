@@ -26,15 +26,31 @@ function assertWindowSuccess(response, operation) {
     return response;
 }
 
-function BrandMark() {
-    return (
+function BrandMark({ onOpenMenu }) {
+    const icon = (
         <img
-            className="crayonshell-titlebar-mark"
+            className="crayonshell-titlebar-mark-icon"
             src={mpcIconUrl}
             alt=""
             aria-hidden="true"
             draggable="false"
         />
+    );
+
+    if (typeof onOpenMenu !== 'function') return icon;
+
+    return (
+        <button
+            type="button"
+            className="crayonshell-titlebar-mark"
+            aria-label="Abrir menú principal de foobar2000"
+            title="Abrir menú principal de foobar2000"
+            aria-haspopup="menu"
+            data-foobar-menu-trigger="true"
+            onClick={(event) => onOpenMenu(event.currentTarget)}
+        >
+            {icon}
+        </button>
     );
 }
 
@@ -44,7 +60,10 @@ function BrandMark() {
  */
 export default function CustomTitlebar({
     currentTrackPath = '',
-    playbackState = 'stopped'
+    playbackState = 'stopped',
+    menuActions = null,
+    onOpenMenu = null,
+    onStandaloneModeChange
 }) {
     const [windowSdk, setWindowSdk] = useState(null);
     const [visible, setVisible] = useState(false);
@@ -103,6 +122,7 @@ export default function CustomTitlebar({
                         document.documentElement.dataset.crayonshellHostMode =
                             mode.mode || (mode.panelMode ? 'panel' : 'unknown');
                         setVisible(false);
+                        onStandaloneModeChange?.(false);
                     }
                     return;
                 }
@@ -161,6 +181,7 @@ export default function CustomTitlebar({
                 setFullscreen(readFullscreenState(initialState) === true);
                 document.documentElement.dataset.crayonshellHostMode = 'standalone';
                 setVisible(true);
+                onStandaloneModeChange?.(true);
 
                 if (typeof sdk.on === 'function') {
                     const unsubscribe = sdk.on('window:stateChanged', (payload = {}) => {
@@ -181,6 +202,7 @@ export default function CustomTitlebar({
                     console.warn('[CustomTitlebar] Se conserva el marco nativo de foobar2000.', error);
                     document.documentElement.dataset.crayonshellHostMode = 'standalone-fallback';
                     setVisible(false);
+                    onStandaloneModeChange?.(false);
                 }
             }
         }
@@ -191,6 +213,7 @@ export default function CustomTitlebar({
             active = false;
             nativeStateRef.current.unsubscribe?.();
             nativeStateRef.current.unsubscribe = null;
+            onStandaloneModeChange?.(false);
 
             void restoreNativeWindowShell();
         };
@@ -349,36 +372,21 @@ export default function CustomTitlebar({
             aria-label="Barra de título de CrayonShell"
         >
             <span slot="left" className="crayonshell-titlebar-brand">
-                <BrandMark />
+                <BrandMark onOpenMenu={onOpenMenu} />
                 <strong
                     className="crayonshell-titlebar-caption"
                     title={titlebarCaption}
                 >
-                    {titlebarCaptionParts.year && (
-                        <span className="crayonshell-titlebar-caption-year">
-                            {titlebarCaptionParts.year}
-                        </span>
-                    )}
-                    {titlebarCaptionParts.filename && (
-                        <span className="crayonshell-titlebar-caption-filename">
-                            {titlebarCaptionParts.filename}
-                        </span>
-                    )}
-                    {titlebarCaptionParts.classification && (
-                        <span className="crayonshell-titlebar-caption-classification">
-                            {titlebarCaptionParts.classification}
-                        </span>
-                    )}
-                    {/* {titlebarCaptionParts.video && (
-                        <span className="crayonshell-titlebar-caption-video">
-                            {titlebarCaptionParts.video}
-                        </span>
-                    )} */}
-                    {/* Need fix it */}
+                    {titlebarCaption}
                 </strong>
             </span>
 
             <span slot="right" className="crayonshell-titlebar-controls">
+                {menuActions && (
+                    <div className="crayonshell-titlebar-menu-actions">
+                        {menuActions}
+                    </div>
+                )}
                 <button
                     type="button"
                     className="crayonshell-window-button"

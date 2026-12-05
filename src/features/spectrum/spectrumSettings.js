@@ -15,7 +15,7 @@ export const DEFAULT_SPECTRUM_SETTINGS = Object.freeze({
     scale: 'weighted',
     channels: 'mix',
     backgroundThrottle: true,
-    syncThemeColors: false,
+    syncThemeColors: true,
     sensitivity: 1.5,
     decay: 0.88,
     backgroundColor: '#101418',
@@ -64,7 +64,9 @@ export function normalizeSpectrumSettings(value = {}) {
         scale: source.scale === 'db' ? 'db' : 'weighted',
         channels: source.channels === 'stereo' ? 'stereo' : 'mix',
         backgroundThrottle: source.backgroundThrottle !== false,
-        syncThemeColors: source.syncThemeColors === true,
+        syncThemeColors: source.syncThemeColors === undefined
+            ? DEFAULT_SPECTRUM_SETTINGS.syncThemeColors
+            : source.syncThemeColors === true,
         sensitivity: clampNumber(source.sensitivity, 0.5, 3, DEFAULT_SPECTRUM_SETTINGS.sensitivity),
         decay: clampNumber(source.decay, 0.75, 0.98, DEFAULT_SPECTRUM_SETTINGS.decay),
         backgroundColor: /^#[0-9a-f]{6}$/i.test(source.backgroundColor)
@@ -114,16 +116,33 @@ export function resolveSpectrumAppearance(settings, themeTokens = {}) {
         };
     }
 
-    const validThemeColor = (value, fallback) => (
-        typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
-            ? value
-            : fallback
-    );
+    const validThemeColor = (value, fallback) => {
+        if (typeof value !== 'string') return fallback;
+        const color = value.trim();
+        const isHex = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color);
+        const isRgb = /^rgba?\(\s*[\d.%+\-\s,]+\)$/i.test(color);
+        const isHsl = /^hsla?\(\s*[\d.%+\-\s,]+\)$/i.test(color);
+        return isHex || isRgb || isHsl || color === 'transparent'
+            ? color
+            : fallback;
+    };
 
     return {
-        backgroundColor: validThemeColor(themeTokens.surfaceBackground, source.backgroundColor),
-        barColorStart: validThemeColor(themeTokens.accentStrong, source.barColorStart),
-        barColorMid: validThemeColor(themeTokens.accent, source.barColorMid),
-        barColorEnd: validThemeColor(themeTokens.accentHover, source.barColorEnd)
+        backgroundColor: validThemeColor(
+            themeTokens.spectrumBackground ?? themeTokens.surfaceBackground,
+            source.backgroundColor
+        ),
+        barColorStart: validThemeColor(
+            themeTokens.spectrumBarColorStart ?? themeTokens.accentStrong,
+            source.barColorStart
+        ),
+        barColorMid: validThemeColor(
+            themeTokens.spectrumBarColorMid ?? themeTokens.accent,
+            source.barColorMid
+        ),
+        barColorEnd: validThemeColor(
+            themeTokens.spectrumBarColorEnd ?? themeTokens.accentHover,
+            source.barColorEnd
+        )
     };
 }

@@ -21,9 +21,10 @@ function createStorage() {
     };
 }
 
-test('Spectrum mantiene la sincronización con el tema global desactivada por defecto', () => {
-    assert.equal(DEFAULT_SPECTRUM_SETTINGS.syncThemeColors, false);
-    assert.equal(normalizeSpectrumSettings({}).syncThemeColors, false);
+test('Spectrum sincroniza con el tema global por defecto y conserva el modo manual explícito', () => {
+    assert.equal(DEFAULT_SPECTRUM_SETTINGS.syncThemeColors, true);
+    assert.equal(normalizeSpectrumSettings({}).syncThemeColors, true);
+    assert.equal(normalizeSpectrumSettings({ syncThemeColors: false }).syncThemeColors, false);
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: 'true' }).syncThemeColors, false);
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: true }).syncThemeColors, true);
 });
@@ -37,22 +38,23 @@ test('resuelve la paleta del tema activo cuando la sincronización está activad
         barColorEnd: '#79d7e8'
     });
     const appearance = resolveSpectrumAppearance(settings, {
-        surfaceBackground: '#080808',
-        accentStrong: '#0969a8',
-        accent: '#168de2',
-        accentHover: '#239df2'
+        spectrumBackground: '#05070a',
+        spectrumBarColorStart: '#0a5c94',
+        spectrumBarColorMid: '#1485ba',
+        spectrumBarColorEnd: '#45c9e8'
     });
 
     assert.deepEqual(appearance, {
-        backgroundColor: '#080808',
-        barColorStart: '#0969a8',
-        barColorMid: '#168de2',
-        barColorEnd: '#239df2'
+        backgroundColor: '#05070a',
+        barColorStart: '#0a5c94',
+        barColorMid: '#1485ba',
+        barColorEnd: '#45c9e8'
     });
 });
 
 test('conserva los colores manuales cuando la sincronización está desactivada', () => {
     const settings = normalizeSpectrumSettings({
+        syncThemeColors: false,
         backgroundColor: '#101418',
         barColorStart: '#1477b8',
         barColorMid: '#29a9d8',
@@ -106,4 +108,51 @@ test('persiste y restaura la preferencia de sincronización de colores', () => {
     assert.equal(saved.syncThemeColors, true);
     assert.ok(storage.getItem(SPECTRUM_SETTINGS_STORAGE_KEY));
     assert.equal(readSpectrumSettings(storage).syncThemeColors, true);
+});
+
+
+test('Spectrum acepta rgba, hsl y alpha de los tokens de temas personalizados', () => {
+    const settings = normalizeSpectrumSettings({
+        syncThemeColors: true,
+        backgroundColor: '#101418',
+        barColorStart: '#1477b8',
+        barColorMid: '#29a9d8',
+        barColorEnd: '#79d7e8'
+    });
+    const appearance = resolveSpectrumAppearance(settings, {
+        surfaceBackground: 'rgba(12, 18, 24, .92)',
+        accentStrong: 'hsl(205, 82%, 42%)',
+        accent: 'hsla(195, 75%, 52%, .88)',
+        accentHover: '#239df2'
+    });
+
+    assert.deepEqual(appearance, {
+        backgroundColor: 'rgba(12, 18, 24, .92)',
+        barColorStart: 'hsl(205, 82%, 42%)',
+        barColorMid: 'hsla(195, 75%, 52%, .88)',
+        barColorEnd: '#239df2'
+    });
+});
+
+test('Spectrum rechaza nombres CSS arbitrarios y usa los colores manuales como fallback', () => {
+    const settings = normalizeSpectrumSettings({
+        syncThemeColors: true,
+        backgroundColor: '#101418',
+        barColorStart: '#1477b8',
+        barColorMid: '#29a9d8',
+        barColorEnd: '#79d7e8'
+    });
+    const appearance = resolveSpectrumAppearance(settings, {
+        surfaceBackground: 'not-a-color',
+        accentStrong: 'var(--external-color)',
+        accent: 'blue',
+        accentHover: 'url(data:image/svg+xml,evil)'
+    });
+
+    assert.deepEqual(appearance, {
+        backgroundColor: '#101418',
+        barColorStart: '#1477b8',
+        barColorMid: '#29a9d8',
+        barColorEnd: '#79d7e8'
+    });
 });

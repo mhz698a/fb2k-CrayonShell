@@ -301,14 +301,15 @@ test('external DSP status reads the selected preset from the dedicated config AP
     controller.start();
     await new Promise((resolve) => setImmediate(resolve));
 
-    assert.equal(controller.getState().status, 'active');
+    assert.equal(controller.getState().status, 'external');
+    assert.equal(controller.getState().activationSource, 'external');
     assert.equal(controller.getState().activePreset, 'Studio Headphones');
     assert.equal(controller.getState().targetPreset, 'Studio Headphones');
 
     handlers.get('audio:dspPresetChanged')();
     await new Promise((resolve) => setImmediate(resolve));
 
-    assert.equal(controller.getState().status, 'active');
+    assert.equal(controller.getState().status, 'external');
     assert.equal(controller.getState().activePreset, 'Studio Headphones');
     controller.stop();
 });
@@ -329,7 +330,8 @@ test('external DSP status falls back to getChain when config API is unavailable'
     controller.start();
     await new Promise((resolve) => setImmediate(resolve));
 
-    assert.equal(controller.getState().status, 'active');
+    assert.equal(controller.getState().status, 'external');
+    assert.equal(controller.getState().activationSource, 'external');
     assert.equal(controller.getState().activePreset, 'Fallback Preset');
     controller.stop();
 });

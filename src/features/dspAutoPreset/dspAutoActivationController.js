@@ -1,5 +1,9 @@
 import { getFooSdk } from '../../services/fooSdk.js';
 import {
+    getPlaybackTrackPath,
+    subscribePlaybackTrackContext
+} from '../playbackAutomation/playbackTrackContext.js';
+import {
     normalizeDspRulePath,
     readDspAutoPresetSettings
 } from './dspAutoPresetSettings.js';
@@ -44,6 +48,7 @@ export function createDspAutoActivationController({
     getSettings = readDspAutoPresetSettings,
     getSdk = getFooSdk,
     subscribeEvents = subscribePlaybackEvent,
+    subscribeTrackContext = null,
     isAvailable = hasNativePlaybackBridge
 } = {}) {
     let state = {
@@ -255,6 +260,7 @@ export function createDspAutoActivationController({
     }
 
     async function prepareForTrack(trackPath) {
+        trackPath = getPlaybackTrackPath(trackPath);
         if (!isAvailable()) {
             return { success: false, skipped: true, error: 'El puente nativo de foobar2000 no está disponible.' };
         }
@@ -262,6 +268,13 @@ export function createDspAutoActivationController({
         const resolved = resolveDspPresetForTrack(getSettings(), trackPath);
         if (!resolved.presetName) {
             expectedTrackPath = '';
+            publish({
+                status: 'unmanaged',
+                targetPreset: null,
+                activationSource: 'none',
+                trackPath,
+                error: ''
+            });
             return { success: true, skipped: true, reason: 'no-preset', resolved };
         }
 
@@ -280,12 +293,20 @@ export function createDspAutoActivationController({
     }
 
     async function syncTrack(trackPath) {
-        if (!isAvailable() || !trackPath) {
-            return { success: false, skipped: true, error: 'No hay una pista local disponible para sincronizar.' };
+        trackPath = getPlaybackTrackPath(trackPath);
+        if (!isAvailable()) {
+            return { success: false, skipped: true, error: 'El puente nativo de foobar2000 no está disponible.' };
         }
 
         const resolved = resolveDspPresetForTrack(getSettings(), trackPath);
         if (!resolved.presetName) {
+            publish({
+                status: 'unmanaged',
+                targetPreset: null,
+                activationSource: 'none',
+                trackPath,
+                error: ''
+            });
             return { success: true, skipped: true, reason: 'no-preset', resolved };
         }
 
@@ -302,13 +323,13 @@ export function createDspAutoActivationController({
 
         if (!defaultPreset) {
             publish({
-                status: 'idle',
+                status: 'unmanaged',
                 targetPreset: null,
-                activationSource: null,
+                activationSource: 'none',
                 trackPath: '',
-                error: 'No hay un DSP Preset predeterminado configurado.'
+                error: ''
             });
-            return { success: false, skipped: true, error: state.error };
+            return { success: true, skipped: true, reason: 'no-default' };
         }
 
         return requestPreset(defaultPreset, 'default', '');
@@ -328,7 +349,7 @@ export function createDspAutoActivationController({
             : payload?.currentTrack && typeof payload.currentTrack === 'object'
                 ? payload.currentTrack
                 : payload;
-        const path = String(track?.absolutePath || track?.path || '');
+        const path = getPlaybackTrackPath(track);
         const normalizedPath = normalizePlaybackPath(path);
         if (!path) return;
 
@@ -339,6 +360,11 @@ export function createDspAutoActivationController({
 
         expectedTrackPath = '';
         void syncTrack(path);
+    }
+
+    function handlePlaybackContext(event) {
+        if (event?.type === 'trackChanged') handleTrackChanged(event.context);
+        else if (event?.type === 'stopped') handleStopped(event.context);
     }
 
     function handleStopped(payload) {
@@ -387,12 +413,13 @@ export function createDspAutoActivationController({
             ) {
                 return;
             }
+            if (state.status === 'active' && activePreset === state.targetPreset) return;
             publish({
                 activePreset,
                 targetPreset: activePreset,
-                status: activePreset ? 'active' : 'idle',
-                activationSource: null,
-                trackPath: '',
+                status: activePreset ? 'external' : 'idle',
+                activationSource: activePreset ? 'external' : null,
+                trackPath: state.trackPath,
                 error: ''
             });
         } catch {
@@ -401,11 +428,29 @@ export function createDspAutoActivationController({
     }
 
     function start() {
-        if (started || !isAvailable()) return () => stop();
+        if (started) return () => stop();
+        if (!isAvailable()) {
+            publish({
+                status: 'unavailable',
+                error: 'El puente nativo de foobar2000 no está disponible.'
+            });
+            return () => stop();
+        }
         started = true;
+        const trackContextUnsubscribe = typeof subscribeTrackContext === 'function'
+            ? subscribeTrackContext(handlePlaybackContext)
+            : subscribeEvents === subscribePlaybackEvent
+                ? subscribePlaybackTrackContext(handlePlaybackContext)
+                : (() => {
+                    const unsubscribeTrack = subscribeEvents('playback:trackChanged', handleTrackChanged);
+                    const unsubscribeStopped = subscribeEvents('playback:stopped', handleStopped);
+                    return () => {
+                        unsubscribeStopped?.();
+                        unsubscribeTrack?.();
+                    };
+                })();
         unsubscribers.push(
-            subscribeEvents('playback:trackChanged', handleTrackChanged),
-            subscribeEvents('playback:stopped', handleStopped),
+            trackContextUnsubscribe,
             subscribeEvents('audio:dspPresetChanged', refreshExternalPreset)
         );
         void refreshExternalPreset();
