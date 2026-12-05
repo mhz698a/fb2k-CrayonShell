@@ -377,7 +377,7 @@ export function createGlobalSpotlightSearchService({
         touchCacheEntry(cacheKey, entry);
     }
 
-    async function executeSearch(parsed, options, offset, limit, generation) {
+    async function executeSearch(parsed, searchOptions, offset, limit, generation) {
         const revisionAtStart = libraryRevision;
         const sdk = getSdk();
         attachLibraryEvents(sdk);
@@ -446,9 +446,12 @@ export function createGlobalSpotlightSearchService({
     }
 
     function search(query, options = {}) {
+        const searchOptions = options && typeof options === 'object' && !Array.isArray(options)
+            ? options
+            : {};
         const parsed = parseGlobalSpotlightQuery(query);
         const offset = normalizeOffset(options.offset);
-        const limit = normalizePageSize(options.limit ?? configuredPageSize);
+        const limit = normalizePageSize(searchOptions.limit ?? configuredPageSize);
         const generation = ++requestGeneration;
 
         resolveStaleDebounce();
@@ -474,7 +477,7 @@ export function createGlobalSpotlightSearchService({
             return Promise.resolve(createPageResult(
                 cachedPage,
                 parsed,
-                options,
+                searchOptions,
                 offset,
                 limit,
                 true
@@ -529,7 +532,7 @@ export function createGlobalSpotlightSearchService({
             libraryRevision,
             cachedQueryCount: cache.size,
             cachedPageCount,
-            requestPending: debounceTimer !== null
+            debouncePending: debounceTimer !== null
         });
     }
 
