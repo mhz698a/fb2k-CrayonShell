@@ -11,7 +11,7 @@ B2 adds the global rendering layer only. It does not add image import, library m
 - The layer has `pointer-events: none`, is hidden from accessibility APIs and contains only decorative images/overlay. It does not capture clicks, keyboard, selection or drag operations.
 - Existing panel backgrounds and Theme Engine surface tokens are not replaced. The image appears only through existing transparent regions; opaque surfaces retain their current colors and readability.
 - The component accepts a local image representation from a future image service: validated PNG/JPEG/WebP Data URLs or service-owned Blob URLs. Arbitrary remote URLs are rejected.
-- Presentation input supports `cover` / `contain`, X/Y position, image opacity, blur and dark overlay opacity. Numeric values are normalized and clamped.
+- Presentation input supports `cover` / `contain`, X/Y position, image opacity, blur and dark overlay opacity. Numeric values are normalized and clamped. Blur scaling avoids cropping in `contain` mode.
 - A new source is decoded before it replaces the currently visible image. Successful loads cross-fade; failed loads leave the previous valid image visible.
 - Reduced-motion preference shortens the transition rather than disabling its completion event.
 
