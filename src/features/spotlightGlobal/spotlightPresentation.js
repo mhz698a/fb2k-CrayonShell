@@ -36,8 +36,8 @@ export function getGlobalSpotlightLocationLabel(item) {
     const directory = String(location?.directoryPath || '').trim();
     if (directory) return directory;
 
-    const path = String(item?.absolutePath || item?.path || '').replace(/\//g, '\\\\');
-    const separator = path.lastIndexOf('\\\\');
+    const path = String(item?.absolutePath || item?.path || '').replace(/[\\/]+/g, '\\');
+    const separator = path.lastIndexOf('\\');
     return separator >= 0 ? path.slice(0, separator) : 'Fuera de Yearbook';
 }
 
