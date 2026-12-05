@@ -41,3 +41,11 @@
 No se implementa todavía la activación de playlists, selección programática de Years/Subfolders, espera de carga de Library Viewer Selection, relocalización por handle/subsong ni reproducción de resultados globales. Esas operaciones permanecen en A4.
 
 No se modifica la geometría base del diálogo ni la hoja de estilos principal; los estilos nuevos están aislados en spotlight-global.css.
+
+
+## Cambio de ámbito con teclado
+
+- ArrowLeft cambia de Biblioteca completa a Playlist actual.
+- ArrowRight cambia de Playlist actual a Biblioteca completa.
+- Cuando el campo de búsqueda tiene el foco, Left/Right cambia de ámbito únicamente si el cursor está al inicio/final del texto respectivamente; dentro del texto, las teclas siguen moviendo el cursor normalmente.
+- Al cambiar de ámbito se conserva la consulta, se reinicia la selección visual al primer resultado y se devuelve el foco al campo de búsqueda.
