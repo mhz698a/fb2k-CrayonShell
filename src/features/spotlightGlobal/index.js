@@ -11,3 +11,12 @@ export {
     classifyGlobalSpotlightLocation,
     createGlobalSpotlightSearchService
 } from './globalSpotlightSearchService.js';
+
+export {
+    SPOTLIGHT_RESULT_WINDOW_SIZE,
+    formatSpotlightDuration,
+    formatGlobalSpotlightTitle,
+    getGlobalSpotlightLocationLabel,
+    formatGlobalSpotlightMetadata,
+    getGlobalSpotlightResultKey
+} from './spotlightPresentation.js';
