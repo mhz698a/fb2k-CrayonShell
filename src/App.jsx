@@ -418,9 +418,18 @@ function AppContent() {
             return { success: true, route: 'yearbook', index: located.index };
         }
 
-        // A non-Yearbook result has no valid Year/Subfolder facet. If it is
-        // already present in the active playlist, reuse that real row. Otherwise
-        // use only the managed helper playlist, never a personal playlist.
+        // A non-Yearbook result has no Year/Subfolder facet. Clear any
+        // previous ReFacets selection without rebuilding Library Viewer
+        // Selection, then reuse the active playlist row or the helper playlist.
+        setSidebarView('library');
+        setSidebarCollapsed(false);
+        const controller = refacetsNavigationRef.current;
+        if (typeof controller?.clearLocation !== 'function') {
+            throw new Error('El controlador de ReFacets todavía no puede limpiar los filtros para esta ubicación.');
+        }
+        const cleared = controller.clearLocation({ shouldApply: isCurrentRequest });
+        if (!isCurrentRequest() || cleared?.stale) return { stale: true };
+
         const activeMatch = await playTrackByIdentity(item);
         if (!isCurrentRequest()) return { stale: true };
         if (activeMatch?.found) return { success: true, route: 'active-playlist' };
