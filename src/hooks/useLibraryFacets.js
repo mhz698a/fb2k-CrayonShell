@@ -94,7 +94,7 @@ const INITIAL_STATE = {
     progress: null
 };
 
-export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate') {
+export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate', playlistSyncEnabled = true) {
     const [directories, setDirectories] = useState([]);
     const [state, setState] = useState(INITIAL_STATE);
     const [selectedYears, setSelectedYears] = useState(() => readRefacetsSelection().years);
@@ -340,7 +340,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
     useEffect(() => {
         const sync = playlistSyncRef.current;
 
-        if (!enabled) {
+        if (!enabled || !playlistSyncEnabled) {
             sync.generation += 1;
             return undefined;
         }
@@ -388,7 +388,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         return () => {
             if (sync.generation === generation) sync.generation += 1;
         };
-    }, [enabled, matchingDirectories, playlistAccessMode, selectedSubfolders, selectedYears, addDiagnostic]);
+    }, [enabled, playlistSyncEnabled, matchingDirectories, playlistAccessMode, selectedSubfolders, selectedYears, addDiagnostic]);
 
     const selectYear = useCallback((value, multi = false) => {
         addDiagnostic('info', 'Filtro de año modificado', String(value));
@@ -440,6 +440,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         status: state.status,
         message: state.message,
         progress: state.progress,
+        directories,
         directoryCount: directories.length,
         totalTracks: directories.reduce(
             (total, directory) => total + (Number(directory.trackCount) || 0),
