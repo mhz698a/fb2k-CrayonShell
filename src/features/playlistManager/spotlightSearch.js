@@ -107,8 +107,10 @@ export function rankGlobalSpotlightItems(items, query) {
                     if (best === null || weighted > best) best = weighted;
                 });
 
-                if (best === null) return { item, score: null };
-                total += best;
+                // Native library.search is authoritative: a term may match a field
+                // that was not projected into the lightweight Spotlight row.
+                // Keep that candidate at the bottom instead of silently dropping it.
+                total += best === null ? 0 : best;
             }
 
             return { item, score: total };
