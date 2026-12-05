@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import BackgroundLayer from './components/BackgroundLayer.jsx';
+import { backgroundImageService } from './features/backgrounds/index.js';
 import ActivityBar from './components/activitybar/ActivityBar.jsx';
 import ActivityBarManagerDialog from './components/activitybar/ActivityBarManagerDialog.jsx';
 import ExternalToolsDialog from './components/activitybar/ExternalToolsDialog.jsx';
@@ -112,6 +113,7 @@ function AppContent() {
         setTitlebarMenuTrigger(() => trigger);
     }, []);
     const [spotlightOpen, setSpotlightOpen] = useState(false);
+    const [backgroundImageSrc, setBackgroundImageSrc] = useState('');
     const spotlightNavigationGenerationRef = useRef(0);
     const refacetsNavigationRef = useRef(null);
     const [spotlightDirectoryCatalog, setSpotlightDirectoryCatalog] = useState({
@@ -283,6 +285,49 @@ function AppContent() {
 
     useEffect(() => startDspAutoActivationController(), []);
     useEffect(() => startThemeAutoPresetController(), []);
+
+    useEffect(() => {
+        let disposed = false;
+        let generation = 0;
+
+        const syncBackgroundImage = async () => {
+            const request = ++generation;
+            try {
+                const backgroundSnapshot = await backgroundImageService.initialize();
+                if (disposed || request !== generation) return;
+
+                const activeThemeId = themeService.getSnapshot().activeThemeId;
+                const reference = backgroundSnapshot.settings.themeImages[activeThemeId]
+                    || backgroundSnapshot.settings.defaultImage;
+                const source = reference
+                    ? await backgroundImageService.loadImageDataUrl(reference)
+                    : '';
+
+                if (!disposed && request === generation) setBackgroundImageSrc(source);
+            } catch (error) {
+                if (!disposed && request === generation) {
+                    setBackgroundImageSrc('');
+                    console.warn('[Backgrounds] No se pudo resolver la imagen del tema activo.',
+                        error?.message || error);
+                }
+            }
+        };
+
+        const unsubscribeTheme = themeService.subscribe(() => {
+            void syncBackgroundImage();
+        });
+        const unsubscribeBackground = backgroundImageService.subscribe(() => {
+            void syncBackgroundImage();
+        });
+
+        void syncBackgroundImage();
+        return () => {
+            disposed = true;
+            generation += 1;
+            unsubscribeTheme();
+            unsubscribeBackground();
+        };
+    }, []);
 
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
@@ -689,7 +734,7 @@ function AppContent() {
 
     return (
         <div className="app-shell">
-            <BackgroundLayer />
+            <BackgroundLayer src={backgroundImageSrc} />
             <CustomTitlebar
                 currentTrackPath={playingTrackPath}
                 playbackState={playbackController.playbackState}
