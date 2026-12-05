@@ -34,6 +34,7 @@ No se utiliza `playback.playPath`: no se añaden pistas a la playlist personal a
 
 - App mantiene una generación de navegación. Un nuevo resultado o el cierre del diálogo invalida una operación anterior.
 - La orden programática de ReFacets recibe `shouldApply` y lo propaga a `syncLibraryViewerSelection()`.
+- La activación de filas globales permanece bloqueada mientras el catálogo compartido de ReFacets esté cargando o haya fallado. Así no se interpreta temporalmente como externa una pista Yearbook que todavía no pudo clasificarse.
 - Las actualizaciones de la playlist auxiliar también usan generación y `shouldApply`.
 - La carga/activación de playlists se delega a `usePlaylist`, que conserva su protección de solicitudes y su reconciliación existente.
 - La selección/reproducción por identidad se ejecuta en una cola y vuelve a verificar que la playlist activa siga siendo la esperada.
