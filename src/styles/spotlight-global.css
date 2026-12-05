@@ -79,3 +79,8 @@
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
 }
+
+.spotlight-result.is-active {
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
+    outline-offset: -1px;
+}
