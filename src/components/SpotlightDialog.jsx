@@ -6,7 +6,8 @@ import {
     formatGlobalSpotlightTitle,
     getGlobalSpotlightLocationLabel,
     formatGlobalSpotlightMetadata,
-    getGlobalSpotlightResultKey
+    getGlobalSpotlightResultKey,
+    getNextSpotlightActiveIndex
 } from '../features/spotlightGlobal/spotlightPresentation.js';
 
 const EMPTY_GLOBAL_STATE = Object.freeze({
@@ -59,6 +60,10 @@ export default function SpotlightDialog({
     const canAdvanceResults = windowStart + SPOTLIGHT_RESULT_WINDOW_SIZE < sourceResults.length
         || (scope === 'library' && globalState.hasMore);
     const facetCatalogReady = directoryCatalog?.status === 'ready';
+    const activeOptionId = activeIndex >= windowStart
+        && activeIndex < windowStart + visibleResults.length
+        ? 'spotlight-option-' + activeIndex
+        : undefined;
 
     useEffect(() => {
         if (!open) {
@@ -288,9 +293,13 @@ export default function SpotlightDialog({
             if (sourceResults.length === 0) return;
             event.preventDefault();
             const direction = event.key === 'ArrowDown' ? 1 : -1;
-            const nextIndex = Math.max(
-                0,
-                Math.min(sourceResults.length - 1, activeIndex + direction)
+            // Arrow navigation must work even when the browser focus moved
+            // from the search field to a result or another control in the dialog.
+            inputRef.current?.focus();
+            const nextIndex = getNextSpotlightActiveIndex(
+                activeIndex,
+                direction,
+                sourceResults.length
             );
 
             if (direction > 0 && activeIndex === sourceResults.length - 1
@@ -358,6 +367,7 @@ export default function SpotlightDialog({
     return (
         <dialog ref={dialogRef} className="spotlight-dialog"
             aria-label="Buscar canciones en Spotlight"
+            onKeyDown={handleKeyDown}
             onCancel={(event) => {
                 event.preventDefault();
                 close();
@@ -384,11 +394,15 @@ export default function SpotlightDialog({
                         aria-label={scope === 'library'
                             ? 'Buscar en toda la Media Library'
                             : 'Buscar en la playlist actual'}
+                        role="combobox"
+                        aria-autocomplete="list"
+                        aria-expanded={true}
+                        aria-haspopup="listbox"
+                        aria-activedescendant={activeOptionId}
                         aria-controls="SpotlightResults"
                         aria-keyshortcuts="ArrowUp ArrowDown Enter Escape"
                         value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        onKeyDown={handleKeyDown} />
+                        onChange={(event) => setQuery(event.target.value)} />
                     <button type="button" className="spotlight-clear"
                         aria-label="Limpiar búsqueda" title="Limpiar búsqueda"
                         disabled={!query || activatingGlobal}
@@ -449,7 +463,8 @@ export default function SpotlightDialog({
                             : String(item.index);
 
                         return (
-                            <button key={key} type="button" role="option"
+                            <button key={key} id={'spotlight-option-' + index} type="button" role="option"
+                                tabIndex={-1}
                                 disabled={activatingGlobal || (scope === 'library' && !facetCatalogReady)}
                                 aria-selected={isSelected}
                                 data-spotlight-index={index}
