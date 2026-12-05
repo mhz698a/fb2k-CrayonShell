@@ -35,7 +35,7 @@ The API calls follow the v2.2.0 File and Dialog contracts. The application repor
 - `src/features/backgrounds/backgroundImageService.js`
 - `src/features/backgrounds/backgroundImageSettings.test.js`
 - `src/features/backgrounds/backgroundImageService.test.js`
-- `src/components/backgrounds/BackgroundLibraryDialog.jsx`
+- `src/components/BackgroundLibraryDialog.jsx`
 - `src/styles/background-library.css`
 - `src/App.jsx`
 - `src/components/settings/SettingsCenterDialog.jsx`
