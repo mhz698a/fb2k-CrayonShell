@@ -40,8 +40,7 @@ const LIBRARY_STATUS_TTL_MS = 5000;
 
 function normalizeCacheKey(value) {
     return String(value || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
+        .normalize('NFC')
         .toLocaleLowerCase()
         .replace(/\s+/g, ' ')
         .trim();
