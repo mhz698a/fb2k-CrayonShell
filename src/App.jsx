@@ -297,11 +297,20 @@ function AppContent() {
                 if (disposed || request !== generation) return;
 
                 const activeThemeId = themeService.getSnapshot().activeThemeId;
-                const reference = backgroundSnapshot.settings.themeImages[activeThemeId]
-                    || backgroundSnapshot.settings.defaultImage;
-                const source = reference
-                    ? await backgroundImageService.loadImageDataUrl(reference)
-                    : '';
+                const preferredReference = backgroundSnapshot.settings.themeImages[activeThemeId] || '';
+                const fallbackReference = backgroundSnapshot.settings.defaultImage || '';
+                const candidates = [...new Set([preferredReference, fallbackReference].filter(Boolean))];
+                let source = '';
+
+                for (const reference of candidates) {
+                    try {
+                        source = await backgroundImageService.loadImageDataUrl(reference);
+                        break;
+                    } catch (loadError) {
+                        console.warn('[Backgrounds] No se pudo cargar la imagen asignada.',
+                            loadError?.message || loadError);
+                    }
+                }
 
                 if (!disposed && request === generation) setBackgroundImageSrc(source);
             } catch (error) {
