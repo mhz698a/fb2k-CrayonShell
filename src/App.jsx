@@ -51,6 +51,7 @@ import { createStructureService, createStructureDiagnosticsProvider } from './fe
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
+import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
 import {
     publishPlaybackTrackChanged,
     shouldPublishPlaybackTrackChange
@@ -106,6 +107,11 @@ function AppContent() {
         setTitlebarMenuTrigger(() => trigger);
     }, []);
     const [spotlightOpen, setSpotlightOpen] = useState(false);
+    const [spotlightDirectoryCatalog, setSpotlightDirectoryCatalog] = useState({
+        directories: [],
+        status: 'idle',
+        message: ''
+    });
     const [contentView, setContentView] = useState('playlist');
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
     const [activityActionError, setActivityActionError] = useState('');
@@ -121,6 +127,30 @@ function AppContent() {
     const [dspAutoPresetManagerOpen, setDspAutoPresetManagerOpen] = useState(false);
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
+    const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
+    const externalToolsConfigRef = useRef(externalToolsConfig);
+    spotlightDirectoryCatalogRef.current = spotlightDirectoryCatalog;
+    externalToolsConfigRef.current = externalToolsConfig;
+
+    const globalSpotlightSearchService = useMemo(() => createGlobalSpotlightSearchService({
+        getDirectories: () => spotlightDirectoryCatalogRef.current.directories,
+        getInternalBasePath: () => externalToolsConfigRef.current.internalBasePath
+    }), []);
+
+    const handleDirectoryCatalogChange = useCallback((snapshot = {}) => {
+        const directories = Array.isArray(snapshot.directories) ? snapshot.directories : [];
+        const status = String(snapshot.status || 'idle');
+        const message = String(snapshot.message || '');
+        setSpotlightDirectoryCatalog((current) => (
+            current.directories === directories
+                && current.status === status
+                && current.message === message
+                ? current
+                : { directories, status, message }
+        ));
+    }, []);
+
+    useEffect(() => () => globalSpotlightSearchService.dispose(), [globalSpotlightSearchService]);
     const {
         config: activityBarConfig,
         addButton: addActivityBarButton,
@@ -653,6 +683,8 @@ function AppContent() {
                     items={items}
                     playingItemIndex={playingItemIndex}
                     playbackState={playbackState}
+                    globalSearchService={globalSpotlightSearchService}
+                    directoryCatalog={spotlightDirectoryCatalog}
                     onPlay={playItem}
                     onClose={closeSpotlight}
                 />
@@ -683,6 +715,8 @@ function AppContent() {
                     activePlaylistGuid={activePlaylistGuid}
                     onActivatePlaylist={activateManagedPlaylist}
                     onRefreshPlaylists={refreshPlaylist}
+                    catalogRequested={spotlightOpen}
+                    onDirectoryCatalogChange={handleDirectoryCatalogChange}
                 />
 
                 <div
