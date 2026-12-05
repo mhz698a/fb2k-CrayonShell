@@ -22,12 +22,16 @@ function normalizeSubsong(value) {
     return Number.isFinite(number) && number >= 0 ? Math.floor(number) : 0;
 }
 
+function normalizeTrackIdentityPath(value) {
+    return normalizeDirectoryPath(value).replace(/\\\\+/g, '\\\\');
+}
+
 export function resolvePlaylistTrackIndex(items, identity) {
     const rows = Array.isArray(items) ? items : [];
     if (!identity || typeof identity !== 'object') return -1;
 
     const handle = String(identity.handle || '').trim();
-    const targetPath = normalizeDirectoryPath(identity.absolutePath || identity.path);
+    const targetPath = normalizeTrackIdentityPath(identity.absolutePath || identity.path);
     const targetSubsong = normalizeSubsong(identity.subsong);
 
     if (!handle && !targetPath) return -1;
@@ -45,7 +49,7 @@ export function resolvePlaylistTrackIndex(items, identity) {
     if (!targetPath) return -1;
 
     const pathMatch = rows.find((item) => (
-        normalizeDirectoryPath(item?.absolutePath || item?.path) === targetPath
+        normalizeTrackIdentityPath(item?.absolutePath || item?.path) === targetPath
         && normalizeSubsong(item?.subsong) === targetSubsong
     ));
 
