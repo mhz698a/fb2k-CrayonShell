@@ -39,6 +39,12 @@ No se utiliza `playback.playPath`: no se añaden pistas a la playlist personal a
 - La carga/activación de playlists se delega a `usePlaylist`, que conserva su protección de solicitudes y su reconciliación existente.
 - La selección/reproducción por identidad se ejecuta en una cola y vuelve a verificar que la playlist activa siga siendo la esperada.
 
+## Navegación por teclado
+
+- Las teclas Arriba/Abajo se escuchan en el elemento `dialog`, de modo que siguen operativas aunque el foco DOM se encuentre en una fila o en el selector de ámbito.
+- Al navegar, el foco de teclado vuelve al campo de búsqueda y la opción activa se comunica con `aria-activedescendant`; la fila activa permanece visible y resaltada.
+- El índice activo se limita al rango disponible. Al llegar al final de una página global, se conserva la carga de la página siguiente ya implementada.
+
 ## Cierre de Spotlight
 
 El diálogo se cierra al hacer clic fuera de su superficie, además de conservar Escape y el cierre después de una activación correcta. El clic dentro del diálogo no cierra Spotlight.
