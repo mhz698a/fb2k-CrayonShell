@@ -442,7 +442,7 @@ export function createGlobalSpotlightSearchService({
         const page = { tracks, total, hasMore };
 
         writeCachedPage(parsed.cacheKey, String(offset) + ':' + String(limit), page);
-        return createPageResult(page, parsed, options, offset, limit, false);
+        return createPageResult(page, parsed, searchOptions, offset, limit, false);
     }
 
     function search(query, options = {}) {
@@ -450,7 +450,7 @@ export function createGlobalSpotlightSearchService({
             ? options
             : {};
         const parsed = parseGlobalSpotlightQuery(query);
-        const offset = normalizeOffset(options.offset);
+        const offset = normalizeOffset(searchOptions.offset);
         const limit = normalizePageSize(searchOptions.limit ?? configuredPageSize);
         const generation = ++requestGeneration;
 
@@ -493,7 +493,7 @@ export function createGlobalSpotlightSearchService({
                 debounceTimer = null;
 
                 try {
-                    const result = await executeSearch(parsed, options, offset, limit, generation);
+                    const result = await executeSearch(parsed, searchOptions, offset, limit, generation);
                     resolve(result);
                 } catch (error) {
                     reject(error);
