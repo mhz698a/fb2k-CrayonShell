@@ -377,26 +377,7 @@ export default function CustomTitlebar({
                     className="crayonshell-titlebar-caption"
                     title={titlebarCaption}
                 >
-                    {titlebarCaptionParts.year && (
-                        <span className="crayonshell-titlebar-caption-year">
-                            {titlebarCaptionParts.year}
-                        </span>
-                    )}
-                    {titlebarCaptionParts.filename && (
-                        <span className="crayonshell-titlebar-caption-filename">
-                            {titlebarCaptionParts.filename}
-                        </span>
-                    )}
-                    {titlebarCaptionParts.classification && (
-                        <span className="crayonshell-titlebar-caption-classification">
-                            {titlebarCaptionParts.classification}
-                        </span>
-                    )}
-                    {titlebarCaptionParts.video && (
-                        <span className="crayonshell-titlebar-caption-video">
-                            {titlebarCaptionParts.video}
-                        </span>
-                    )}
+                    {titlebarCaption}
                 </strong>
             </span>
 

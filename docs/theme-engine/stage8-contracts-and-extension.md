@@ -116,7 +116,7 @@ Los estilos estructurales (display, grid, flujo, scroll y layout) pueden permane
 
 CustomTitlebar solo se inicializa cuando `fb.ui.getMode()` confirma `standalone` y las APIs requeridas existen. Si el host no las proporciona, conserva el marco nativo. CUI/DUI son paneles embebidos: no deben llamar a `setFrameless`, `setTitlebarHeight`, `minimize`, `toggleMaximize` ni `close` para la ventana principal.
 
-En Standalone, la marca actúa como botón del menú contextual cuando el modo contextual está habilitado. Las acciones rápidas se alinean verticalmente con los controles de ventana. El caption muestra año, nombre de archivo, clasificación y, para archivos de video, `[Video]` después de la clasificación. La clasificación tiene ancho dependiente de su texto y puede truncarse dentro del espacio disponible.
+En Standalone, la marca actúa como botón del menú contextual cuando el modo contextual está habilitado. Las acciones rápidas se alinean verticalmente con los controles de ventana. El caption se renderiza como un único nodo de texto, generado en el orden año, nombre de archivo, clasificación y, para archivos de video, `[Video]`. Los espacios entre segmentos se generan en la cadena de presentación; no se usan spans internos, flex gaps ni anchos independientes por segmento. Si el ancho disponible es insuficiente, el navegador aplica un único truncado al caption completo.
 
 ## Validación
 

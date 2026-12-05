@@ -6038,14 +6038,15 @@ button.play-btn {
 }
 
 .crayonshell-titlebar-brand .crayonshell-titlebar-caption {
-    display: flex;
+    display: block;
     flex: 0 1 auto;
-    align-items: center;
-    gap: var(--cs-spacing-xs);
     min-width: 0;
     max-width: 100%;
-    white-space: nowrap;
+    margin: 0;
     overflow: hidden;
+    color: var(--cs-text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .crayonshell-titlebar-icon,
@@ -6055,50 +6056,6 @@ button.play-btn {
     height: 16px;
     flex: 0 0 auto;
     object-fit: contain;
-}
-
-.crayonshell-titlebar-caption {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-start;
-    flex: 0 0 auto;
-    gap: var(--cs-spacing-sm);
-    color: var(--cs-text-primary);
-    white-space: nowrap;
-}
-
-.crayonshell-titlebar-caption > span {
-    flex: 0 0 auto;
-    overflow: visible;
-    text-overflow: clip;
-    color: var(--cs-text-primary);
-    opacity: 1;
-}
-
-.crayonshell-titlebar-caption-year,
-.crayonshell-titlebar-caption-video {
-    flex: 0 0 auto;
-}
-
-.crayonshell-titlebar-caption > .crayonshell-titlebar-caption-filename {
-    flex: 1 1 0%;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.crayonshell-titlebar-caption > .crayonshell-titlebar-caption-classification {
-    flex: 0 1 auto;
-    width: max-content;
-    min-width: 0;
-    max-width: 44%;
-    overflow: hidden;
-    color: inherit;
-    text-overflow: ellipsis;
-}
-
-.crayonshell-titlebar-caption > .crayonshell-titlebar-caption-video {
-    flex: 0 0 auto;
 }
 
 .crayonshell-titlebar-structure {
