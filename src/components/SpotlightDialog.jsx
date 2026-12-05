@@ -102,7 +102,14 @@ export default function SpotlightDialog({
 
         let active = true;
         globalSearchService.search(query, { offset: 0 }).then((result) => {
-            if (!active || generation !== requestGenerationRef.current || result?.stale) return;
+            if (!active || generation !== requestGenerationRef.current) return;
+            if (result?.stale || result?.status === 'stale') {
+                setGlobalState({
+                    ...EMPTY_GLOBAL_STATE,
+                    status: 'stale'
+                });
+                return;
+            }
             setGlobalState({
                 status: result.status || 'ready',
                 items: Array.isArray(result.items) ? result.items : [],
@@ -161,7 +168,14 @@ export default function SpotlightDialog({
 
         try {
             const page = await globalSearchService.search(query, { offset });
-            if (generation !== requestGenerationRef.current || page?.stale) return;
+            if (generation !== requestGenerationRef.current) return;
+            if (page?.stale || page?.status === 'stale') {
+                setGlobalState({
+                    ...EMPTY_GLOBAL_STATE,
+                    status: 'stale'
+                });
+                return;
+            }
 
             const seen = new Set(globalState.items.map(getGlobalSpotlightResultKey));
             const appended = (Array.isArray(page.items) ? page.items : []).filter(
@@ -237,12 +251,6 @@ export default function SpotlightDialog({
                 0,
                 Math.min(sourceResults.length - 1, activeIndex + direction)
             );
-
-            if (direction > 0 && nextIndex === activeIndex && scope === 'library'
-                && globalState.hasMore) {
-                void loadNextGlobalPage({ moveSelection: true });
-                return;
-            }
 
             if (direction > 0 && activeIndex === sourceResults.length - 1
                 && scope === 'library' && globalState.hasMore) {
