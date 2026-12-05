@@ -13,7 +13,7 @@ function config(overrides = {}) {
 test('exact song rule wins and matches CUE subsongs', () => {
     const settings = config({ songRules: [{ id: 'cue', path: 'C:\\Music\\2026\\Artist\\album.cue', subsong: 3, image: SONG }] });
     assert.equal(resolveBackgroundImageForTrack(settings, { path: 'C:\\Music\\2026\\Artist\\album.cue', subsong: 3 }).source, 'song');
-    assert.equal(resolveBackgroundImageForTrack(settings, { path: 'C:\\Music\\2026\\Artist\\album.cue', subsong: 4 }).source, 'theme');
+    assert.equal(resolveBackgroundImageForTrack(settings, { path: 'C:\\Music\\2026\\Artist\\album.cue', subsong: 4 }, { activeThemeId: 'custom' }).source, 'theme');
 });
 test('deepest matching folder precedes parent folders', () => {
     const resolved = resolveBackgroundImageForTrack(config({ subfolderRules: [
