@@ -1,0 +1,345 @@
+.background-library-dialog {
+    box-sizing: border-box;
+    width: min(940px, calc(100vw - 32px));
+    max-width: 940px;
+    max-height: min(820px, calc(100vh - 32px));
+    padding: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: 1px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-lg);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.background-library-dialog::backdrop {
+    background: rgba(0, 0, 0, .62);
+    backdrop-filter: blur(2px);
+}
+
+.background-library-heading,
+.background-library-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    background: var(--cs-panel-raised);
+    border-bottom: 1px solid var(--cs-border-subtle);
+}
+
+.background-library-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.background-library-heading strong {
+    font-size: var(--cs-font-size-md);
+}
+
+.background-library-heading span,
+.background-library-path,
+.background-library-footer > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-heading > button {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font-size: 20px;
+}
+
+.background-library-heading > button:hover {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+}
+
+.background-library-path {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    background: var(--cs-surface-background);
+    border-bottom: 1px solid var(--cs-border-subtle);
+}
+
+.background-library-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 16px;
+}
+
+.background-library-toolbar button,
+.background-library-current button,
+.background-library-preview button,
+.background-library-footer button,
+.background-library-delete-confirm button {
+    min-height: 29px;
+    padding: 5px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-toolbar button:hover:not(:disabled),
+.background-library-current button:hover:not(:disabled),
+.background-library-preview button:hover:not(:disabled),
+.background-library-footer button:hover:not(:disabled) {
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border-strong);
+}
+
+.background-library-toolbar button.is-primary,
+.background-library-preview button.is-primary {
+    color: var(--cs-text-on-accent);
+    background: var(--cs-accent);
+    border-color: var(--cs-accent);
+}
+
+.background-library-toolbar button.is-primary:hover:not(:disabled),
+.background-library-preview button.is-primary:hover:not(:disabled) {
+    background: var(--cs-accent-hover);
+}
+
+.background-library-toolbar button:disabled,
+.background-library-current button:disabled,
+.background-library-preview button:disabled,
+.background-library-footer button:disabled,
+.background-library-item button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.background-library-assignment {
+    display: grid;
+    grid-template-columns: minmax(180px, .8fr) minmax(0, 1.2fr);
+    gap: 12px 16px;
+    padding: 12px 16px;
+    background: var(--cs-surface-background);
+    border-top: 1px solid var(--cs-border-subtle);
+    border-bottom: 1px solid var(--cs-border-subtle);
+}
+
+.background-library-assignment > label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-assignment select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 31px;
+    padding: 5px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.background-library-assignment > p {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--cs-warning);
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-current {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+    min-width: 0;
+}
+
+.background-library-current > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-current code,
+.background-library-preview code {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: var(--cs-text-secondary);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.background-library-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(240px, .75fr);
+    min-height: 280px;
+    max-height: 390px;
+    overflow: hidden;
+}
+
+.background-library-list {
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-right: 1px solid var(--cs-border-subtle);
+}
+
+.background-library-item {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    padding: 7px 10px 7px 14px;
+    border-bottom: 1px solid var(--cs-border-subtle);
+}
+
+.background-library-item.is-selected {
+    background: var(--cs-selection-background);
+    box-shadow: inset 3px 0 var(--cs-accent);
+}
+
+.background-library-item-select {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+    padding: 2px;
+    text-align: left;
+    color: var(--cs-text-primary);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+
+.background-library-item-select strong {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+}
+
+.background-library-item-select span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.background-library-delete {
+    flex: 0 0 28px;
+    width: 28px;
+    color: var(--cs-text-muted);
+    background: transparent;
+    border: 0;
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+}
+
+.background-library-delete:hover:not(:disabled) {
+    color: var(--cs-danger);
+    background: var(--cs-danger-background);
+}
+
+.background-library-empty {
+    padding: 22px 16px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    min-width: 0;
+    padding: 12px;
+    overflow: auto;
+}
+
+.background-library-preview > strong {
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-preview > img,
+.background-library-preview-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    background: var(--cs-surface-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+
+.background-library-preview-empty {
+    box-sizing: border-box;
+    padding: 12px;
+    color: var(--cs-text-muted);
+    text-align: center;
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-delete-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    color: var(--cs-warning);
+    background: var(--cs-warning-background);
+    border: 1px solid var(--cs-warning-border);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.background-library-feedback {
+    min-height: 18px;
+    padding: 6px 16px 0;
+}
+
+.background-library-feedback p {
+    margin: 0 0 5px;
+    color: var(--cs-success);
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-library-feedback p.is-error {
+    color: var(--cs-danger);
+}
+
+.background-library-footer {
+    border-top: 1px solid var(--cs-border-subtle);
+    border-bottom: 0;
+}
+
+@media (max-width: 680px) {
+    .background-library-dialog {
+        width: calc(100vw - 16px);
+        max-height: calc(100vh - 16px);
+    }
+
+    .background-library-assignment,
+    .background-library-content {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .background-library-list {
+        max-height: 220px;
+        border-right: 0;
+        border-bottom: 1px solid var(--cs-border-subtle);
+    }
+}
