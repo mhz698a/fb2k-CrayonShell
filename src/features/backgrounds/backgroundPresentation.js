@@ -7,6 +7,10 @@ export const DEFAULT_BACKGROUND_PRESENTATION = Object.freeze({
 });
 
 function clampNumber(value, fallback, minimum, maximum) {
+    if (value === null || value === undefined
+        || (typeof value === 'string' && !value.trim())) {
+        return fallback;
+    }
     const numeric = Number(value);
     if (!Number.isFinite(numeric)) return fallback;
     return Math.min(maximum, Math.max(minimum, numeric));
