@@ -1,0 +1,25 @@
+export {
+    DEFAULT_BACKGROUND_PRESENTATION,
+    normalizeBackgroundImageSource,
+    normalizeBackgroundPresentation
+} from './backgroundPresentation.js';
+
+export {
+    BACKGROUND_IMAGE_CACHE_LIMIT_BYTES,
+    BACKGROUND_IMAGE_DIRECTORY,
+    BACKGROUND_SETTINGS_PATH,
+    MAX_BACKGROUND_IMAGE_BYTES,
+    MAX_BACKGROUND_IMAGE_EDGE,
+    MAX_BACKGROUND_IMAGE_PIXELS,
+    createBackgroundImageService,
+    backgroundImageService
+} from './backgroundImageService.js';
+
+export {
+    BACKGROUND_SETTINGS_VERSION,
+    DEFAULT_BACKGROUND_SETTINGS,
+    getBackgroundImageReferences,
+    normalizeBackgroundImageReference,
+    normalizeBackgroundImageSettings,
+    serializeBackgroundImageSettings
+} from './backgroundImageSettings.js';
