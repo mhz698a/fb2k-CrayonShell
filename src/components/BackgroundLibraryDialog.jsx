@@ -251,8 +251,11 @@ export default function BackgroundLibraryDialog({
                         ))}
                     </select>
                 </label>
-                {target !== DEFAULT_TARGET && !selectedTheme && (
+                {target !== DEFAULT_TARGET && !selectedTheme && !orphanThemeIds.includes(target) && (
                     <p>Los temas integrados no se pueden modificar. Duplica uno antes de asignarle una imagen.</p>
+                )}
+                {orphanThemeIds.includes(target) && (
+                    <p>Esta asignación ya no corresponde a un tema disponible. Puedes retirar la referencia para liberar la imagen.</p>
                 )}
                 <div className="background-library-current">
                     <span>Asignación actual</span>
