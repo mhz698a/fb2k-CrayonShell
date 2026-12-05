@@ -483,7 +483,7 @@ export default function SpotlightDialog({
                     )}
                     <span>
                         <kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>Enter</kbd>
-                        {scope === 'library' ? ' seleccionar' : ' reproducir'}
+                        reproducir
                         <kbd>Esc</kbd> cerrar
                     </span>
                 </footer>
