@@ -40,17 +40,18 @@ export function createSpotlightShortcutController({
         onOpen();
     }
 
-    function unregisterNativeHotkey(id = nativeHotkeyId) {
-        if (id === null || id === undefined || typeof sdk?.keyboard?.unregisterHotkey !== 'function') return;
+    function unregisterNativeHotkey(id = nativeHotkeyId, sdkRef = sdk) {
+        if (id === null || id === undefined || typeof sdkRef?.keyboard?.unregisterHotkey !== 'function') return;
         if (nativeHotkeyId === id) nativeHotkeyId = null;
-        Promise.resolve(sdk.keyboard.unregisterHotkey({ id })).catch((error) => {
+        Promise.resolve(sdkRef.keyboard.unregisterHotkey({ id })).catch((error) => {
             reportFailure('No se pudo liberar el atajo nativo.', error);
         });
     }
 
     async function activateNativeHotkey() {
         active = true;
-        if (!started || typeof sdk?.keyboard?.registerHotkey !== 'function') return;
+        const registrationSdk = sdk;
+        if (!started || typeof registrationSdk?.keyboard?.registerHotkey !== 'function') return;
         if (nativeHotkeyId !== null) return;
         if (registrationPending) {
             retryAfterPending = true;
@@ -60,7 +61,7 @@ export function createSpotlightShortcutController({
         const generation = ++registrationGeneration;
         registrationPending = true;
         try {
-            const response = await sdk.keyboard.registerHotkey(
+            const response = await registrationSdk.keyboard.registerHotkey(
                 SPOTLIGHT_HOTKEY,
                 SPOTLIGHT_HOTKEY_ACTION
             );
@@ -69,7 +70,7 @@ export function createSpotlightShortcutController({
             }
 
             if (!started || !active || generation !== registrationGeneration) {
-                unregisterNativeHotkey(response.id);
+                unregisterNativeHotkey(response.id, registrationSdk);
             } else {
                 nativeHotkeyId = response.id;
             }
