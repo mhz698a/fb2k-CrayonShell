@@ -26,7 +26,7 @@ El botón **Guardar** junto a Nombre y Descripción guarda esos metadatos sin ce
 
 Puedes exportar un tema como JSON o ZIP. El ZIP contiene `theme.json` en su raíz. Para importar, selecciona un archivo JSON o ZIP válido. Si su ID ya existe, asigna otro ID; la importación nunca reemplaza silenciosamente un tema instalado.
 
-Los archivos personalizados se guardan en `%profile%\\CrayonShell\\themes`. La copia de seguridad de Settings Center conserva el tema activo y el predeterminado; los archivos personalizados se transportan mediante la función de exportación/importación de temas.
+Los archivos personalizados se guardan en `%profile%\\CrayonShell\\themes`. La copia de seguridad global también incluye la preferencia **Usar menú contextual compacto** y el ajuste de Spectrum **Sincronizar colores con el tema global de CrayonShell**, junto con el resto de sus ajustes persistentes. El respaldo de Settings Center conserva el tema activo y el predeterminado; los archivos de temas personalizados se transportan mediante la función de exportación/importación de temas.
 
 ## Theme Auto-Presets
 

@@ -63,6 +63,8 @@ test('registers nine real providers in stable order and exports all current conf
         folderRules: [],
         trackRules: []
     });
+    assert.equal(backup.providers['core.ui'].settings.menuPresentation, 'traditional');
+    assert.equal(backup.providers.spectrum.settings.syncThemeColors, true);
     assert.equal(backup.providers['core.ui'].settings.sidebar.width, 320);
     assert.equal(backup.providers['activitybar'].settings.version, 1);
     assert.equal(backup.providers['yearbook.explorer'].settings.expandedRelativePaths.length, 0);
@@ -75,6 +77,7 @@ test('exports saved values through each existing feature normalizer', () => {
         'crayonshell.sidebar.collapsed.v1': 'false',
         'crayonshell.sidebar.view.v1': 'yearbook',
         'crayonshell.sidebar.refacetsHeight.v1': '72',
+        'crayonshell.menu.presentation.v1': 'contextual',
         'crayonshell.activitybar.config.v1': JSON.stringify({
             version: 1,
             buttons: [{
@@ -103,6 +106,7 @@ test('exports saved values through each existing feature normalizer', () => {
             bands: 96,
             fftSize: 4096,
             fps: 60,
+            syncThemeColors: false,
             backgroundColor: '#112233'
         }),
         'crayonshell.yearbookExplorer.expanded.v1': JSON.stringify({
@@ -119,6 +123,8 @@ test('exports saved values through each existing feature normalizer', () => {
     assert.equal(backup.providers['core.ui'].settings.sidebar.collapsed, false);
     assert.equal(backup.providers['core.ui'].settings.sidebar.view, 'yearbook');
     assert.equal(backup.providers['core.ui'].settings.refacets.height, 72);
+    assert.equal(backup.providers['core.ui'].settings.menuPresentation, 'contextual');
+    assert.equal(backup.providers.spectrum.settings.syncThemeColors, false);
     assert.equal(backup.providers.activitybar.settings.buttons[0].label, 'Prueba');
     assert.equal(backup.providers['external-tools'].settings.pythonExecutable, 'python.exe');
     assert.deepEqual(

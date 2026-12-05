@@ -48,12 +48,12 @@ const MODULE_ACTIONS = Object.freeze({
 });
 
 const MODULE_HINTS = Object.freeze({
-    'core.ui': 'Se ajusta desde los divisores y controles de visibilidad de la interfaz.',
+    'core.ui': 'Incluye el estado del Sidebar, propiedades, ReFacets y el modo de menú tradicional/contextual compacto.',
     activitybar: 'Accesos directos, acciones disponibles, orden e iconos.',
     'external-tools': 'Ejecutables, scripts, raíces de trabajo y ubicación de Structure.',
     'yearbook.explorer': 'Estado de expansión del explorador y su raíz de trabajo.',
     refacets: 'Presentación, selección de filtros y proporción del panel.',
-    spectrum: 'Visualizador de audio, sensibilidad, FFT y presentación.',
+    spectrum: 'Visualizador de audio, sensibilidad, FFT, colores manuales y sincronización con el tema global.',
     'waveform.cache': 'Presupuesto de almacenamiento y mantenimiento de cachés.',
     'dsp.auto-preset': 'Preset predeterminado y reglas automáticas por carpeta o canción.',
     'theme.auto-preset': 'Tema predeterminado y reglas automáticas de apariencia por carpeta o canción.'

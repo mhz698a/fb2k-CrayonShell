@@ -78,7 +78,7 @@ export function createCoreSettingsProviders(storageOverride) {
         {
             id: 'core.ui',
             label: 'Interfaz general',
-            description: 'Estado persistente del Sidebar, panel de propiedades y proporción de ReFacets.',
+            description: 'Sidebar, panel de propiedades, ReFacets y preferencia de menú contextual compacto.',
             version: 1,
             order: 10,
             readSettings: () => readCoreUiSettings(storage),
@@ -153,7 +153,7 @@ export function createCoreSettingsProviders(storageOverride) {
         {
             id: 'spectrum',
             label: 'Spectrum',
-            description: 'Parámetros FFT, presentación, sensibilidad y colores del visualizador.',
+            description: 'Parámetros FFT, presentación, sensibilidad, paleta manual y sincronización de colores con el tema global.',
             version: 1,
             order: 60,
             readSettings: () => readSpectrumSettings(storage),
