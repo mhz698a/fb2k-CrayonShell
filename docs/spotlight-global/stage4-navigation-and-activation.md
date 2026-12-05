@@ -41,6 +41,8 @@ No se utiliza `playback.playPath`: no se añaden pistas a la playlist personal a
 
 ## Navegación por teclado
 
+- ArrowLeft/ArrowRight alterna entre Biblioteca completa y Playlist actual. En el campo de búsqueda solo intercepta ArrowLeft al inicio y ArrowRight al final, para no romper la edición normal del texto.
+
 - Mientras Spotlight está abierto, un listener en captura sobre `window` recibe las teclas incluso si el foco anterior estaba en un botón hijo.
 - Arriba/Abajo actualiza el índice activo común para ambos ámbitos. El foco DOM vuelve al combobox; `aria-activedescendant` identifica la opción activa y el contenedor `spotlight-results` desplaza directamente su propio `scrollTop` para mostrarla.
 - La opción activa tiene un indicador visual de foco. Enter se procesa únicamente desde el combobox o una opción, y no interfiere con Enter de los botones de ámbito, limpiar búsqueda o paginación.
