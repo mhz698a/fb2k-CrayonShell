@@ -6,6 +6,7 @@ import {
     subscribe
 } from '../services/foobarApi.js';
 import { PLAYLIST_FORMATS } from '../services/playlistFormats.js';
+import { resolvePlaylistTrackIndex } from '../features/spotlightGlobal/spotlightNavigationService.js';
 import { resolveCurrentTrackIndex, resolvePlayingTrackIndex } from '../utils/trackIdentity.js';
 import {
     findUnmatchedPlaylistRows,
@@ -1045,6 +1046,88 @@ export function usePlaylist() {
         }
     }, [activePlaylistGuid, isDemoMode, schedulePlaybackSync, setSelectedItem, setStatusMessage]);
 
+    const playTrackByIdentity = useCallback(async (identity) => {
+        const requestedPlaylistGuid = activePlaylistGuidRef.current;
+        if (!requestedPlaylistGuid || !hasBridge()) return { found: false };
+
+        const sourceItems = itemsRef.current;
+        const index = resolvePlaylistTrackIndex(sourceItems, identity);
+        if (index < 0) return { found: false };
+
+        const targetTrack = sourceItems.find((item) => Number(item.index) === index);
+        if (!targetTrack) return { found: false };
+
+        const operation = async () => {
+            if (activePlaylistGuidRef.current !== requestedPlaylistGuid) {
+                throw new Error('La playlist activa cambió antes de localizar la pista de Spotlight.');
+            }
+
+            let preparedDsp = false;
+            try {
+                await invoke('playlist.setSelection', {
+                    playlistGuid: requestedPlaylistGuid,
+                    indices: [index],
+                    clearOthers: true
+                });
+                await invoke('playlist.setFocusedTrack', {
+                    playlistGuid: requestedPlaylistGuid,
+                    index
+                });
+
+                if (mountedRef.current
+                    && activePlaylistGuidRef.current === requestedPlaylistGuid) {
+                    commitFocusedItem(index);
+                    commitSelectedIndices([index], itemsRef.current);
+                    requestScroll('focused');
+                }
+
+                const targetTrackPath = targetTrack.absolutePath || targetTrack.path || '';
+                if (!isDemoMode && targetTrackPath) {
+                    const dspResult = await prepareDspPresetForTrack(targetTrackPath);
+                    preparedDsp = Boolean(dspResult?.prepared);
+                    if (dspResult?.success === false && dspResult.error) {
+                        setStatusMessage(
+                            'No se pudo preparar el DSP Preset; se iniciará la canción igualmente',
+                            new Error(dspResult.error)
+                        );
+                    }
+                }
+
+                if (activePlaylistGuidRef.current !== requestedPlaylistGuid) {
+                    throw new Error('La playlist activa cambió antes de iniciar la pista localizada.');
+                }
+
+                await invoke('playlist.playTrack', {
+                    playlistGuid: requestedPlaylistGuid,
+                    index
+                });
+
+                setStatusMessage('Reproduciendo pista localizada por Spotlight: ' + (index + 1));
+                schedulePlaybackSync(true);
+                return { found: true, index, playlistGuid: requestedPlaylistGuid };
+            } catch (error) {
+                if (preparedDsp) {
+                    const currentTrack = itemsRef.current.find(
+                        (item) => item.index === playingItemIndexRef.current
+                    );
+                    await cancelPreparedDspPresetTrack(currentTrack?.path || '');
+                }
+                throw error;
+            }
+        };
+
+        const queued = selectionQueueRef.current.then(operation, operation);
+        selectionQueueRef.current = queued.catch(() => {});
+        return queued;
+    }, [
+        commitFocusedItem,
+        commitSelectedIndices,
+        isDemoMode,
+        requestScroll,
+        schedulePlaybackSync,
+        setStatusMessage
+    ]);
+
     const openNativeContextMenu = useCallback(async (index) => {
         if (!activePlaylistGuid) return;
 
@@ -1410,6 +1493,7 @@ export function usePlaylist() {
         focusPlayingTrack,
         selectItem,
         playItem,
+        playTrackByIdentity,
         openNativeContextMenu
     };
 }

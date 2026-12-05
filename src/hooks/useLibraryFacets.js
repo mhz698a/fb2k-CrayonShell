@@ -94,7 +94,7 @@ const INITIAL_STATE = {
     progress: null
 };
 
-export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate') {
+export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate', playlistSyncEnabled = true) {
     const [directories, setDirectories] = useState([]);
     const [state, setState] = useState(INITIAL_STATE);
     const [selectedYears, setSelectedYears] = useState(() => readRefacetsSelection().years);
@@ -131,6 +131,8 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         queue: Promise.resolve(),
         hadSelection: false
     });
+    const programmaticSelectionRef = useRef({ nextId: 0, pending: null });
+    const [programmaticSelectionRevision, setProgrammaticSelectionRevision] = useState(0);
 
     useEffect(() => {
         if (!enabled) return undefined;
@@ -337,36 +339,145 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         ));
     }, [directories, selectedYears, selectedSubfolders]);
 
+    const clearFacetsForExternalLocation = useCallback(({ shouldApply = () => true } = {}) => {
+        if (typeof shouldApply !== 'function' || !shouldApply()) {
+            return { stale: true };
+        }
+
+        // Invalidate any in-flight/queued facet sync and do not rebuild the
+        // full Library Viewer Selection when the selected global track is
+        // outside Yearbook.
+        const sync = playlistSyncRef.current;
+        sync.generation += 1;
+        sync.hadSelection = false;
+
+        const pending = programmaticSelectionRef.current.pending;
+        if (pending) {
+            programmaticSelectionRef.current.pending = null;
+            pending.resolve({ stale: true, trackCount: 0 });
+        }
+
+        setSelectedYears([]);
+        setSelectedSubfolders([]);
+        addDiagnostic(
+            'info',
+            'Spotlight limpió los filtros de ReFacets para una pista fuera de Yearbook'
+        );
+        return { stale: false };
+    }, [addDiagnostic]);
+
+    const selectFacetsProgrammatically = useCallback(({
+        directoryId,
+        shouldApply = () => true
+    } = {}) => {
+        const normalizedId = String(directoryId || '').trim();
+        const directory = directories.find((entry) => (
+            String(entry.id || '') === normalizedId
+            && Number(entry.trackCount) > 0
+        ));
+        if (!directory) {
+            throw new Error('No se encontró el directorio Yearbook solicitado en el catálogo actual de ReFacets.');
+        }
+        if (typeof shouldApply !== 'function' || !shouldApply()) {
+            return Promise.resolve({ stale: true, trackCount: 0 });
+        }
+
+        const previous = programmaticSelectionRef.current.pending;
+        if (previous) {
+            programmaticSelectionRef.current.pending = null;
+            previous.resolve({ stale: true, trackCount: 0 });
+        }
+
+        const requestId = ++programmaticSelectionRef.current.nextId;
+        const promise = new Promise((resolve, reject) => {
+            programmaticSelectionRef.current.pending = {
+                id: requestId,
+                shouldApply,
+                resolve,
+                reject
+            };
+        });
+
+        // This is an explicit setter, not the user-facing toggle operation.
+        // Arrays are replaced with the exact target values to avoid toggling
+        // an existing selection off when the requested facet is already active.
+        setSelectedYears([directory.yearValue]);
+        setSelectedSubfolders([directory.subfolderValue]);
+        setProgrammaticSelectionRevision(requestId);
+        addDiagnostic(
+            'info',
+            'Spotlight solicitó selección programática de ReFacets',
+            String(directory.yearLabel) + ' / ' + String(directory.subfolderLabel)
+        );
+
+        return promise;
+    }, [directories, addDiagnostic]);
+
     useEffect(() => {
         const sync = playlistSyncRef.current;
+        const programmaticRequest = programmaticSelectionRef.current.pending;
 
-        if (!enabled) {
+        if (!enabled || (!playlistSyncEnabled && !programmaticRequest)) {
             sync.generation += 1;
             return undefined;
         }
 
         const hasSubfolderSelection = selectedSubfolders.length > 0;
-        if (!hasSubfolderSelection && !sync.hadSelection) return undefined;
+        if (!programmaticRequest && !hasSubfolderSelection && !sync.hadSelection) {
+            return undefined;
+        }
+
+        if (programmaticRequest && !programmaticRequest.shouldApply()) {
+            if (programmaticSelectionRef.current.pending === programmaticRequest) {
+                programmaticSelectionRef.current.pending = null;
+                programmaticRequest.resolve({ stale: true, trackCount: 0 });
+            }
+            return undefined;
+        }
 
         sync.hadSelection = hasSubfolderSelection;
         const generation = ++sync.generation;
         const sdk = sdkRef.current;
-        if (!sdk) return undefined;
+        if (!sdk) {
+            if (programmaticRequest
+                && programmaticSelectionRef.current.pending === programmaticRequest) {
+                programmaticSelectionRef.current.pending = null;
+                programmaticRequest.reject(new Error('ReFacets todavía no está conectado a foobar2000.'));
+            }
+            return undefined;
+        }
 
         const targetDirectories = hasSubfolderSelection ? matchingDirectories : [];
         setPlaylistSyncStatus('syncing');
         setPlaylistSyncMessage('Actualizando Library Viewer Selection…');
 
         sync.queue = sync.queue.catch(() => {}).then(async () => {
-            if (generation !== sync.generation) return;
+            const requestIsCurrent = () => (
+                generation === sync.generation
+                && (!programmaticRequest
+                    || (programmaticSelectionRef.current.pending === programmaticRequest
+                        && programmaticRequest.shouldApply()))
+            );
+            if (!requestIsCurrent()) return;
+
+            if (programmaticRequest) {
+                programmaticRequest.started = true;
+            }
 
             try {
                 const result = await syncLibraryViewerSelection(sdk, targetDirectories, {
                     accessMode: playlistAccessMode,
-                    shouldApply: () => generation === sync.generation
+                    shouldApply: requestIsCurrent
                 });
 
-                if (result.stale || generation !== sync.generation) return;
+                if (result.stale || !requestIsCurrent()) {
+                    if (programmaticRequest
+                        && programmaticSelectionRef.current.pending === programmaticRequest) {
+                        programmaticSelectionRef.current.pending = null;
+                        programmaticRequest.resolve({ stale: true, trackCount: result.trackCount || 0 });
+                    }
+                    return;
+                }
 
                 setPlaylistSyncStatus('ready');
                 setPlaylistSyncMessage(
@@ -375,6 +486,16 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
                     + ' pistas'
                 );
                 addDiagnostic('success', 'Playlist actualizada', (result.trackCount || 0) + ' pistas');
+
+                if (programmaticRequest
+                    && programmaticSelectionRef.current.pending === programmaticRequest) {
+                    programmaticSelectionRef.current.pending = null;
+                    programmaticRequest.resolve({
+                        stale: false,
+                        trackCount: result.trackCount || 0,
+                        updated: result.updated !== false
+                    });
+                }
             } catch (error) {
                 if (generation !== sync.generation) return;
                 setPlaylistSyncStatus('error');
@@ -382,13 +503,33 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
                     'Library Viewer Selection: ' + (error.message || String(error))
                 );
                 addDiagnostic('error', 'Error al actualizar la playlist', error.message || String(error));
+
+                if (programmaticRequest
+                    && programmaticSelectionRef.current.pending === programmaticRequest) {
+                    programmaticSelectionRef.current.pending = null;
+                    programmaticRequest.reject(error);
+                }
             }
         });
 
         return () => {
             if (sync.generation === generation) sync.generation += 1;
+            if (programmaticRequest
+                && programmaticSelectionRef.current.pending === programmaticRequest) {
+                programmaticSelectionRef.current.pending = null;
+                programmaticRequest.resolve({ stale: true, trackCount: 0 });
+            }
         };
-    }, [enabled, matchingDirectories, playlistAccessMode, selectedSubfolders, selectedYears, addDiagnostic]);
+    }, [
+        enabled,
+        playlistSyncEnabled,
+        matchingDirectories,
+        playlistAccessMode,
+        selectedSubfolders,
+        selectedYears,
+        programmaticSelectionRevision,
+        addDiagnostic
+    ]);
 
     const selectYear = useCallback((value, multi = false) => {
         addDiagnostic('info', 'Filtro de año modificado', String(value));
@@ -440,6 +581,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         status: state.status,
         message: state.message,
         progress: state.progress,
+        directories,
         directoryCount: directories.length,
         totalTracks: directories.reduce(
             (total, directory) => total + (Number(directory.trackCount) || 0),
@@ -455,6 +597,8 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         diagnostics,
         addDiagnostic,
         openFacetFolder,
+        selectFacetsProgrammatically,
+        clearFacetsForExternalLocation,
         selectYear,
         selectSubfolder,
         clearYears,

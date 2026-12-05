@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import FacetColumn from './FacetColumn.jsx';
 import { useLibraryFacets } from '../../hooks/useLibraryFacets.js';
 import {
@@ -16,19 +16,34 @@ function formatProgress(progress) {
     return (Number(progress.fetched) || 0).toLocaleString('es-MX') + ' carpetas consultadas';
 }
 
-export default function ReFacetsPanel({ visible = true }) {
-    // Start the library service on first show, then keep it alive while hidden.
+export default function ReFacetsPanel({
+    visible = true,
+    catalogRequested = false,
+    onDirectoryCatalogChange,
+    onNavigationReady
+}) {
+    // Keep the original lazy start, but allow Spotlight to request this same
+    // catalog without making hidden ReFacets selections synchronize a playlist.
     const [hasBeenVisible, setHasBeenVisible] = useState(visible);
+    const [hasBeenInitialized, setHasBeenInitialized] = useState(visible);
 
     useEffect(() => {
-        if (visible) setHasBeenVisible(true);
+        if (visible) {
+            setHasBeenVisible(true);
+            setHasBeenInitialized(true);
+        }
     }, [visible]);
+
+    useEffect(() => {
+        if (catalogRequested) setHasBeenInitialized(true);
+    }, [catalogRequested]);
 
     const [prefs, setPrefs] = useState(readRefacetsPresentation);
 
     const {
         status,
         message,
+        directories,
         progress,
         totalTracks,
         directoryCount,
@@ -42,12 +57,36 @@ export default function ReFacetsPanel({ visible = true }) {
         diagnostics,
         addDiagnostic,
         openFacetFolder,
+        selectFacetsProgrammatically,
+        clearFacetsForExternalLocation,
         selectYear,
         selectSubfolder,
         clearYears,
         clearSubfolders,
         refresh
-    } = useLibraryFacets(hasBeenVisible, prefs.playlistAccessMode);
+    } = useLibraryFacets(hasBeenInitialized, prefs.playlistAccessMode, hasBeenVisible);
+
+    useEffect(() => {
+        onDirectoryCatalogChange?.({ directories, status, message });
+    }, [directories, status, message, onDirectoryCatalogChange]);
+
+    const selectLocationProgrammatically = useCallback((target) => {
+        setHasBeenVisible(true);
+        return selectFacetsProgrammatically(target);
+    }, [selectFacetsProgrammatically]);
+
+    const clearLocationProgrammatically = useCallback((target) => (
+        clearFacetsForExternalLocation(target)
+    ), [clearFacetsForExternalLocation]);
+
+    useEffect(() => {
+        if (!onNavigationReady) return undefined;
+        onNavigationReady({
+            selectLocation: selectLocationProgrammatically,
+            clearLocation: clearLocationProgrammatically
+        });
+        return () => onNavigationReady(null);
+    }, [onNavigationReady, selectLocationProgrammatically, clearLocationProgrammatically]);
 
     const [menu, setMenu] = useState(null);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);

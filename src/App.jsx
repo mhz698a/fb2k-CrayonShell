@@ -51,6 +51,11 @@ import { createStructureService, createStructureDiagnosticsProvider } from './fe
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
+import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
+import {
+    createSpotlightNavigationService,
+    LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME
+} from './features/spotlightGlobal/spotlightNavigationService.js';
 import {
     publishPlaybackTrackChanged,
     shouldPublishPlaybackTrackChange
@@ -106,6 +111,13 @@ function AppContent() {
         setTitlebarMenuTrigger(() => trigger);
     }, []);
     const [spotlightOpen, setSpotlightOpen] = useState(false);
+    const spotlightNavigationGenerationRef = useRef(0);
+    const refacetsNavigationRef = useRef(null);
+    const [spotlightDirectoryCatalog, setSpotlightDirectoryCatalog] = useState({
+        directories: [],
+        status: 'idle',
+        message: ''
+    });
     const [contentView, setContentView] = useState('playlist');
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
     const [activityActionError, setActivityActionError] = useState('');
@@ -121,6 +133,39 @@ function AppContent() {
     const [dspAutoPresetManagerOpen, setDspAutoPresetManagerOpen] = useState(false);
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
+    const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
+    const externalToolsConfigRef = useRef(externalToolsConfig);
+    spotlightDirectoryCatalogRef.current = spotlightDirectoryCatalog;
+    externalToolsConfigRef.current = externalToolsConfig;
+
+    const spotlightNavigationService = useMemo(() => createSpotlightNavigationService(), []);
+
+    const globalSpotlightSearchService = useMemo(() => createGlobalSpotlightSearchService({
+        getDirectories: () => spotlightDirectoryCatalogRef.current.directories,
+        getInternalBasePath: () => externalToolsConfigRef.current.internalBasePath
+    }), []);
+
+    const handleDirectoryCatalogChange = useCallback((snapshot = {}) => {
+        const directories = Array.isArray(snapshot.directories) ? snapshot.directories : [];
+        const status = String(snapshot.status || 'idle');
+        const message = String(snapshot.message || '');
+        setSpotlightDirectoryCatalog((current) => (
+            current.directories === directories
+                && current.status === status
+                && current.message === message
+                ? current
+                : { directories, status, message }
+        ));
+    }, []);
+
+    const handleReFacetsNavigationReady = useCallback((controller) => {
+        refacetsNavigationRef.current = controller;
+    }, []);
+
+    useEffect(() => () => {
+        globalSpotlightSearchService.dispose();
+        spotlightNavigationService.dispose();
+    }, [globalSpotlightSearchService, spotlightNavigationService]);
     const {
         config: activityBarConfig,
         addButton: addActivityBarButton,
@@ -159,7 +204,10 @@ function AppContent() {
     }, [selectSidebarView]);
 
     const openSpotlight = useCallback(() => setSpotlightOpen(true), []);
-    const closeSpotlight = useCallback(() => setSpotlightOpen(false), []);
+    const closeSpotlight = useCallback(() => {
+        spotlightNavigationGenerationRef.current += 1;
+        setSpotlightOpen(false);
+    }, []);
 
     const openDiagnostics = useCallback(() => {
         setDiagnosticsOpen(true);
@@ -304,6 +352,7 @@ function AppContent() {
         changePlaylist,
         selectItem,
         playItem,
+        playTrackByIdentity,
         focusPlayingTrack,
         openNativeContextMenu
     } = usePlaylist();
@@ -315,6 +364,94 @@ function AppContent() {
         const activated = await changePlaylist(playlistGuid);
         if (!activated) throw new Error('No se pudo activar la playlist seleccionada.');
     }, [changePlaylist]);
+
+    const selectGlobalSpotlightItem = useCallback(async (item) => {
+        const requestId = ++spotlightNavigationGenerationRef.current;
+        const isCurrentRequest = () => (
+            spotlightNavigationGenerationRef.current === requestId
+        );
+
+        if (!item || !String(item.handle || '').trim()) {
+            throw new Error('El resultado de Spotlight no contiene una identidad nativa válida.');
+        }
+
+        setContentView('playlist');
+
+        if (item.location?.kind === 'yearbook') {
+            // Yearbook results always pass through exact ReFacets selection
+            // and Library Viewer Selection, even if a personal playlist also
+            // happens to contain the same handle.
+            setSidebarView('library');
+            setSidebarCollapsed(false);
+
+            const controller = refacetsNavigationRef.current;
+            if (typeof controller?.selectLocation !== 'function') {
+                throw new Error('El controlador programático de ReFacets todavía no está disponible.');
+            }
+
+            const selection = await controller.selectLocation({
+                directoryId: item.location.directoryId,
+                shouldApply: isCurrentRequest
+            });
+            if (!isCurrentRequest() || selection?.stale) return { stale: true };
+            if (selection?.trackCount === 0) {
+                throw new Error('ReFacets no encontró pistas para el año y la subcarpeta del resultado.');
+            }
+
+            const playlistGuid = await spotlightNavigationService.findPlaylistGuidByName(
+                LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME
+            );
+            if (!playlistGuid) {
+                throw new Error('No se encontró la playlist Library Viewer Selection después de actualizar ReFacets.');
+            }
+
+            await activateManagedPlaylist(playlistGuid);
+            if (!isCurrentRequest()) return { stale: true };
+
+            const located = await playTrackByIdentity(item);
+            if (!located?.found) {
+                throw new Error(
+                    'La pista no apareció en Library Viewer Selection después de activar la subcarpeta. '
+                    + 'No se usó el índice de la búsqueda global como sustituto.'
+                );
+            }
+            return { success: true, route: 'yearbook', index: located.index };
+        }
+
+        // A non-Yearbook result has no Year/Subfolder facet. Clear any
+        // previous ReFacets selection without rebuilding Library Viewer
+        // Selection, then reuse the active playlist row or the helper playlist.
+        setSidebarView('library');
+        setSidebarCollapsed(false);
+        const controller = refacetsNavigationRef.current;
+        if (typeof controller?.clearLocation !== 'function') {
+            throw new Error('El controlador de ReFacets todavía no puede limpiar los filtros para esta ubicación.');
+        }
+        const cleared = controller.clearLocation({ shouldApply: isCurrentRequest });
+        if (!isCurrentRequest() || cleared?.stale) return { stale: true };
+
+        const activeMatch = await playTrackByIdentity(item);
+        if (!isCurrentRequest()) return { stale: true };
+        if (activeMatch?.found) return { success: true, route: 'active-playlist' };
+
+        const auxiliary = await spotlightNavigationService.setSpotlightSearchTrack(item, {
+            shouldApply: isCurrentRequest
+        });
+        if (!isCurrentRequest() || auxiliary?.stale) return { stale: true };
+
+        await activateManagedPlaylist(auxiliary.playlistGuid);
+        if (!isCurrentRequest()) return { stale: true };
+
+        const located = await playTrackByIdentity(item);
+        if (!located?.found) {
+            throw new Error('No se pudo localizar la pista dentro de la playlist auxiliar Spotlight Search.');
+        }
+        return { success: true, route: 'auxiliary-playlist', index: located.index };
+    }, [
+        activateManagedPlaylist,
+        playTrackByIdentity,
+        spotlightNavigationService
+    ]);
 
     useEffect(() => {
         const handleGlobalShortcut = (event) => {
@@ -653,7 +790,10 @@ function AppContent() {
                     items={items}
                     playingItemIndex={playingItemIndex}
                     playbackState={playbackState}
+                    globalSearchService={globalSpotlightSearchService}
+                    directoryCatalog={spotlightDirectoryCatalog}
                     onPlay={playItem}
+                    onSelectGlobal={selectGlobalSpotlightItem}
                     onClose={closeSpotlight}
                 />
                 <ActivityBarManagerDialog
@@ -683,6 +823,9 @@ function AppContent() {
                     activePlaylistGuid={activePlaylistGuid}
                     onActivatePlaylist={activateManagedPlaylist}
                     onRefreshPlaylists={refreshPlaylist}
+                    catalogRequested={spotlightOpen}
+                    onDirectoryCatalogChange={handleDirectoryCatalogChange}
+                    onReFacetsNavigationReady={handleReFacetsNavigationReady}
                 />
 
                 <div
