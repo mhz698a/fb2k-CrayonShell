@@ -13,6 +13,7 @@ const EMPTY_GLOBAL_STATE = Object.freeze({
     status: 'idle',
     items: [],
     total: 0,
+    nextOffset: 0,
     hasMore: false,
     loadError: ''
 });
@@ -110,10 +111,12 @@ export default function SpotlightDialog({
                 });
                 return;
             }
+            const pageItems = Array.isArray(result.items) ? result.items : [];
             setGlobalState({
                 status: result.status || 'ready',
-                items: Array.isArray(result.items) ? result.items : [],
+                items: pageItems,
                 total: Math.max(0, Number(result.total) || 0),
+                nextOffset: Math.max(0, Number(result.offset) || 0) + pageItems.length,
                 hasMore: result.hasMore === true,
                 loadError: ''
             });
@@ -164,7 +167,8 @@ export default function SpotlightDialog({
         loadingMoreRef.current = true;
         setLoadingMore(true);
         const generation = requestGenerationRef.current;
-        const offset = globalState.items.length;
+        const previousCount = globalState.items.length;
+        const offset = Math.max(0, Number(globalState.nextOffset) || 0);
 
         try {
             const page = await globalSearchService.search(query, { offset });
@@ -177,8 +181,9 @@ export default function SpotlightDialog({
                 return;
             }
 
+            const pageItems = Array.isArray(page.items) ? page.items : [];
             const seen = new Set(globalState.items.map(getGlobalSpotlightResultKey));
-            const appended = (Array.isArray(page.items) ? page.items : []).filter(
+            const appended = pageItems.filter(
                 (item) => !seen.has(getGlobalSpotlightResultKey(item))
             );
             const nextItems = [...globalState.items, ...appended];
@@ -186,15 +191,16 @@ export default function SpotlightDialog({
                 status: nextItems.length > 0 ? 'ready' : 'empty',
                 items: nextItems,
                 total: Math.max(0, Number(page.total) || globalState.total),
+                nextOffset: Math.max(0, Number(page.offset) || offset) + pageItems.length,
                 hasMore: page.hasMore === true && appended.length > 0,
                 loadError: ''
             });
 
             if (moveSelection && appended.length > 0) {
-                setActiveIndex(offset);
+                setActiveIndex(previousCount);
                 setWindowStart(startAtPage
-                    ? offset
-                    : Math.max(0, offset - SPOTLIGHT_RESULT_WINDOW_SIZE + 1));
+                    ? previousCount
+                    : Math.max(0, previousCount - SPOTLIGHT_RESULT_WINDOW_SIZE + 1));
             }
         } catch (error) {
             if (generation === requestGenerationRef.current) {
