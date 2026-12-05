@@ -5971,7 +5971,7 @@ button.play-btn {
     width: 100%;
     height: 34px;
     min-width: 0;
-    padding: 0 0 0 11px;
+    padding: 0 0 0 7px;
     overflow: hidden;
     color: var(--cs-text-primary);
     background: var(--cs-titlebar-background);
