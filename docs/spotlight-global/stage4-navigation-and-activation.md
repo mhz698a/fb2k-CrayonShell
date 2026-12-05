@@ -41,8 +41,9 @@ No se utiliza `playback.playPath`: no se añaden pistas a la playlist personal a
 
 ## Navegación por teclado
 
-- Las teclas Arriba/Abajo se escuchan en el elemento `dialog`, de modo que siguen operativas aunque el foco DOM se encuentre en una fila o en el selector de ámbito.
-- Al navegar, el foco de teclado vuelve al campo de búsqueda y la opción activa se comunica con `aria-activedescendant`; la fila activa permanece visible y resaltada.
+- Mientras Spotlight está abierto, un listener en captura sobre `window` recibe las teclas incluso si el foco anterior estaba en un botón hijo.
+- Arriba/Abajo actualiza el índice activo común para ambos ámbitos. El foco DOM vuelve al combobox; `aria-activedescendant` identifica la opción activa y el contenedor `spotlight-results` desplaza directamente su propio `scrollTop` para mostrarla.
+- La opción activa tiene un indicador visual de foco. Enter se procesa únicamente desde el combobox o una opción, y no interfiere con Enter de los botones de ámbito, limpiar búsqueda o paginación.
 - El índice activo se limita al rango disponible. Al llegar al final de una página global, se conserva la carga de la página siguiente ya implementada.
 
 ## Cierre de Spotlight
