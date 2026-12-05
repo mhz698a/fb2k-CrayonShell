@@ -22,7 +22,7 @@ test('formats durations as mm:ss and h:mm:ss', () => {
 
 test('uses a filename when a global result has no title', () => {
     assert.equal(
-        formatGlobalSpotlightTitle({ path: 'E:\\\\Music\\\\track.flac' }),
+        formatGlobalSpotlightTitle({ path: 'E:\\Music\\track.flac' }),
         'track.flac'
     );
     assert.equal(formatGlobalSpotlightTitle({ title: 'Song' }), 'Song');
@@ -43,8 +43,8 @@ test('shows year and subfolder for Yearbook results', () => {
 
 test('shows the containing directory for results outside Yearbook', () => {
     assert.equal(
-        getGlobalSpotlightLocationLabel({ path: 'E:\\\\Music\\\\Artist\\\\track.flac' }),
-        'E:\\\\Music\\\\Artist'
+        getGlobalSpotlightLocationLabel({ path: 'E:\\Music\\Artist\\track.flac' }),
+        'E:\\Music\\Artist'
     );
     assert.equal(
         getGlobalSpotlightLocationLabel({ path: 'track.flac' }),
