@@ -1,53 +1,225 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatItemLine, formatItemSubtitle } from '../utils/playlistDisplay.js';
 import { rankPlaylistItems } from '../features/playlistManager/spotlightSearch.js';
+import {
+    SPOTLIGHT_RESULT_WINDOW_SIZE,
+    formatGlobalSpotlightTitle,
+    getGlobalSpotlightLocationLabel,
+    formatGlobalSpotlightMetadata,
+    getGlobalSpotlightResultKey
+} from '../features/spotlightGlobal/spotlightPresentation.js';
+
+const EMPTY_GLOBAL_STATE = Object.freeze({
+    status: 'idle',
+    items: [],
+    total: 0,
+    hasMore: false,
+    loadError: ''
+});
 
 export default function SpotlightDialog({
     open = false,
     items = [],
     playingItemIndex = -1,
     playbackState = 'stopped',
+    globalSearchService = null,
+    directoryCatalog = null,
     onPlay,
     onClose
 }) {
     const dialogRef = useRef(null);
     const inputRef = useRef(null);
+    const resultsRef = useRef(null);
+    const requestGenerationRef = useRef(0);
+    const loadingMoreRef = useRef(false);
     const [query, setQuery] = useState('');
+    const [scope, setScope] = useState('library');
     const [activeIndex, setActiveIndex] = useState(0);
-    const results = useMemo(() => rankPlaylistItems(items, query), [items, query]);
-    const visibleResults = results.slice(0, 80);
+    const [windowStart, setWindowStart] = useState(0);
+    const [globalState, setGlobalState] = useState(EMPTY_GLOBAL_STATE);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [selectedGlobalKey, setSelectedGlobalKey] = useState('');
+
+    const playlistResults = useMemo(
+        () => rankPlaylistItems(items, query),
+        [items, query]
+    );
+    const sourceResults = scope === 'library' ? globalState.items : playlistResults;
+    const visibleResults = sourceResults.slice(
+        windowStart,
+        windowStart + SPOTLIGHT_RESULT_WINDOW_SIZE
+    );
+    const selectedGlobalItem = scope === 'library'
+        ? sourceResults.find((item) => getGlobalSpotlightResultKey(item) === selectedGlobalKey)
+        : null;
+    const canAdvanceResults = windowStart + SPOTLIGHT_RESULT_WINDOW_SIZE < sourceResults.length
+        || (scope === 'library' && globalState.hasMore);
 
     useEffect(() => {
         if (!open) {
             if (dialogRef.current?.open) dialogRef.current.close();
             setQuery('');
+            setScope('library');
             setActiveIndex(0);
+            setWindowStart(0);
+            setGlobalState(EMPTY_GLOBAL_STATE);
+            setSelectedGlobalKey('');
+            setLoadingMore(false);
+            loadingMoreRef.current = false;
             return;
         }
 
         const dialog = dialogRef.current;
         if (dialog && !dialog.open) dialog.showModal();
+        setScope('library');
+        setQuery('');
+        setActiveIndex(0);
+        setWindowStart(0);
+        setGlobalState(EMPTY_GLOBAL_STATE);
+        setSelectedGlobalKey('');
         inputRef.current?.focus();
     }, [open]);
 
     useEffect(() => {
         setActiveIndex(0);
-    }, [query]);
+        setWindowStart(0);
+        setSelectedGlobalKey('');
+    }, [query, scope]);
 
     useEffect(() => {
-        const row = dialogRef.current?.querySelector('[data-spotlight-index="' + activeIndex + '"]');
+        const generation = ++requestGenerationRef.current;
+        if (!open || scope !== 'library' || !query.trim() || !globalSearchService) {
+            globalSearchService?.cancel();
+            setGlobalState(EMPTY_GLOBAL_STATE);
+            setLoadingMore(false);
+            loadingMoreRef.current = false;
+            return undefined;
+        }
+
+        setGlobalState({ ...EMPTY_GLOBAL_STATE, status: 'loading' });
+        setLoadingMore(false);
+        loadingMoreRef.current = false;
+
+        let active = true;
+        globalSearchService.search(query, { offset: 0 }).then((result) => {
+            if (!active || generation !== requestGenerationRef.current || result?.stale) return;
+            setGlobalState({
+                status: result.status || 'ready',
+                items: Array.isArray(result.items) ? result.items : [],
+                total: Math.max(0, Number(result.total) || 0),
+                hasMore: result.hasMore === true,
+                loadError: ''
+            });
+        }).catch((error) => {
+            if (!active || generation !== requestGenerationRef.current) return;
+            setGlobalState({
+                ...EMPTY_GLOBAL_STATE,
+                status: 'error',
+                loadError: error?.message || String(error)
+            });
+        });
+
+        return () => {
+            active = false;
+            globalSearchService.cancel();
+            if (generation === requestGenerationRef.current) {
+                requestGenerationRef.current += 1;
+            }
+        };
+    }, [open, scope, query, globalSearchService, directoryCatalog]);
+
+    useEffect(() => {
+        const row = dialogRef.current?.querySelector(
+            '[data-spotlight-index="' + activeIndex + '"]'
+        );
         row?.scrollIntoView?.({ block: 'nearest' });
-    }, [activeIndex]);
+    }, [activeIndex, windowStart, visibleResults.length]);
 
     function close() {
         if (dialogRef.current?.open) dialogRef.current.close();
         onClose?.();
     }
 
-    function play(item) {
-        if (!item) return;
-        close();
-        void onPlay?.(item.index);
+    function setActiveResult(index) {
+        setActiveIndex(index);
+        if (index < windowStart) {
+            setWindowStart(index);
+        } else if (index >= windowStart + SPOTLIGHT_RESULT_WINDOW_SIZE) {
+            setWindowStart(index - SPOTLIGHT_RESULT_WINDOW_SIZE + 1);
+        }
+    }
+
+    async function loadNextGlobalPage({ moveSelection = false, startAtPage = false } = {}) {
+        if (!globalSearchService || loadingMoreRef.current || !globalState.hasMore || !query.trim()) {
+            return;
+        }
+
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+        const generation = requestGenerationRef.current;
+        const offset = globalState.items.length;
+
+        try {
+            const page = await globalSearchService.search(query, { offset });
+            if (generation !== requestGenerationRef.current || page?.stale) return;
+
+            const seen = new Set(globalState.items.map(getGlobalSpotlightResultKey));
+            const appended = (Array.isArray(page.items) ? page.items : []).filter(
+                (item) => !seen.has(getGlobalSpotlightResultKey(item))
+            );
+            const nextItems = [...globalState.items, ...appended];
+            setGlobalState({
+                status: nextItems.length > 0 ? 'ready' : 'empty',
+                items: nextItems,
+                total: Math.max(0, Number(page.total) || globalState.total),
+                hasMore: page.hasMore === true && appended.length > 0,
+                loadError: ''
+            });
+
+            if (moveSelection && appended.length > 0) {
+                setActiveIndex(offset);
+                setWindowStart(startAtPage
+                    ? offset
+                    : Math.max(0, offset - SPOTLIGHT_RESULT_WINDOW_SIZE + 1));
+            }
+        } catch (error) {
+            if (generation === requestGenerationRef.current) {
+                setGlobalState((current) => ({
+                    ...current,
+                    loadError: error?.message || String(error)
+                }));
+            }
+        } finally {
+            if (generation === requestGenerationRef.current) {
+                loadingMoreRef.current = false;
+                setLoadingMore(false);
+            }
+        }
+    }
+
+    async function advanceResultsWindow() {
+        const nextStart = windowStart + SPOTLIGHT_RESULT_WINDOW_SIZE;
+        if (nextStart < sourceResults.length) {
+            setWindowStart(nextStart);
+            setActiveIndex(nextStart);
+            resultsRef.current?.scrollTo?.({ top: 0 });
+            return;
+        }
+        if (scope === 'library' && globalState.hasMore) {
+            await loadNextGlobalPage({ moveSelection: true, startAtPage: true });
+            resultsRef.current?.scrollTo?.({ top: 0 });
+        }
+    }
+
+    function chooseResult(item, index) {
+        setActiveResult(index);
+        if (scope === 'playlist') {
+            if (!item) return;
+            close();
+            void onPlay?.(item.index);
+            return;
+        }
+        if (item) setSelectedGlobalKey(getGlobalSpotlightResultKey(item));
     }
 
     function handleKeyDown(event) {
@@ -58,25 +230,80 @@ export default function SpotlightDialog({
         }
 
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            if (visibleResults.length === 0) return;
+            if (sourceResults.length === 0) return;
             event.preventDefault();
             const direction = event.key === 'ArrowDown' ? 1 : -1;
-            setActiveIndex((current) => Math.max(
+            const nextIndex = Math.max(
                 0,
-                Math.min(visibleResults.length - 1, current + direction)
-            ));
+                Math.min(sourceResults.length - 1, activeIndex + direction)
+            );
+
+            if (direction > 0 && nextIndex === activeIndex && scope === 'library'
+                && globalState.hasMore) {
+                void loadNextGlobalPage({ moveSelection: true });
+                return;
+            }
+
+            if (direction > 0 && activeIndex === sourceResults.length - 1
+                && scope === 'library' && globalState.hasMore) {
+                void loadNextGlobalPage({ moveSelection: true });
+                return;
+            }
+            setActiveResult(nextIndex);
             return;
         }
 
-        if (event.key === 'Enter' && visibleResults.length > 0) {
+        if (event.key === 'Enter' && sourceResults.length > 0) {
             event.preventDefault();
-            play(visibleResults[Math.max(0, Math.min(visibleResults.length - 1, activeIndex))]);
+            const item = sourceResults[Math.max(
+                0,
+                Math.min(sourceResults.length - 1, activeIndex)
+            )];
+            chooseResult(item, activeIndex);
         }
     }
 
+    const emptyContent = (() => {
+        if (!query.trim()) {
+            return (
+                <div className="spotlight-empty">
+                    {scope === 'library'
+                        ? 'Escribe para buscar en toda la Media Library.'
+                        : 'Escribe para buscar en la playlist activa.'}
+                </div>
+            );
+        }
+
+        if (scope === 'playlist') {
+            return visibleResults.length === 0
+                ? <div className="spotlight-empty">No se encontraron coincidencias.</div>
+                : null;
+        }
+
+        if (globalState.status === 'loading') {
+            return <div className="spotlight-empty" role="status">Buscando en toda la Media Library…</div>;
+        }
+        if (globalState.status === 'disabled') {
+            return <div className="spotlight-empty" role="status">La Media Library de foobar2000 está deshabilitada.</div>;
+        }
+        if (globalState.status === 'waiting') {
+            return <div className="spotlight-empty" role="status">Esperando a que foobar2000 termine de inicializar la Media Library…</div>;
+        }
+        if (globalState.status === 'error') {
+            return <div className="spotlight-empty" role="alert">{globalState.loadError || 'No se pudo consultar la Media Library.'}</div>;
+        }
+        if (globalState.status === 'stale') {
+            return <div className="spotlight-empty" role="status">La biblioteca cambió durante la búsqueda. Vuelve a escribir para actualizar los resultados.</div>;
+        }
+        if (globalState.items.length === 0) {
+            return <div className="spotlight-empty">No se encontraron coincidencias.</div>;
+        }
+        return null;
+    })();
+
     return (
         <dialog ref={dialogRef} className="spotlight-dialog"
-            aria-label="Buscar pistas en la playlist actual"
+            aria-label="Buscar canciones en Spotlight"
             onCancel={(event) => {
                 event.preventDefault();
                 close();
@@ -89,8 +316,12 @@ export default function SpotlightDialog({
                     <i className="fa fa-search" aria-hidden="true" />
                     <input ref={inputRef} type="search"
                         className="spotlight-search-input"
-                        placeholder="Buscar en la playlist actual…"
-                        aria-label="Buscar pistas"
+                        placeholder={scope === 'library'
+                            ? 'Buscar en toda la biblioteca…'
+                            : 'Buscar en la playlist actual…'}
+                        aria-label={scope === 'library'
+                            ? 'Buscar en toda la Media Library'
+                            : 'Buscar en la playlist actual'}
                         aria-controls="SpotlightResults"
                         aria-keyshortcuts="ArrowUp ArrowDown Enter Escape"
                         value={query}
@@ -102,43 +333,109 @@ export default function SpotlightDialog({
                         onClick={() => {
                             setQuery('');
                             setActiveIndex(0);
+                            setWindowStart(0);
+                            setSelectedGlobalKey('');
                             inputRef.current?.focus();
                         }}>
                         <i className="fa fa-times" aria-hidden="true" />
                     </button>
                 </div>
 
-                <div id="SpotlightResults" className="spotlight-results" role="listbox"
-                    aria-label="Resultados de búsqueda">
-                    {!query.trim() ? (
-                        <div className="spotlight-empty">
-                            Escribe para buscar una canción de la playlist activa.
-                        </div>
-                    ) : visibleResults.length === 0 ? (
-                        <div className="spotlight-empty">No se encontraron coincidencias.</div>
-                    ) : (
-                        visibleResults.map((item, index) => (
-                            <button key={item.index} type="button" role="option"
-                                aria-selected={index === activeIndex}
+                <div className="spotlight-scope-switch" role="tablist" aria-label="Ámbito de búsqueda">
+                    <button type="button" role="tab"
+                        aria-selected={scope === 'library'}
+                        className={scope === 'library' ? 'is-active' : ''}
+                        onClick={() => setScope('library')}>
+                        Biblioteca completa
+                    </button>
+                    <button type="button" role="tab"
+                        aria-selected={scope === 'playlist'}
+                        className={scope === 'playlist' ? 'is-active' : ''}
+                        onClick={() => setScope('playlist')}>
+                        Playlist actual
+                    </button>
+                </div>
+
+                {scope === 'library' && directoryCatalog?.status === 'loading' && query.trim() && (
+                    <div className="spotlight-catalog-status" role="status">
+                        Resolviendo ubicaciones de Yearbook…
+                    </div>
+                )}
+
+                <div ref={resultsRef} id="SpotlightResults" className="spotlight-results"
+                    role="listbox"
+                    aria-label={scope === 'library' ? 'Resultados de toda la biblioteca' : 'Resultados de la playlist actual'}>
+                    {emptyContent}
+                    {visibleResults.map((item, localIndex) => {
+                        const index = windowStart + localIndex;
+                        const isSelected = index === activeIndex;
+                        const isChosen = scope === 'library'
+                            && getGlobalSpotlightResultKey(item) === selectedGlobalKey;
+                        const key = scope === 'library'
+                            ? getGlobalSpotlightResultKey(item)
+                            : String(item.index);
+
+                        return (
+                            <button key={key} type="button" role="option"
+                                aria-selected={isSelected}
                                 data-spotlight-index={index}
-                                className={'spotlight-result' + (index === activeIndex ? ' is-active' : '')}
-                                onMouseEnter={() => setActiveIndex(index)}
-                                onClick={() => play(item)}>
+                                className={'spotlight-result'
+                                    + (isSelected ? ' is-active' : '')
+                                    + (isChosen ? ' is-chosen' : '')}
+                                onMouseEnter={() => setActiveResult(index)}
+                                onClick={() => chooseResult(item, index)}>
                                 <span className="spotlight-result-primary">
-                                    {formatItemLine(item, playingItemIndex, playbackState)}
+                                    {scope === 'library'
+                                        ? formatGlobalSpotlightTitle(item)
+                                        : formatItemLine(item, playingItemIndex, playbackState)}
                                 </span>
                                 <span className="spotlight-result-secondary">
-                                    {formatItemSubtitle(item)}
+                                    {scope === 'library'
+                                        ? formatGlobalSpotlightMetadata(item)
+                                        : formatItemSubtitle(item)}
                                 </span>
+                                {scope === 'library' && (
+                                    <span className="spotlight-result-tertiary">
+                                        {getGlobalSpotlightLocationLabel(item)}
+                                    </span>
+                                )}
                             </button>
-                        ))
-                    )}
+                        );
+                    })}
                 </div>
 
                 <footer className="spotlight-footer">
-                    <span>{query.trim() ? results.length + ' coincidencias' : 'Playlist actual'}</span>
-                    <span><kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>Enter</kbd> reproducir <kbd>Esc</kbd> cerrar</span>
+                    <span className="spotlight-footer-status">
+                        {scope === 'library'
+                            ? query.trim()
+                                ? globalState.total.toLocaleString('es-MX') + ' coincidencias · '
+                                    + globalState.items.length.toLocaleString('es-MX') + ' cargadas'
+                                : 'Biblioteca completa'
+                            : query.trim()
+                                ? playlistResults.length.toLocaleString('es-MX') + ' coincidencias'
+                                : 'Playlist actual'}
+                        {selectedGlobalItem
+                            ? ' · Seleccionada: ' + formatGlobalSpotlightTitle(selectedGlobalItem)
+                            : ''}
+                    </span>
+                    {canAdvanceResults && (
+                        <button type="button" className="spotlight-more-results"
+                            disabled={loadingMore}
+                            onClick={() => void advanceResultsWindow()}>
+                            {loadingMore ? 'Cargando…' : 'Siguientes'}
+                        </button>
+                    )}
+                    <span>
+                        <kbd>↑</kbd><kbd>↓</kbd> navegar <kbd>Enter</kbd>
+                        {scope === 'library' ? ' seleccionar' : ' reproducir'}
+                        <kbd>Esc</kbd> cerrar
+                    </span>
                 </footer>
+                {scope === 'library' && globalState.loadError && globalState.status !== 'error' && (
+                    <div className="spotlight-catalog-status" role="alert">
+                        No se pudieron cargar más resultados: {globalState.loadError}
+                    </div>
+                )}
             </div>
         </dialog>
     );
