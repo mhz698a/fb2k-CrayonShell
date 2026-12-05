@@ -125,3 +125,28 @@ test('reserved keys are released and native listeners detached on stop', async (
     assert.deepEqual(sdk.calls.reserved, [['Ctrl+P'], []]);
     assert.equal(target.dispatch('keydown', { key: 'p', ctrlKey: true, preventDefault() {} }), undefined);
 });
+
+
+test('a pending native registration is released if the controller stops before the host responds', async () => {
+    const target = createEventTarget();
+    const sdk = createSdk();
+    let finishRegistration;
+    sdk.keyboard.registerHotkey = (key, action) => {
+        sdk.calls.register.push({ key, action });
+        return new Promise((resolve) => { finishRegistration = resolve; });
+    };
+    const controller = createSpotlightShortcutController({
+        getSdk: () => sdk,
+        onOpen() {},
+        windowRef: target,
+        documentRef: { hasFocus: () => true },
+        logger: { warn() {} }
+    });
+
+    controller.start();
+    controller.stop();
+    finishRegistration({ success: true, id: 72 });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.deepEqual(sdk.calls.unregister, [{ id: 72 }]);
+});
