@@ -6963,14 +6963,16 @@ button.play-btn {
 
 /* Theme Auto-Presets */
 .theme-auto-preset-dialog {
-    width: min(1040px, calc(100vw - 40px));
-    max-width: 1040px;
-    max-height: min(90vh, 940px);
+    width: min(880px, calc(100vw - 28px));
+    max-width: none;
+    max-height: calc(100vh - 28px);
+    margin: auto;
     padding: 0;
+    overflow: hidden;
     color: var(--cs-text-primary);
     background: var(--cs-panel-raised);
     border: var(--cs-border-width) solid var(--cs-border-strong);
-    border-radius: var(--cs-radius-lg);
+    border-radius: var(--cs-radius-md);
     box-shadow: var(--cs-shadow-lg);
 }
 
@@ -7140,7 +7142,7 @@ button.play-btn {
     display: flex;
     flex-direction: column;
     gap: 7px;
-    max-height: 190px;
+    max-height: 70px;
     overflow: auto;
 }
 
