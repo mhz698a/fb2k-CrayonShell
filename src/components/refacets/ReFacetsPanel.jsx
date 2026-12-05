@@ -58,6 +58,7 @@ export default function ReFacetsPanel({
         addDiagnostic,
         openFacetFolder,
         selectFacetsProgrammatically,
+        clearFacetsForExternalLocation,
         selectYear,
         selectSubfolder,
         clearYears,
@@ -74,11 +75,18 @@ export default function ReFacetsPanel({
         return selectFacetsProgrammatically(target);
     }, [selectFacetsProgrammatically]);
 
+    const clearLocationProgrammatically = useCallback((target) => (
+        clearFacetsForExternalLocation(target)
+    ), [clearFacetsForExternalLocation]);
+
     useEffect(() => {
         if (!onNavigationReady) return undefined;
-        onNavigationReady({ selectLocation: selectLocationProgrammatically });
+        onNavigationReady({
+            selectLocation: selectLocationProgrammatically,
+            clearLocation: clearLocationProgrammatically
+        });
         return () => onNavigationReady(null);
-    }, [onNavigationReady, selectLocationProgrammatically]);
+    }, [onNavigationReady, selectLocationProgrammatically, clearLocationProgrammatically]);
 
     const [menu, setMenu] = useState(null);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
