@@ -6,7 +6,8 @@ import {
     formatGlobalSpotlightTitle,
     getGlobalSpotlightLocationLabel,
     formatGlobalSpotlightMetadata,
-    getGlobalSpotlightResultKey
+    getGlobalSpotlightResultKey,
+    getNextSpotlightActiveIndex
 } from './spotlightPresentation.js';
 
 test('Spotlight keeps a bounded visible result window', () => {
@@ -76,4 +77,13 @@ test('distinguishes subsongs while preserving the native handle identity', () =>
         getGlobalSpotlightResultKey({ handle: 'native-handle', subsong: 1 }),
         getGlobalSpotlightResultKey({ handle: 'native-handle', subsong: 2 })
     );
+});
+
+test('moves the Spotlight active row with bounded Up and Down navigation', () => {
+    assert.equal(getNextSpotlightActiveIndex(0, 1, 3), 1);
+    assert.equal(getNextSpotlightActiveIndex(1, 1, 3), 2);
+    assert.equal(getNextSpotlightActiveIndex(2, 1, 3), 2);
+    assert.equal(getNextSpotlightActiveIndex(2, -1, 3), 1);
+    assert.equal(getNextSpotlightActiveIndex(0, -1, 3), 0);
+    assert.equal(getNextSpotlightActiveIndex(0, 1, 0), 0);
 });
