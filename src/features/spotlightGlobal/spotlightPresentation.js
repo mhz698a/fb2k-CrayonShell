@@ -1,5 +1,16 @@
 export const SPOTLIGHT_RESULT_WINDOW_SIZE = 80;
 
+export function getNextSpotlightActiveIndex(activeIndex, direction, resultCount) {
+    const count = Math.max(0, Math.floor(Number(resultCount) || 0));
+    if (count === 0) return 0;
+
+    const current = Number.isFinite(Number(activeIndex))
+        ? Math.max(0, Math.min(count - 1, Math.floor(Number(activeIndex))))
+        : 0;
+    const step = Number(direction) < 0 ? -1 : 1;
+    return Math.max(0, Math.min(count - 1, current + step));
+}
+
 export function formatSpotlightDuration(value) {
     const seconds = Number(value);
     if (!Number.isFinite(seconds) || seconds <= 0) return '—';
