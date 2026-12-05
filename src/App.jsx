@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
+import BackgroundLayer from './components/BackgroundLayer.jsx';
 import ActivityBar from './components/activitybar/ActivityBar.jsx';
 import ActivityBarManagerDialog from './components/activitybar/ActivityBarManagerDialog.jsx';
 import ExternalToolsDialog from './components/activitybar/ExternalToolsDialog.jsx';
@@ -688,6 +689,7 @@ function AppContent() {
 
     return (
         <div className="app-shell">
+            <BackgroundLayer />
             <CustomTitlebar
                 currentTrackPath={playingTrackPath}
                 playbackState={playbackController.playbackState}
