@@ -13,7 +13,7 @@ La administración se integra en Configuración → Apariencia. No introduce tod
 - Eliminar temas personalizados mediante `file.delete` con `moveToTrash: true`; los temas integrados están protegidos.
 - Establecer un tema predeterminado independiente del tema activo. El ID predeterminado se guarda en `crayonshell.theme.default.v1`.
 - Restaurar un tema integrado aplicando su definición original inmutable.
-- Exportar cualquier tema como JSON (`<id>.json`) mediante el serializador canónico del formato.
+- Exportar cualquier tema como JSON (`CrayonShell-Theme-<id>.json`) mediante el serializador canónico del formato.
 - Importar JSON y ZIP de versiones anteriores. La exportación actual ya no genera ZIP; la importación ZIP se conserva por compatibilidad. La importación no sobrescribe IDs existentes; ante una colisión, la interfaz solicita un ID alternativo.
 
 ## Persistencia
@@ -26,7 +26,7 @@ El tema activo conserva la clave `crayonshell.theme.active.v1`. El tema predeter
 
 ## Formato de archivo
 
-El archivo JSON `<id>.json` conserva el formato `crayonshell-theme`, versión 2, y el esquema actual de 122 tokens tipados (81 colores y 41 tokens no cromáticos). La ampliación de la etapa 7 fue aditiva: las definiciones antiguas que no contienen los nuevos tokens reciben valores de migración derivados de sus superficies y paleta existentes. Se mantiene la migración de definiciones JSON v1.
+El archivo JSON interno `<id>.json` y el archivo exportado `CrayonShell-Theme-<id>.json` conservan el formato `crayonshell-theme`, versión 2, y el esquema actual de 122 tokens tipados (81 colores y 41 tokens no cromáticos). La ampliación de la etapa 7 fue aditiva: las definiciones antiguas que no contienen los nuevos tokens reciben valores de migración derivados de sus superficies y paleta existentes. Se mantiene la migración de definiciones JSON v1.
 
 Los ZIP generados por versiones anteriores contienen únicamente `theme.json`; se siguen aceptando al importar. El esquema vigente no define recursos binarios externos, por lo que el JSON directo es suficiente y evita una capa de archivo comprimido innecesaria.
 

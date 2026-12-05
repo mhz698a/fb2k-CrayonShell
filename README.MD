@@ -148,7 +148,7 @@ El Spectrum necesita ejecutarse dentro de foobar2000/WebView2 con el puente nati
 
 ## Theme Engine, apariencia y menús
 
-El Theme Engine centraliza la apariencia en tokens editables y permite administrar temas personalizados. Desde **Ajustes → Apariencia** puedes cambiar el tema, crear o duplicar definiciones, editar sus tokens con vista previa, guardar metadatos, exportar temas como JSON, importar JSON o ZIP anteriores y configurar Theme Auto-Presets.
+El Theme Engine centraliza la apariencia en tokens editables y permite administrar temas personalizados. Desde **Ajustes → Apariencia** puedes cambiar el tema, crear o duplicar definiciones, editar sus tokens con vista previa, guardar metadatos, exportar temas como JSON con el nombre `CrayonShell-Theme-<id>.json`, importar JSON o ZIP anteriores y configurar Theme Auto-Presets.
 
 Theme Auto-Presets puede aplicar un tema por canción exacta o carpeta contenedora. Cuando ninguna regla coincide —o la reproducción se detiene— recupera la última selección manual; no sustituye esa preferencia al aplicar una regla automática. Sus reglas y su estado permanecen separados de DSP Auto Presets.
 

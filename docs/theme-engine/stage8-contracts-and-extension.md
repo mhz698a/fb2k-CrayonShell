@@ -51,7 +51,7 @@ La versión del formato solo debe incrementarse cuando cambie de forma incompati
 
 No se debe renombrar ni reutilizar una clave existente con otro significado. Si una futura versión requiere eliminar o transformar una clave, debe conservarse una ruta de migración explícita desde cada versión soportada.
 
-El exportador genera JSON UTF-8 mediante `serializeThemeDefinition`, con extensión `.json`. No hay recursos binarios externos en el contrato vigente, por lo que no se necesita un contenedor ZIP. La importación acepta JSON y conserva la lectura de ZIP anteriores que contienen `theme.json` en la raíz. Nunca sobrescribe un ID existente. Los temas integrados están protegidos contra modificación y eliminación.
+El exportador genera JSON UTF-8 mediante `serializeThemeDefinition`, con extensión `.json` y nombre `CrayonShell-Theme-<id>.json`. No hay recursos binarios externos en el contrato vigente, por lo que no se necesita un contenedor ZIP. La importación acepta JSON y conserva la lectura de ZIP anteriores que contienen `theme.json` en la raíz. Nunca sobrescribe un ID existente. Los temas integrados están protegidos contra modificación y eliminación.
 
 ## Persistencia y preferencia manual
 

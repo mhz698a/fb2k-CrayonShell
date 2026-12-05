@@ -339,15 +339,16 @@ export default function SettingsCenterDialog({
             if (!theme) throw new Error('No hay un tema activo que se pueda exportar.');
             const json = serializeThemeDefinition(theme);
             const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+            const filename = `CrayonShell-Theme-${theme.id}.json`;
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
-            anchor.download = theme.id + '.json';
+            anchor.download = filename;
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setThemeMessage('Tema exportado: ' + theme.name + '.json');
+            setThemeMessage('Tema exportado: ' + filename);
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
