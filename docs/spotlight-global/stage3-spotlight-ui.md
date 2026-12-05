@@ -12,6 +12,7 @@
 - Se representan los estados de carga, biblioteca deshabilitada o pendiente, vacío, error y búsqueda obsoleta.
 - Se solicita el catálogo de directorios compartido de ReFacets cuando Spotlight necesita resolver ubicaciones.
 - Se limita a 80 el número de filas renderizadas simultáneamente y se permite avanzar por ventanas y páginas de Media Library.
+- Las flechas Arriba/Abajo se gestionan en el diálogo completo, no solo en el input. El control de búsqueda conserva el foco accesible mediante `role=combobox` y `aria-activedescendant`, por lo que la navegación sigue funcionando aunque el foco DOM haya pasado previamente a una fila u otro control.
 - El desplazamiento de la paginación se conserva a partir de las filas nativas consumidas, independientemente de las filas duplicadas que se descarten al combinar páginas.
 
 ## Decisiones de integración
