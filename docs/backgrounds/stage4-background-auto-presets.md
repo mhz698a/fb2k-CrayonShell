@@ -16,7 +16,7 @@ The Background Auto-Preset management dialog and presentation preferences remain
 
 The resolver returns the ordered candidates. The controller attempts each image in order and falls through when a file is missing, unreadable or invalid. A stale asynchronous read from a previous track cannot replace the latest result.
 
-Subfolder matching uses normalized Windows paths with a directory boundary check. Nested matches are sorted from deepest directory to parent directories, following the same playing-folder pattern as the DSP and Theme Auto-Preset systems. The path is derived from the track that is actually playing, never from selection or browsing state.
+Subfolder matching uses normalized Windows paths with a directory boundary check. Only the deepest matching containing directory is selected, following the same playing-folder pattern as the DSP and Theme Auto-Preset systems. A failed folder image falls through to the active theme rather than trying a parent-folder rule. The path is derived from the track that is actually playing, never from selection or browsing state.
 
 ## Rule model
 
