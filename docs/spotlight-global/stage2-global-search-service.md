@@ -100,7 +100,7 @@ Prioridad de campos globales:
 
 Los desempates utilizan `libraryIndex` y después `handle` para mantener un orden determinista.
 
-**Límite de relevancia:** la API nativa devuelve cada página en orden de biblioteca, no por relevancia. El ranking de CrayonShell ordena únicamente los candidatos descargados en esa página. Mientras `hasMore` sea verdadero, el orden no representa necesariamente el ranking definitivo de todos los resultados de la biblioteca. A3 deberá conservar ese indicador y solicitar páginas posteriores según la interacción, sin cargar toda la biblioteca de golpe.
+**Límite de relevancia:** la API nativa devuelve cada página en orden de biblioteca, no por relevancia. El ranking de CrayonShell ordena únicamente los candidatos descargados en esa página. Si la coincidencia nativa procede de un campo que no fue proyectado al modelo ligero, el candidato se conserva con puntuación mínima en vez de descartarse. Mientras `hasMore` sea verdadero, el orden no representa necesariamente el ranking definitivo de todos los resultados de la biblioteca. A3 deberá conservar ese indicador y solicitar páginas posteriores según la interacción, sin cargar toda la biblioteca de golpe.
 
 ## 6. Debounce, concurrencia y respuestas obsoletas
 
