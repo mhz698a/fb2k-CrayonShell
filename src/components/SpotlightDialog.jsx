@@ -365,6 +365,7 @@ export default function SpotlightDialog({
                 <div className="spotlight-search-field">
                     <i className="fa fa-search" aria-hidden="true" />
                     <input ref={inputRef} type="search"
+                        disabled={activatingGlobal}
                         className="spotlight-search-input"
                         placeholder={scope === 'library'
                             ? 'Buscar en toda la biblioteca…'
@@ -379,7 +380,7 @@ export default function SpotlightDialog({
                         onKeyDown={handleKeyDown} />
                     <button type="button" className="spotlight-clear"
                         aria-label="Limpiar búsqueda" title="Limpiar búsqueda"
-                        disabled={!query}
+                        disabled={!query || activatingGlobal}
                         onClick={() => {
                             setQuery('');
                             setActiveIndex(0);
@@ -393,12 +394,14 @@ export default function SpotlightDialog({
 
                 <div className="spotlight-scope-switch" role="tablist" aria-label="Ámbito de búsqueda">
                     <button type="button" role="tab"
+                        disabled={activatingGlobal}
                         aria-selected={scope === 'library'}
                         className={scope === 'library' ? 'is-active' : ''}
                         onClick={() => setScope('library')}>
                         Biblioteca completa
                     </button>
                     <button type="button" role="tab"
+                        disabled={activatingGlobal}
                         aria-selected={scope === 'playlist'}
                         className={scope === 'playlist' ? 'is-active' : ''}
                         onClick={() => setScope('playlist')}>
