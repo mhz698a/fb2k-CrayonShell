@@ -154,11 +154,20 @@ export default function SpotlightDialog({
     }, [open, scope, query, globalSearchService, directoryCatalog]);
 
     useEffect(() => {
-        const row = dialogRef.current?.querySelector(
+        const list = resultsRef.current;
+        const row = list?.querySelector(
             '[data-spotlight-index="' + activeIndex + '"]'
         );
-        row?.scrollIntoView?.({ block: 'nearest' });
-    }, [activeIndex, windowStart, visibleResults.length]);
+        if (!list || !row) return;
+
+        const listBounds = list.getBoundingClientRect();
+        const rowBounds = row.getBoundingClientRect();
+        if (rowBounds.top < listBounds.top) {
+            list.scrollTop -= listBounds.top - rowBounds.top;
+        } else if (rowBounds.bottom > listBounds.bottom) {
+            list.scrollTop += rowBounds.bottom - listBounds.bottom;
+        }
+    }, [activeIndex, windowStart, visibleResults.length, sourceResults.length]);
 
     function close() {
         if (dialogRef.current?.open) dialogRef.current.close();
@@ -282,53 +291,83 @@ export default function SpotlightDialog({
         }
     }
 
-    function handleKeyDown(event) {
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            close();
-            return;
-        }
+    useEffect(() => {
+        if (!open) return undefined;
 
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            if (sourceResults.length === 0) return;
-            event.preventDefault();
-            const direction = event.key === 'ArrowDown' ? 1 : -1;
-            // Arrow navigation must work even when the browser focus moved
-            // from the search field to a result or another control in the dialog.
-            inputRef.current?.focus();
-            const nextIndex = getNextSpotlightActiveIndex(
-                activeIndex,
-                direction,
-                sourceResults.length
-            );
+        function handleSpotlightKeyDown(event) {
+            if (!dialogRef.current?.open) return;
 
-            if (direction > 0 && activeIndex === sourceResults.length - 1
-                && scope === 'library' && globalState.hasMore) {
-                void loadNextGlobalPage({ moveSelection: true });
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                close();
                 return;
             }
-            setActiveResult(nextIndex);
-            return;
-        }
 
-        if (event.key === 'Enter' && sourceResults.length > 0) {
-            const isSearchField = event.target === inputRef.current;
-            const isResultOption = event.target?.closest?.('[role="option"]');
-            if (!isSearchField && !isResultOption) return;
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                if (sourceResults.length === 0) return;
+                event.preventDefault();
 
-            event.preventDefault();
-            if (scope === 'library' && !facetCatalogReady) {
-                setActivationError(directoryCatalog?.message
-                    || 'Espera a que ReFacets termine de consultar la estructura de carpetas antes de activar este resultado.');
+                const direction = event.key === 'ArrowDown' ? 1 : -1;
+                // Keep the combobox as the real DOM focus target. The active
+                // option is exposed through aria-activedescendant and scrolled
+                // explicitly inside the results list.
+                inputRef.current?.focus({ preventScroll: true });
+
+                if (direction > 0 && activeIndex === sourceResults.length - 1
+                    && scope === 'library' && globalState.hasMore) {
+                    void loadNextGlobalPage({ moveSelection: true });
+                    return;
+                }
+
+                const nextIndex = getNextSpotlightActiveIndex(
+                    activeIndex,
+                    direction,
+                    sourceResults.length
+                );
+                setActiveResult(nextIndex);
                 return;
             }
-            const item = sourceResults[Math.max(
-                0,
-                Math.min(sourceResults.length - 1, activeIndex)
-            )];
-            void chooseResult(item, activeIndex);
+
+            if (event.key === 'Enter' && sourceResults.length > 0) {
+                const target = event.target;
+                const isSearchField = target === inputRef.current;
+                const isResultOption = target?.closest?.('[role="option"]');
+                // Do not steal Enter from the scope tabs or the pagination/
+                // clear buttons; their native activation must remain intact.
+                if (!isSearchField && !isResultOption) return;
+
+                event.preventDefault();
+                if (scope === 'library' && !facetCatalogReady) {
+                    setActivationError(directoryCatalog?.message
+                        || 'Espera a que ReFacets termine de consultar la estructura de carpetas antes de activar este resultado.');
+                    return;
+                }
+
+                const item = sourceResults[Math.max(
+                    0,
+                    Math.min(sourceResults.length - 1, activeIndex)
+                )];
+                void chooseResult(item, activeIndex);
+            }
         }
-    }
+
+        // Capture key events at the window while Spotlight is open. This avoids
+        // losing ArrowUp/ArrowDown when focus was last placed on a child button.
+        window.addEventListener('keydown', handleSpotlightKeyDown, true);
+        return () => window.removeEventListener('keydown', handleSpotlightKeyDown, true);
+    }, [
+        open,
+        sourceResults,
+        activeIndex,
+        scope,
+        globalState.hasMore,
+        facetCatalogReady,
+        directoryCatalog?.message,
+        activatingGlobal,
+        onSelectGlobal,
+        onPlay,
+        onClose
+    ]);
 
     const emptyContent = (() => {
         if (!query.trim()) {
@@ -371,7 +410,6 @@ export default function SpotlightDialog({
     return (
         <dialog ref={dialogRef} className="spotlight-dialog"
             aria-label="Buscar canciones en Spotlight"
-            onKeyDown={handleKeyDown}
             onCancel={(event) => {
                 event.preventDefault();
                 close();
