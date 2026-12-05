@@ -68,7 +68,7 @@ export function createPlaybackTrackContext(value, metadata = {}) {
             ? sourceValue.currentTrack
             : sourceValue;
     const rawSubsong = track.subsong ?? sourceValue.subsong;
-    const suffix = String(track.handle || track.path || path).match(/\\|subsong:(\\d+)$/i);
+    const suffix = String(track.handle || track.path || path).match(/\|subsong:(\d+)$/i);
     const parsedSubsong = rawSubsong === undefined || rawSubsong === null
         ? suffix ? Number(suffix[1]) : null
         : Number(rawSubsong);
