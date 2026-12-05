@@ -1,310 +1,334 @@
-# Visual Backgrounds — Stage B1: architecture and host contract
+# Visual Backgrounds — Stage B1: redesigned architecture
 
 ## Status and scope
 
-This document defines the architecture for the visual-background system before implementation. It is an architecture/audit deliverable only.
+This document replaces the earlier B1 proposal. It records the revised product decisions before any runtime implementation.
 
-Included:
-- source and fallback policy;
-- ownership boundaries between global preferences, theme resources and track artwork;
-- SDK/host APIs available in the pinned `foo-webview-sdk 2.2.0` integration;
-- storage layout, formats, validation, cache and failure handling;
-- implementation boundaries for B2–B6;
-- runtime probes that still require the installed foobar2000 host.
+B1 is an architecture and host-capability audit only. It must not change application behavior, CSS, theme files, playback, playlist state or Settings Registry.
 
-Not included:
-- rendering a background layer or changing component CSS (B2);
-- manual image import UI or persistence (B3);
-- live artwork retrieval/controller implementation (B4);
-- portable theme bundle/export/import changes (B5);
-- Settings Center integration (B6).
+The system is based on four principles:
 
-This separation is intentional. No theme JSON schema, CSS token, Settings Registry provider or playback behavior is changed by B1.
+1. All imported background images live in one shared profile folder. Images do not belong to individual theme folders.
+2. Themes and background Auto-Presets store only relative references to those shared image files.
+3. Theme export/import remains a normal, editable, single JSON file. Images are not embedded as Base64 and themes are not wrapped in ZIP packages.
+4. Background selection is automatic and uses this exact priority: **playing song → playing subfolder → active theme → configured default**.
+
+The background system uses images imported and managed by the user. It does not retrieve or use song artwork.
 
 ## 1. Existing architecture and constraints
 
-### Theme Engine remains the owner of theme resources
+### Theme Engine
 
-The current Theme Engine is already the authoritative source for visual tokens:
-- `src/features/theme/themePresets.js` declares the format, version, validation and token schema.
-- `src/features/theme/themeService.js` owns the theme catalogue, active/default/manual preference, persistence and application of CSS tokens.
-- `src/features/theme/themeSettingsProvider.js` exposes the active/default theme IDs through Settings Registry.
-- `src/features/themeAutoPreset/themePresetResolver.js` and `themeAutoPresetController.js` resolve and apply themes from playback context.
+The Theme Engine remains the owner of visual theme tokens and the active theme. Its current implementation includes:
 
-The current theme file format is `crayonshell-theme` version 2. The normalizer is strict and rejects unknown fields. Therefore, background metadata must not be inserted into existing v2 files without a format migration. The current theme directory is:
+- `src/features/theme/themePresets.js`: theme format, validation, normalization and token schema.
+- `src/features/theme/themeService.js`: theme catalogue, active/default/manual theme selection, persistence and CSS token application.
+- `src/features/theme/themeSettingsProvider.js`: active/default theme identifiers exposed through Settings Registry.
+- `src/features/themeAutoPreset/themePresetResolver.js` and `themeAutoPresetController.js`: automatic theme selection based on playback context.
+
+The current theme format is `crayonshell-theme` version 2. The normalizer rejects unknown fields, so adding a background reference requires an explicit schema migration. The current custom theme directory is:
 
 ```text
 %profile%\\CrayonShell\\themes
 ```
 
-Custom theme definitions are JSON files named `<theme-id>.json`. The existing service reads them with `file.list` / `file.read`, writes atomically with `file.write`, and deletes custom files through the host file API.
+Custom themes are editable JSON files named `<theme-id>.json`. Existing JSON import/export behavior is a feature to preserve, not replace.
 
-The current backup provider stores active/default theme IDs, not binary theme assets. The user guide tells users to transport custom themes separately. B5 must address the asset and package lifecycle without placing image bytes in localStorage or Settings Registry JSON.
+### Playback context and Theme Auto-Presets
 
-### Playback and Theme Auto-Presets remain independent
+`src/features/playbackAutomation/playbackTrackContext.js` publishes track-change and stopped events. Theme Auto-Presets already consumes playback context and remains responsible only for choosing the active theme.
 
-`src/features/playbackAutomation/playbackTrackContext.js` publishes immutable `trackChanged` and `stopped` events. Theme Auto-Presets subscribes to that shared context and to Theme Engine updates.
+The new background Auto-Preset resolver is a separate subsystem. It may read the current playing track and the active theme, but it must not:
+- change the active theme;
+- rewrite Theme Auto-Preset rules;
+- modify DSP presets;
+- control playback or playlists;
+- use ReFacets selection as a substitute for the track that is actually playing.
 
-Theme Auto-Presets currently has this priority:
-1. exact enabled track rule;
-2. deepest enabled containing-folder rule;
-3. last manually preferred theme;
-4. configured Theme Engine default if the manual theme is unavailable.
+The background controller must reconcile the current playing track when it starts. It must not depend solely on receiving a future track-change event.
 
-It applies automatic themes with `persist: false`, so playback rules do not overwrite the user's manual theme preference. On a normal stop it returns to the manual/default fallback. Background selection must observe the active Theme Engine snapshot; it must not create a second theme resolver or change DSP state.
+## 2. Shared image library
 
-The playback context is event-driven. A new background controller must also reconcile the currently playing track when it starts; it must not assume that subscribing guarantees an initial `trackChanged` event.
+### One central folder
 
-## 2. Component responsibilities
-
-### `backgroundImageService`
-
-A resource service, not a presentation component. It owns:
-- manual image import/read/write and image validation;
-- artwork API adaptation and normalization into one internal image descriptor;
-- resolving theme-relative asset references to host file paths;
-- an in-memory, bounded cache of decoded/normalized source representations;
-- stale-request rejection and resource cleanup;
-- structured errors/diagnostics for unsupported, missing, corrupt, oversized or inaccessible images.
-
-It must not:
-- change the active theme or Theme Auto-Preset rules;
-- store global appearance preferences;
-- control playback, playlists or ReFacets;
-- directly position/render the image in the application.
-
-Suggested normalized descriptor:
-
-```js
-{
-    source: 'theme' | 'artwork',
-    key: 'stable-cache-key',
-    mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
-    dataUrl: 'data:image/...;base64,...',
-    size: 123456,
-    width: 1920,
-    height: 1080
-}
-```
-
-The descriptor is an in-memory contract. It is not the persistent theme schema.
-
-### `backgroundController`
-
-A policy coordinator. It receives:
-- global background preferences;
-- active Theme Engine snapshot, including the active theme's optional background asset reference;
-- playback track context/current-track snapshot;
-- results from `backgroundImageService`.
-
-It chooses the effective background according to Section 3, rejects stale asynchronous artwork responses, and publishes an immutable state for the future rendering layer.
-
-It must not call `themeService.applyTheme`, rewrite Theme Auto-Preset rules, or mutate playback state. Theme Auto-Presets remains the only system that chooses the active theme from track/folder rules.
-
-### Rendering layer (B2)
-
-A future `BackgroundLayer` renders the controller's effective descriptor and presentation settings. It contains no host API calls, file persistence, artwork lookup or fallback policy. Structural component layout remains in component CSS; visual values use existing Theme Engine tokens wherever applicable.
-
-### Global preferences versus theme-owned assets
-
-These are separate ownership domains:
-
-| Data | Owner | Persistence |
-|---|---|---|
-| Mode: disabled / theme / song | Global background settings | Settings Registry/local settings storage (B6) |
-| Fit, position, opacity, blur, overlay | Global background settings | Settings Registry/local settings storage (B6) |
-| Image chosen for one custom theme | Theme Engine | Theme-owned asset file plus theme metadata |
-| Current track artwork | Background image service | In-memory cache only; never copied into a theme automatically |
-| Effective displayed image | Background controller | Transient in-memory state |
-
-A theme's image must follow that theme when the user switches themes. A track's artwork must never silently become a permanent asset of the active theme.
-
-## 3. Global modes and source priority
-
-The global mode is one of:
-
-- `disabled`: no image source is requested. The UI shows the neutral surface supplied by the active theme.
-- `theme`: use the manually assigned image of the active theme. If it is absent or invalid, use the neutral surface.
-- `song`: use artwork from the current track. If no usable artwork is available or the request fails, use the active theme's manual image. If that is also absent/invalid, use the neutral surface.
-
-The effective source order is consequently:
-
-| Mode | Priority |
-|---|---|
-| disabled | neutral surface only |
-| theme | active theme manual image → neutral surface |
-| song | current track artwork → active theme manual image → neutral surface |
-
-### Transition behavior
-
-- On a new track in `song` mode, immediately invalidate the previous track's pending request and show the active theme's manual image (or neutral surface) while new artwork is resolved. Do not keep showing the previous track's cover while the next request is pending.
-- Accept an artwork response only when its request generation and normalized track identity still match the current playback context.
-- On stop, clear the track artwork and fall back to the active theme's manual image, then neutral.
-- On an active theme change in `theme` mode, resolve the new theme's image.
-- On an active theme change in `song` mode, keep the current track as the preferred source and update only its manual-theme fallback.
-- On mode `disabled`, release the effective image reference and do not request artwork.
-- Pausing/resuming the same track must not trigger a new artwork lookup. Seeking also must not trigger one.
-
-Global mode is independent of Theme Auto-Presets. Theme Auto-Presets may change the active theme; the background controller reacts to that change but does not modify the rule resolution.
-
-## 4. Theme-owned asset layout and schema evolution
-
-### Proposed persistent layout
-
-Keep theme definitions in the existing directory and place binary assets in a sibling asset root:
+All manually imported background images are stored in one shared directory:
 
 ```text
-%profile%\\CrayonShell\\themes\\<theme-id>.json
-%profile%\\CrayonShell\\themes\\assets\\<theme-id>\\background.png
-%profile%\\CrayonShell\\themes\\assets\\<theme-id>\\background.jpg
-%profile%\\CrayonShell\\themes\\assets\\<theme-id>\\background.webp
+%profile%\\CrayonShell\\backgrounds\\
+    bg_<asset-id>.png
+    bg_<asset-id>.jpg
+    bg_<asset-id>.webp
 ```
 
-Only one active manual background asset is required per theme in the first implementation. A future gallery/variants feature can extend this without changing the source priority.
+This is a single, flat image folder. There are no per-theme asset directories.
 
-The theme JSON must store a relative asset reference, never an absolute Windows path, Data URL or Base64 payload. The proposed metadata shape for the next theme format is:
+The image library is independent of themes and background preset rules:
+- One image can be reused by multiple themes.
+- One image can be used by multiple song or subfolder rules.
+- Replacing an image in the library must not require editing every reference if its asset filename remains unchanged.
+- Importing an image copies it into this folder. The application must not retain a dependency on the original source path.
+- The stored filename is generated from a stable asset ID, not from an arbitrary user-supplied filename.
+- Original filenames may be retained as display metadata in the future, but must not be used to resolve the asset path.
+
+The image service may enumerate this folder to build the image library shown in the UI. It must validate each file before treating it as a usable background.
+
+### References from themes
+
+Theme JSON files remain under `%profile%\\CrayonShell\\themes\\`. A theme stores only a path relative to its own JSON file:
 
 ```json
 {
-  "background": {
-    "asset": "assets/<theme-id>/background.webp",
-    "mimeType": "image/webp",
-    "size": 123456,
-    "width": 1920,
-    "height": 1080
-  }
+  "backgroundImage": "../backgrounds/bg_7f31a2.webp"
 }
 ```
 
-This is a schema proposal for B5, not an accepted v2 field. The root normalizer is strict today. B5 must introduce an explicit version migration (recommended format version 3), keep v1/v2 readable, validate the optional background object, and reject unknown fields as the current contract does.
+`backgroundImage` is optional. The referenced file must resolve inside the shared `backgrounds` directory. The theme does not own, copy or embed the image bytes.
 
-Asset path validation must reject:
-- absolute drive paths and UNC paths;
-- leading slash/backslash;
-- `..` path segments, including normalized or encoded traversal;
-- empty segments, unexpected separators and paths escaping the asset root;
-- asset extensions that do not agree with the detected MIME type.
+This deliberately keeps the theme definition concise and quick to edit. The same image may be referenced by several themes without duplicating the file.
 
-Built-in themes remain immutable. A user must duplicate/create a custom theme before assigning a manual background, following the existing protection model.
+### References from background Auto-Presets
 
-### Portable packages (B5 boundary)
+Background Auto-Preset rules are stored separately from theme JSON:
 
-A standalone JSON file cannot contain a binary background asset. The portable image-enabled format should therefore be a ZIP package containing:
-- `theme.json` at the package root;
-- one validated file under `assets/<theme-id>/`.
+```text
+%profile%\\CrayonShell\\background-presets.json
+```
 
-The existing JSON-only export/import path remains valid for themes without image assets. B5 must preserve legacy JSON imports and legacy ZIP imports containing `theme.json` at the root. ZIP extraction must validate every entry path before writing anything; absolute paths, traversal, symlinks and unexpected files must not be extracted.
+The preset file references the same shared image folder using paths relative to the CrayonShell profile root, for example:
 
-## 5. Host and SDK contract (pinned 2.2.0)
+```json
+{
+  "defaultImage": "backgrounds/bg_default.webp",
+  "songRules": [],
+  "subfolderRules": []
+}
+```
 
-The repository lockfile pins `foo-webview-sdk 2.2.0`. The host's File API and Dialog API documentation pages identify themselves as v2.2.0.
+The background preset configuration is not embedded in a theme file. Theme JSON remains focused on theme tokens and the optional theme fallback image reference.
 
-### Native image file selection
+### Asset deletion and reference integrity
 
-The v2.2.0 host exposes `dialog.openFile` with:
-- a title;
-- `multiple`;
-- a `defaultPath`;
-- extension filters;
-- a response containing `success`, `canceled` and `filePaths`.
+The service must identify references from:
+- custom theme JSON files;
+- the global default image setting;
+- song rules;
+- subfolder rules.
 
-The picker can therefore filter to PNG, JPG/JPEG and WebP. Its response is a list of paths, not image bytes. Opening the native picker does not, by itself, prove that the selected path can subsequently be read through the calling WebView's `file.read` permission.
+An image that is still referenced must not be silently deleted. The UI should identify the references and require them to be reassigned or explicitly removed first. Missing files must be reported as unavailable; their references must not be silently erased from JSON.
 
-### Binary file I/O
+## 3. Background Auto-Preset resolution
 
-The v2.2.0 host File API documents:
-- `file.read(path, { encoding: 'binary' })`: returns a Base64 payload in `content`, without a `base64:` prefix, and reports the file's byte `size`;
-- `file.write(path, content, { encoding: 'binary', atomic: true })`: decodes bytes only when `content` starts with `base64:`; atomic mode writes a temporary sibling and replaces the target after a successful write;
-- `file.mkdir`: creates a directory tree;
-- `file.list` and `file.getInfo`: enumerate/check stored assets.
+### Required priority
 
-A future service should use the host's documented binary contract. The SDK TypeDoc also describes byte convenience helpers such as `readBinary` and `writeBinary`; before relying on those wrappers, confirm that the installed 2.2.0 package exposes them. The direct `file.read/write` contract is the versioned host baseline.
+The active background is resolved in this exact order:
 
-File APIs expand `%profile%`, `%component%`, `%music%`, `%APPDATA%` and `%TEMP%`. Each endpoint is checked against its registered security level: read endpoints require Read access, and write endpoints require FileWrite access. File writes create missing parent folders. The host reports structured error codes; these must be preserved in diagnostics rather than treated as an absent image.
+| Priority | Source | Match rule |
+|---:|---|---|
+| 1 | Playing song | Exact normalized media path and subsong identity |
+| 2 | Playing subfolder | Exact normalized directory containing the currently playing track |
+| 3 | Active theme | The `backgroundImage` reference in the active Theme Engine snapshot |
+| 4 | Default | The image configured as `defaultImage` in `background-presets.json` |
+| 5 | Neutral surface | Existing neutral surface from the active theme when no usable image is configured |
 
-### Path length and permission constraints
+A higher-priority match wins. The lower-priority sources are fallbacks, not competing modes.
 
-The v2.2.0 host documents classic Win32 path limits:
-- expanded file paths: at most 259 characters;
-- a created folder path: at most 247 characters;
-- atomic writes also need enough path room for the temporary filename.
+### Song rules
 
-Use short stable theme IDs and a short asset layout. Avoid deeply nested folders and long user-supplied filenames; imported images should be renamed to a fixed safe filename based on the asset type. Do not use the original source filename as the stored asset filename.
+A song rule identifies a track using persistent media identity:
+- normalized absolute media path;
+- subsong index when applicable, so CUE tracks sharing one file can have distinct backgrounds.
 
-The existing Theme Engine's successful use of `%profile%\\CrayonShell\\themes` proves its current JSON operations in the application path. It does not prove every subfolder/write permission or the ability to read arbitrary user-selected source paths in every CUI/DUI/Standalone context. Those cases require the host probes in Section 9.
+Do not persist SDK handle objects as the rule identity. Handles may be used while the application is running, but a rule must survive restart. If the same file is moved, its path-based rule will need to be updated; the system must not guess a replacement from title/artist metadata.
 
-### Artwork lookup
+The rule model should include a stable rule ID, enabled state, track identity and shared image reference. Duplicate enabled rules for the same track identity must be prevented or resolved explicitly by the editor.
 
-The v2.2.0 changelog already documents artwork lookup methods including `artwork.getCurrent`, `getByPath`, `getForTrack` and related methods, including the behavior that cloud-only files report no artwork without downloading the whole media file.
+Tracks without a stable local path cannot have a persistent exact-path rule in this initial contract. They continue to the next resolvable priority.
 
-For deterministic track caching, prefer path-specific lookup using the current local track path and the front-cover type. Use the current-track helper only for startup reconciliation when the path is not yet available. Streams and cloud-only files may legitimately have no image and must fall through to the theme image.
+### Subfolder rules
 
-The SDK TypeDoc response for `artwork.getByPath` describes:
-- `available`;
-- optional `dataUrl`;
-- optional `mimeType`;
-- optional `size`;
-- the requested `path` and `type`.
+A subfolder rule matches the normalized directory containing the currently playing track. The folder is derived from the current track path, not from:
+- the selected ReFacets year or subfolder;
+- the currently highlighted playlist row;
+- the folder last browsed by the user;
+- a manually selected location unrelated to playback.
 
-The TypeDoc schema is a useful adapter contract, but it is not presented as a version-pinned host API page. B4 must confirm those exact fields against the installed 2.2.0 package typings and a live 2.2.0 host response before implementation. Do not code against a field inferred only from newer documentation.
+This makes the rule follow the song that is actually sounding. The same rule model can work with Yearbook folders and with folders outside Yearbook. When the existing directory catalog can identify a Yearbook subfolder, that information may be used for display and validation, but the normalized folder path remains the matching identity.
 
-The v2.3.0 changelog records a fix for re-reading replaced local cover files. This is not evidence that v2.2.0 has the same fix. Therefore, replacing an artwork file while retaining the same track path is a known cache-invalidation risk to test on the pinned host.
+A subfolder rule should contain a stable rule ID, enabled state, normalized directory identity and shared image reference. Duplicate rules for the same normalized directory must be prevented or resolved explicitly by the editor.
 
-## 6. Image formats, validation and resource limits
+### Resolution and failure behavior
 
-### Accepted formats
+The resolver checks each priority in order. If the matching rule is disabled, has no image reference, or points to an unreadable/invalid image, it continues to the next priority and records a diagnostic. A broken high-priority rule must not leave the UI blank or keep displaying an unrelated image indefinitely.
 
-The initial contract accepts only:
+On track change:
+1. Resolve the exact song rule.
+2. If no usable song image exists, resolve the playing subfolder rule.
+3. If no usable subfolder image exists, resolve the active theme image.
+4. If that image is unavailable, resolve the configured default.
+5. If none is usable, show the active theme's neutral surface.
+
+On stop, there is no playing song or playing subfolder. Resolution starts at the active theme and then falls back to the configured default and neutral surface.
+
+Pausing or resuming the same track must not change the resolved rule. Seeking must not trigger a new resolution. When the active theme changes, refresh the theme fallback; do not replace a currently valid song or subfolder match with the lower-priority theme image.
+
+### Relation to Theme Auto-Presets
+
+The two automatic systems remain independent:
+
+- Theme Auto-Presets selects the active theme.
+- Background Auto-Presets selects the effective image.
+
+The background resolver reads the final active theme as priority 3. Therefore, a song-specific or subfolder-specific background can remain active even while Theme Auto-Presets changes the theme. The active theme's image is only used when neither higher-priority background rule supplies a usable image.
+
+## 4. Component responsibilities
+
+### `backgroundImageService`
+
+Owns the shared image library and image resources:
+- native file selection and import;
+- copying image files into the one shared `backgrounds` directory;
+- file enumeration and metadata;
+- signature, format, size and dimension validation;
+- resolving the safe relative references used by themes and presets;
+- loading and decoding local image files for the rendering layer;
+- reference checks before delete/replace;
+- a bounded in-memory cache and resource cleanup;
+- structured errors for missing, corrupt, unsupported, oversized or inaccessible images.
+
+It does not retrieve artwork, choose the active preset, change themes or render UI.
+
+### `backgroundAutoPresetService`
+
+Owns the persisted automatic-background rules:
+- `background-presets.json` validation and migration;
+- song and subfolder rule CRUD;
+- default image reference;
+- duplicate-rule detection;
+- resolving the matching rule candidates from a playback identity and folder path.
+
+The service stores references to shared images, never copies image bytes into its rule JSON.
+
+### `backgroundController`
+
+Coordinates:
+- current playback track context;
+- the Background Auto-Preset resolver;
+- the active Theme Engine snapshot;
+- the default background reference;
+- `backgroundImageService` load results.
+
+It publishes an immutable effective-background state for the rendering layer. It protects against stale asynchronous file reads with request generations. It does not change theme, playback, playlist selection, ReFacets or DSP state.
+
+### Rendering layer (B2)
+
+A future `BackgroundLayer` renders the effective image and presentation settings. It contains no file access, preset matching, persistence or host API calls. It must remain behind existing panels and controls and must not intercept their interaction.
+
+## 5. Theme schema and JSON export/import
+
+### Theme format evolution
+
+The current v2 theme normalizer rejects unknown fields. Add the optional `backgroundImage` string through an explicit format version migration; the proposed next format is v3.
+
+Requirements:
+- v1 and v2 themes remain importable.
+- Themes without `backgroundImage` remain valid.
+- v3 stores only the relative path string, never Base64 or image bytes.
+- Built-in themes remain immutable; users duplicate/create a custom theme before assigning a background.
+- The reference must be validated and constrained to the shared image folder.
+- Theme token editing and serialization remain independent from binary image management.
+
+### JSON remains the export format
+
+Theme export/import remains one normal, editable JSON file. Do not replace it with ZIP, do not embed images as Base64, and do not introduce a required package format.
+
+When a theme is exported, its `backgroundImage` relative reference is included as an ordinary JSON string. A user can edit the theme's tokens or change the reference using a text editor without unpacking an archive or editing encoded binary data.
+
+The image itself is managed separately in the shared `backgrounds` folder. To transfer a theme with its image to another installation, copy the referenced image file into that installation's shared folder while preserving its asset filename. The JSON remains independently editable and importable.
+
+If an imported theme references an image that is not present:
+- import the theme definition;
+- preserve the unresolved relative reference;
+- report that the background image is missing;
+- fall back through the background priority chain;
+- do not silently clear the reference or reject otherwise valid theme tokens.
+
+B5 must test JSON-only export/import, v1/v2 compatibility, v3 normalization, valid relative references and missing-image warnings. A ZIP bundle or embedded-image export is explicitly out of scope.
+
+## 6. Host and SDK contract
+
+The repository pins `foo-webview-sdk 2.2.0`. The v2.2.0 host File API and Dialog API documentation describe the operations relevant to importing and storing user-owned images.
+
+### Native image selection
+
+The host exposes `dialog.openFile` with a title, multiple-selection option, default path and extension filters. The response returns selected file paths, not image bytes.
+
+The picker can filter to PNG, JPEG and WebP. That filter is a usability feature only; the image service must inspect and validate the actual file contents.
+
+Selecting a file does not itself prove that the WebView has permission to read its path. The installed-host probe must confirm that `file.read` can access a user-selected file outside the profile directory.
+
+### Binary file operations
+
+The documented v2.2.0 File API includes:
+- `file.read(path, { encoding: 'binary' })`;
+- `file.write(path, content, { encoding: 'binary', atomic: true })`;
+- `file.mkdir`;
+- `file.list`;
+- `file.getInfo`.
+
+The documented binary write contract expects a `base64:` prefix when writing encoded bytes. The service must use the v2.2.0 contract actually exposed by the installed SDK and host. Do not assume convenience helpers from a different SDK version.
+
+The application must preserve structured host errors. A permission error is not the same as a missing image and must not be silently converted into a neutral fallback during import.
+
+### Path and permission constraints
+
+The v2.2.0 host documents classic Win32 path limits. The shared folder and generated filenames should remain short. Use generated asset IDs and fixed safe extensions rather than retaining long user-provided filenames.
+
+The existing Theme Engine's use of `%profile%\\CrayonShell\\themes` does not prove that the new shared directory is writable in every host execution mode. B1 records the API contract; the installed host must still be probed before B3 depends on arbitrary source-file access and writes into `%profile%\\CrayonShell\\backgrounds`.
+
+## 7. Formats, validation and resource management
+
+### Accepted image formats
+
+The initial image library accepts:
 - PNG (`image/png`);
 - JPEG (`image/jpeg`);
 - WebP (`image/webp`).
 
-Do not accept SVG, GIF, BMP, animated images, arbitrary HTML, or unknown formats in the first implementation. The file-picker extension filter is only a convenience; the service must inspect the actual file signature and decoded image, not trust the extension or user-supplied MIME string.
+Do not accept SVG, GIF, BMP, animated formats, HTML or unknown formats in the first implementation. File extensions and picker filters are not trusted MIME evidence. Validate magic bytes and successful image decoding.
 
 ### Proposed limits
 
-These are application safety/performance limits, not limits imposed by foo_ui_webview2:
+These are application limits, not host API limits:
 
 | Check | Proposed limit |
 |---|---:|
 | Source file size | 20 MiB |
 | Width or height | 8192 px |
 | Total decoded pixels | 24 megapixels |
-| Artwork response size | 20 MiB |
-| In-memory artwork cache | 64 MiB decoded source bytes |
-| Artwork cache entries | 12 |
+| Decoded-image cache | 64 MiB |
+| Cache entries | 24 |
 
-At 24 megapixels, an RGBA decode alone can occupy roughly 96 MiB before browser/decoder overhead. Enforcing both the dimension and total-pixel limits reduces the risk of excessive memory use.
+Validate the byte count before decoding, then file signature/MIME, decode success, positive dimensions, edge/pixel limits and extension agreement. Do not silently resize the user's original image in B1. Any future derived-image optimization must preserve the original imported asset unless the user explicitly replaces it.
 
-Validate in this order:
-1. source byte count before base64 expansion/decoding;
-2. magic bytes and allowed MIME;
-3. successful image decode;
-4. positive dimensions and edge/pixel bounds;
-5. stored file extension matches detected MIME.
+### Cache
 
-Do not automatically transcode or resize in B1. If B2/B3 later requires resizing, define it as an explicit derived-image operation and preserve the original user asset unless the user chooses replacement.
+- Cache only images from the shared user-managed folder.
+- Key entries by stable asset path plus file metadata (at least size and modification time) so replacements invalidate the previous decoded image.
+- Use bounded LRU eviction.
+- Do not evict the currently displayed image while the rendering layer holds it.
+- Decode once per cache entry, not on every React render.
+- If Blob/object URLs are used, revoke them on eviction/replacement.
+- Do not cache playback artwork because artwork is not a source in this design.
+- Supersede stale pending reads when the effective asset changes or the controller is disposed.
 
-## 7. Cache, decoding and release
+## 8. Global presentation preferences
 
-- Manual theme assets are persistent files, loaded only when the active theme or fallback needs them. Do not persist their Data URLs.
-- Artwork is transient and must not be copied into the theme asset folder.
-- Cache artwork in memory using a normalized local path plus artwork type as its key. File-level artwork is shared across cue subsongs; the lookup adapter must normalize a trailing `|subsong:N` for cache identity without confusing it with a different file.
-- Use LRU eviction with both the 64 MiB and 12-entry ceilings. Do not evict the currently displayed resource while it is in use.
-- Keep the image representation as a canonical Data URL or a Blob/object URL owned by the service. If object URLs are used, revoke them when an entry is evicted or replaced. Never treat an `fb2k://` host URL as a portable or persistent asset.
-- Decode/validate once per cache entry, not on every React render. B2 consumes a stable descriptor and presentation state.
-- Invalidate or supersede pending artwork requests on track change, mode change, controller disposal and active-theme fallback change. SDK requests that cannot be aborted must have their results discarded by a monotonically increasing request generation.
-- On a missing/failed artwork result, cache a short-lived negative result only if the host's semantics are understood; otherwise rely on the host's own missing-art cache and avoid unbounded negative entries.
+B6 will register global presentation preferences independently from theme image references and Auto-Preset rules.
 
-## 8. Presentation settings contract
-
-The global provider planned for B6 is `background.global`. It stores presentation preferences only; it does not store binary image data or theme asset paths.
-
-Proposed initial settings:
+Proposed presentation settings:
 
 ```json
 {
-  "mode": "disabled",
   "fit": "cover",
   "position": { "x": 50, "y": 50 },
   "opacity": 1,
@@ -314,61 +338,66 @@ Proposed initial settings:
 ```
 
 Validation:
-- `mode`: `disabled | theme | song`;
 - `fit`: `cover | contain`;
-- position: each axis from 0 to 100;
-- opacity: 0 to 1;
-- blur: 0 to 12 CSS pixels;
-- overlay opacity: 0 to 0.65.
+- position axes: 0–100;
+- opacity: 0–1;
+- blur: 0–12 CSS pixels;
+- overlay opacity: 0–0.65.
 
-Neutral fallback is always drawn by the active theme's existing surface tokens. The background layer must not hard-code a second palette. The exact visual stack, blend/overlay behavior, responsive sizing and per-component exclusions belong to B2.
+The default image reference belongs to `background-presets.json`, not to presentation preferences. Theme JSON stores only the theme's optional image reference. Preset rules store only their rule identity and shared image reference.
 
-## 9. Host validation still required
+The neutral fallback uses the active theme's existing surface tokens. The background layer must not introduce a second independent color palette.
 
-The APIs below are documented, but this repository audit has not run inside the user's installed foobar2000 instance. These checks are explicit gates before implementation relies on them:
+## 9. Host validation required before implementation
 
-1. Call `dialog.openFile` from the actual CrayonShell host and confirm it opens in the installed execution mode (CUI, DUI or Standalone).
-2. Select an image outside the theme directory and verify that `file.read(path, { encoding: 'binary' })` succeeds. A selected path is not assumed to grant read access.
-3. Verify atomic binary write, read-back and delete inside `%profile%\\CrayonShell\\themes\\assets\\<theme-id>`.
-4. Confirm that `artwork.getByPath` from the installed 2.2.0 package returns the expected availability, data, MIME and size fields for: a local file with embedded art, a file with external folder art, a file without art, a cloud-only file, a stream and a CUE/subsong.
-5. Confirm WebView2 decodes a validated `data:image/png`, `data:image/jpeg` and `data:image/webp` as the chosen rendering source in the packaged origin and in development mode.
-6. Confirm the initial current-track path is supplied to a newly started background controller when playback was already active before the UI loaded.
-7. Replace the cover file of a track without changing its path and verify whether the v2.2.0 host returns the new image or retains cached data.
+The following checks must run in the user's installed foobar2000 / foo_ui_webview2 2.2.0 environment before B3 relies on the host file operations:
 
-A failed permission probe must fail the import/apply operation clearly and leave the previous theme metadata and asset intact. An artwork lookup failure must never block playback or prevent the theme-image/neutral fallback.
+1. Confirm `dialog.openFile` opens in the actual CrayonShell execution mode.
+2. Select PNG, JPEG and WebP files outside the profile directory and verify that `file.read(path, { encoding: 'binary' })` can read them.
+3. Verify `file.mkdir`, atomic binary `file.write`, read-back, `file.list`, `file.getInfo` and delete in `%profile%\\CrayonShell\\backgrounds`.
+4. Confirm the packaged WebView2 origin can decode validated PNG, JPEG and WebP data loaded from the shared folder.
+5. Confirm the generated asset paths stay inside the shared folder and within the host's path-length restrictions.
+6. Confirm image replacement invalidates the decoded cache when size or modification time changes.
+7. Confirm the controller can obtain the current playing track path and derive the containing directory when it starts after playback is already active.
+
+A failed source-file permission probe must leave the prior image library contents and references intact. An image read/decode failure must fall through the priority chain and must not affect playback.
 
 ## 10. Stage boundaries and acceptance criteria
 
 ### B1 — this document
 
-Accepted when architecture, sources, priorities, ownership, limits and host gaps are explicit. No application runtime changes are expected.
+Accepted when this architecture, source priority, shared image storage, relative references, JSON-only theme export/import, Auto-Preset rules and host limitations are explicit. No runtime changes are expected.
 
 ### B2 — visual background layer
 
-Will implement only rendering and presentation of the controller's effective source. It must preserve existing panel layout and use Theme Engine tokens for neutral/overlay surfaces.
+Implement only the rendering layer and presentation of the effective image. Preserve the existing layout and ensure the background never intercepts input.
 
-### B3 — manual image assignment
+### B3 — shared image library and manual assignment
 
-Will implement native image selection, validation, safe asset persistence, theme metadata integration and user feedback. This requires the installed-host file permission probes above.
+Implement the single shared image folder, image enumeration/import/validation, selection of an existing library image, assignment to a custom theme, and management of the global default image. No per-theme binary folders and no artwork integration.
 
-### B4 — current-song artwork
+### B4 — Background Auto-Presets
 
-Will implement live track reconciliation, artwork lookup, stale-request handling, cache and fallback to the theme image. It must not write artwork into theme assets automatically.
+Implement song and playing-subfolder rules with the fixed priority:
+1. exact playing song;
+2. containing folder of the playing song;
+3. active theme image;
+4. configured default image;
+5. neutral surface.
 
-### B5 — portable theme assets
+Keep this resolver independent from Theme Auto-Presets. It must follow the track actually playing, not the currently selected playlist row or ReFacets filters.
 
-Will extend the theme package/export/import contract for binary assets, safely validate ZIP entry paths, preserve v1/v2 JSON and legacy ZIP imports, and add v3 migration tests.
+### B5 — JSON theme export/import
 
-### B6 — global settings and integration
+Implement the v3 optional relative `backgroundImage` field while preserving v1/v2 imports and a single editable JSON export. Do not embed binary image data and do not create a required ZIP package. Missing referenced images must produce a clear warning while preserving the theme definition.
 
-Will register `background.global` through Settings Registry, expose the mode and presentation controls in Settings Center, and verify interaction with Theme Auto-Presets without merging their settings or responsibilities.
+### B6 — settings and integration
+
+Expose global presentation preferences and background Auto-Preset management through the appropriate settings UI. Verify that theme changes, track changes, stop and restart update the background without modifying playback, playlists, DSP, Spectrum, waveform or Theme Auto-Preset state.
 
 ## References
 
-The host API pages below explicitly identify themselves as v2.2.0 where noted:
-
 - File API (v2.2.0): https://nereafantasia.github.io/foo_ui_webview2/api/file.html
 - Dialog API (v2.2.0): https://nereafantasia.github.io/foo_ui_webview2/api/dialog.html
-- Changelog, including v2.2.0 artwork-method behavior and the later v2.3.0 cover-cache fix: https://nereafantasia.github.io/foo_ui_webview2/changelog.html
-- SDK TypeDoc response for `artwork.getByPath` (confirm exact payload against installed 2.2.0 typings): https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.ArtworkGetByPathSuccess.html
-- SDK File System reference (byte helpers are convenience APIs; verify package version before relying on them): https://nereafantasia.github.io/foo_ui_webview2/sdk/file.html
+- Changelog: https://nereafantasia.github.io/foo_ui_webview2/changelog.html
+- SDK File System reference: https://nereafantasia.github.io/foo_ui_webview2/sdk/file.html
