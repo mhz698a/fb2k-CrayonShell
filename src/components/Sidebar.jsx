@@ -20,7 +20,9 @@ export default function Sidebar({
     playlists = [],
     activePlaylistGuid = '',
     onActivatePlaylist,
-    onRefreshPlaylists
+    onRefreshPlaylists,
+    catalogRequested = false,
+    onDirectoryCatalogChange
 }) {
     const sidebarRef = useRef(null);
     const draggingRef = useRef(false);
@@ -105,7 +107,11 @@ export default function Sidebar({
                         style={{ '--refacets-height': facetHeight + '%' }}
                     >
                         <section className="sidebar-refacets" aria-label="ReFacets">
-                            <ReFacetsPanel visible={libraryVisible} />
+                            <ReFacetsPanel
+                                visible={libraryVisible}
+                                catalogRequested={catalogRequested}
+                                onDirectoryCatalogChange={onDirectoryCatalogChange}
+                            />
                         </section>
 
                         <div
