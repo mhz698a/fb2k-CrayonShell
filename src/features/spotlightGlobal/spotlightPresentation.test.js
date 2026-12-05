@@ -7,7 +7,8 @@ import {
     getGlobalSpotlightLocationLabel,
     formatGlobalSpotlightMetadata,
     getGlobalSpotlightResultKey,
-    getNextSpotlightActiveIndex
+    getNextSpotlightActiveIndex,
+    getSpotlightScopeFromHorizontalArrow
 } from './spotlightPresentation.js';
 
 test('Spotlight keeps a bounded visible result window', () => {
@@ -86,4 +87,68 @@ test('moves the Spotlight active row with bounded Up and Down navigation', () =>
     assert.equal(getNextSpotlightActiveIndex(2, -1, 3), 1);
     assert.equal(getNextSpotlightActiveIndex(0, -1, 3), 0);
     assert.equal(getNextSpotlightActiveIndex(0, 1, 0), 0);
+});
+
+test('switches Spotlight scopes with horizontal arrows from search caret boundaries', () => {
+    assert.equal(
+        getSpotlightScopeFromHorizontalArrow('library', 'ArrowRight', {
+            isSearchInput: true,
+            selectionStart: 4,
+            selectionEnd: 4,
+            valueLength: 4
+        }),
+        'playlist'
+    );
+    assert.equal(
+        getSpotlightScopeFromHorizontalArrow('playlist', 'ArrowLeft', {
+            isSearchInput: true,
+            selectionStart: 0,
+            selectionEnd: 0,
+            valueLength: 4
+        }),
+        'library'
+    );
+    assert.equal(
+        getSpotlightScopeFromHorizontalArrow('library', 'ArrowLeft', {
+            isSearchInput: true,
+            selectionStart: 0,
+            selectionEnd: 0,
+            valueLength: 4
+        }),
+        null
+    );
+    assert.equal(
+        getSpotlightScopeFromHorizontalArrow('playlist', 'ArrowRight', {
+            isSearchInput: true,
+            selectionStart: 4,
+            selectionEnd: 4,
+            valueLength: 4
+        }),
+        null
+    );
+});
+
+test('preserves horizontal caret movement when text is not at a boundary or selected', () => {
+    assert.equal(
+        getSpotlightScopeFromHorizontalArrow('library', 'ArrowLeft', {
+            isSearchInput: true,
+            selectionStart: 2,
+            selectionEnd: 2,
+            valueLength: 5
+        }),
+        null
+    );
+    assert.equal(
+        getSpotlightScopeFromHorizontalArrow('library', 'ArrowRight', {
+            isSearchInput: true,
+            selectionStart: 1,
+            selectionEnd: 4,
+            valueLength: 5
+        }),
+        null
+    );
+    assert.equal(
+        getSpotlightScopeFromHorizontalArrow('library', 'ArrowRight'),
+        'playlist'
+    );
 });
