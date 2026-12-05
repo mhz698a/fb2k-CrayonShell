@@ -19,7 +19,8 @@ function formatProgress(progress) {
 export default function ReFacetsPanel({
     visible = true,
     catalogRequested = false,
-    onDirectoryCatalogChange
+    onDirectoryCatalogChange,
+    onNavigationReady
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -56,6 +57,7 @@ export default function ReFacetsPanel({
         diagnostics,
         addDiagnostic,
         openFacetFolder,
+        selectFacetsProgrammatically,
         selectYear,
         selectSubfolder,
         clearYears,
@@ -66,6 +68,17 @@ export default function ReFacetsPanel({
     useEffect(() => {
         onDirectoryCatalogChange?.({ directories, status, message });
     }, [directories, status, message, onDirectoryCatalogChange]);
+
+    const selectLocationProgrammatically = useCallback((target) => {
+        setHasBeenVisible(true);
+        return selectFacetsProgrammatically(target);
+    }, [selectFacetsProgrammatically]);
+
+    useEffect(() => {
+        if (!onNavigationReady) return undefined;
+        onNavigationReady({ selectLocation: selectLocationProgrammatically });
+        return () => onNavigationReady(null);
+    }, [onNavigationReady, selectLocationProgrammatically]);
 
     const [menu, setMenu] = useState(null);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
