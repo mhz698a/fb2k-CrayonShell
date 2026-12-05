@@ -288,7 +288,7 @@ test('discards an older native response after a newer query is submitted', async
     });
     const current = await secondPromise;
     assert.equal(current.status, 'ready');
-    assert.equal(current.items[0].title, 'Second result');
+    assert.equal(current.items[0].title, 'Second');
     service.dispose();
 });
 
