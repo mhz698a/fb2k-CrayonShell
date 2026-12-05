@@ -23,7 +23,7 @@ function normalizeSubsong(value) {
 }
 
 function normalizeTrackIdentityPath(value) {
-    return normalizeDirectoryPath(value).replace(/\\\\+/g, '\\\\');
+    return normalizeDirectoryPath(value).replace(/[\\/]+/g, '\\');
 }
 
 export function resolvePlaylistTrackIndex(items, identity) {
