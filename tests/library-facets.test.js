@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncLibraryViewerSelection } from '../src/services/libraryFacets.js';
+import {
+    getTrackDirectoryPath,
+    isPathWithinRoot,
+    normalizeDirectoryPath,
+    syncLibraryViewerSelection
+} from '../src/services/libraryFacets.js';
 import {
     DEFAULT_REFACETS_PRESENTATION,
     normalizeRefacetsPresentation,
@@ -137,4 +142,22 @@ test('ReFacets keeps immediate access as the legacy default and persists selecte
         JSON.parse(values.get('crayonshell.refacets.presentation.v1')).playlistAccessMode,
         'media-library'
     );
+});
+
+
+test('shared Windows path helpers match exact root boundaries and normalize file URIs', () => {
+    assert.equal(
+        normalizeDirectoryPath('file:///E:/_Internal/2026/Person/Album/'),
+        'e:\\_internal\\2026\\person\\album'
+    );
+    assert.equal(
+        getTrackDirectoryPath({
+            absolutePath: 'E:\\_Internal\\2026\\Person\\Album\\track.flac'
+        }),
+        'E:\\_Internal\\2026\\Person\\Album'
+    );
+    assert.equal(isPathWithinRoot('E:\\_Internal\\2026', 'E:\\_Internal'), true);
+    assert.equal(isPathWithinRoot('E:\\_Internal', 'E:\\_Internal'), true);
+    assert.equal(isPathWithinRoot('E:\\_InternalBackup\\2026', 'E:\\_Internal'), false);
+    assert.equal(isPathWithinRoot('D:\\_Internal\\2026', 'E:\\_Internal'), false);
 });
