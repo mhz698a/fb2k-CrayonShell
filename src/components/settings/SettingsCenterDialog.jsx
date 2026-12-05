@@ -4,6 +4,7 @@ import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from 
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
+import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
 
 const SECTIONS = Object.freeze([
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
@@ -113,6 +114,7 @@ export default function SettingsCenterDialog({
     const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
+    const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -586,6 +588,19 @@ export default function SettingsCenterDialog({
                                     </div>
                                 </div>
 
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Biblioteca de imágenes de fondo</strong>
+                                        <span>Administra imágenes compartidas para temas y reglas de Background Auto-Presets.</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy}
+                                            onClick={() => setBackgroundLibraryOpen(true)}>
+                                            <FaIcon name="picture-o"/> Administrar imágenes
+                                        </button>
+                                    </div>
+                                </div>
+
                                 {themeSnapshot.lastError && (
                                     <p className="settings-center-inline-error" role="status">
                                         {themeSnapshot.lastError}
@@ -807,6 +822,12 @@ export default function SettingsCenterDialog({
             onConfirm={handleConfirmThemeAction}
         />
         </dialog>
+        <BackgroundLibraryDialog
+            open={backgroundLibraryOpen}
+            themes={themeSnapshot.themes}
+            activeThemeId={themeSnapshot.activeThemeId}
+            onClose={() => setBackgroundLibraryOpen(false)}
+        />
 
 
         </>
