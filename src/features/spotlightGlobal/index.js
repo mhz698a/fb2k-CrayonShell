@@ -20,3 +20,10 @@ export {
     formatGlobalSpotlightMetadata,
     getGlobalSpotlightResultKey
 } from './spotlightPresentation.js';
+
+export {
+    LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME,
+    SPOTLIGHT_SEARCH_PLAYLIST_NAME,
+    resolvePlaylistTrackIndex,
+    createSpotlightNavigationService
+} from './spotlightNavigationService.js';
