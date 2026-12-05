@@ -13,8 +13,8 @@ La administración se integra en Configuración → Apariencia. No introduce tod
 - Eliminar temas personalizados mediante `file.delete` con `moveToTrash: true`; los temas integrados están protegidos.
 - Establecer un tema predeterminado independiente del tema activo. El ID predeterminado se guarda en `crayonshell.theme.default.v1`.
 - Restaurar un tema integrado aplicando su definición original inmutable.
-- Exportar cualquier tema como ZIP con `theme.json` en la raíz.
-- Importar ZIP o JSON. La importación no sobrescribe IDs existentes; ante una colisión, la interfaz solicita un ID alternativo.
+- Exportar cualquier tema como JSON (`<id>.json`) mediante el serializador canónico del formato.
+- Importar JSON y ZIP de versiones anteriores. La exportación actual ya no genera ZIP; la importación ZIP se conserva por compatibilidad. La importación no sobrescribe IDs existentes; ante una colisión, la interfaz solicita un ID alternativo.
 
 ## Persistencia
 
@@ -26,9 +26,9 @@ El tema activo conserva la clave `crayonshell.theme.active.v1`. El tema predeter
 
 ## Formato de archivo
 
-El archivo `theme.json` conserva el formato `crayonshell-theme`, versión 2, y el esquema actual de 122 tokens tipados (81 colores y 41 tokens no cromáticos). La ampliación de la etapa 7 fue aditiva: las definiciones antiguas que no contienen los nuevos tokens reciben valores de migración derivados de sus superficies y paleta existentes. Se mantiene la migración de definiciones JSON v1.
+El archivo JSON `<id>.json` conserva el formato `crayonshell-theme`, versión 2, y el esquema actual de 122 tokens tipados (81 colores y 41 tokens no cromáticos). La ampliación de la etapa 7 fue aditiva: las definiciones antiguas que no contienen los nuevos tokens reciben valores de migración derivados de sus superficies y paleta existentes. Se mantiene la migración de definiciones JSON v1.
 
-El ZIP actual contiene únicamente `theme.json`: el esquema de temas todavía no define recursos binarios externos. La estructura ZIP deja el contenido del tema separado para permitir añadir recursos cuando el modelo los incorpore.
+Los ZIP generados por versiones anteriores contienen únicamente `theme.json`; se siguen aceptando al importar. El esquema vigente no define recursos binarios externos, por lo que el JSON directo es suficiente y evita una capa de archivo comprimido innecesaria.
 
 ## Restricciones y seguridad
 
@@ -36,9 +36,9 @@ El ZIP actual contiene únicamente `theme.json`: el esquema de temas todavía no
 - La edición pasa por `normalizeThemeDefinition`; no se escriben tokens desconocidos o inválidos.
 - Los temas integrados no se sobrescriben ni eliminan.
 - La eliminación de temas personalizados usa la Papelera de reciclaje del host.
-- Los ZIP importados deben incluir `theme.json` en la raíz. Se admiten entradas ZIP sin compresión y DEFLATE cuando el entorno proporciona `DecompressionStream('deflate-raw')`.
-- El ZIP exportado utiliza entradas sin compresión para mantener el generador pequeño y compatible.
+- Los ZIP antiguos importados deben incluir `theme.json` en la raíz. Se admiten entradas ZIP sin compresión y DEFLATE cuando el entorno proporciona `DecompressionStream('deflate-raw')`.
+- La exportación actual genera JSON UTF-8 legible y no necesita compresión ni recursos externos.
 
 ## Validación
 
-Las pruebas automatizadas cubren el ciclo de vida CRUD, persistencia del tema predeterminado, prevención de colisiones de importación y round-trip ZIP. La ejecución real de `npm test` y `npm run build` debe confirmarse en CI antes de considerar la etapa lista para fusionarse.
+Las pruebas automatizadas cubren el ciclo de vida CRUD, serialización JSON tipada, persistencia del tema predeterminado, prevención de colisiones de importación y lectura de ZIP anteriores. La ejecución real de `npm test` y `npm run build` debe confirmarse en CI antes de considerar la etapa lista para fusionarse.

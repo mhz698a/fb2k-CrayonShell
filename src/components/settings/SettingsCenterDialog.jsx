@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
-import { themeService, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
-import { createThemeArchive, readThemeArchive } from '../../features/theme/themeArchive.js';
+import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
+import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
 
@@ -337,17 +337,17 @@ export default function SettingsCenterDialog({
         try {
             const theme = themeOverride || themeService.getSnapshot().activeTheme;
             if (!theme) throw new Error('No hay un tema activo que se pueda exportar.');
-            const archive = createThemeArchive(theme);
-            const blob = new Blob([archive], { type: 'application/zip' });
+            const json = serializeThemeDefinition(theme);
+            const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
-            anchor.download = theme.id + '.zip';
+            anchor.download = theme.id + '.json';
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setThemeMessage('Tema exportado: ' + theme.name + '.zip');
+            setThemeMessage('Tema exportado: ' + theme.name + '.json');
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
@@ -518,7 +518,7 @@ export default function SettingsCenterDialog({
                                                 </button>
                                                 <button type="button" disabled={themeBusy}
                                                     onClick={() => void handleThemeExport(theme)}>
-                                                    <FaIcon name="download"/> ZIP
+                                                    <FaIcon name="download"/> JSON
                                                 </button>
                                                 {theme.builtIn && (
                                                     <button type="button" disabled={themeBusy}
@@ -554,14 +554,14 @@ export default function SettingsCenterDialog({
                                             disabled={themeBusy}
                                             onClick={() => void handleThemeExport()}
                                         >
-                                            <FaIcon name="download"/> Exportar tema activo (.zip)
+                                            <FaIcon name="download"/> Exportar tema activo (.json)
                                         </button>
                                         <button
                                             type="button"
                                             disabled={themeBusy}
                                             onClick={() => themeImportRef.current?.click()}
                                         >
-                                            <FaIcon name="upload"/> Importar ZIP o JSON
+                                            <FaIcon name="upload"/> Importar JSON o ZIP anterior
                                         </button>
                                         <input
                                             ref={themeImportRef}
