@@ -6505,6 +6505,11 @@ button.play-btn {
     z-index: 10010;
 }
 
+.theme-token-editor-backdrop.is-suspended {
+    visibility: hidden;
+    pointer-events: none;
+}
+
 .theme-token-editor-modal {
     display: flex;
     flex-direction: column;
@@ -6577,12 +6582,69 @@ button.play-btn {
     white-space: nowrap;
 }
 
+.theme-token-editor-search {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-token-editor-search label {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.theme-token-editor-search label > span {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.theme-token-editor-search input {
+    width: 100%;
+    min-height: 34px;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+}
+
+.theme-token-editor-search input:focus-visible {
+    outline: 2px solid var(--cs-focus-ring);
+    outline-offset: 1px;
+}
+
+.theme-token-editor-search-status {
+    flex: 0 0 auto;
+    padding-bottom: 8px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    white-space: nowrap;
+}
+
 .theme-token-editor-content {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr);
     flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
+}
+
+.theme-token-editor-content.is-searching {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.theme-token-editor-content.is-searching .theme-token-editor-categories {
+    display: none;
 }
 
 .theme-token-editor-categories {
@@ -6626,6 +6688,14 @@ button.play-btn {
     min-height: 0;
     overflow: auto;
     padding: 10px 15px;
+}
+
+.theme-token-editor-empty {
+    margin: auto;
+    padding: 24px 12px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-sm);
+    text-align: center;
 }
 
 .theme-token-editor-item {
@@ -6753,6 +6823,17 @@ button.play-btn {
 
     .theme-token-editor-meta-actions {
         align-items: flex-start;
+    }
+
+    .theme-token-editor-search {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 6px;
+        padding: 9px 12px;
+    }
+
+    .theme-token-editor-search-status {
+        padding-bottom: 0;
     }
 
     .theme-token-editor-categories {

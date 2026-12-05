@@ -16,7 +16,9 @@ Desde el administrador de temas:
 - **Renombrar** cambia el nombre visible sin cambiar el ID del archivo.
 - **Eliminar** envía el archivo personalizado a la Papelera del host.
 
-El editor previsualiza los valores en la interfaz. En la categoría Colores, cada fila presenta una muestra, un campo RGBA y el botón **Editar color**, que abre el selector de color.
+El editor previsualiza los valores en la interfaz. La barra **Buscar token** localiza coincidencias en todas las categorías por nombre, tipo o categoría; al buscar, cada resultado indica su categoría. Al borrar la búsqueda se recupera la categoría seleccionada.
+
+En la categoría Colores, cada fila presenta una muestra, un campo RGBA y el botón **Editar color**, que abre el selector de color. Al cerrar el selector, el editor conserva la posición de desplazamiento y devuelve el foco al control de color que se estaba editando.
 
 El botón **Guardar** junto a Nombre y Descripción guarda esos metadatos sin cerrar el editor. El mensaje **Información guardada** aparece en el lado izquierdo del pie, junto a los botones de cierre del editor. **Guardar tema** persiste el conjunto de tokens y cierra el editor. **Cancelar** descarta la vista previa que todavía no se haya guardado.
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RgbaColorPicker } from 'react-colorful';
 import { THEME_COLOR_TOKEN_KEYS, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
+import { filterThemeTokenDefinitions } from '../../features/theme/themeTokenSearch.js';
 
 const CATEGORY_LABELS = Object.freeze({
     colors: 'Colores',
@@ -112,11 +113,14 @@ export default function ThemeTokenEditorDialog({
 }) {
     const [draft, setDraft] = useState(null);
     const [activeCategory, setActiveCategory] = useState('colors');
+    const [searchQuery, setSearchQuery] = useState('');
     const [activeColorToken, setActiveColorToken] = useState(null);
     const [metadataMessage, setMetadataMessage] = useState('');
     const dialogRef = useRef(null);
     const colorDialogRef = useRef(null);
     const activeColorTokenRef = useRef(null);
+    const colorPickerTriggerRef = useRef(null);
+    const restoreColorPickerFocusRef = useRef(false);
     const previousFocusRef = useRef(null);
     const onPreviewRef = useRef(onPreview);
     const onCancelRef = useRef(onCancel);
@@ -134,14 +138,18 @@ export default function ThemeTokenEditorDialog({
         }));
     }, []);
 
+    const isSearching = searchQuery.trim().length > 0;
     const visibleTokens = useMemo(
-        () => THEME_TOKEN_DEFINITIONS.filter((item) => item.category === activeCategory),
-        [activeCategory]
+        () => isSearching
+            ? filterThemeTokenDefinitions(THEME_TOKEN_DEFINITIONS, searchQuery, CATEGORY_LABELS)
+            : THEME_TOKEN_DEFINITIONS.filter((item) => item.category === activeCategory),
+        [activeCategory, isSearching, searchQuery]
     );
 
     useEffect(() => {
         if (!open || !theme) {
             setDraft(null);
+            setSearchQuery('');
             setActiveColorToken(null);
             onColorPickerOpenChange?.(false);
             return;
@@ -157,12 +165,18 @@ export default function ThemeTokenEditorDialog({
             tokens
         });
         setActiveCategory('colors');
+        setSearchQuery('');
         setActiveColorToken(null);
     }, [open, theme?.id]);
 
     useEffect(() => {
         if (!activeColorToken || !draft) {
             onColorPickerOpenChange?.(false);
+            if (!activeColorToken && restoreColorPickerFocusRef.current) {
+                restoreColorPickerFocusRef.current = false;
+                const trigger = colorPickerTriggerRef.current;
+                if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+            }
             return undefined;
         }
         const dialog = colorDialogRef.current;
@@ -191,10 +205,11 @@ export default function ThemeTokenEditorDialog({
         function handleKeyDown(event) {
             if (event.key === 'Escape' && !busyRef.current) {
                 event.preventDefault();
-                if (activeColorTokenRef.current) setActiveColorToken(null);
+                if (activeColorTokenRef.current) closeColorPicker();
                 else onCancelRef.current?.();
                 return;
             }
+            if (activeColorTokenRef.current) return;
             if (event.key !== 'Tab' || !dialogRef.current) return;
 
             const controls = Array.from(dialogRef.current.querySelectorAll(
@@ -244,15 +259,22 @@ export default function ThemeTokenEditorDialog({
         }
     }
 
+    function openColorPicker(tokenKey, trigger) {
+        colorPickerTriggerRef.current = trigger || null;
+        restoreColorPickerFocusRef.current = false;
+        setActiveColorToken(tokenKey);
+    }
+
     function closeColorPicker() {
+        restoreColorPickerFocusRef.current = true;
         setActiveColorToken(null);
     }
 
     return (
         <>
-        {!activeColorToken && (
         <div
-            className="theme-token-editor-backdrop"
+            className={`theme-token-editor-backdrop${activeColorToken ? ' is-suspended' : ''}`}
+            aria-hidden={Boolean(activeColorToken)}
             role="presentation"
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget && !busy) onCancel?.();
@@ -311,7 +333,27 @@ export default function ThemeTokenEditorDialog({
                     </div>
                 </div>
 
-                <div className="theme-token-editor-content">
+                <div className="theme-token-editor-search">
+                    <label htmlFor="ThemeTokenSearch">
+                        <span>Buscar token</span>
+                        <input
+                            id="ThemeTokenSearch"
+                            type="search"
+                            value={searchQuery}
+                            placeholder="Nombre, tipo o categoría"
+                            spellCheck={false}
+                            aria-controls="ThemeTokenEditorList"
+                            onChange={(event) => setSearchQuery(event.target.value)}
+                        />
+                    </label>
+                    <span className="theme-token-editor-search-status" role="status" aria-live="polite">
+                        {isSearching
+                            ? visibleTokens.length + (visibleTokens.length === 1 ? ' coincidencia' : ' coincidencias')
+                            : THEME_TOKEN_DEFINITIONS.length + ' tokens disponibles'}
+                    </span>
+                </div>
+
+                <div className={`theme-token-editor-content${isSearching ? ' is-searching' : ''}`}>
                     <nav className="theme-token-editor-categories" aria-label="Categorías de tokens">
                         {categories.map((category) => (
                             <button
@@ -329,15 +371,21 @@ export default function ThemeTokenEditorDialog({
                         ))}
                     </nav>
 
-                    <div className="theme-token-editor-list">
-                        {visibleTokens.map((definition) => {
+                    <div className="theme-token-editor-list" id="ThemeTokenEditorList" aria-label="Tokens del tema">
+                        {visibleTokens.length === 0 ? (
+                            <p className="theme-token-editor-empty">
+                                No se encontraron tokens que coincidan con «{searchQuery}».
+                            </p>
+                        ) : visibleTokens.map((definition) => {
                             const value = draft.tokens[definition.key];
                             const isColor = definition.type === 'color';
                             return (
                                 <label className="theme-token-editor-item" key={definition.key}>
                                     <span className="theme-token-editor-label">
                                         <strong>{definition.key}</strong>
-                                        <small>{definition.type}</small>
+                                        <small>{isSearching
+                                            ? (CATEGORY_LABELS[definition.category] || definition.category) + ' · ' + definition.type
+                                            : definition.type}</small>
                                     </span>
                                     {isColor ? (
                                         <span className="theme-token-editor-color-control">
@@ -365,9 +413,10 @@ export default function ThemeTokenEditorDialog({
                                                     type="button"
                                                     className="theme-token-picker-trigger"
                                                     aria-expanded={activeColorToken === definition.key}
-                                                    onClick={() => setActiveColorToken((current) => (
-                                                        current === definition.key ? null : definition.key
-                                                    ))}
+                                                    onClick={(event) => {
+                                                        if (activeColorToken === definition.key) closeColorPicker();
+                                                        else openColorPicker(definition.key, event.currentTarget);
+                                                    }}
                                                 >
                                                     {activeColorToken === definition.key ? 'Cerrar' : 'Editar color'}
                                                 </button>
@@ -418,7 +467,6 @@ export default function ThemeTokenEditorDialog({
                 </footer>
             </section>
         </div>
-        )}
         {activeColorToken && typeof document !== 'undefined' && createPortal(
             <dialog
                 ref={colorDialogRef}
