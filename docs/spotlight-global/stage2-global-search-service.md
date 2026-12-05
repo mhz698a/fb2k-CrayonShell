@@ -119,7 +119,7 @@ Una nueva búsqueda incrementa la generación de solicitud y resuelve como obsol
 
 Si una llamada nativa ya se envió, el SDK 2.2.0 no permite pasarle un `AbortSignal`; por ello no se afirma que pueda cancelarse. Al regresar, una respuesta solo se acepta cuando su generación y la revisión de Media Library siguen vigentes. De lo contrario se devuelve `status: 'stale'` con una lista vacía.
 
-`cancel()` invalida el trabajo pendiente, y `dispose()` cancela el debounce, desuscribe los eventos y limpia la caché.
+`cancel()` limpia el debounce y marca como obsoletas las respuestas nativas que sigan en vuelo; no puede abortar una llamada que ya llegó al host. `dispose()` cancela el debounce, desuscribe los eventos y limpia la caché.
 
 ## 7. Caché e invalidación
 
