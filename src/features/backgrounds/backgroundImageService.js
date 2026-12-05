@@ -1,4 +1,5 @@
 import { getFooSdk } from '../../services/fooSdk.js';
+import { BUILT_IN_THEME_IDS } from '../theme/themePresets.js';
 import {
     DEFAULT_BACKGROUND_SETTINGS,
     getBackgroundImageReferences,
@@ -280,7 +281,8 @@ export function createBackgroundImageService({
         if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
             throw new Error('La imagen no tiene dimensiones válidas.');
         }
-        if (width > 8192 || height > 8192 || width * height > 24 * 1000 * 1000) {
+        if (width > MAX_BACKGROUND_IMAGE_EDGE || height > MAX_BACKGROUND_IMAGE_EDGE
+            || width * height > MAX_BACKGROUND_IMAGE_PIXELS) {
             throw new Error('La imagen supera el límite de 8192 px por lado o 24 megapíxeles.');
         }
 
@@ -385,7 +387,7 @@ export function createBackgroundImageService({
         if (!/^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/.test(id)) {
             throw new TypeError('El identificador del tema no es válido.');
         }
-        if (['default', 'white', 'black'].includes(id)) {
+        if (BUILT_IN_THEME_IDS.includes(id)) {
             const error = new Error('Los temas integrados no se pueden modificar. Duplica el tema antes de asignarle una imagen.');
             error.code = 'BUILT_IN_THEME';
             throw error;
@@ -396,6 +398,17 @@ export function createBackgroundImageService({
         } else {
             nextThemeImages[id] = await ensureImageExists(reference);
         }
+        return writeSettings({ ...settings, themeImages: nextThemeImages });
+    }
+
+    async function removeThemeImage(themeId) {
+        await initialize();
+        const id = String(themeId || '').trim().toLocaleLowerCase();
+        if (!/^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/.test(id)) {
+            throw new TypeError('El identificador del tema no es válido.');
+        }
+        const nextThemeImages = { ...settings.themeImages };
+        delete nextThemeImages[id];
         return writeSettings({ ...settings, themeImages: nextThemeImages });
     }
 
@@ -423,7 +436,11 @@ export function createBackgroundImageService({
             await file.delete(joinHostPath(BACKGROUND_IMAGE_DIRECTORY, filename), { moveToTrash: true }),
             'No se pudo enviar la imagen a la Papelera de reciclaje'
         );
-        imageCache.delete(normalized);
+        for (const [key, entry] of imageCache) {
+            if (!key.startsWith(normalized + '|')) continue;
+            imageCache.delete(key);
+            imageCacheBytes = Math.max(0, imageCacheBytes - (entry?.size || 0));
+        }
         await refreshLibrary();
         return true;
     }
@@ -491,6 +508,7 @@ export function createBackgroundImageService({
         importFiles,
         setDefaultImage,
         setThemeImage,
+        removeThemeImage,
         deleteImage,
         loadImageDataUrl,
         getSnapshot,
