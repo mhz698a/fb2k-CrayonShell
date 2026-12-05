@@ -1,4 +1,19 @@
 export {
+    resolveBackgroundImageForTrack
+} from './backgroundAutoPresetResolver.js';
+
+export {
+    backgroundAutoPresetService,
+    createBackgroundAutoPresetService
+} from './backgroundAutoPresetService.js';
+
+export {
+    backgroundAutoPresetController,
+    createBackgroundAutoPresetController,
+    startBackgroundAutoPresetController
+} from './backgroundAutoPresetController.js';
+
+export {
     DEFAULT_BACKGROUND_PRESENTATION,
     normalizeBackgroundImageSource,
     normalizeBackgroundPresentation
@@ -18,8 +33,13 @@ export {
 export {
     BACKGROUND_SETTINGS_VERSION,
     DEFAULT_BACKGROUND_SETTINGS,
+    createBackgroundSongRule,
+    createBackgroundSubfolderRule,
     getBackgroundImageReferences,
     normalizeBackgroundImageReference,
+    normalizeBackgroundRulePath,
+    normalizeBackgroundSongRule,
+    normalizeBackgroundSubfolderRule,
     normalizeBackgroundImageSettings,
     serializeBackgroundImageSettings
 } from './backgroundImageSettings.js';

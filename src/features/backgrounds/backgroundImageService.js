@@ -379,6 +379,16 @@ export function createBackgroundImageService({
         return normalized;
     }
 
+    async function verifyImageReference(reference) {
+        await initialize();
+        return ensureImageExists(reference);
+    }
+
+    async function updateSettings(nextValue) {
+        await initialize();
+        return writeSettings(nextValue);
+    }
+
     async function setDefaultImage(reference) {
         await initialize();
         const normalized = reference ? await ensureImageExists(reference) : '';
@@ -512,6 +522,8 @@ export function createBackgroundImageService({
         importFiles,
         setDefaultImage,
         setThemeImage,
+        verifyImageReference,
+        updateSettings,
         removeThemeImage,
         deleteImage,
         loadImageDataUrl,

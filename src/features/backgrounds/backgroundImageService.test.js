@@ -178,3 +178,47 @@ test('image data is loaded as a validated local Data URL', async () => {
     const dataUrl = await service.loadImageDataUrl(imported.imported[0].reference);
     assert.equal(dataUrl.startsWith('data:image/png;base64,'), true);
 });
+
+
+test('song and subfolder rules persist their image references and protect assets from deletion', async () => {
+    const mock = createMockSdk();
+    const service = createBackgroundImageService({
+        getSdk: () => mock.sdk,
+        getImageDimensions: DIMENSIONS
+    });
+    const imported = await service.pickAndImport();
+    const reference = imported.imported[0].reference;
+
+    await service.updateSettings({
+        ...service.getSnapshot().settings,
+        songRules: [{
+            id: 'song-rule',
+            path: 'C:\\Music\\track.flac',
+            subsong: 2,
+            image: reference
+        }],
+        subfolderRules: [{
+            id: 'folder-rule',
+            path: 'C:\\Music\\Artist',
+            image: reference
+        }]
+    });
+
+    const stored = JSON.parse(mock.files.get(BACKGROUND_SETTINGS_PATH));
+    assert.equal(stored.songRules[0].subsong, 2);
+    assert.equal(stored.subfolderRules[0].image, reference);
+    await assert.rejects(service.deleteImage(reference), { code: 'BACKGROUND_IMAGE_IN_USE' });
+});
+
+test('image service verifies a rule reference exists in the shared image library', async () => {
+    const mock = createMockSdk();
+    const service = createBackgroundImageService({
+        getSdk: () => mock.sdk,
+        getImageDimensions: DIMENSIONS
+    });
+    await service.initialize();
+    await assert.rejects(
+        service.verifyImageReference('backgrounds/bg_ffffffffffffffffffffffffffffffff.webp'),
+        { code: 'BACKGROUND_IMAGE_NOT_FOUND' }
+    );
+});
