@@ -16,19 +16,33 @@ function formatProgress(progress) {
     return (Number(progress.fetched) || 0).toLocaleString('es-MX') + ' carpetas consultadas';
 }
 
-export default function ReFacetsPanel({ visible = true }) {
-    // Start the library service on first show, then keep it alive while hidden.
+export default function ReFacetsPanel({
+    visible = true,
+    catalogRequested = false,
+    onDirectoryCatalogChange
+}) {
+    // Keep the original lazy start, but allow Spotlight to request this same
+    // catalog without making hidden ReFacets selections synchronize a playlist.
     const [hasBeenVisible, setHasBeenVisible] = useState(visible);
+    const [hasBeenInitialized, setHasBeenInitialized] = useState(visible);
 
     useEffect(() => {
-        if (visible) setHasBeenVisible(true);
+        if (visible) {
+            setHasBeenVisible(true);
+            setHasBeenInitialized(true);
+        }
     }, [visible]);
+
+    useEffect(() => {
+        if (catalogRequested) setHasBeenInitialized(true);
+    }, [catalogRequested]);
 
     const [prefs, setPrefs] = useState(readRefacetsPresentation);
 
     const {
         status,
         message,
+        directories,
         progress,
         totalTracks,
         directoryCount,
@@ -47,7 +61,11 @@ export default function ReFacetsPanel({ visible = true }) {
         clearYears,
         clearSubfolders,
         refresh
-    } = useLibraryFacets(hasBeenVisible, prefs.playlistAccessMode);
+    } = useLibraryFacets(hasBeenInitialized, prefs.playlistAccessMode, hasBeenVisible);
+
+    useEffect(() => {
+        onDirectoryCatalogChange?.({ directories, status, message });
+    }, [directories, status, message, onDirectoryCatalogChange]);
 
     const [menu, setMenu] = useState(null);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
