@@ -177,6 +177,7 @@ export default function FoobarMenuBar({
     presentationMode = 'traditional',
     showActions = true,
     contextualMenuInTitlebar = false,
+    hostModeResolved = false,
     onRegisterTitlebarMenuTrigger,
     onToggleProperties,
     onExecuteAction,
@@ -459,7 +460,7 @@ export default function FoobarMenuBar({
                     <div className={'foobar-menubar-items'
                         + (presentationMode === 'contextual' ? ' is-contextual' : '')}>
                         {presentationMode === 'contextual' ? (
-                            contextualMenuInTitlebar ? null : (
+                            contextualMenuInTitlebar || !hostModeResolved ? null : (
                                 <button ref={compactMenuButtonRef} type="button"
                                     className={'foobar-menubar-context-trigger' + (compactMenuOpen ? ' is-open' : '')}
                                     aria-haspopup="menu"

@@ -99,7 +99,8 @@ function AppContent() {
     const [propertiesCollapsed, setPropertiesCollapsed] = useState(readPropertiesCollapsed);
     const [propertiesWidth, setPropertiesWidth] = useState(readPropertiesWidth);
     const [menuPresentationMode, setMenuPresentationMode] = useState(readMenuPresentationMode);
-    const [standaloneHost, setStandaloneHost] = useState(false);
+    // null means the host is still being identified; true/false are resolved modes.
+    const [standaloneHost, setStandaloneHost] = useState(null);
     const [titlebarMenuTrigger, setTitlebarMenuTrigger] = useState(null);
     const registerTitlebarMenuTrigger = useCallback((trigger) => {
         setTitlebarMenuTrigger(() => trigger);
@@ -564,6 +565,7 @@ function AppContent() {
                 presentationMode={menuPresentationMode}
                 showActions={!moveMenuActionsToTitlebar}
                 contextualMenuInTitlebar={moveMenuActionsToTitlebar}
+                hostModeResolved={standaloneHost !== null}
                 onRegisterTitlebarMenuTrigger={registerTitlebarMenuTrigger}
                 onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
                 onExecuteAction={executeActivityBarAction}
