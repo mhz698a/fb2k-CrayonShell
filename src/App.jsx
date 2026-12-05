@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import BackgroundLayer from './components/BackgroundLayer.jsx';
-import { backgroundImageService } from './features/backgrounds/index.js';
+import { backgroundAutoPresetController, startBackgroundAutoPresetController } from './features/backgrounds/index.js';
 import ActivityBar from './components/activitybar/ActivityBar.jsx';
 import ActivityBarManagerDialog from './components/activitybar/ActivityBarManagerDialog.jsx';
 import ExternalToolsDialog from './components/activitybar/ExternalToolsDialog.jsx';
@@ -53,6 +53,7 @@ import { createStructureService, createStructureDiagnosticsProvider } from './fe
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
+import { startSpotlightShortcutController } from './features/shortcuts/spotlightShortcutController.js';
 import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
 import {
     createSpotlightNavigationService,
@@ -286,58 +287,6 @@ function AppContent() {
     useEffect(() => startDspAutoActivationController(), []);
     useEffect(() => startThemeAutoPresetController(), []);
 
-    useEffect(() => {
-        let disposed = false;
-        let generation = 0;
-
-        const syncBackgroundImage = async () => {
-            const request = ++generation;
-            try {
-                const backgroundSnapshot = await backgroundImageService.initialize();
-                if (disposed || request !== generation) return;
-
-                const activeThemeId = themeService.getSnapshot().activeThemeId;
-                const preferredReference = backgroundSnapshot.settings.themeImages[activeThemeId] || '';
-                const fallbackReference = backgroundSnapshot.settings.defaultImage || '';
-                const candidates = [...new Set([preferredReference, fallbackReference].filter(Boolean))];
-                let source = '';
-
-                for (const reference of candidates) {
-                    try {
-                        source = await backgroundImageService.loadImageDataUrl(reference);
-                        break;
-                    } catch (loadError) {
-                        console.warn('[Backgrounds] No se pudo cargar la imagen asignada.',
-                            loadError?.message || loadError);
-                    }
-                }
-
-                if (!disposed && request === generation) setBackgroundImageSrc(source);
-            } catch (error) {
-                if (!disposed && request === generation) {
-                    setBackgroundImageSrc('');
-                    console.warn('[Backgrounds] No se pudo resolver la imagen del tema activo.',
-                        error?.message || error);
-                }
-            }
-        };
-
-        const unsubscribeTheme = themeService.subscribe(() => {
-            void syncBackgroundImage();
-        });
-        const unsubscribeBackground = backgroundImageService.subscribe(() => {
-            void syncBackgroundImage();
-        });
-
-        void syncBackgroundImage();
-        return () => {
-            disposed = true;
-            generation += 1;
-            unsubscribeTheme();
-            unsubscribeBackground();
-        };
-    }, []);
-
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
     }, []);
@@ -509,45 +458,70 @@ function AppContent() {
     ]);
 
     useEffect(() => {
-        const handleGlobalShortcut = (event) => {
+        const handleSettingsShortcut = (event) => {
             if (event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey)) return;
-            const key = event.key.toLocaleLowerCase();
-            if (key === ',') {
-                event.preventDefault();
-                setSettingsCenterSection('settings');
-                setSettingsCenterOpen(true);
-                return;
-            }
-            if (key !== 'p') return;
+            if (event.key !== ',') return;
             event.preventDefault();
-            setSpotlightOpen(true);
+            setSettingsCenterSection('settings');
+            setSettingsCenterOpen(true);
         };
 
-        window.addEventListener('keydown', handleGlobalShortcut);
-        return () => window.removeEventListener('keydown', handleGlobalShortcut);
+        window.addEventListener('keydown', handleSettingsShortcut, true);
+        const releaseSpotlightShortcut = startSpotlightShortcutController(
+            () => setSpotlightOpen(true)
+        );
+        return () => {
+            window.removeEventListener('keydown', handleSettingsShortcut, true);
+            releaseSpotlightShortcut?.();
+        };
     }, []);
 
-    // Both automation systems use the actual now-playing path. The Facets/Refacets
-    // row index can temporarily point to a different track while subfolder rows load.
+    // All playback automations use the actual playing track identity. CUE entries
+    // share a path, so the native subsong value must be part of change detection.
     const playingTrackPath = playbackController.currentTrackPath || '';
+    const playingTrackSubsong = Number.isSafeInteger(Number(playbackController.currentTrack?.subsong))
+        ? Number(playbackController.currentTrack.subsong)
+        : null;
     const previousPlaybackStateRef = useRef(playbackController.playbackState);
     const previousPlayingTrackPathRef = useRef('');
+    const previousPlayingSubsongRef = useRef(null);
 
     useEffect(() => {
         const previousPlaybackState = previousPlaybackStateRef.current;
         const previousTrackPath = previousPlayingTrackPathRef.current;
+        const previousSubsong = previousPlayingSubsongRef.current;
         previousPlaybackStateRef.current = playbackController.playbackState;
         previousPlayingTrackPathRef.current = playingTrackPath;
+        previousPlayingSubsongRef.current = playingTrackSubsong;
 
         if (!isDemoMode && shouldPublishPlaybackTrackChange({
             currentPath: playingTrackPath,
             previousPath: previousTrackPath,
+            currentSubsong: playingTrackSubsong,
+            previousSubsong,
             playbackState: playbackController.playbackState,
             previousPlaybackState
         })) {
-            publishPlaybackTrackChanged(playingTrackPath, { source: 'playback-controller' });
+            publishPlaybackTrackChanged(
+                playbackController.currentTrack || playingTrackPath,
+                { source: 'playback-controller' }
+            );
         }
-    }, [playingTrackPath, playbackController.playbackState, isDemoMode]);
+    }, [playingTrackPath, playingTrackSubsong, playbackController.playbackState, isDemoMode]);
+
+    useEffect(() => {
+        const unsubscribe = backgroundAutoPresetController.subscribe((snapshot) => {
+            setBackgroundImageSrc(snapshot.imageSource || '');
+        });
+        setBackgroundImageSrc(backgroundAutoPresetController.getSnapshot().imageSource || '');
+        const release = startBackgroundAutoPresetController(
+            playbackController.currentTrack || playingTrackPath
+        );
+        return () => {
+            unsubscribe();
+            release?.();
+        };
+    }, []);
 
     const activePlaylist = playlists.find(
         (playlist) => playlist.guid === activePlaylistGuid
