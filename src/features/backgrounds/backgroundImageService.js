@@ -245,10 +245,14 @@ export function createBackgroundImageService({
         const names = Array.isArray(listing.files) ? listing.files : [];
         const metadata = await Promise.all(names.map(async (rawName) => {
             const name = getFilename(rawName);
-            if (!/^bg_[a-f0-9]{32}\.(?:png|jpg|webp)$/i.test(name)) return null;
-            const info = await file.getInfo(joinHostPath(BACKGROUND_IMAGE_DIRECTORY, name));
-            if (isFailure(info)) return null;
-            return normalizeImageMetadata(name, info);
+            if (!/^bg_[a-f0-9]{32}\\.(?:png|jpg|webp)$/i.test(name)) return null;
+            try {
+                const info = await file.getInfo(joinHostPath(BACKGROUND_IMAGE_DIRECTORY, name));
+                if (isFailure(info)) return null;
+                return normalizeImageMetadata(name, info);
+            } catch {
+                return null;
+            }
         }));
         libraryItems = metadata.filter(Boolean).sort((left, right) => (
             right.modified - left.modified || left.name.localeCompare(right.name)
