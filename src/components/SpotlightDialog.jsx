@@ -7,7 +7,8 @@ import {
     getGlobalSpotlightLocationLabel,
     formatGlobalSpotlightMetadata,
     getGlobalSpotlightResultKey,
-    getNextSpotlightActiveIndex
+    getNextSpotlightActiveIndex,
+    getSpotlightScopeFromHorizontalArrow
 } from '../features/spotlightGlobal/spotlightPresentation.js';
 
 const EMPTY_GLOBAL_STATE = Object.freeze({
@@ -300,6 +301,30 @@ export default function SpotlightDialog({
             if (event.key === 'Escape') {
                 event.preventDefault();
                 close();
+                return;
+            }
+
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                const target = event.target;
+                const isSearchInput = target === inputRef.current;
+                const nextScope = getSpotlightScopeFromHorizontalArrow(
+                    scope,
+                    event.key,
+                    {
+                        isSearchInput,
+                        selectionStart: isSearchInput ? target.selectionStart : 0,
+                        selectionEnd: isSearchInput ? target.selectionEnd : 0,
+                        valueLength: isSearchInput ? target.value.length : 0
+                    }
+                );
+                if (!nextScope) return;
+
+                event.preventDefault();
+                setScope(nextScope);
+                setActiveIndex(0);
+                setWindowStart(0);
+                setSelectedGlobalKey('');
+                inputRef.current?.focus({ preventScroll: true });
                 return;
             }
 
