@@ -45,7 +45,7 @@ No se modifica la geometría base del diálogo ni la hoja de estilos principal; 
 
 ## Cambio de ámbito con teclado
 
-- ArrowLeft cambia de Biblioteca completa a Playlist actual.
-- ArrowRight cambia de Playlist actual a Biblioteca completa.
+- ArrowLeft cambia de Playlist actual a Biblioteca completa.
+- ArrowRight cambia de Biblioteca completa a Playlist actual.
 - Cuando el campo de búsqueda tiene el foco, Left/Right cambia de ámbito únicamente si el cursor está al inicio/final del texto respectivamente; dentro del texto, las teclas siguen moviendo el cursor normalmente.
 - Al cambiar de ámbito se conserva la consulta, se reinicia la selección visual al primer resultado y se devuelve el foco al campo de búsqueda.
