@@ -30,10 +30,10 @@ export function resolveBackgroundImageForTrack(settingsValue, trackValue, option
         const songRule = settings.songRules.find((rule) => rule.enabled
             && normalizeBackgroundRulePath(rule.path) === identity.path && rule.subsong === identity.subsong);
         if (songRule) addCandidate(toCandidate(songRule, 'song'));
-        const folderRules = settings.subfolderRules
+        const folderRule = settings.subfolderRules
             .filter((rule) => rule.enabled && isInsideFolder(identity.path, normalizeBackgroundRulePath(rule.path)))
-            .sort((left, right) => normalizeBackgroundRulePath(right.path).length - normalizeBackgroundRulePath(left.path).length);
-        for (const rule of folderRules) addCandidate(toCandidate(rule, 'subfolder'));
+            .sort((left, right) => normalizeBackgroundRulePath(right.path).length - normalizeBackgroundRulePath(left.path).length)[0];
+        if (folderRule) addCandidate(toCandidate(folderRule, 'subfolder'));
     }
     const activeThemeId = String(options.activeThemeId || '').trim().toLocaleLowerCase();
     let activeThemeReference = options.activeThemeImage || settings.themeImages[activeThemeId] || '';
