@@ -339,6 +339,33 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         ));
     }, [directories, selectedYears, selectedSubfolders]);
 
+    const clearFacetsForExternalLocation = useCallback(({ shouldApply = () => true } = {}) => {
+        if (typeof shouldApply !== 'function' || !shouldApply()) {
+            return { stale: true };
+        }
+
+        // Invalidate any in-flight/queued facet sync and do not rebuild the
+        // full Library Viewer Selection when the selected global track is
+        // outside Yearbook.
+        const sync = playlistSyncRef.current;
+        sync.generation += 1;
+        sync.hadSelection = false;
+
+        const pending = programmaticSelectionRef.current.pending;
+        if (pending) {
+            programmaticSelectionRef.current.pending = null;
+            pending.resolve({ stale: true, trackCount: 0 });
+        }
+
+        setSelectedYears([]);
+        setSelectedSubfolders([]);
+        addDiagnostic(
+            'info',
+            'Spotlight limpió los filtros de ReFacets para una pista fuera de Yearbook'
+        );
+        return { stale: false };
+    }, [addDiagnostic]);
+
     const selectFacetsProgrammatically = useCallback(({
         directoryId,
         shouldApply = () => true
@@ -571,6 +598,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         addDiagnostic,
         openFacetFolder,
         selectFacetsProgrammatically,
+        clearFacetsForExternalLocation,
         selectYear,
         selectSubfolder,
         clearYears,
