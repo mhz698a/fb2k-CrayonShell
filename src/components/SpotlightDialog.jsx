@@ -26,6 +26,7 @@ export default function SpotlightDialog({
     globalSearchService = null,
     directoryCatalog = null,
     onPlay,
+    onSelectGlobal,
     onClose
 }) {
     const dialogRef = useRef(null);
@@ -40,6 +41,8 @@ export default function SpotlightDialog({
     const [globalState, setGlobalState] = useState(EMPTY_GLOBAL_STATE);
     const [loadingMore, setLoadingMore] = useState(false);
     const [selectedGlobalKey, setSelectedGlobalKey] = useState('');
+    const [activatingGlobal, setActivatingGlobal] = useState(false);
+    const [activationError, setActivationError] = useState('');
 
     const playlistResults = useMemo(
         () => rankPlaylistItems(items, query),
@@ -65,6 +68,8 @@ export default function SpotlightDialog({
             setWindowStart(0);
             setGlobalState(EMPTY_GLOBAL_STATE);
             setSelectedGlobalKey('');
+            setActivatingGlobal(false);
+            setActivationError('');
             setLoadingMore(false);
             loadingMoreRef.current = false;
             return;
@@ -78,6 +83,8 @@ export default function SpotlightDialog({
         setWindowStart(0);
         setGlobalState(EMPTY_GLOBAL_STATE);
         setSelectedGlobalKey('');
+        setActivatingGlobal(false);
+        setActivationError('');
         inputRef.current?.focus();
     }, [open]);
 
@@ -85,6 +92,8 @@ export default function SpotlightDialog({
         setActiveIndex(0);
         setWindowStart(0);
         setSelectedGlobalKey('');
+        setActivationError('');
+        setActivatingGlobal(false);
     }, [query, scope]);
 
     useEffect(() => {
@@ -231,7 +240,7 @@ export default function SpotlightDialog({
         }
     }
 
-    function chooseResult(item, index) {
+    async function chooseResult(item, index) {
         setActiveResult(index);
         if (scope === 'playlist') {
             if (!item) return;
@@ -239,7 +248,27 @@ export default function SpotlightDialog({
             void onPlay?.(item.index);
             return;
         }
-        if (item) setSelectedGlobalKey(getGlobalSpotlightResultKey(item));
+        if (!item || activatingGlobal) return;
+
+        setSelectedGlobalKey(getGlobalSpotlightResultKey(item));
+        setActivationError('');
+        if (typeof onSelectGlobal !== 'function') return;
+
+        setActivatingGlobal(true);
+        try {
+            const result = await onSelectGlobal(item);
+            if (result?.stale || !dialogRef.current?.open) return;
+            if (result?.success === false) {
+                throw new Error(result.error || 'No se pudo activar la pista seleccionada.');
+            }
+            close();
+        } catch (error) {
+            if (dialogRef.current?.open) {
+                setActivationError(error?.message || String(error));
+            }
+        } finally {
+            if (dialogRef.current?.open) setActivatingGlobal(false);
+        }
     }
 
     function handleKeyDown(event) {
@@ -273,7 +302,7 @@ export default function SpotlightDialog({
                 0,
                 Math.min(sourceResults.length - 1, activeIndex)
             )];
-            chooseResult(item, activeIndex);
+            void chooseResult(item, activeIndex);
         }
     }
 
@@ -323,7 +352,14 @@ export default function SpotlightDialog({
                 close();
             }}
             onClick={(event) => {
-                if (event.target === dialogRef.current) close();
+                const dialog = dialogRef.current;
+                if (!dialog) return;
+                const bounds = dialog.getBoundingClientRect();
+                const clickedOutside = event.clientX < bounds.left
+                    || event.clientX > bounds.right
+                    || event.clientY < bounds.top
+                    || event.clientY > bounds.bottom;
+                if (event.target === dialog || clickedOutside) close();
             }}>
             <div className="spotlight-panel">
                 <div className="spotlight-search-field">
@@ -378,6 +414,7 @@ export default function SpotlightDialog({
 
                 <div ref={resultsRef} id="SpotlightResults" className="spotlight-results"
                     role="listbox"
+                    aria-busy={activatingGlobal}
                     aria-label={scope === 'library' ? 'Resultados de toda la biblioteca' : 'Resultados de la playlist actual'}>
                     {emptyContent}
                     {visibleResults.map((item, localIndex) => {
@@ -391,6 +428,7 @@ export default function SpotlightDialog({
 
                         return (
                             <button key={key} type="button" role="option"
+                                disabled={activatingGlobal}
                                 aria-selected={isSelected}
                                 data-spotlight-index={index}
                                 className={'spotlight-result'
@@ -431,10 +469,11 @@ export default function SpotlightDialog({
                         {selectedGlobalItem
                             ? ' · Seleccionada: ' + formatGlobalSpotlightTitle(selectedGlobalItem)
                             : ''}
+                        {activatingGlobal ? ' · Activando pista…' : ''}
                     </span>
                     {canAdvanceResults && (
                         <button type="button" className="spotlight-more-results"
-                            disabled={loadingMore}
+                            disabled={loadingMore || activatingGlobal}
                             onClick={() => void advanceResultsWindow()}>
                             {loadingMore ? 'Cargando…' : 'Siguientes'}
                         </button>
@@ -445,6 +484,11 @@ export default function SpotlightDialog({
                         <kbd>Esc</kbd> cerrar
                     </span>
                 </footer>
+                {scope === 'library' && activationError && (
+                    <div className="spotlight-catalog-status" role="alert">
+                        {activationError}
+                    </div>
+                )}
                 {scope === 'library' && globalState.loadError && globalState.status !== 'error' && (
                     <div className="spotlight-catalog-status" role="alert">
                         No se pudieron cargar más resultados: {globalState.loadError}
