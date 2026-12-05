@@ -282,7 +282,7 @@ test('discards an older native response after a newer query is submitted', async
 
     deferred.get(secondQuery)({
         success: true,
-        tracks: [track({ title: 'Second result' })],
+        tracks: [track({ title: 'Second' })],
         total: 1,
         hasMore: false
     });
@@ -306,4 +306,27 @@ test('cancel resolves a pending debounce as stale and prevents a native call', a
     assert.equal(result.status, 'stale');
     assert.equal(calls.length, 0);
     service.dispose();
+});
+
+
+test('global fuzzy ranking keeps native matches that hit non-projected metadata fields', async () => {
+    const { rankGlobalSpotlightItems } = await import('../playlistManager/spotlightSearch.js');
+    const ranked = rankGlobalSpotlightItems([
+        {
+            handle: 'native-only',
+            libraryIndex: 0,
+            title: 'Different title',
+            artist: 'Different artist',
+            album: 'Different album'
+        },
+        {
+            handle: 'title-hit',
+            libraryIndex: 1,
+            title: 'Ambient song',
+            artist: 'Artist',
+            album: 'Album'
+        }
+    ], 'Ambient');
+
+    assert.deepEqual(ranked.map((item) => item.handle), ['title-hit', 'native-only']);
 });
