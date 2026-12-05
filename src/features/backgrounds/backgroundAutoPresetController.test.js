@@ -107,6 +107,6 @@ test('a stale image read cannot overwrite the latest playing track', async () =>
     resolveSlow('data:image/webp;base64,OLD');
     await slow;
     assert.equal(latest.imageReference, FOLDER);
-    assert.equal(controller.getSnapshot().trackPath, 'c:\\music\\new.flac');
+    assert.equal(controller.getSnapshot().trackPath, 'C:\\Music\\new.flac');
     assert.equal(controller.getSnapshot().imageReference, FOLDER);
 });
