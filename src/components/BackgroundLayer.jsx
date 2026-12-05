@@ -48,12 +48,10 @@ export default function BackgroundLayer({
     };
 
     const finishIncomingTransition = (event, loadedSource) => {
-        if (event.propertyName !== 'opacity') return;
-        setIncomingImage((incoming) => {
-            if (incoming?.src !== loadedSource || !incoming.ready) return incoming;
-            setCurrentImage(incoming);
-            return null;
-        });
+        if (event.animationName !== 'background-image-enter') return;
+        if (incomingImage?.src !== loadedSource || !incomingImage.ready) return;
+        setCurrentImage(incomingImage);
+        setIncomingImage(null);
     };
 
     const layerStyle = {
