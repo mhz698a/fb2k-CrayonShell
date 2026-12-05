@@ -312,6 +312,10 @@ export default function SpotlightDialog({
         }
 
         if (event.key === 'Enter' && sourceResults.length > 0) {
+            const isSearchField = event.target === inputRef.current;
+            const isResultOption = event.target?.closest?.('[role="option"]');
+            if (!isSearchField && !isResultOption) return;
+
             event.preventDefault();
             if (scope === 'library' && !facetCatalogReady) {
                 setActivationError(directoryCatalog?.message
