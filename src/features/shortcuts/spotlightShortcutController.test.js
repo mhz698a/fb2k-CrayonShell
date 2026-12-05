@@ -68,6 +68,8 @@ test('native Ctrl+P registers when the host window activates without WebView foc
         key: SPOTLIGHT_HOTKEY,
         action: SPOTLIGHT_HOTKEY_ACTION
     }]);
+    target.dispatch('blur');
+    assert.equal(sdk.calls.unregister.length, 0);
     sdk.emit('keyboard:hotkey', { id: 41, key: SPOTLIGHT_HOTKEY, action: SPOTLIGHT_HOTKEY_ACTION });
     assert.equal(opened, 1);
     sdk.emit('window:activated', { active: false });
