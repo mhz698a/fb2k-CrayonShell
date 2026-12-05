@@ -306,17 +306,22 @@ export function createGlobalSpotlightSearchService({
             throw new Error('El SDK no expone library.getStatus().');
         }
 
+        const revisionBeforeRead = libraryRevision;
         const response = assertSuccess(
             await sdk.library.getStatus(),
             'library.getStatus'
         );
-        libraryStatus = {
+        const nextStatus = {
             enabled: response.enabled !== false,
             initialized: response.initialized !== false,
             itemCount: Math.max(0, normalizeNumber(response.itemCount ?? response.count, 0))
         };
-        libraryStatusAt = now();
-        return libraryStatus;
+        // Do not repopulate the status cache with a snapshot that raced a library event.
+        if (revisionBeforeRead === libraryRevision) {
+            libraryStatus = nextStatus;
+            libraryStatusAt = now();
+        }
+        return nextStatus;
     }
 
     function getDirectoryContext(options) {
