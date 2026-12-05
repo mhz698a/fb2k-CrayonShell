@@ -43,6 +43,8 @@ export function getPlaybackTrackPath(value) {
 export function shouldPublishPlaybackTrackChange({
     currentPath = '',
     previousPath = '',
+    currentSubsong = null,
+    previousSubsong = null,
     playbackState = 'stopped',
     previousPlaybackState = 'stopped'
 } = {}) {
@@ -50,7 +52,8 @@ export function shouldPublishPlaybackTrackChange({
     const previous = String(previousPath || '').trim();
     if (!path || playbackState === 'stopped') return false;
 
-    const trackChanged = path !== previous;
+    const trackChanged = path !== previous
+        || Number(currentSubsong ?? 0) !== Number(previousSubsong ?? 0);
     const startedFromStopped = previousPlaybackState === 'stopped'
         && (playbackState === 'playing' || playbackState === 'opening');
     return trackChanged || startedFromStopped;
@@ -59,10 +62,24 @@ export function shouldPublishPlaybackTrackChange({
 export function createPlaybackTrackContext(value, metadata = {}) {
     const sourceValue = value && typeof value === 'object' ? value : {};
     const path = getPlaybackTrackPath(value);
+    const track = sourceValue.track && typeof sourceValue.track === 'object'
+        ? sourceValue.track
+        : sourceValue.currentTrack && typeof sourceValue.currentTrack === 'object'
+            ? sourceValue.currentTrack
+            : sourceValue;
+    const rawSubsong = track.subsong ?? sourceValue.subsong;
+    const suffix = String(track.handle || track.path || path).match(/\\|subsong:(\\d+)$/i);
+    const parsedSubsong = rawSubsong === undefined || rawSubsong === null
+        ? suffix ? Number(suffix[1]) : null
+        : Number(rawSubsong);
+    const subsong = Number.isSafeInteger(parsedSubsong) && parsedSubsong >= 0
+        ? parsedSubsong
+        : null;
     const sequence = Number(metadata.sequence ?? sourceValue.sequence);
 
     return Object.freeze({
         path,
+        subsong,
         source: String(metadata.source || sourceValue.source || 'unknown'),
         sequence: Number.isSafeInteger(sequence) && sequence >= 0 ? sequence : null,
         reason: String(metadata.reason || sourceValue.reason || ''),
