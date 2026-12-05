@@ -38,7 +38,7 @@ export default function BackgroundLibraryDialog({
     );
     const selectedTheme = customThemes.find((theme) => theme.id === target) || null;
     const orphanThemeIds = Object.keys(snapshot.settings.themeImages)
-        .filter((themeId) => !themes.some((theme) => theme.id === themeId));
+        .filter((themeId) => !customThemes.some((theme) => theme.id === themeId));
     const assignedReference = target === DEFAULT_TARGET
         ? snapshot.settings.defaultImage
         : snapshot.settings.themeImages[target] || '';
