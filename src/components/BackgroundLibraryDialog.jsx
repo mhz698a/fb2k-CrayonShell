@@ -37,6 +37,8 @@ export default function BackgroundLibraryDialog({
         [themes]
     );
     const selectedTheme = customThemes.find((theme) => theme.id === target) || null;
+    const orphanThemeIds = Object.keys(snapshot.settings.themeImages)
+        .filter((themeId) => !themes.some((theme) => theme.id === themeId));
     const assignedReference = target === DEFAULT_TARGET
         ? snapshot.settings.defaultImage
         : snapshot.settings.themeImages[target] || '';
@@ -243,6 +245,9 @@ export default function BackgroundLibraryDialog({
                         <option value={DEFAULT_TARGET}>Fondo predeterminado global</option>
                         {customThemes.map((theme) => (
                             <option key={theme.id} value={theme.id}>Tema: {theme.name}</option>
+                        ))}
+                        {orphanThemeIds.map((themeId) => (
+                            <option key={themeId} value={themeId}>Tema no disponible: {themeId}</option>
                         ))}
                     </select>
                 </label>
