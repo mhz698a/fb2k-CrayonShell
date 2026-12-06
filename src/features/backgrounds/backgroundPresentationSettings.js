@@ -8,14 +8,14 @@ import {
 } from '../settings/storageAccess.js';
 
 export const BACKGROUND_PRESENTATION_STORAGE_KEY = 'crayonshell.background.presentation.v1';
-export const BACKGROUND_PRESENTATION_SETTINGS_VERSION = 2;
+export const BACKGROUND_PRESENTATION_SETTINGS_VERSION = 3;
 
 export function normalizeBackgroundPresentationSettings(value = {}) {
     return normalizeBackgroundPresentation(value);
 }
 
 export function migrateBackgroundPresentationSettings(value, fromVersion) {
-    if (fromVersion !== 1) {
+    if (fromVersion !== 1 && fromVersion !== 2) {
         throw new Error('No existe una migración de ajustes de fondo desde la versión ' + fromVersion + '.');
     }
     return normalizeBackgroundPresentationSettings(value);
@@ -48,7 +48,7 @@ export function createBackgroundPresentationSettingsProvider(storageOverride) {
     return Object.freeze({
         id: 'background.presentation',
         label: 'Fondos visuales',
-        description: 'Visibilidad, ajuste, zoom, opacidad de imagen y paneles ActivityBar, posición, desenfoque y contraste.',
+        description: 'Visibilidad, ajuste, zoom, opacidad de imagen, aplicación en paneles ActivityBar, posición, desenfoque y contraste.',
         version: BACKGROUND_PRESENTATION_SETTINGS_VERSION,
         order: 90,
         readSettings: () => readBackgroundPresentationSettings(storageOverride),
