@@ -21,9 +21,9 @@ B3 implements the shared, user-managed image library and its assignment UI. The 
 - Images referenced by the default, a theme or a future preset rule cannot be deleted silently. Unreferenced assets are sent to the Windows Recycle Bin.
 - Data URLs are generated only for the in-memory preview/rendering path and are kept in a bounded cache. JSON settings contain only relative asset paths.
 
-## Compatibility bridge before B5
+## Compatibility bridge and B5 migration
 
-The theme file schema remains v2 throughout B3. To avoid changing it before B5, assignments are stored temporarily in `background-presets.json` under `themeImages`, alongside the global `defaultImage` and reserved Auto-Preset rule arrays. B5 will migrate each custom theme's assignment into its optional relative `backgroundImage` field in the single editable theme JSON and remove the temporary mapping. No image bytes are stored in the settings file.
+During B3, the theme file schema remained v2 and custom-theme assignments were stored temporarily in `background-presets.json` under `themeImages`, alongside the global `defaultImage` and reserved Auto-Preset rule arrays. B5 now migrates each existing custom-theme assignment into the optional relative `backgroundImage` field in the v3 theme JSON. The legacy mapping is removed only after the corresponding theme JSON has been saved successfully. No image bytes are stored in either JSON file.
 
 ## Host boundary
 
