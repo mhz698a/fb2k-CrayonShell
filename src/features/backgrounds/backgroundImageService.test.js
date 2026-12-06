@@ -85,6 +85,8 @@ test('imports a validated image into the one shared profile folder', async () =>
     assert.deepEqual(mock.writes[0].options, { encoding: 'binary', atomic: true });
     assert.equal(mock.writes[0].content.startsWith('base64:'), true);
     assert.equal(mock.files.has(BACKGROUND_SETTINGS_PATH), false);
+    assert.equal(service.getSnapshot().images.length, 1);
+    assert.equal(service.getSnapshot().images[0].reference, result.imported[0].reference);
 });
 
 test('rejects unsupported content before writing to the image library', async () => {
