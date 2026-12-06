@@ -159,14 +159,40 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     settingsRef.current = normalizedSettings;
     previewSettingsRef.current = normalizedDraft;
 
+    const liveDisplaySettingsRef = useRef(normalizedSettings);
+    liveDisplaySettingsRef.current = dialogOpen
+        ? {
+            ...normalizedSettings,
+            syncThemeColors: normalizedDraft.syncThemeColors,
+            backgroundOpacity: normalizedDraft.backgroundOpacity,
+            backgroundColor: normalizedDraft.backgroundColor,
+            barColorStart: normalizedDraft.barColorStart,
+            barColorMid: normalizedDraft.barColorMid,
+            barColorEnd: normalizedDraft.barColorEnd
+        }
+        : normalizedSettings;
+
     const redraw = useCallback(() => {
         drawBars(
             canvasRef.current,
             currentRef.current,
-            settingsRef.current || DEFAULT_SPECTRUM_SETTINGS,
+            liveDisplaySettingsRef.current || settingsRef.current || DEFAULT_SPECTRUM_SETTINGS,
             themeTokensRef.current
         );
     }, []);
+
+    useEffect(() => {
+        redraw();
+    }, [
+        dialogOpen,
+        normalizedDraft.syncThemeColors,
+        normalizedDraft.backgroundOpacity,
+        normalizedDraft.backgroundColor,
+        normalizedDraft.barColorStart,
+        normalizedDraft.barColorMid,
+        normalizedDraft.barColorEnd,
+        redraw
+    ]);
 
     useEffect(() => themeService.subscribe((snapshot) => {
         themeTokensRef.current = snapshot.previewTheme?.tokens
