@@ -75,8 +75,10 @@ function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS, themeToke
     context.clearRect(0, 0, bounds.width, bounds.height);
     const appearance = resolveSpectrumAppearance(settings, themeTokens);
 
+    context.globalAlpha = settings.backgroundOpacity;
     context.fillStyle = appearance.backgroundColor;
     context.fillRect(0, 0, bounds.width, bounds.height);
+    context.globalAlpha = 1;
     const gradient = context.createLinearGradient(0, bounds.height, 0, 0);
     gradient.addColorStop(0, appearance.barColorStart);
     gradient.addColorStop(0.65, appearance.barColorMid);
@@ -527,6 +529,17 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                                     Sincronizar colores con el tema global de CrayonShell
                                     <small>Usa los cuatro tokens Spectrum del tema activo. Desactívalo para conservar los colores independientes de Spectrum.</small>
                                 </span>
+                            </label>
+                            <label className="spectrum-field spectrum-range-field">
+                                <span>
+                                    Opacidad del fondo
+                                    <output>{Math.round(draft.backgroundOpacity * 100)}%</output>
+                                </span>
+                                <input
+                                    type="range" min="0" max="100" step="1"
+                                    value={Math.round(draft.backgroundOpacity * 100)}
+                                    onChange={(event) => updateDraft('backgroundOpacity', Number(event.target.value) / 100)}
+                                />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Fondo del visualizador</span>
