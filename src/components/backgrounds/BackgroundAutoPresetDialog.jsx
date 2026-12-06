@@ -15,6 +15,218 @@ function FaIcon({ name }) {
     return <i className={'fa fa-' + name} aria-hidden="true" />;
 }
 
+let nextImagePickerId = 0;
+
+function ImageThumbnail({ image, rootRef, className = '' }) {
+    const elementRef = useRef(null);
+    const [source, setSource] = useState('');
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        let current = true;
+        let observer = null;
+        setSource('');
+        setFailed(false);
+
+        if (!image?.reference) return undefined;
+
+        const load = () => {
+            void backgroundImageService.loadImageDataUrl(image.reference)
+                .then((dataUrl) => {
+                    if (current) setSource(dataUrl);
+                })
+                .catch(() => {
+                    if (current) setFailed(true);
+                });
+        };
+
+        if (rootRef?.current && typeof IntersectionObserver === 'function') {
+            observer = new IntersectionObserver((entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    observer?.disconnect();
+                    load();
+                }
+            }, {
+                root: rootRef.current,
+                rootMargin: '72px'
+            });
+            if (elementRef.current) observer.observe(elementRef.current);
+        } else {
+            load();
+        }
+
+        return () => {
+            current = false;
+            observer?.disconnect();
+        };
+    }, [image?.reference, rootRef]);
+
+    return (
+        <span
+            ref={elementRef}
+            className={'background-auto-preset-image-thumbnail' + (className ? ' ' + className : '') + (failed ? ' is-unavailable' : '')}
+            aria-hidden="true"
+        >
+            {source
+                ? <img src={source} alt="" loading="lazy" />
+                : <FaIcon name="picture-o" />}
+        </span>
+    );
+}
+
+function ImagePicker({ images, value, onChange, disabled, ariaLabel, placeholder = 'Seleccionar imagen' }) {
+    const wrapperRef = useRef(null);
+    const triggerRef = useRef(null);
+    const listRef = useRef(null);
+    const optionRefs = useRef(new Map());
+    const listIdRef = useRef('');
+    const [expanded, setExpanded] = useState(false);
+    const [activeIndex, setActiveIndex] = useState(0);
+
+    if (!listIdRef.current) {
+        nextImagePickerId += 1;
+        listIdRef.current = 'background-auto-preset-image-list-' + nextImagePickerId;
+    }
+
+    const selectedIndex = images.findIndex((image) => image.reference === value);
+    const selectedImage = selectedIndex >= 0 ? images[selectedIndex] : null;
+    const selectedLabel = selectedImage?.name || (value ? 'Imagen no disponible' : placeholder);
+    const isDisabled = Boolean(disabled || (!images.length && !value));
+
+    useEffect(() => {
+        if (!expanded) return undefined;
+        const handlePointerDown = (event) => {
+            if (!wrapperRef.current?.contains(event.target)) setExpanded(false);
+        };
+        document.addEventListener('pointerdown', handlePointerDown);
+        return () => document.removeEventListener('pointerdown', handlePointerDown);
+    }, [expanded]);
+
+    useEffect(() => {
+        if (!expanded) return;
+        optionRefs.current.get(activeIndex)?.focus();
+    }, [expanded, activeIndex]);
+
+    function toggleExpanded() {
+        if (isDisabled) return;
+        if (expanded) {
+            setExpanded(false);
+            return;
+        }
+        setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+        setExpanded(true);
+    }
+
+    function chooseImage(image) {
+        onChange(image.reference);
+        setExpanded(false);
+        triggerRef.current?.focus();
+    }
+
+    function handleKeyDown(event) {
+        if (event.key === 'Escape' && expanded) {
+            event.preventDefault();
+            event.stopPropagation();
+            setExpanded(false);
+            triggerRef.current?.focus();
+            return;
+        }
+
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if (!images.length || isDisabled) return;
+            event.preventDefault();
+            const direction = event.key === 'ArrowDown' ? 1 : -1;
+            if (!expanded) {
+                setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+                setExpanded(true);
+                return;
+            }
+            setActiveIndex((current) => (
+                (current + direction + images.length) % images.length
+            ));
+            return;
+        }
+
+        if (!expanded || !images.length) return;
+        if (event.key === 'Home') {
+            event.preventDefault();
+            setActiveIndex(0);
+        } else if (event.key === 'End') {
+            event.preventDefault();
+            setActiveIndex(images.length - 1);
+        }
+    }
+
+    return (
+        <div
+            ref={wrapperRef}
+            className={'background-auto-preset-image-combobox' + (expanded ? ' is-expanded' : '')}
+            onKeyDown={handleKeyDown}
+            onBlur={(event) => {
+                if (!wrapperRef.current?.contains(event.relatedTarget)) setExpanded(false);
+            }}
+        >
+            <button
+                ref={triggerRef}
+                type="button"
+                role="combobox"
+                className="background-auto-preset-image-trigger"
+                aria-label={ariaLabel}
+                aria-haspopup="listbox"
+                aria-expanded={expanded}
+                aria-controls={listIdRef.current}
+                disabled={isDisabled}
+                onClick={toggleExpanded}
+            >
+                <ImageThumbnail image={selectedImage} className="is-selected" />
+                <span className="background-auto-preset-image-trigger-label" title={selectedLabel}>
+                    {selectedLabel}
+                </span>
+                <FaIcon name={expanded ? 'chevron-up' : 'chevron-down'} />
+            </button>
+
+            {expanded && (
+                <div
+                    id={listIdRef.current}
+                    ref={listRef}
+                    className="background-auto-preset-image-options"
+                    role="listbox"
+                    aria-label={ariaLabel}
+                    tabIndex={-1}
+                >
+                    {images.length === 0 ? (
+                        <div className="background-auto-preset-image-options-empty">
+                            No hay imágenes disponibles.
+                        </div>
+                    ) : images.map((image, index) => (
+                        <button
+                            key={image.reference}
+                            ref={(element) => {
+                                if (element) optionRefs.current.set(index, element);
+                                else optionRefs.current.delete(index);
+                            }}
+                            type="button"
+                            role="option"
+                            aria-selected={image.reference === value}
+                            className={'background-auto-preset-image-option' + (image.reference === value ? ' is-selected' : '')}
+                            tabIndex={activeIndex === index ? 0 : -1}
+                            onClick={() => chooseImage(image)}
+                        >
+                            <ImageThumbnail image={image} rootRef={listRef} />
+                            <span className="background-auto-preset-image-option-meta">
+                                <strong title={image.name}>{image.name}</strong>
+                                {image.width && image.height && (
+                                    <small>{image.width} × {image.height} px</small>
+                                )}
+                            </span>
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 function isLocalTrackPath(path) {
     const normalized = normalizeThemeAutoPresetPath(path);
     return /^[a-z]:\\/i.test(normalized) || normalized.startsWith('\\\\');
@@ -27,25 +239,20 @@ function formatRulePath(rule, kind) {
 }
 
 function RuleRow({ rule, kind, images, busy, onChange, onRemove }) {
-    const hasImage = images.some((image) => image.reference === rule.image);
     return (
         <article className={'background-auto-preset-rule' + (rule.enabled ? '' : ' is-disabled')}>
             <div className="background-auto-preset-rule-main">
                 <strong title={rule.path}>{formatRulePath(rule, kind)}</strong>
-                <label>
+                <div className="background-auto-preset-image-field">
                     <span>Imagen</span>
-                    <select
+                    <ImagePicker
+                        images={images}
                         value={rule.image}
-                        aria-label={'Imagen para ' + rule.path}
+                        ariaLabel={'Imagen para ' + rule.path}
                         disabled={busy}
-                        onChange={(event) => onChange({ image: event.currentTarget.value })}
-                    >
-                        {!hasImage && <option value={rule.image}>Imagen no disponible</option>}
-                        {images.map((image) => (
-                            <option key={image.reference} value={image.reference}>{image.name}</option>
-                        ))}
-                    </select>
-                </label>
+                        onChange={(reference) => onChange({ image: reference })}
+                    />
+                </div>
             </div>
             <label className="background-auto-preset-rule-enabled">
                 <input
@@ -378,18 +585,17 @@ export default function BackgroundAutoPresetDialog({
                 </section>
 
                 <section className="background-auto-preset-section">
-                    <label className="background-auto-preset-image-picker">
+                    <div className="background-auto-preset-image-picker">
                         <span>Imagen para nuevas reglas</span>
-                        <select
+                        <ImagePicker
+                            images={library.images}
                             value={selectedImage}
+                            ariaLabel="Imagen para nuevas reglas"
+                            placeholder="Seleccionar imagen para nuevas reglas"
                             disabled={busy || library.images.length === 0}
-                            onChange={(event) => setSelectedImage(event.currentTarget.value)}
-                        >
-                            {library.images.map((image) => (
-                                <option key={image.reference} value={image.reference}>{image.name}</option>
-                            ))}
-                        </select>
-                    </label>
+                            onChange={setSelectedImage}
+                        />
+                    </div>
                     {library.images.length === 0 && (
                         <p className="background-auto-preset-empty">La biblioteca está vacía. Importa una imagen para crear reglas por canción o subcarpeta.</p>
                     )}
