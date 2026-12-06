@@ -7210,6 +7210,6 @@ button.play-btn {
 }
 
 /* Theme Engine contextual menu and dialog control defaults. */
-:where(dialog, [role="dialog"]) button:not(.settings-backup-dialog button):not(.is-primary):not(.is-danger):not(.is-warning):not(.is-active):not(.is-selected):not(.is-muted):not(.is-open):not(.is-close):not(.activitybar-manager-primary):not(.settings-backup-export-button) {
+:where(dialog, [role="dialog"]) button:not(.settings-backup-dialog button):not(.background-auto-preset-dialog button):not(.is-primary):not(.is-danger):not(.is-warning):not(.is-active):not(.is-selected):not(.is-muted):not(.is-open):not(.is-close):not(.activitybar-manager-primary):not(.settings-backup-export-button) {
     background-color: var(--cs-dialog-button-background);
 }
