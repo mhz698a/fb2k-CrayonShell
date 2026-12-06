@@ -1974,7 +1974,7 @@ button.play-btn {
 }
 
 .spectrum-primary-button {
-    color: var(--cs-text-on-accent);
+    color: var(--cs-text-primary);
     background: var(--cs-accent);
     border: var(--cs-border-width) solid var(--cs-accent);
 }
