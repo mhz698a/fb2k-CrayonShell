@@ -4,6 +4,7 @@ import {
     subscribePlaybackTrackContext
 } from '../playbackAutomation/playbackTrackContext.js';
 import { themeService } from '../theme/index.js';
+import { toBackgroundLibraryImageReference } from '../theme/themePresets.js';
 import { backgroundImageService } from './backgroundImageService.js';
 import { backgroundAutoPresetService } from './backgroundAutoPresetService.js';
 
@@ -81,9 +82,16 @@ export function createBackgroundAutoPresetController({
 
             const theme = getThemeSnapshot() || {};
             const activeTheme = theme.activeTheme || {};
+            let activeThemeImage = '';
+            try {
+                activeThemeImage = toBackgroundLibraryImageReference(activeTheme.backgroundImage);
+            } catch (error) {
+                console.warn('[BackgroundAutoPresets] La referencia de fondo del tema no es válida.',
+                    error?.message || error);
+            }
             const resolved = autoPresetService.resolve(currentTrack, {
                 activeThemeId: theme.activeThemeId,
-                activeThemeImage: activeTheme.backgroundImage
+                activeThemeImage
             });
             const errors = [];
 
