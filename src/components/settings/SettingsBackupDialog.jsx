@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
+import '../../styles/settings-backup-dialog.css';
 
 const IMPORTABLE_STATUSES = new Set(['ready', 'migrated']);
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -207,7 +208,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
                                 </div>
                             </div>
                             <button
-                                className="settings-backup-export-button"
+                                className="settings-backup-action-button settings-backup-export-button"
                                 type="button"
                                 onClick={handleExport}
                                 disabled={busy}
@@ -227,6 +228,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
                             </div>
                             <div className="settings-backup-file-row">
                                 <button
+                                    className="settings-backup-action-button"
                                     type="button"
                                     onClick={() => fileInputRef.current?.click()}
                                     disabled={busy}
