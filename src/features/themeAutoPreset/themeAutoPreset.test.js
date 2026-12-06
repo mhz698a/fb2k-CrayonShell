@@ -293,3 +293,41 @@ test('re-resolves the current track when saved themes or the Theme Engine defaul
     assert.deepEqual(applied, ['custom-blue']);
     controller.stop();
 });
+
+
+test('controller restores the current track auto-preset after restart or HMR', () => {
+    const currentTrackPath = 'D:\\Music\\Classical\\special.flac';
+    const applied = [];
+    let activeThemeId = 'white';
+    const controller = createThemeAutoPresetController({
+        getSettings: () => createSettings(),
+        getThemeSnapshot: () => ({
+            themes,
+            defaultThemeId: 'default',
+            preferredThemeId: 'white',
+            activeThemeId,
+            activeTheme: themes.find((theme) => theme.id === activeThemeId)
+        }),
+        applyTheme: (id, options) => {
+            activeThemeId = id;
+            applied.push({ id, options });
+        },
+        getCurrentTrackPath: () => currentTrackPath,
+        isAvailable: () => true,
+        subscribeEvents: () => () => {},
+        subscribeThemeUpdates: () => () => {}
+    });
+
+    controller.start();
+    assert.equal(activeThemeId, 'custom-blue');
+    assert.equal(controller.getState().trackPath, currentTrackPath);
+
+    // Simulate Theme Engine re-applying its persisted manual theme after HMR.
+    controller.stop();
+    activeThemeId = 'white';
+    controller.start();
+    assert.equal(activeThemeId, 'custom-blue');
+    assert.deepEqual(applied.map((entry) => entry.id), ['custom-blue', 'custom-blue']);
+
+    controller.stop();
+});
