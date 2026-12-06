@@ -10,8 +10,8 @@ import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
 import '../../styles/background-presentation-settings.css';
 
 const SECTIONS = Object.freeze([
-    { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'settings', label: 'Configuración', icon: 'sliders' },
+    { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'diagnostics', label: 'Diagnósticos', icon: 'stethoscope' },
     { id: 'backup', label: 'Respaldo', icon: 'archive' }
 ]);
@@ -590,6 +590,24 @@ export default function SettingsCenterDialog({
                                                 value={Math.round(backgroundPresentation.opacity * 100)}
                                                 disabled={backgroundPresentation.enabled === false}
                                                 onChange={(event) => updateBackgroundPresentation({ opacity: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Zoom de imagen <strong>{Math.round(backgroundPresentation.zoom * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="100" max="300" step="5"
+                                                value={Math.round(backgroundPresentation.zoom * 100)}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ zoom: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Opacidad de paneles ActivityBar <strong>{Math.round(backgroundPresentation.activityPanelOpacity * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={Math.round(backgroundPresentation.activityPanelOpacity * 100)}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ activityPanelOpacity: Number(event.currentTarget.value) / 100 })}
                                             />
                                         </label>
                                         <label className="background-presentation-field">
