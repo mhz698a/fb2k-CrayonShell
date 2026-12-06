@@ -631,6 +631,11 @@ export default function SettingsCenterDialog({
                                         {themeSnapshot.lastError}
                                     </p>
                                 )}
+                                {themeSnapshot.backgroundMigrationWarnings?.length > 0 && (
+                                    <p className="settings-center-theme-message" role="status">
+                                        {themeSnapshot.backgroundMigrationWarnings.join(' ')}
+                                    </p>
+                                )}
                                 {themeMessage && (
                                     <p className="settings-center-theme-message" role="status">
                                         {themeMessage}
