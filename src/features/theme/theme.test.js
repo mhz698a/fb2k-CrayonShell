@@ -174,6 +174,46 @@ test('imports v1 and v2 themes without background fields and upgrades them to v3
     }
 });
 
+test('keeps the legacy themeImages mapping when writing the v3 theme JSON fails', async () => {
+    const asset = 'backgrounds/bg_0123456789abcdef0123456789abcdef.webp';
+    const theme = makeCustomTheme('legacy-background-write-failure');
+    const themePath = THEME_DIRECTORY + String.fromCharCode(92) + theme.id + '.json';
+    const sdk = createSdk({
+        [themePath]: JSON.stringify({
+            format: THEME_FILE_FORMAT,
+            formatVersion: 2,
+            ...theme
+        })
+    });
+    const originalWrite = sdk.file.write.bind(sdk.file);
+    sdk.file.write = async (path, content, options) => {
+        if (path === themePath) {
+            return { success: false, code: 'ACCESS_DENIED', error: 'Write denied' };
+        }
+        return originalWrite(path, content, options);
+    };
+    const backgroundSettings = { themeImages: { [theme.id]: asset } };
+    const imageService = {
+        setThemeReferenceProvider() {},
+        async initialize() { return { settings: backgroundSettings }; },
+        async removeThemeImage(themeId) { delete backgroundSettings.themeImages[themeId]; },
+        async loadImageDataUrl() { return 'data:image/webp;base64,IMAGE'; }
+    };
+    const service = createThemeService({
+        getSdk: () => sdk,
+        imageService,
+        root: createRoot(),
+        storage: createStorage()
+    });
+
+    const snapshot = await service.initialize();
+
+    assert.equal(backgroundSettings.themeImages[theme.id], asset);
+    assert.equal(service.getTheme(theme.id).backgroundImage, '');
+    assert.equal(snapshot.backgroundMigrationWarnings.length, 1);
+    assert.match(snapshot.backgroundMigrationWarnings[0], /No se pudo migrar/i);
+});
+
 test('migrates the temporary themeImages mapping into the v3 theme JSON before removing it', async () => {
     const asset = 'backgrounds/bg_0123456789abcdef0123456789abcdef.webp';
     const theme = makeCustomTheme('legacy-background');
