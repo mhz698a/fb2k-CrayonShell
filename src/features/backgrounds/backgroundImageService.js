@@ -145,6 +145,7 @@ export function createBackgroundImageService({
     const listeners = new Set();
     const imageCache = new Map();
     let imageCacheBytes = 0;
+    let themeReferenceProvider = () => [];
 
     function emit() {
         const snapshot = getSnapshot();
@@ -426,10 +427,23 @@ export function createBackgroundImageService({
         return writeSettings({ ...settings, themeImages: nextThemeImages });
     }
 
+    function setThemeReferenceProvider(provider) {
+        if (typeof provider !== 'function') {
+            throw new TypeError('El proveedor de referencias de temas debe ser una función.');
+        }
+        themeReferenceProvider = provider;
+    }
+
     function getReferences(reference) {
         const normalized = assertValidReference(reference);
-        return getBackgroundImageReferences(settings)
-            .filter((entry) => entry.reference === normalized);
+        const themeReferences = themeReferenceProvider();
+        if (!Array.isArray(themeReferences)) {
+            throw new TypeError('El proveedor de referencias de temas devolvió un resultado inválido.');
+        }
+        return [
+            ...getBackgroundImageReferences(settings),
+            ...themeReferences
+        ].filter((entry) => entry?.reference === normalized);
     }
 
     async function deleteImage(reference) {
@@ -529,6 +543,7 @@ export function createBackgroundImageService({
         loadImageDataUrl,
         getSnapshot,
         getReferences,
+        setThemeReferenceProvider,
         subscribe,
         dispose
     });
