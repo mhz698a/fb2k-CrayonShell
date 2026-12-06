@@ -1,6 +1,6 @@
 /* Global settings backup and restore dialog.
    All styles are scoped so shared dialog controls cannot override its UI. */
-.settings-backup-dialog {
+.activitybar-manager-dialog.settings-backup-dialog {
     box-sizing: border-box;
     width: min(920px, calc(100vw - 32px));
     max-width: 920px;
@@ -15,7 +15,7 @@
     box-shadow: var(--cs-shadow-lg);
 }
 
-.settings-backup-dialog::backdrop {
+.activitybar-manager-dialog.settings-backup-dialog::backdrop {
     background: var(--cs-overlay-scrim);
     backdrop-filter: blur(2px);
 }
@@ -557,7 +557,7 @@
 }
 
 @media (max-width: 560px) {
-    .settings-backup-dialog {
+    .activitybar-manager-dialog.settings-backup-dialog {
         width: calc(100vw - 16px);
         max-height: calc(100vh - 16px);
     }
