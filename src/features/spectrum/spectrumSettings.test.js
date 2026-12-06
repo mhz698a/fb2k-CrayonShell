@@ -29,6 +29,16 @@ test('Spectrum sincroniza con el tema global por defecto y conserva el modo manu
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: true }).syncThemeColors, true);
 });
 
+test('normaliza la opacidad independiente del fondo Spectrum entre 0 y 100 por ciento', () => {
+    assert.equal(DEFAULT_SPECTRUM_SETTINGS.backgroundOpacity, 1);
+    assert.equal(normalizeSpectrumSettings({}).backgroundOpacity, 1);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 0.35 }).backgroundOpacity, 0.35);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 0 }).backgroundOpacity, 0);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: -1 }).backgroundOpacity, 0);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 2 }).backgroundOpacity, 1);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 'invalid' }).backgroundOpacity, 1);
+});
+
 test('resuelve la paleta del tema activo cuando la sincronización está activada', () => {
     const settings = normalizeSpectrumSettings({
         syncThemeColors: true,
@@ -102,12 +112,15 @@ test('persiste y restaura la preferencia de sincronización de colores', () => {
     const storage = createStorage();
     const saved = writeSpectrumSettings({
         ...DEFAULT_SPECTRUM_SETTINGS,
-        syncThemeColors: true
+        syncThemeColors: true,
+        backgroundOpacity: 0.37
     }, storage);
 
     assert.equal(saved.syncThemeColors, true);
+    assert.equal(saved.backgroundOpacity, 0.37);
     assert.ok(storage.getItem(SPECTRUM_SETTINGS_STORAGE_KEY));
     assert.equal(readSpectrumSettings(storage).syncThemeColors, true);
+    assert.equal(readSpectrumSettings(storage).backgroundOpacity, 0.37);
 });
 
 
