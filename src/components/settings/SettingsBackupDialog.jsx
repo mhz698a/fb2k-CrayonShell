@@ -30,8 +30,8 @@ function buildBackupFileName() {
     return 'crayonshell-settings-' + timestamp + '.json';
 }
 
-function FaIcon({ name }) {
-    return <i className={'fa fa-' + name} aria-hidden="true" />;
+function FaIcon({ name, className = '' }) {
+    return <i className={['fa', 'fa-' + name, className].filter(Boolean).join(' ')} aria-hidden="true" />;
 }
 
 export default function SettingsBackupDialog({ open, onClose }) {
@@ -209,7 +209,12 @@ export default function SettingsBackupDialog({ open, onClose }) {
                                 <span>Genera un archivo JSON con los ajustes persistentes registrados. No incluye archivos de caché, logs ni estado temporal.</span>
                             </div>
                         </div>
-                        <button type="button" onClick={handleExport} disabled={busy}>
+                        <button
+                            className="settings-backup-export-button"
+                            type="button"
+                            onClick={handleExport}
+                            disabled={busy}
+                        >
                             <FaIcon name="file-export"/> Exportar JSON
                         </button>
                     </section>
