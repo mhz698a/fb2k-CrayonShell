@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
 import { backgroundImageService } from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
+import { toBackgroundLibraryImageReference } from '../../features/theme/themePresets.js';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
@@ -63,6 +64,19 @@ const MODULE_HINTS = Object.freeze({
 
 function FaIcon({ name }) {
     return <i className={'fa fa-' + name} aria-hidden="true" />;
+}
+
+async function getThemeBackgroundImportWarning(theme) {
+    if (!theme?.backgroundImage) return '';
+    try {
+        const reference = toBackgroundLibraryImageReference(theme.backgroundImage);
+        await backgroundImageService.loadImageDataUrl(reference);
+        return '';
+    } catch (error) {
+        return ' La referencia de fondo se conservó, pero la imagen no está disponible o no se pudo validar en '
+            + '%profile%\\CrayonShell\\backgrounds (' + (error?.message || 'error desconocido') + '). '
+            + 'Copia el archivo correspondiente a esa carpeta para recuperar el fondo.';
+    }
 }
 
 function formatDiagnosticValue(value) {
@@ -276,7 +290,8 @@ export default function SettingsCenterDialog({
             } else if (action.action === 'import') {
                 const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
-                message = 'Tema importado y activado: ' + imported.name;
+                message = 'Tema importado y activado: ' + imported.name
+                    + await getThemeBackgroundImportWarning(imported);
             }
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage(message);
@@ -357,7 +372,9 @@ export default function SettingsCenterDialog({
             anchor.click();
             anchor.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setThemeMessage('Tema exportado: ' + filename);
+            setThemeMessage('Tema exportado: ' + filename + (theme.backgroundImage
+                ? '. La imagen se administra por separado; copia también su archivo desde %profile%\\CrayonShell\\backgrounds.'
+                : ''));
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
@@ -400,7 +417,8 @@ export default function SettingsCenterDialog({
             }
             await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
             setThemeSnapshot(themeService.getSnapshot());
-            setThemeMessage('Tema importado y activado: ' + imported.name);
+            setThemeMessage('Tema importado y activado: ' + imported.name
+                + await getThemeBackgroundImportWarning(imported));
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo importar el tema.');
         } finally {
