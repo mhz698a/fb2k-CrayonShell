@@ -245,7 +245,7 @@ export function createBackgroundImageService({
         const names = Array.isArray(listing.files) ? listing.files : [];
         const metadata = await Promise.all(names.map(async (rawName) => {
             const name = getFilename(rawName);
-            if (!/^bg_[a-f0-9]{32}\\.(?:png|jpg|webp)$/i.test(name)) return null;
+            if (!/^bg_[a-f0-9]{32}\.(?:png|jpg|webp)$/i.test(name)) return null;
             try {
                 const info = await file.getInfo(joinHostPath(BACKGROUND_IMAGE_DIRECTORY, name));
                 if (isFailure(info)) return null;
