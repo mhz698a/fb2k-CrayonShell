@@ -1,7 +1,6 @@
 /* Global settings backup and restore dialog.
    All styles are scoped so shared dialog controls cannot override its UI. */
 .settings-backup-dialog {
-    display: block;
     box-sizing: border-box;
     width: min(920px, calc(100vw - 32px));
     max-width: 920px;
