@@ -810,7 +810,7 @@ function AppContent() {
                 style={{
                     '--sidebar-width': sidebarWidth + 'px',
                     '--properties-width': propertiesWidth + 'px',
-                    '--activity-panel-opacity': Math.round((backgroundPresentation.applyToActivityPanels === true ? backgroundPresentation.activityPanelOpacity : 1) * 100) + '%'
+                    '--activity-panel-opacity': Math.round((backgroundPresentation.enabled === true && backgroundPresentation.applyToActivityPanels === true ? backgroundPresentation.activityPanelOpacity : 1) * 100) + '%'
                 }}
             >
                 <ActivityBar
