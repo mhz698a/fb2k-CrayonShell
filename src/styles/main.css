@@ -7330,7 +7330,7 @@ button.play-btn {
 }
 
 .theme-auto-preset-footer button.theme-auto-preset-primary {
-    color: var(--cs-text-on-accent);
+    color: var(--cs-text-primary);
     background: var(--cs-accent);
     border-color: var(--cs-accent-strong);
 }
