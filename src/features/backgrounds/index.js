@@ -20,6 +20,16 @@ export {
 } from './backgroundPresentation.js';
 
 export {
+    BACKGROUND_PRESENTATION_STORAGE_KEY,
+    BACKGROUND_PRESENTATION_SETTINGS_VERSION,
+    createBackgroundPresentationSettingsProvider,
+    normalizeBackgroundPresentationSettings,
+    readBackgroundPresentationSettings,
+    writeBackgroundPresentationSettings,
+    registerBackgroundPresentationSettingsProvider
+} from './backgroundPresentationSettings.js';
+
+export {
     BACKGROUND_IMAGE_CACHE_LIMIT_BYTES,
     BACKGROUND_IMAGE_DIRECTORY,
     BACKGROUND_SETTINGS_PATH,
