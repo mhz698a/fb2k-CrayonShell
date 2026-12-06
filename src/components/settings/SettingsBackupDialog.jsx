@@ -212,6 +212,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
                         <button
                             className="settings-backup-export-button"
                             type="button"
+                            style={{ color: 'var(--cs-text-primary)' }}
                             onClick={handleExport}
                             disabled={busy}
                         >
