@@ -2852,7 +2852,7 @@ button.play-btn {
     gap: 7px;
     min-height: var(--cs-control-height-md);
     padding: 5px 9px;
-    color: var(--cs-text-on-accent);
+    color: var(--cs-text-primary);
     background: var(--cs-accent-strong);
     border: var(--cs-border-width) solid var(--cs-accent);
     border-radius: var(--cs-radius-sm);
