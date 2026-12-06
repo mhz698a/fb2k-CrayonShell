@@ -165,7 +165,7 @@
     min-height: var(--cs-control-height-md);
     padding: 5px 9px;
     color: var(--cs-text-primary);
-    background: var(--cs-accent-strong);
+    background: var(--cs-panel-raised);
     border: var(--cs-border-width) solid var(--cs-accent);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -185,7 +185,7 @@
 
 .settings-backup-dialog .settings-backup-action-button:hover:not(:disabled) {
     color: var(--cs-text-primary);
-    background: var(--cs-accent-hover);
+    background: var(--cs-panel-raised);
     border-color: var(--cs-accent-hover);
 }
 

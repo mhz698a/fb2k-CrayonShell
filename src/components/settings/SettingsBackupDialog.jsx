@@ -213,7 +213,6 @@ export default function SettingsBackupDialog({ open, onClose }) {
                                 onClick={handleExport}
                                 disabled={busy}
                             >
-                                <FaIcon name="file-export"/>
                                 <span>Exportar JSON</span>
                             </button>
                         </section>
@@ -233,7 +232,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
                                     onClick={() => fileInputRef.current?.click()}
                                     disabled={busy}
                                 >
-                                    <FaIcon name="folder-open"/> Seleccionar JSON
+                                    Seleccionar JSON
                                 </button>
                                 <span title={fileName}>{fileName || 'Ningún archivo seleccionado'}</span>
                                 <input
