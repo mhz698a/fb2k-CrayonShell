@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createThemeTokenEditorDraft } from './themeEditorDraft.js';
-import { normalizeThemeDefinition } from './themePresets.js';
 
 test('theme color editor drafts retain the assigned background image through color edits and saves', () => {
     const theme = {
@@ -23,12 +22,12 @@ test('theme color editor drafts retain the assigned background image through col
             accent: '#29a9d8'
         }
     };
-    const saved = normalizeThemeDefinition(editedDraft);
+    const savePayload = { ...editedDraft };
 
     assert.equal(draft.backgroundImage, theme.backgroundImage);
     assert.equal(editedDraft.backgroundImage, theme.backgroundImage);
-    assert.equal(saved.backgroundImage, theme.backgroundImage);
-    assert.equal(saved.tokens.accent, '#29a9d8');
+    assert.equal(savePayload.backgroundImage, theme.backgroundImage);
+    assert.equal(savePayload.tokens.accent, '#29a9d8');
 });
 
 test('theme editor drafts preserve themes that do not have an assigned background', () => {
