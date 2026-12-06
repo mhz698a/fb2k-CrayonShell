@@ -97,3 +97,20 @@ test('only validated local image representations are accepted', () => {
     assert.equal(normalizeBackgroundImageSource('javascript:alert(1)'), '');
     assert.equal(normalizeBackgroundImageSource(''), '');
 });
+
+
+test('legacy in-memory presentation state defaults fields added in schema v2', () => {
+    const legacyPresentation = normalizeBackgroundPresentation({
+        enabled: true,
+        fit: 'contain',
+        position: { x: 42, y: 68 },
+        opacity: 0.74,
+        blur: 2,
+        overlayOpacity: 0.16
+    });
+
+    assert.equal(legacyPresentation.zoom, 1);
+    assert.equal(legacyPresentation.activityPanelOpacity, 1);
+    assert.equal(Number.isFinite(Math.round(legacyPresentation.zoom * 100)), true);
+    assert.equal(Number.isFinite(Math.round(legacyPresentation.activityPanelOpacity * 100)), true);
+});
