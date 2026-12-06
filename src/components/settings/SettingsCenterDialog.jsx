@@ -168,7 +168,12 @@ export default function SettingsCenterDialog({
 
     useEffect(() => {
         if (open && section === 'appearance') {
-            void themeService.refreshSavedThemes().then(setThemeSnapshot);
+            void themeService.refreshSavedThemes()
+                .then(() => themeService.migrateLegacyThemeImages())
+                .then(() => setThemeSnapshot(themeService.getSnapshot()))
+                .catch((error) => {
+                    setThemeMessage(error?.message || 'No se pudieron actualizar los temas y sus fondos.');
+                });
         }
     }, [open, section]);
 
