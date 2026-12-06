@@ -209,12 +209,11 @@ export default function SettingsBackupDialog({ open, onClose }) {
                             <button
                                 className="settings-backup-export-button"
                                 type="button"
-                                style={{ color: 'var(--cs-text-primary)' }}
                                 onClick={handleExport}
                                 disabled={busy}
                             >
-                                <FaIcon name="file-export" style={{ color: 'var(--cs-text-primary)' }}/>
-                                <span style={{ color: 'var(--cs-text-primary)' }}>Exportar JSON</span>
+                                <FaIcon name="file-export"/>
+                                <span>Exportar JSON</span>
                             </button>
                         </section>
 
