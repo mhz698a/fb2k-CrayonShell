@@ -333,7 +333,23 @@ function AppContent() {
     }), []);
 
     useEffect(() => startDspAutoActivationController(), []);
-    useEffect(() => startThemeAutoPresetController(), []);
+    useEffect(() => {
+        let active = true;
+        let releaseController = null;
+
+        // Theme Auto-Presets must resolve only after saved themes and the
+        // persisted Theme Engine selection have finished initializing.
+        themeService.initialize().then(() => {
+            if (active) releaseController = startThemeAutoPresetController();
+        }).catch((error) => {
+            console.error('[Theme Auto-Presets] No se pudo inicializar Theme Engine.', error);
+        });
+
+        return () => {
+            active = false;
+            releaseController?.();
+        };
+    }, []);
 
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
