@@ -832,6 +832,10 @@ textarea {
     line-height: 1;
 }
 
+.sidebar.sidebar-has-spectrum {
+    background-color: transparent;
+}
+
 .sidebar {
     grid-column: 2;
     display: flex;
@@ -1688,7 +1692,7 @@ button.play-btn {
     min-height: 0;
     overflow: hidden;
     position: relative;
-    background: var(--cs-surface-background);
+    background: transparent;
 }
 
 .spectrum-heading {
@@ -1710,7 +1714,7 @@ button.play-btn {
     min-height: 0;
     overflow: hidden;
     position: relative;
-    background: var(--cs-surface-background);
+    background: transparent;
 }
 
 .spectrum-canvas {
