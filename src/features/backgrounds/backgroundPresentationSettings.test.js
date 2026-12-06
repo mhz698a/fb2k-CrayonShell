@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createSettingsRegistry } from '../settings/settingsRegistry.js';
+import { createSettingsBackup } from '../settings/settingsBackupService.js';
+import { applySettingsBackup } from '../settings/settingsImportService.js';
 import {
     BACKGROUND_PRESENTATION_STORAGE_KEY,
     createBackgroundPresentationSettingsProvider,
+    registerBackgroundPresentationSettingsProvider,
     migrateBackgroundPresentationSettings,
     normalizeBackgroundPresentationSettings,
     readBackgroundPresentationSettings,
@@ -89,4 +93,43 @@ test('version 1 settings migrate without losing existing image presentation valu
         blur: 3,
         overlayOpacity: 0.2
     });
+});
+
+
+test('global settings backup exports and restores zoom and ActivityBar panel opacity', async () => {
+    const sourceStorage = createStorage();
+    const sourceRegistry = createSettingsRegistry();
+    registerBackgroundPresentationSettingsProvider(sourceRegistry, sourceStorage);
+
+    const expected = {
+        enabled: true,
+        fit: 'contain',
+        position: { x: 18, y: 72 },
+        opacity: 0.68,
+        zoom: 2.4,
+        activityPanelOpacity: 0.36,
+        blur: 5,
+        overlayOpacity: 0.22
+    };
+    sourceRegistry.getProvider('background.presentation').applySettings(expected);
+
+    const backup = createSettingsBackup(sourceRegistry, { runtime: 'test' });
+    assert.deepEqual(
+        backup.providers['background.presentation'].settings,
+        expected
+    );
+    assert.equal(backup.providers['background.presentation'].version, 2);
+
+    const targetStorage = createStorage();
+    const targetRegistry = createSettingsRegistry();
+    registerBackgroundPresentationSettingsProvider(targetRegistry, targetStorage);
+
+    const result = await applySettingsBackup(targetRegistry, backup, {
+        providerIds: ['background.presentation']
+    });
+    assert.equal(result.success, true);
+    assert.deepEqual(
+        targetRegistry.getProvider('background.presentation').readSettings(),
+        expected
+    );
 });
