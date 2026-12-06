@@ -10,14 +10,16 @@ The `background.presentation` Settings Registry provider owns global presentatio
 
 - visibility enabled/disabled;
 - image fit (`cover` / `contain`);
-- opacity from 0 to 1;
+- image opacity from 0 to 1;
+- zoom from 1× to 3×, anchored to the configured image position;
+- ActivityBar rail and side-panel surface opacity from 0 to 1, without fading panel text or controls;
 - blur from 0 to 12 CSS pixels;
 - horizontal and vertical position from 0 to 100 percent;
 - dark overlay opacity from 0 to 0.65.
 
 Settings are stored separately from image resources and background Auto-Preset rules. The Settings Registry provider participates in global Settings Center backup and restore. Restoring presentation settings does not package or duplicate image files, theme JSON resources or the image cache.
 
-The Appearance section applies updates immediately to the existing BackgroundLayer. Disabling visual presentation hides the image without deleting the current assignment, image references or Auto-Preset rules. Re-enabling it reuses the current controller result.
+The Appearance section applies updates immediately to the existing BackgroundLayer. The zoom control scales the image around the configured horizontal/vertical position so Contain can be repositioned visibly once zoom creates image overflow. ActivityBar opacity changes only the rail and the backgrounds of its ReFacets, Yearbook Explorer and Playlist Manager surfaces; text and controls retain full opacity. Disabling visual presentation hides the image without deleting the current assignment, image references or Auto-Preset rules. Re-enabling it reuses the current controller result.
 
 ## Background Auto-Preset management
 
@@ -65,7 +67,7 @@ The image-library shortcut opens the Appearance section and launches the existin
 
 | Data | Owner | Global Settings backup |
 |---|---|---|
-| Background visibility, fit, opacity, blur, position, overlay | `background.presentation` provider | Included |
+| Background visibility, fit, image opacity, zoom, blur, position, overlay, ActivityBar panel opacity | `background.presentation` provider | Included |
 | Song and subfolder rules, global default reference | `background-presets.json` / Background Auto-Preset service | Not duplicated as a Registry provider |
 | Custom theme image reference | Theme JSON v3 | Not included; theme export/import owns it |
 | Shared image bytes | `%profile%\\CrayonShell\\backgrounds\\` | Not included; assets are transferred separately |
@@ -76,7 +78,7 @@ No artwork cache is created or exported.
 ## Files
 
 - `src/features/backgrounds/backgroundPresentation.js`
-- `src/features/backgrounds/backgroundPresentationSettings.js`
+- `src/features/backgrounds/backgroundPresentationSettings.js` (provider schema v2; migrates v1 backups)
 - `src/features/backgrounds/backgroundAutoPresetService.js`
 - `src/features/backgrounds/backgroundAutoPresetController.js`
 - `src/components/backgrounds/BackgroundAutoPresetDialog.jsx`
