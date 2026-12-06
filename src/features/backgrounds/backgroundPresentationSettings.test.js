@@ -29,6 +29,7 @@ test('presentation settings keep stable defaults and normalize every control', (
         opacity: 1,
         zoom: 1,
         activityPanelOpacity: 1,
+        applyToActivityPanels: false,
         blur: 0,
         overlayOpacity: 0
     });
@@ -39,6 +40,7 @@ test('presentation settings keep stable defaults and normalize every control', (
         opacity: 0.72,
         zoom: 2.25,
         activityPanelOpacity: 0.4,
+        applyToActivityPanels: true,
         blur: 7,
         overlayOpacity: 0.3
     }), {
@@ -48,6 +50,7 @@ test('presentation settings keep stable defaults and normalize every control', (
         opacity: 0.72,
         zoom: 2.25,
         activityPanelOpacity: 0.4,
+        applyToActivityPanels: true,
         blur: 7,
         overlayOpacity: 0.3
     });
@@ -61,7 +64,7 @@ test('settings are persisted and can be restored from local storage', () => {
     }, storage);
     assert.equal(saved.opacity, 0.42);
     assert.deepEqual(readBackgroundPresentationSettings(storage), saved);
-    assert.equal(JSON.parse(storage.getItem(BACKGROUND_PRESENTATION_STORAGE_KEY)).version, 2);
+    assert.equal(JSON.parse(storage.getItem(BACKGROUND_PRESENTATION_STORAGE_KEY)).version, 3);
 });
 
 test('provider exposes the presentation schema through Settings Registry', () => {
@@ -90,11 +93,35 @@ test('version 1 settings migrate without losing existing image presentation valu
         opacity: 0.62,
         zoom: 1,
         activityPanelOpacity: 1,
+        applyToActivityPanels: false,
         blur: 3,
         overlayOpacity: 0.2
     });
 });
 
+
+test('version 2 settings migrate without changing prior ActivityBar presentation values', () => {
+    assert.deepEqual(migrateBackgroundPresentationSettings({
+        enabled: true,
+        fit: 'cover',
+        position: { x: 45, y: 55 },
+        opacity: 0.8,
+        zoom: 1.5,
+        activityPanelOpacity: 0.3,
+        blur: 2,
+        overlayOpacity: 0.1
+    }, 2), {
+        enabled: true,
+        fit: 'cover',
+        position: { x: 45, y: 55 },
+        opacity: 0.8,
+        zoom: 1.5,
+        activityPanelOpacity: 0.3,
+        applyToActivityPanels: false,
+        blur: 2,
+        overlayOpacity: 0.1
+    });
+});
 
 test('global settings backup exports and restores zoom and ActivityBar panel opacity', async () => {
     const sourceStorage = createStorage();
@@ -108,6 +135,7 @@ test('global settings backup exports and restores zoom and ActivityBar panel opa
         opacity: 0.68,
         zoom: 2.4,
         activityPanelOpacity: 0.36,
+        applyToActivityPanels: true,
         blur: 5,
         overlayOpacity: 0.22
     };
@@ -118,7 +146,7 @@ test('global settings backup exports and restores zoom and ActivityBar panel opa
         backup.providers['background.presentation'].settings,
         expected
     );
-    assert.equal(backup.providers['background.presentation'].version, 2);
+    assert.equal(backup.providers['background.presentation'].version, 3);
 
     const targetStorage = createStorage();
     const targetRegistry = createSettingsRegistry();
