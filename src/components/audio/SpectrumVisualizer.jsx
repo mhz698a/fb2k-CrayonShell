@@ -193,7 +193,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
         themeTokensRef.current = snapshot.previewTheme?.tokens
             || snapshot.activeTheme?.tokens
             || {};
-        if (settingsRef.current?.syncThemeColors) redraw();
+        if (liveDisplaySettingsRef.current?.syncThemeColors) redraw();
     }), [redraw]);
 
     const receiveFrame = useCallback((frame) => {
