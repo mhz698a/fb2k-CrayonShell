@@ -9,6 +9,7 @@ import {
     SPECTRUM_FPS_OPTIONS as FPS_OPTIONS,
     normalizeSpectrumSettings,
     resolveSpectrumAppearance,
+    resolveSpectrumCanvasSettings,
     readSpectrumSettings,
     writeSpectrumSettings
 } from '../../features/spectrum/spectrumSettings.js';
@@ -160,17 +161,11 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     previewSettingsRef.current = normalizedDraft;
 
     const liveDisplaySettingsRef = useRef(normalizedSettings);
-    liveDisplaySettingsRef.current = dialogOpen
-        ? {
-            ...normalizedSettings,
-            syncThemeColors: normalizedDraft.syncThemeColors,
-            backgroundOpacity: normalizedDraft.backgroundOpacity,
-            backgroundColor: normalizedDraft.backgroundColor,
-            barColorStart: normalizedDraft.barColorStart,
-            barColorMid: normalizedDraft.barColorMid,
-            barColorEnd: normalizedDraft.barColorEnd
-        }
-        : normalizedSettings;
+    liveDisplaySettingsRef.current = resolveSpectrumCanvasSettings(
+        normalizedSettings,
+        normalizedDraft,
+        dialogOpen
+    );
 
     const redraw = useCallback(() => {
         drawBars(
