@@ -29,6 +29,15 @@ test('Spectrum sincroniza con el tema global por defecto y conserva el modo manu
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: true }).syncThemeColors, true);
 });
 
+test('completa ajustes previos que todavía no contienen backgroundOpacity', () => {
+    const legacySnapshot = { ...DEFAULT_SPECTRUM_SETTINGS };
+    delete legacySnapshot.backgroundOpacity;
+
+    const normalized = normalizeSpectrumSettings(legacySnapshot);
+    assert.equal(normalized.backgroundOpacity, 1);
+    assert.equal(Number.isFinite(normalized.backgroundOpacity), true);
+});
+
 test('normaliza la opacidad independiente del fondo Spectrum entre 0 y 100 por ciento', () => {
     assert.equal(DEFAULT_SPECTRUM_SETTINGS.backgroundOpacity, 1);
     assert.equal(normalizeSpectrumSettings({}).backgroundOpacity, 1);
