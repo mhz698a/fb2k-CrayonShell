@@ -84,6 +84,26 @@ export function normalizeSpectrumSettings(value = {}) {
     };
 }
 
+/**
+ * Uses pending presentation values on the live Spectrum canvas while the
+ * settings dialog is open, without changing the active audio-analysis options.
+ */
+export function resolveSpectrumCanvasSettings(currentValue, draftValue, useDraft = false) {
+    const current = normalizeSpectrumSettings(currentValue);
+    if (!useDraft) return current;
+
+    const draft = normalizeSpectrumSettings(draftValue);
+    return {
+        ...current,
+        syncThemeColors: draft.syncThemeColors,
+        backgroundOpacity: draft.backgroundOpacity,
+        backgroundColor: draft.backgroundColor,
+        barColorStart: draft.barColorStart,
+        barColorMid: draft.barColorMid,
+        barColorEnd: draft.barColorEnd
+    };
+}
+
 export function readSpectrumSettings(storageOverride) {
     const storage = resolveSettingsStorage(storageOverride);
     try {
