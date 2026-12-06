@@ -16,6 +16,7 @@ export const DEFAULT_SPECTRUM_SETTINGS = Object.freeze({
     channels: 'mix',
     backgroundThrottle: true,
     syncThemeColors: true,
+    backgroundOpacity: 1,
     sensitivity: 1.5,
     decay: 0.88,
     backgroundColor: '#101418',
@@ -67,6 +68,9 @@ export function normalizeSpectrumSettings(value = {}) {
         syncThemeColors: source.syncThemeColors === undefined
             ? DEFAULT_SPECTRUM_SETTINGS.syncThemeColors
             : source.syncThemeColors === true,
+        backgroundOpacity: clampNumber(
+            source.backgroundOpacity, 0, 1, DEFAULT_SPECTRUM_SETTINGS.backgroundOpacity
+        ),
         sensitivity: clampNumber(source.sensitivity, 0.5, 3, DEFAULT_SPECTRUM_SETTINGS.sensitivity),
         decay: clampNumber(source.decay, 0.75, 0.98, DEFAULT_SPECTRUM_SETTINGS.decay),
         backgroundColor: /^#[0-9a-f]{6}$/i.test(source.backgroundColor)
@@ -77,6 +81,26 @@ export function normalizeSpectrumSettings(value = {}) {
             ? source.barColorMid : DEFAULT_SPECTRUM_SETTINGS.barColorMid,
         barColorEnd: /^#[0-9a-f]{6}$/i.test(source.barColorEnd)
             ? source.barColorEnd : DEFAULT_SPECTRUM_SETTINGS.barColorEnd
+    };
+}
+
+/**
+ * Uses pending presentation values on the live Spectrum canvas while the
+ * settings dialog is open, without changing the active audio-analysis options.
+ */
+export function resolveSpectrumCanvasSettings(currentValue, draftValue, useDraft = false) {
+    const current = normalizeSpectrumSettings(currentValue);
+    if (!useDraft) return current;
+
+    const draft = normalizeSpectrumSettings(draftValue);
+    return {
+        ...current,
+        syncThemeColors: draft.syncThemeColors,
+        backgroundOpacity: draft.backgroundOpacity,
+        backgroundColor: draft.backgroundColor,
+        barColorStart: draft.barColorStart,
+        barColorMid: draft.barColorMid,
+        barColorEnd: draft.barColorEnd
     };
 }
 

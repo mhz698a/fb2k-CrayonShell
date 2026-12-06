@@ -1,11 +1,14 @@
 import { getFooSdk } from '../../services/fooSdk.js';
+import { backgroundImageService } from '../backgrounds/backgroundImageService.js';
 import {
     BUILT_IN_THEMES,
     BUILT_IN_THEME_IDS,
     THEME_ACTIVE_STORAGE_KEY,
     THEME_TOKEN_KEYS,
     normalizeThemeDefinition,
-    serializeThemeDefinition
+    serializeThemeDefinition,
+    toBackgroundLibraryImageReference,
+    toThemeBackgroundImageReference
 } from './themePresets.js';
 
 export const THEME_DIRECTORY = '%profile%\\CrayonShell\\themes';
@@ -51,7 +54,8 @@ function getThemeIdFromFilename(filename) {
 export function createThemeService({
     getSdk = getFooSdk,
     storage = globalThis.localStorage,
-    root = globalThis.document?.documentElement
+    root = globalThis.document?.documentElement,
+    imageService = null
 } = {}) {
     const themes = new Map(BUILT_IN_THEMES.map((theme) => [theme.id, theme]));
     const listeners = new Set();
@@ -62,6 +66,8 @@ export function createThemeService({
     let initialized = false;
     let lastError = null;
     let lastSavedPath = null;
+    let initializationPromise = null;
+    let backgroundMigrationWarnings = [];
 
     function emit() {
         const snapshot = getSnapshot();
@@ -90,8 +96,20 @@ export function createThemeService({
                     isDefault: theme.id === defaultThemeId
                 }))),
             lastError,
-            lastSavedPath
+            lastSavedPath,
+            backgroundMigrationWarnings: Object.freeze([...backgroundMigrationWarnings])
         });
+    }
+
+    if (typeof imageService?.setThemeReferenceProvider === 'function') {
+        imageService.setThemeReferenceProvider(() => Array.from(themes.values())
+            .filter((theme) => theme.backgroundImage)
+            .map((theme) => ({
+                reference: toBackgroundLibraryImageReference(theme.backgroundImage),
+                owner: 'theme',
+                ownerId: theme.id,
+                label: 'Tema ' + theme.id
+            })));
     }
 
     function applyThemeStyles(theme) {
@@ -221,10 +239,82 @@ export function createThemeService({
         return getSnapshot();
     }
 
+    async function migrateLegacyThemeImages() {
+        if (!imageService || typeof imageService.initialize !== 'function') return;
+        backgroundMigrationWarnings = [];
+
+        let imageSnapshot;
+        try {
+            imageSnapshot = await imageService.initialize();
+        } catch (error) {
+            backgroundMigrationWarnings.push(
+                'No se pudo consultar la configuración anterior de imágenes: '
+                + (error?.message || String(error))
+            );
+            return;
+        }
+
+        const assignments = Object.entries(imageSnapshot?.settings?.themeImages || {});
+        for (const [themeId, libraryReference] of assignments) {
+            const theme = themes.get(themeId);
+            if (!theme) {
+                // Keep unresolved legacy assignments so they can be repaired instead of discarded.
+                continue;
+            }
+            if (BUILT_IN_THEME_IDS.includes(themeId)) {
+                backgroundMigrationWarnings.push(
+                    'La asignación anterior del tema integrado ' + themeId + ' no se migró.'
+                );
+                continue;
+            }
+
+            try {
+                const updatedTheme = theme.backgroundImage
+                    ? theme
+                    : normalizeThemeDefinition({
+                        ...theme,
+                        backgroundImage: toThemeBackgroundImageReference(libraryReference)
+                    });
+
+                if (!theme.backgroundImage) {
+                    await writeThemeFile(updatedTheme);
+                    themes.set(themeId, updatedTheme);
+                }
+
+                // Remove the old mapping only after the theme JSON has been saved.
+                await imageService.removeThemeImage(themeId);
+
+                const reference = toBackgroundLibraryImageReference(updatedTheme.backgroundImage);
+                if (reference && typeof imageService.loadImageDataUrl === 'function') {
+                    try {
+                        await imageService.loadImageDataUrl(reference);
+                    } catch (error) {
+                        backgroundMigrationWarnings.push(
+                            'El tema ' + updatedTheme.name + ' conserva la referencia de fondo, '
+                            + 'pero la imagen no está disponible o no se pudo validar: '
+                            + (error?.message || String(error))
+                        );
+                    }
+                }
+            } catch (error) {
+                backgroundMigrationWarnings.push(
+                    'No se pudo migrar la imagen del tema ' + themeId + ': '
+                    + (error?.message || String(error))
+                );
+            }
+        }
+        emit();
+    }
+
     async function initialize() {
-        await refreshSavedThemes();
-        initialized = true;
-        let storedId = 'default';
+        if (initialized) return getSnapshot();
+        if (initializationPromise) return initializationPromise;
+
+        initializationPromise = (async () => {
+            await refreshSavedThemes();
+            await migrateLegacyThemeImages();
+            initialized = true;
+            let storedId = 'default';
         const storedValue = getStorageValue(storage, THEME_ACTIVE_STORAGE_KEY);
         if (storedValue) {
             try {
@@ -239,8 +329,15 @@ export function createThemeService({
         const storedDefault = getStorageValue(storage, THEME_DEFAULT_STORAGE_KEY);
         if (storedDefault && themes.has(storedDefault)) defaultThemeId = storedDefault;
         else defaultThemeId = 'default';
-        applyTheme(storedId, { fallbackToDefault: true });
-        return getSnapshot();
+            applyTheme(storedId, { fallbackToDefault: true });
+            return getSnapshot();
+        })();
+
+        try {
+            return await initializationPromise;
+        } finally {
+            initializationPromise = null;
+        }
     }
 
     async function writeThemeFile(theme) {
@@ -330,6 +427,7 @@ export function createThemeService({
             id: createThemeId(cleanName),
             name: cleanName,
             description: 'Tema personalizado creado en CrayonShell.',
+            backgroundImage: source.backgroundImage || '',
             tokens: { ...source.tokens }
         });
         await writeThemeFile(theme);
@@ -467,6 +565,7 @@ export function createThemeService({
         deleteTheme,
         setDefaultTheme,
         restoreBuiltInTheme,
+        migrateLegacyThemeImages,
         getTheme: (id) => themes.get(String(id || '').toLocaleLowerCase()) || null,
         getSnapshot,
         subscribe

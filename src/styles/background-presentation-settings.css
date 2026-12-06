@@ -1,0 +1,85 @@
+.background-presentation-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 12px 0 16px;
+    padding: 14px;
+    background: var(--cs-surface-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-md);
+}
+.background-presentation-settings-heading strong { font-size: var(--cs-font-size-sm); }
+.background-presentation-settings-heading span,
+.background-presentation-toggle small,
+.background-presentation-order {
+    display: block;
+    margin-top: 4px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+.background-presentation-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+.background-presentation-toggle > input { margin-top: 3px; }
+.background-presentation-toggle > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.background-presentation-toggle strong { font-size: var(--cs-font-size-xs); }
+.background-presentation-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 18px;
+}
+.background-presentation-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+.background-presentation-field > span {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+.background-presentation-field > span strong {
+    color: var(--cs-text-primary);
+    font-variant-numeric: tabular-nums;
+}
+.background-presentation-field select {
+    min-height: 30px;
+    padding: 5px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+.background-presentation-field input[type="range"] {
+    width: 100%;
+    accent-color: var(--cs-accent);
+}
+.background-presentation-order {
+    margin: 0;
+    padding-top: 9px;
+    border-top: 1px solid var(--cs-border-subtle);
+}
+.background-presentation-settings :disabled { opacity: .56; }
+@media (max-width: 650px) {
+    .background-presentation-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+
+.background-presentation-field input[type="range"] {
+    cursor: pointer;
+}
+
+.background-presentation-field input[type="range"]:disabled {
+    cursor: default;
+}

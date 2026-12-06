@@ -9,6 +9,10 @@ export default function ActivityBar({
     actionCatalog = [],
     onExecuteAction,
     onOpenSettingsCenter,
+    onOpenAppearance,
+    onOpenThemeAutoPresetManager,
+    onOpenBackgroundAutoPresetManager,
+    onOpenBackgroundLibrary,
     onOpenDiagnostics,
     onOpenSettingsBackup,
     onOpenWaveformCacheSettings,
@@ -117,10 +121,43 @@ export default function ActivityBar({
                             <button
                                 type="button"
                                 role="menuitem"
+                                onClick={() => runSettingsAction(onOpenAppearance)}
+                            >
+                                <FaIcon name="paint-brush"/>
+                                <span>Apariencia</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
                                 onClick={() => runSettingsAction(onOpenDiagnostics)}
                             >
                                 <FaIcon name="stethoscope"/>
                                 <span>Diagnósticos</span>
+                            </button>
+                            <div className="activitybar-settings-menu-separator" />
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenThemeAutoPresetManager)}
+                            >
+                                <FaIcon name="magic"/>
+                                <span>Theme Auto-Presets</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenBackgroundAutoPresetManager)}
+                            >
+                                <FaIcon name="image"/>
+                                <span>Background Auto-Presets</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenBackgroundLibrary)}
+                            >
+                                <FaIcon name="picture-o"/>
+                                <span>Biblioteca de imágenes de fondo</span>
                             </button>
                             <div className="activitybar-settings-menu-separator" />
                             <button

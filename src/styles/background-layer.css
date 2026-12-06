@@ -1,0 +1,117 @@
+.app-shell {
+    position: relative;
+    isolation: isolate;
+}
+
+.background-layer {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    contain: paint;
+}
+
+.background-layer__image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: var(--background-image-fit, cover);
+    object-position: var(--background-image-position, 50% 50%);
+    opacity: var(--background-image-opacity, 1);
+    filter: blur(var(--background-image-blur, 0px));
+    transform-origin: var(--background-image-transform-origin, 50% 50%);
+    transform: scale(var(--background-image-scale, 1));
+    pointer-events: none;
+    user-select: none;
+}
+
+.background-layer__image.is-current {
+    opacity: var(--background-image-opacity, 1);
+}
+
+.background-layer__image.is-exiting {
+    animation: background-image-exit 220ms ease both;
+}
+
+.background-layer__image.is-incoming {
+    opacity: 0;
+}
+
+.background-layer__image.is-incoming.is-ready {
+    animation: background-image-enter 220ms ease both;
+}
+
+.background-layer__overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, var(--background-overlay-opacity, 0));
+    opacity: 1;
+    pointer-events: none;
+}
+
+@keyframes background-image-enter {
+    from { opacity: 0; }
+    to { opacity: var(--background-image-opacity, 1); }
+}
+
+@keyframes background-image-exit {
+    from { opacity: var(--background-image-opacity, 1); }
+    to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .background-layer__image.is-exiting,
+    .background-layer__image.is-incoming.is-ready {
+        animation-duration: 1ms;
+    }
+}
+
+
+/* Translucency for the ActivityBar rail and the panels opened from it. */
+.cui-container .activitybar {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-sidebar-background) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .sidebar {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-sidebar-background) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .sidebar-refacets,
+.cui-container .yearbook-explorer-panel,
+.cui-container .playlist-manager {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-panel-raised) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .refacets-panel {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-facets-background) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .refacets-footer,
+.cui-container .yearbook-explorer-root,
+.cui-container .playlist-manager-heading,
+.cui-container .playlist-manager-toolbar {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-panel-raised) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}

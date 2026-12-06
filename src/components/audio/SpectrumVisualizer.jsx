@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../../services/fooSdk.js';
 import { themeService } from '../../features/theme/index.js';
+import { createSpectrumPreviewFrame } from '../../features/spectrum/spectrumPreview.js';
 import {
     DEFAULT_SPECTRUM_SETTINGS,
     SPECTRUM_BAND_OPTIONS as BAND_OPTIONS,
@@ -8,6 +9,7 @@ import {
     SPECTRUM_FPS_OPTIONS as FPS_OPTIONS,
     normalizeSpectrumSettings,
     resolveSpectrumAppearance,
+    resolveSpectrumCanvasSettings,
     readSpectrumSettings,
     writeSpectrumSettings
 } from '../../features/spectrum/spectrumSettings.js';
@@ -75,8 +77,10 @@ function drawBars(canvas, frame, settings = DEFAULT_SPECTRUM_SETTINGS, themeToke
     context.clearRect(0, 0, bounds.width, bounds.height);
     const appearance = resolveSpectrumAppearance(settings, themeTokens);
 
+    context.globalAlpha = settings.backgroundOpacity;
     context.fillStyle = appearance.backgroundColor;
     context.fillRect(0, 0, bounds.width, bounds.height);
+    context.globalAlpha = 1;
     const gradient = context.createLinearGradient(0, bounds.height, 0, 0);
     gradient.addColorStop(0, appearance.barColorStart);
     gradient.addColorStop(0.65, appearance.barColorMid);
@@ -131,6 +135,8 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
         if (visible) setHasBeenVisible(true);
     }, [visible]);
     const canvasRef = useRef(null);
+    const previewCanvasRef = useRef(null);
+    const previewSettingsRef = useRef(DEFAULT_SPECTRUM_SETTINGS);
     const dialogRef = useRef(null);
     const menuRef = useRef(null);
     const settingsRef = useRef(null);
@@ -144,27 +150,50 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     );
 
     const [settings, setSettings] = useState(readSpectrumSettings);
-    const [draft, setDraft] = useState(settings);
+    const [draft, setDraft] = useState(() => normalizeSpectrumSettings(readSpectrumSettings()));
     const [dialogOpen, setDialogOpen] = useState(false);
     const [menu, setMenu] = useState(null);
     const [status, setStatus] = useState('Conectando con foobar2000…');
 
-    settingsRef.current = settings;
+    const normalizedSettings = normalizeSpectrumSettings(settings);
+    const normalizedDraft = normalizeSpectrumSettings(draft);
+    settingsRef.current = normalizedSettings;
+    previewSettingsRef.current = normalizedDraft;
+
+    const liveDisplaySettingsRef = useRef(normalizedSettings);
+    liveDisplaySettingsRef.current = resolveSpectrumCanvasSettings(
+        normalizedSettings,
+        normalizedDraft,
+        dialogOpen
+    );
 
     const redraw = useCallback(() => {
         drawBars(
             canvasRef.current,
             currentRef.current,
-            settingsRef.current || DEFAULT_SPECTRUM_SETTINGS,
+            liveDisplaySettingsRef.current || settingsRef.current || DEFAULT_SPECTRUM_SETTINGS,
             themeTokensRef.current
         );
     }, []);
+
+    useEffect(() => {
+        redraw();
+    }, [
+        dialogOpen,
+        normalizedDraft.syncThemeColors,
+        normalizedDraft.backgroundOpacity,
+        normalizedDraft.backgroundColor,
+        normalizedDraft.barColorStart,
+        normalizedDraft.barColorMid,
+        normalizedDraft.barColorEnd,
+        redraw
+    ]);
 
     useEffect(() => themeService.subscribe((snapshot) => {
         themeTokensRef.current = snapshot.previewTheme?.tokens
             || snapshot.activeTheme?.tokens
             || {};
-        if (settingsRef.current?.syncThemeColors) redraw();
+        if (liveDisplaySettingsRef.current?.syncThemeColors) redraw();
     }), [redraw]);
 
     const receiveFrame = useCallback((frame) => {
@@ -212,18 +241,18 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
             }
 
             const options = {
-                fftSize: settings.fftSize,
-                fps: settings.fps,
-                minFrequency: settings.minFrequency,
-                maxFrequency: settings.maxFrequency,
-                output: settings.output,
-                backgroundThrottle: settings.backgroundThrottle
+                fftSize: normalizedSettings.fftSize,
+                fps: normalizedSettings.fps,
+                minFrequency: normalizedSettings.minFrequency,
+                maxFrequency: normalizedSettings.maxFrequency,
+                output: normalizedSettings.output,
+                backgroundThrottle: normalizedSettings.backgroundThrottle
             };
-            if (settings.output === 'bands') {
-                options.bands = settings.bands;
-                options.scale = settings.scale;
+            if (normalizedSettings.output === 'bands') {
+                options.bands = normalizedSettings.bands;
+                options.scale = normalizedSettings.scale;
             } else {
-                options.channels = settings.channels;
+                options.channels = normalizedSettings.channels;
             }
 
             unsubscribe = sdk.audio.subscribeSpectrum((frame) => {
@@ -245,9 +274,9 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                     return;
                 }
 
-                if (settings.output === 'bins' && outcome.output !== 'bins') {
+                if (normalizedSettings.output === 'bins' && outcome.output !== 'bins') {
                     fallbackMessageRef.current = 'Este host no admite bins FFT; se usarán bandas logarítmicas.';
-                    const supported = normalizeSpectrumSettings({ ...settings, output: 'bands' });
+                    const supported = normalizeSpectrumSettings({ ...normalizedSettings, output: 'bands' });
                     setSettings(supported);
                     try {
                         writeSpectrumSettings(supported);
@@ -276,15 +305,15 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
         };
     }, [
         hasBeenVisible,
-        settings.bands,
-        settings.fftSize,
-        settings.fps,
-        settings.minFrequency,
-        settings.maxFrequency,
-        settings.output,
-        settings.scale,
-        settings.channels,
-        settings.backgroundThrottle,
+        normalizedSettings.bands,
+        normalizedSettings.fftSize,
+        normalizedSettings.fps,
+        normalizedSettings.minFrequency,
+        normalizedSettings.maxFrequency,
+        normalizedSettings.output,
+        normalizedSettings.scale,
+        normalizedSettings.channels,
+        normalizedSettings.backgroundThrottle,
         receiveFrame,
         redraw
     ]);
@@ -302,6 +331,30 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
         if (!dialog) return;
         if (dialogOpen && !dialog.open) dialog.showModal();
         else if (!dialogOpen && dialog.open) dialog.close();
+    }, [dialogOpen]);
+
+    useEffect(() => {
+        if (!dialogOpen) return undefined;
+        let animationFrame = 0;
+        let startedAt = null;
+
+        function animate(timestamp) {
+            if (startedAt === null) startedAt = timestamp;
+            const currentTime = (timestamp - startedAt) / 1000;
+            const previewSettings = normalizeSpectrumSettings(previewSettingsRef.current);
+            drawBars(
+                previewCanvasRef.current,
+                createSpectrumPreviewFrame(previewSettings, currentTime),
+                previewSettings,
+                themeTokensRef.current
+            );
+            animationFrame = window.requestAnimationFrame(animate);
+        }
+
+        animationFrame = window.requestAnimationFrame(animate);
+        return () => {
+            if (animationFrame) window.cancelAnimationFrame(animationFrame);
+        };
     }, [dialogOpen]);
 
     useEffect(() => {
@@ -331,7 +384,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     }
 
     function openSettings() {
-        setDraft({ ...settings });
+        setDraft(normalizeSpectrumSettings(settings));
         setMenu(null);
         setDialogOpen(true);
     }
@@ -341,7 +394,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     }, [settingsRequest]);
 
     function updateDraft(field, value) {
-        setDraft((current) => ({ ...current, [field]: value }));
+        setDraft((current) => ({ ...normalizeSpectrumSettings(current), [field]: value }));
     }
 
     function saveSettings() {
@@ -407,6 +460,21 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                             ×
                         </button>
                     </header>
+
+                    <section className="spectrum-preview-panel" aria-label="Vista previa del Spectrum">
+                        <div className="spectrum-preview-heading">
+                            <strong>Previsualización</strong>
+                            <span>Señal simulada · no depende de la reproducción</span>
+                        </div>
+                        <div className="spectrum-preview-canvas-wrap">
+                            <canvas
+                                ref={previewCanvasRef}
+                                className="spectrum-preview-canvas"
+                                role="img"
+                                aria-label="Previsualización animada del espectro"
+                            />
+                        </div>
+                    </section>
 
                     <div className="spectrum-dialog-status" role="status" title={status}>
                         <span>Estado del visualizador</span>
@@ -527,6 +595,17 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                                     Sincronizar colores con el tema global de CrayonShell
                                     <small>Usa los cuatro tokens Spectrum del tema activo. Desactívalo para conservar los colores independientes de Spectrum.</small>
                                 </span>
+                            </label>
+                            <label className="spectrum-field spectrum-range-field">
+                                <span>
+                                    Opacidad del fondo
+                                    <output>{Math.round(normalizedDraft.backgroundOpacity * 100)}%</output>
+                                </span>
+                                <input
+                                    type="range" min="0" max="100" step="1"
+                                    value={Math.round(normalizedDraft.backgroundOpacity * 100)}
+                                    onChange={(event) => updateDraft('backgroundOpacity', Number(event.target.value) / 100)}
+                                />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Fondo del visualizador</span>

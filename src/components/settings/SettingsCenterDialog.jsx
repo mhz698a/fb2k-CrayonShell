@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
+import {
+    backgroundImageService,
+    DEFAULT_BACKGROUND_PRESENTATION,
+    normalizeBackgroundPresentation
+} from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
+import { toBackgroundLibraryImageReference } from '../../features/theme/themePresets.js';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
+import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
+import '../../styles/background-presentation-settings.css';
 
 const SECTIONS = Object.freeze([
-    { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'settings', label: 'Configuración', icon: 'sliders' },
+    { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'diagnostics', label: 'Diagnósticos', icon: 'stethoscope' },
     { id: 'backup', label: 'Respaldo', icon: 'archive' }
 ]);
@@ -63,6 +71,19 @@ function FaIcon({ name }) {
     return <i className={'fa fa-' + name} aria-hidden="true" />;
 }
 
+async function getThemeBackgroundImportWarning(theme) {
+    if (!theme?.backgroundImage) return '';
+    try {
+        const reference = toBackgroundLibraryImageReference(theme.backgroundImage);
+        await backgroundImageService.loadImageDataUrl(reference);
+        return '';
+    } catch (error) {
+        return ' La referencia de fondo se conservó, pero la imagen no está disponible o no se pudo validar en '
+            + '%profile%\\CrayonShell\\backgrounds (' + (error?.message || 'error desconocido') + '). '
+            + 'Copia el archivo correspondiente a esa carpeta para recuperar el fondo.';
+    }
+}
+
 function formatDiagnosticValue(value) {
     if (value === null || value === undefined || value === '') return '—';
     if (typeof value === 'boolean') return value ? 'Sí' : 'No';
@@ -92,6 +113,10 @@ export default function SettingsCenterDialog({
     onOpenWaveformCacheSettings,
     onOpenDspAutoPresetManager,
     onOpenThemeAutoPresetManager,
+    onOpenBackgroundAutoPresetManager,
+    backgroundPresentation: backgroundPresentationInput = DEFAULT_BACKGROUND_PRESENTATION,
+    onBackgroundPresentationChange,
+    openBackgroundLibraryRequest = 0,
     onOpenSettingsBackup,
     onOpenYearbook,
     onOpenLibrary,
@@ -100,7 +125,10 @@ export default function SettingsCenterDialog({
     menuPresentationMode = 'traditional',
     onMenuPresentationModeChange
 }) {
+    // Normalize legacy or hot-reload-preserved state before rendering numeric controls.
+    const backgroundPresentation = normalizeBackgroundPresentation(backgroundPresentationInput);
     const dialogRef = useRef(null);
+    const backgroundLibraryRequestRef = useRef(0);
     const [section, setSection] = useState(initialSection);
     const [settingsSnapshot, setSettingsSnapshot] = useState(() => settingsService.getSnapshot());
     const [diagnosticsSnapshot, setDiagnosticsSnapshot] = useState(null);
@@ -113,6 +141,8 @@ export default function SettingsCenterDialog({
     const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
+    const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
+    const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -150,8 +180,19 @@ export default function SettingsCenterDialog({
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => {
+        if (!open || openBackgroundLibraryRequest <= backgroundLibraryRequestRef.current) return;
+        backgroundLibraryRequestRef.current = openBackgroundLibraryRequest;
+        setBackgroundLibraryOpen(true);
+    }, [open, openBackgroundLibraryRequest]);
+
+    useEffect(() => {
         if (open && section === 'appearance') {
-            void themeService.refreshSavedThemes().then(setThemeSnapshot);
+            void themeService.refreshSavedThemes()
+                .then(() => themeService.migrateLegacyThemeImages())
+                .then(() => setThemeSnapshot(themeService.getSnapshot()))
+                .catch((error) => {
+                    setThemeMessage(error?.message || 'No se pudieron actualizar los temas y sus fondos.');
+                });
         }
     }, [open, section]);
 
@@ -164,6 +205,31 @@ export default function SettingsCenterDialog({
     function navigateTo(callback) {
         onClose?.();
         callback?.();
+    }
+
+    function updateBackgroundPresentation(patch) {
+        const current = backgroundPresentation || DEFAULT_BACKGROUND_PRESENTATION;
+        const next = {
+            ...current,
+            ...patch,
+            position: {
+                ...(current.position || DEFAULT_BACKGROUND_PRESENTATION.position),
+                ...(patch.position || {})
+            }
+        };
+        setBackgroundPresentationError('');
+        try {
+            const result = onBackgroundPresentationChange?.(next);
+            if (result && typeof result.then === 'function') {
+                result.catch((error) => setBackgroundPresentationError(
+                    error?.message || 'No se pudieron guardar las preferencias de fondo.'
+                ));
+            }
+        } catch (error) {
+            setBackgroundPresentationError(
+                error?.message || 'No se pudieron guardar las preferencias de fondo.'
+            );
+        }
     }
 
     function handleModuleAction(providerId) {
@@ -264,10 +330,17 @@ export default function SettingsCenterDialog({
             } else if (action.action === 'delete') {
                 await themeService.deleteTheme(action.theme.id);
                 message = 'Tema eliminado: ' + action.theme.name;
+                try {
+                    await backgroundImageService.removeThemeImage(action.theme.id);
+                } catch (cleanupError) {
+                    message += '. No se pudo limpiar su referencia de fondo: '
+                        + (cleanupError?.message || 'error desconocido');
+                }
             } else if (action.action === 'import') {
                 const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
-                message = 'Tema importado y activado: ' + imported.name;
+                message = 'Tema importado y activado: ' + imported.name
+                    + await getThemeBackgroundImportWarning(imported);
             }
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage(message);
@@ -348,7 +421,9 @@ export default function SettingsCenterDialog({
             anchor.click();
             anchor.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setThemeMessage('Tema exportado: ' + filename);
+            setThemeMessage('Tema exportado: ' + filename + (theme.backgroundImage
+                ? '. La imagen se administra por separado; copia también su archivo desde %profile%\\CrayonShell\\backgrounds.'
+                : ''));
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
@@ -391,7 +466,8 @@ export default function SettingsCenterDialog({
             }
             await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
             setThemeSnapshot(themeService.getSnapshot());
-            setThemeMessage('Tema importado y activado: ' + imported.name);
+            setThemeMessage('Tema importado y activado: ' + imported.name
+                + await getThemeBackgroundImportWarning(imported));
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo importar el tema.');
         } finally {
@@ -482,6 +558,122 @@ export default function SettingsCenterDialog({
                                         </small>
                                     </span>
                                 </label>
+
+                                <section className="background-presentation-settings" aria-labelledby="BackgroundPresentationHeading">
+                                    <div className="background-presentation-settings-heading">
+                                        <div>
+                                            <strong id="BackgroundPresentationHeading">Fondos visuales</strong>
+                                            <span>Preferencias globales guardadas en el respaldo de configuración.</span>
+                                        </div>
+                                    </div>
+                                    <label className="background-presentation-toggle">
+                                        <input
+                                            type="checkbox"
+                                            checked={backgroundPresentation.enabled !== false}
+                                            onChange={(event) => updateBackgroundPresentation({ enabled: event.currentTarget.checked })}
+                                        />
+                                        <span>
+                                            <strong>Mostrar imagen de fondo</strong>
+                                            <small>Desactiva la presentación sin eliminar imágenes, reglas ni asignaciones.</small>
+                                        </span>
+                                    </label>
+                                    <label className="background-presentation-toggle">
+                                        <input
+                                            type="checkbox"
+                                            checked={backgroundPresentation.applyToActivityPanels === true}
+                                            disabled={backgroundPresentation.enabled === false}
+                                            onChange={(event) => updateBackgroundPresentation({
+                                                applyToActivityPanels: event.currentTarget.checked
+                                            })}
+                                        />
+                                        <span>
+                                            <strong>Aplicar imagen a ActivityBar y sus paneles</strong>
+                                            <small>Permite ver la imagen de fondo a través de la barra y los paneles laterales. Desactivado conserva el aspecto sólido anterior.</small>
+                                        </span>
+                                    </label>
+                                    <div className="background-presentation-grid">
+                                        <label className="background-presentation-field">
+                                            <span>Ajuste de imagen</span>
+                                            <select
+                                                value={backgroundPresentation.fit}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ fit: event.currentTarget.value })}
+                                            >
+                                                <option value="cover">Cubrir el área (Cover)</option>
+                                                <option value="contain">Contener imagen (Contain)</option>
+                                            </select>
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Opacidad <strong>{Math.round(backgroundPresentation.opacity * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={Math.round(backgroundPresentation.opacity * 100)}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ opacity: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Zoom de imagen <strong>{Math.round(backgroundPresentation.zoom * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="100" max="300" step="5"
+                                                value={Math.round(backgroundPresentation.zoom * 100)}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ zoom: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Opacidad de paneles ActivityBar <strong>{Math.round(backgroundPresentation.activityPanelOpacity * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={Math.round(backgroundPresentation.activityPanelOpacity * 100)}
+                                                disabled={backgroundPresentation.enabled === false || backgroundPresentation.applyToActivityPanels !== true}
+                                                onChange={(event) => updateBackgroundPresentation({ activityPanelOpacity: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Desenfoque <strong>{backgroundPresentation.blur} px</strong></span>
+                                            <input
+                                                type="range" min="0" max="12" step="0.5"
+                                                value={backgroundPresentation.blur}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ blur: Number(event.currentTarget.value) })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Superposición oscura <strong>{Math.round(backgroundPresentation.overlayOpacity * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="65" step="1"
+                                                value={Math.round(backgroundPresentation.overlayOpacity * 100)}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ overlayOpacity: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Posición horizontal <strong>{backgroundPresentation.position.x}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={backgroundPresentation.position.x}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ position: { x: Number(event.currentTarget.value) } })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Posición vertical <strong>{backgroundPresentation.position.y}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={backgroundPresentation.position.y}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ position: { y: Number(event.currentTarget.value) } })}
+                                            />
+                                        </label>
+                                    </div>
+                                    {backgroundPresentationError && (
+                                        <p className="settings-center-inline-error" role="alert">{backgroundPresentationError}</p>
+                                    )}
+                                    <p className="background-presentation-order">
+                                        Resolución automática: canción → subcarpeta en reproducción → imagen del tema activo → fondo predeterminado.
+                                    </p>
+                                </section>
 
                                 <div className="settings-center-theme-grid">
                                     {themeSnapshot.themes.map((theme) => (
@@ -586,9 +778,39 @@ export default function SettingsCenterDialog({
                                     </div>
                                 </div>
 
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Background Auto-Presets</strong>
+                                        <span>Asigna fondos por canción y subcarpeta. La imagen del tema activo y la predeterminada funcionan como fallback.</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" onClick={() => navigateTo(onOpenBackgroundAutoPresetManager)}>
+                                            <FaIcon name="image"/> Administrar fondos automáticos
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Biblioteca de imágenes de fondo</strong>
+                                        <span>Administra imágenes compartidas para temas y reglas de Background Auto-Presets.</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy}
+                                            onClick={() => setBackgroundLibraryOpen(true)}>
+                                            <FaIcon name="picture-o"/> Administrar imágenes
+                                        </button>
+                                    </div>
+                                </div>
+
                                 {themeSnapshot.lastError && (
                                     <p className="settings-center-inline-error" role="status">
                                         {themeSnapshot.lastError}
+                                    </p>
+                                )}
+                                {themeSnapshot.backgroundMigrationWarnings?.length > 0 && (
+                                    <p className="settings-center-theme-message" role="status">
+                                        {themeSnapshot.backgroundMigrationWarnings.join(' ')}
                                     </p>
                                 )}
                                 {themeMessage && (
@@ -807,6 +1029,12 @@ export default function SettingsCenterDialog({
             onConfirm={handleConfirmThemeAction}
         />
         </dialog>
+        <BackgroundLibraryDialog
+            open={backgroundLibraryOpen}
+            themes={themeSnapshot.themes}
+            activeThemeId={themeSnapshot.activeThemeId}
+            onClose={() => setBackgroundLibraryOpen(false)}
+        />
 
 
         </>

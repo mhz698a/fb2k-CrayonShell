@@ -6,6 +6,7 @@ import {
     normalizeSpectrumSettings,
     readSpectrumSettings,
     resolveSpectrumAppearance,
+    resolveSpectrumCanvasSettings,
     writeSpectrumSettings
 } from './spectrumSettings.js';
 
@@ -27,6 +28,60 @@ test('Spectrum sincroniza con el tema global por defecto y conserva el modo manu
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: false }).syncThemeColors, false);
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: 'true' }).syncThemeColors, false);
     assert.equal(normalizeSpectrumSettings({ syncThemeColors: true }).syncThemeColors, true);
+});
+
+test('completa ajustes previos que todavía no contienen backgroundOpacity', () => {
+    const legacySnapshot = { ...DEFAULT_SPECTRUM_SETTINGS };
+    delete legacySnapshot.backgroundOpacity;
+
+    const normalized = normalizeSpectrumSettings(legacySnapshot);
+    assert.equal(normalized.backgroundOpacity, 1);
+    assert.equal(Number.isFinite(normalized.backgroundOpacity), true);
+});
+
+test('normaliza la opacidad independiente del fondo Spectrum entre 0 y 100 por ciento', () => {
+    assert.equal(DEFAULT_SPECTRUM_SETTINGS.backgroundOpacity, 1);
+    assert.equal(normalizeSpectrumSettings({}).backgroundOpacity, 1);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 0.35 }).backgroundOpacity, 0.35);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 0 }).backgroundOpacity, 0);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: -1 }).backgroundOpacity, 0);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 2 }).backgroundOpacity, 1);
+    assert.equal(normalizeSpectrumSettings({ backgroundOpacity: 'invalid' }).backgroundOpacity, 1);
+});
+
+test('el Spectrum principal refleja la presentación borrador sin modificar el análisis de audio activo', () => {
+    const current = normalizeSpectrumSettings({
+        ...DEFAULT_SPECTRUM_SETTINGS,
+        output: 'bins',
+        channels: 'stereo',
+        fftSize: 8192,
+        backgroundOpacity: 1,
+        backgroundColor: '#101418'
+    });
+    const draft = normalizeSpectrumSettings({
+        ...current,
+        output: 'bands',
+        bands: 48,
+        backgroundOpacity: 0.25,
+        backgroundColor: '#334455',
+        barColorStart: '#112233',
+        barColorMid: '#445566',
+        barColorEnd: '#778899'
+    });
+
+    const displayed = resolveSpectrumCanvasSettings(current, draft, true);
+    assert.equal(displayed.output, 'bins');
+    assert.equal(displayed.channels, 'stereo');
+    assert.equal(displayed.fftSize, 8192);
+    assert.equal(displayed.backgroundOpacity, 0.25);
+    assert.equal(displayed.backgroundColor, '#334455');
+    assert.equal(displayed.barColorStart, '#112233');
+    assert.equal(displayed.barColorMid, '#445566');
+    assert.equal(displayed.barColorEnd, '#778899');
+
+    const restored = resolveSpectrumCanvasSettings(current, draft, false);
+    assert.equal(restored.backgroundOpacity, 1);
+    assert.equal(restored.backgroundColor, '#101418');
 });
 
 test('resuelve la paleta del tema activo cuando la sincronización está activada', () => {
@@ -102,12 +157,15 @@ test('persiste y restaura la preferencia de sincronización de colores', () => {
     const storage = createStorage();
     const saved = writeSpectrumSettings({
         ...DEFAULT_SPECTRUM_SETTINGS,
-        syncThemeColors: true
+        syncThemeColors: true,
+        backgroundOpacity: 0.37
     }, storage);
 
     assert.equal(saved.syncThemeColors, true);
+    assert.equal(saved.backgroundOpacity, 0.37);
     assert.ok(storage.getItem(SPECTRUM_SETTINGS_STORAGE_KEY));
     assert.equal(readSpectrumSettings(storage).syncThemeColors, true);
+    assert.equal(readSpectrumSettings(storage).backgroundOpacity, 0.37);
 });
 
 

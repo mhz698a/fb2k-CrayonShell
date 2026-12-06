@@ -91,7 +91,7 @@ export default function Sidebar({
     return (
         <aside
             ref={sidebarRef}
-            className="sidebar"
+            className={'sidebar' + (activeView === 'library' ? ' sidebar-has-spectrum' : '')}
             id="LeftSidebar"
             aria-label="Panel lateral"
             aria-hidden={!visible}

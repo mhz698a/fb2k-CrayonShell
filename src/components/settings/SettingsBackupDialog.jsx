@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
+import '../../styles/settings-backup-dialog.css';
 
 const IMPORTABLE_STATUSES = new Set(['ready', 'migrated']);
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -30,8 +31,8 @@ function buildBackupFileName() {
     return 'crayonshell-settings-' + timestamp + '.json';
 }
 
-function FaIcon({ name }) {
-    return <i className={'fa fa-' + name} aria-hidden="true" />;
+function FaIcon({ name, className = '', style }) {
+    return <i className={['fa', 'fa-' + name, className].filter(Boolean).join(' ')} style={style} aria-hidden="true" />;
 }
 
 export default function SettingsBackupDialog({ open, onClose }) {
@@ -65,10 +66,6 @@ export default function SettingsBackupDialog({ open, onClose }) {
         }
     }, [open]);
 
-    const importableRows = useMemo(
-        () => (plan?.providers || []).filter((row) => IMPORTABLE_STATUSES.has(row.status)),
-        [plan]
-    );
     const selectedCount = selectedProviderIds.length;
 
     function handleExport() {
@@ -201,62 +198,84 @@ export default function SettingsBackupDialog({ open, onClose }) {
                 </header>
 
                 <div className="settings-backup-content">
-                    <section className="settings-backup-intro">
-                        <div>
-                            <FaIcon name="download"/>
-                            <div>
-                                <strong>Exportar configuración actual</strong>
-                                <span>Genera un archivo JSON con los ajustes persistentes registrados. No incluye archivos de caché, logs ni estado temporal.</span>
+                    <div className="settings-backup-actions">
+                        <section className="settings-backup-intro settings-backup-export">
+                            <div className="settings-backup-card-heading">
+                                <FaIcon name="download"/>
+                                <div>
+                                    <strong>Exportar configuración</strong>
+                                    <span>Crea una copia JSON de los ajustes persistentes registrados. No incluye cachés, logs ni estados temporales.</span>
+                                </div>
                             </div>
-                        </div>
-                        <button type="button" onClick={handleExport} disabled={busy}>
-                            <FaIcon name="file-export"/> Exportar JSON
-                        </button>
-                    </section>
-
-                    <section className="settings-backup-import">
-                        <div className="activitybar-manager-section-heading">
-                            <strong>Importar un respaldo</strong>
-                            <span>Límite: 5 MB · Formato JSON</span>
-                        </div>
-                        <div className="settings-backup-file-row">
                             <button
+                                className="settings-backup-action-button settings-backup-export-button"
                                 type="button"
-                                onClick={() => fileInputRef.current?.click()}
+                                onClick={handleExport}
                                 disabled={busy}
                             >
-                                <FaIcon name="folder-open"/> Seleccionar archivo
+                                <span>Exportar JSON</span>
                             </button>
-                            <span title={fileName}>{fileName || 'Ningún archivo seleccionado'}</span>
-                            <input
-                                ref={fileInputRef}
-                                className="activitybar-manager-file-input"
-                                type="file"
-                                accept=".json,application/json"
-                                onChange={handleFileChange}
-                            />
-                        </div>
-                        <p className="activitybar-manager-note">
-                            La validación y la vista previa no modifican los ajustes actuales. Solo se escribirá información al ejecutar la restauración.
-                        </p>
-                    </section>
+                        </section>
+
+                        <section className="settings-backup-intro settings-backup-import-card">
+                            <div className="settings-backup-card-heading">
+                                <FaIcon name="upload"/>
+                                <div>
+                                    <strong>Importar configuración</strong>
+                                    <span>Selecciona un respaldo JSON para validar su contenido antes de aplicar cualquier cambio.</span>
+                                </div>
+                            </div>
+                            <div className="settings-backup-file-row">
+                                <button
+                                    className="settings-backup-action-button"
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    disabled={busy}
+                                >
+                                    Seleccionar JSON
+                                </button>
+                                <span title={fileName}>{fileName || 'Ningún archivo seleccionado'}</span>
+                                <input
+                                    ref={fileInputRef}
+                                    className="activitybar-manager-file-input"
+                                    type="file"
+                                    accept=".json,application/json"
+                                    onChange={handleFileChange}
+                                />
+                            </div>
+                            <p className="settings-backup-import-note">Límite de archivo: 5 MB. La validación no modifica la configuración actual.</p>
+                        </section>
+                    </div>
 
                     {plan && (
                         <section className="settings-backup-preview" aria-label="Vista previa del respaldo">
-                            <div className="activitybar-manager-section-heading">
-                                <strong>Vista previa</strong>
-                                <span>{plan.application?.name || 'Aplicación desconocida'} {plan.application?.version || ''}</span>
+                            <div className="settings-backup-preview-heading">
+                                <div>
+                                    <strong>Vista previa de restauración</strong>
+                                    <span>
+                                        {plan.application?.name || 'Aplicación desconocida'}
+                                        {plan.application?.version ? ' · versión ' + plan.application.version : ''}
+                                    </span>
+                                </div>
+                                <div className="settings-backup-file-meta">
+                                    <span title={fileName}>
+                                        <FaIcon name="file-text"/> {fileName || 'Respaldo JSON'}
+                                    </span>
+                                    <small>Exportado: {formatExportDate(plan.exportedAt)}</small>
+                                </div>
                             </div>
+
                             <div className="settings-backup-summary">
                                 <div><strong>{summary.importable}</strong><span>Disponibles</span></div>
                                 <div><strong>{summary.migrations}</strong><span>Con migración</span></div>
                                 <div><strong>{summary.invalid + summary.newerVersions + summary.migrationRequired}</strong><span>No importables</span></div>
                                 <div><strong>{summary.warnings}</strong><span>Advertencias</span></div>
                             </div>
-                            <p className="settings-backup-exported">
-                                Exportado: {formatExportDate(plan.exportedAt)}
-                            </p>
 
+                            <div className="settings-backup-selection-heading">
+                                <strong>Proveedores de configuración</strong>
+                                <span>{selectedCount} seleccionados</span>
+                            </div>
                             <div className="settings-backup-provider-list">
                                 {plan.providers.map((row) => {
                                     const importable = IMPORTABLE_STATUSES.has(row.status);
@@ -311,7 +330,7 @@ export default function SettingsBackupDialog({ open, onClose }) {
                                 </label>
                             )}
                             <p className="activitybar-manager-note">
-                                {selectedCount} proveedor(es) seleccionado(s). Los proveedores ausentes o incompatibles se omitirán y no modificarán la configuración local.
+                                Los proveedores ausentes o incompatibles se omitirán y no modificarán la configuración local.
                             </p>
                         </section>
                     )}
