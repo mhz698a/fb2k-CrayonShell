@@ -224,3 +224,27 @@ test('image service verifies a rule reference exists in the shared image library
         { code: 'BACKGROUND_IMAGE_NOT_FOUND' }
     );
 });
+
+
+test('theme JSON references supplied by ThemeService prevent deleting a shared image', async () => {
+    const mock = createMockSdk();
+    const service = createBackgroundImageService({
+        getSdk: () => mock.sdk,
+        getImageDimensions: DIMENSIONS
+    });
+    const imported = await service.pickAndImport();
+    const reference = imported.imported[0].reference;
+
+    service.setThemeReferenceProvider(() => [{
+        reference,
+        owner: 'theme',
+        ownerId: 'custom-night',
+        label: 'Tema custom-night'
+    }]);
+
+    await assert.rejects(service.deleteImage(reference), {
+        code: 'BACKGROUND_IMAGE_IN_USE'
+    });
+    assert.equal(mock.deletes.length, 0);
+    assert.match(service.getReferences(reference)[0].label, /custom-night/);
+});
