@@ -30,8 +30,8 @@ function buildBackupFileName() {
     return 'crayonshell-settings-' + timestamp + '.json';
 }
 
-function FaIcon({ name, className = '' }) {
-    return <i className={['fa', 'fa-' + name, className].filter(Boolean).join(' ')} aria-hidden="true" />;
+function FaIcon({ name, className = '', style }) {
+    return <i className={['fa', 'fa-' + name, className].filter(Boolean).join(' ')} style={style} aria-hidden="true" />;
 }
 
 export default function SettingsBackupDialog({ open, onClose }) {
@@ -215,7 +215,8 @@ export default function SettingsBackupDialog({ open, onClose }) {
                             onClick={handleExport}
                             disabled={busy}
                         >
-                            <FaIcon name="file-export"/> Exportar JSON
+                            <FaIcon name="file-export" style={{ color: 'var(--cs-text-primary)' }}/>
+                            <span style={{ color: 'var(--cs-text-primary)' }}>Exportar JSON</span>
                         </button>
                     </section>
 
