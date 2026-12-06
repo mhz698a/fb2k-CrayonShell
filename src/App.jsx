@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import BackgroundLayer from './components/BackgroundLayer.jsx';
-import { backgroundAutoPresetController, startBackgroundAutoPresetController, registerBackgroundPresentationSettingsProvider } from './features/backgrounds/index.js';
+import {
+    backgroundAutoPresetController,
+    startBackgroundAutoPresetController,
+    registerBackgroundPresentationSettingsProvider,
+    normalizeBackgroundPresentation
+} from './features/backgrounds/index.js';
 import ActivityBar from './components/activitybar/ActivityBar.jsx';
 import ActivityBarManagerDialog from './components/activitybar/ActivityBarManagerDialog.jsx';
 import ExternalToolsDialog from './components/activitybar/ExternalToolsDialog.jsx';
@@ -118,7 +123,7 @@ function AppContent() {
     const [spotlightOpen, setSpotlightOpen] = useState(false);
     const [backgroundImageSrc, setBackgroundImageSrc] = useState('');
     const [backgroundPresentation, setBackgroundPresentation] = useState(
-        () => settingsService.getSettings('background.presentation')
+        () => normalizeBackgroundPresentation(settingsService.getSettings('background.presentation'))
     );
     const spotlightNavigationGenerationRef = useRef(0);
     const refacetsNavigationRef = useRef(null);
@@ -261,7 +266,9 @@ function AppContent() {
 
     const updateBackgroundPresentation = useCallback((value) => {
         const updated = settingsService.applySettings('background.presentation', value);
-        setBackgroundPresentation(settingsService.getSettings('background.presentation'));
+        setBackgroundPresentation(normalizeBackgroundPresentation(
+            settingsService.getSettings('background.presentation')
+        ));
         return updated;
     }, []);
 
@@ -317,7 +324,9 @@ function AppContent() {
 
     useEffect(() => settingsService.subscribe(() => {
         try {
-            setBackgroundPresentation(settingsService.getSettings('background.presentation'));
+            setBackgroundPresentation(normalizeBackgroundPresentation(
+            settingsService.getSettings('background.presentation')
+        ));
         } catch (error) {
             console.error('[Settings] No se pudieron actualizar las preferencias de fondo.', error);
         }
