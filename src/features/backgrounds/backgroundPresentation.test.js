@@ -12,6 +12,8 @@ test('background presentation uses readable defaults', () => {
         fit: 'cover',
         position: { x: 50, y: 50 },
         opacity: 1,
+        zoom: 1,
+        activityPanelOpacity: 1,
         blur: 0,
         overlayOpacity: 0
     });
@@ -25,6 +27,8 @@ test('background presentation accepts contain and custom positioning', () => {
         fit: 'contain',
         position: { x: 24, y: 78 },
         opacity: 0.8,
+        zoom: 1.75,
+        activityPanelOpacity: 0.56,
         blur: 4,
         overlayOpacity: 0.2
     }), {
@@ -32,6 +36,8 @@ test('background presentation accepts contain and custom positioning', () => {
         fit: 'contain',
         position: { x: 24, y: 78 },
         opacity: 0.8,
+        zoom: 1.75,
+        activityPanelOpacity: 0.56,
         blur: 4,
         overlayOpacity: 0.2
     });
@@ -45,6 +51,8 @@ test('presentation values are clamped to supported limits', () => {
     assert.deepEqual(normalizeBackgroundPresentation({
         position: { x: -10, y: 120 },
         opacity: 4,
+        zoom: 8,
+        activityPanelOpacity: -1,
         blur: 80,
         overlayOpacity: 1
     }), {
@@ -52,6 +60,8 @@ test('presentation values are clamped to supported limits', () => {
         fit: 'cover',
         position: { x: 0, y: 100 },
         opacity: 1,
+        zoom: 3,
+        activityPanelOpacity: 0,
         blur: 12,
         overlayOpacity: 0.65
     });
@@ -61,6 +71,8 @@ test('non-numeric presentation values use safe defaults', () => {
     assert.deepEqual(normalizeBackgroundPresentation({
         position: { x: 'center', y: null },
         opacity: 'opaque',
+        zoom: 'far',
+        activityPanelOpacity: Number.NaN,
         blur: Number.NaN,
         overlayOpacity: {}
     }), {
@@ -68,6 +80,8 @@ test('non-numeric presentation values use safe defaults', () => {
         fit: 'cover',
         position: { x: 50, y: 50 },
         opacity: 1,
+        zoom: 1,
+        activityPanelOpacity: 1,
         blur: 0,
         overlayOpacity: 0
     });
