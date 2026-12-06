@@ -9,6 +9,9 @@ import {
     THEME_TOKEN_DEFINITIONS,
     THEME_TOKEN_KEYS,
     normalizeThemeDefinition,
+    normalizeThemeBackgroundImageReference,
+    toBackgroundLibraryImageReference,
+    toThemeBackgroundImageReference,
     serializeThemeDefinition
 } from './themePresets.js';
 import {
@@ -119,7 +122,7 @@ test('valida las definiciones y serializa el formato de archivo de tema', () => 
     const parsed = JSON.parse(serializeThemeDefinition(theme));
 
     assert.equal(parsed.format, THEME_FILE_FORMAT);
-    assert.equal(parsed.formatVersion, 2);
+    assert.equal(parsed.formatVersion, 3);
     assert.equal(parsed.id, 'midnight-blue');
     assert.equal(parsed.tokens.accent, '#287bd1');
     assert.throws(() => normalizeThemeDefinition({
@@ -134,6 +137,80 @@ test('valida las definiciones y serializa el formato de archivo de tema', () => 
         ...makeCustomTheme(),
         tokens: { ...makeCustomTheme().tokens, unexpected: '#ffffff' }
     }), /tokens desconocidos/);
+});
+
+test('v3 accepts only a relative shared-background reference and serializes it as JSON metadata', () => {
+    const asset = 'backgrounds/bg_0123456789abcdef0123456789abcdef.webp';
+    const theme = normalizeThemeDefinition({
+        ...makeCustomTheme(),
+        format: THEME_FILE_FORMAT,
+        formatVersion: 3,
+        backgroundImage: '../' + asset
+    });
+    const parsed = JSON.parse(serializeThemeDefinition(theme));
+
+    assert.equal(theme.backgroundImage, '../' + asset);
+    assert.equal(parsed.backgroundImage, '../' + asset);
+    assert.equal(parsed.formatVersion, 3);
+    assert.equal(toThemeBackgroundImageReference(asset), '../' + asset);
+    assert.equal(toBackgroundLibraryImageReference('../' + asset), asset);
+    assert.equal(normalizeThemeBackgroundImageReference(''), '');
+    assert.throws(() => normalizeThemeBackgroundImageReference('C:\\Images\\cover.webp'));
+    assert.throws(() => normalizeThemeBackgroundImageReference('../../outside.webp'));
+    assert.throws(() => normalizeThemeBackgroundImageReference('../themes/other.json'));
+});
+
+test('imports v1 and v2 themes without background fields and upgrades them to v3', () => {
+    for (const version of [1, 2]) {
+        const theme = normalizeThemeDefinition({
+            ...makeCustomTheme('legacy-' + version),
+            format: THEME_FILE_FORMAT,
+            formatVersion: version
+        });
+        const serialized = JSON.parse(serializeThemeDefinition(theme));
+        assert.equal(theme.backgroundImage, '');
+        assert.equal(serialized.formatVersion, 3);
+        assert.equal(serialized.backgroundImage, '');
+    }
+});
+
+test('migrates the temporary themeImages mapping into the v3 theme JSON before removing it', async () => {
+    const asset = 'backgrounds/bg_0123456789abcdef0123456789abcdef.webp';
+    const theme = makeCustomTheme('legacy-background');
+    const sdk = createSdk({
+        [THEME_DIRECTORY + String.fromCharCode(92) + theme.id + '.json']:
+            JSON.stringify({ format: THEME_FILE_FORMAT, formatVersion: 2, ...theme })
+    });
+    const backgroundSettings = { themeImages: { [theme.id]: asset } };
+    const imageService = {
+        setThemeReferenceProvider(provider) { this.getThemeReferences = provider; },
+        async initialize() { return { settings: backgroundSettings }; },
+        async removeThemeImage(themeId) { delete backgroundSettings.themeImages[themeId]; },
+        async loadImageDataUrl() {
+            const error = new Error('La imagen no existe en la biblioteca.');
+            error.code = 'BACKGROUND_IMAGE_NOT_FOUND';
+            throw error;
+        }
+    };
+    const service = createThemeService({
+        getSdk: () => sdk,
+        imageService,
+        root: createRoot(),
+        storage: createStorage()
+    });
+
+    const snapshot = await service.initialize();
+    const saved = JSON.parse(sdk.documents.get(
+        THEME_DIRECTORY + String.fromCharCode(92) + theme.id + '.json'
+    ));
+
+    assert.equal(saved.formatVersion, 3);
+    assert.equal(saved.backgroundImage, '../' + asset);
+    assert.equal(backgroundSettings.themeImages[theme.id], undefined);
+    assert.equal(service.getTheme(theme.id).backgroundImage, '../' + asset);
+    assert.equal(snapshot.backgroundMigrationWarnings.length, 1);
+    assert.match(snapshot.backgroundMigrationWarnings[0], /no está disponible/i);
+    assert.equal(imageService.getThemeReferences()[0].reference, asset);
 });
 
 
@@ -162,7 +239,7 @@ test('migra definiciones JSON v1 y completa los tokens tipados con valores prede
     assert.equal(migrated.tokens.spectrumBarColorMid, legacyTokens.accent);
     assert.equal(migrated.tokens.spectrumBarColorEnd, legacyTokens.accentHover);
     const serialized = JSON.parse(serializeThemeDefinition(migrated));
-    assert.equal(serialized.formatVersion, 2);
+    assert.equal(serialized.formatVersion, 3);
     assert.equal(Object.keys(serialized.tokens).length, THEME_TOKEN_KEYS.length);
 
     const legacyWhiteTokens = Object.fromEntries(LEGACY_THEME_COLOR_TOKEN_KEYS.map((key) => [
