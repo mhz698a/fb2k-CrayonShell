@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { RgbaColorPicker } from 'react-colorful';
 import { THEME_COLOR_TOKEN_KEYS, THEME_TOKEN_DEFINITIONS } from '../../features/theme/index.js';
 import { filterThemeTokenDefinitions } from '../../features/theme/themeTokenSearch.js';
+import { createThemeTokenEditorDraft } from '../../features/theme/themeEditorDraft.js';
 
 const CATEGORY_LABELS = Object.freeze({
     colors: 'Colores',
@@ -154,16 +155,12 @@ export default function ThemeTokenEditorDialog({
             onColorPickerOpenChange?.(false);
             return;
         }
+        const initialDraft = createThemeTokenEditorDraft(theme);
         const colorKeys = new Set(THEME_COLOR_TOKEN_KEYS);
-        const tokens = Object.fromEntries(Object.entries(theme.tokens).map(([key, value]) => (
+        const tokens = Object.fromEntries(Object.entries(initialDraft.tokens).map(([key, value]) => (
             [key, colorKeys.has(key) ? toRgbaText(value) : value]
         )));
-        setDraft({
-            id: theme.id,
-            name: theme.name,
-            description: theme.description || '',
-            tokens
-        });
+        setDraft({ ...initialDraft, tokens });
         setActiveCategory('colors');
         setSearchQuery('');
         setActiveColorToken(null);
