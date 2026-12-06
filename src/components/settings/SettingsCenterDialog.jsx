@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
-import { backgroundImageService, DEFAULT_BACKGROUND_PRESENTATION } from '../../features/backgrounds/index.js';
+import {
+    backgroundImageService,
+    DEFAULT_BACKGROUND_PRESENTATION,
+    normalizeBackgroundPresentation
+} from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
 import { toBackgroundLibraryImageReference } from '../../features/theme/themePresets.js';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
@@ -110,7 +114,7 @@ export default function SettingsCenterDialog({
     onOpenDspAutoPresetManager,
     onOpenThemeAutoPresetManager,
     onOpenBackgroundAutoPresetManager,
-    backgroundPresentation = DEFAULT_BACKGROUND_PRESENTATION,
+    backgroundPresentation: backgroundPresentationInput = DEFAULT_BACKGROUND_PRESENTATION,
     onBackgroundPresentationChange,
     openBackgroundLibraryRequest = 0,
     onOpenSettingsBackup,
@@ -121,6 +125,8 @@ export default function SettingsCenterDialog({
     menuPresentationMode = 'traditional',
     onMenuPresentationModeChange
 }) {
+    // Normalize legacy or hot-reload-preserved state before rendering numeric controls.
+    const backgroundPresentation = normalizeBackgroundPresentation(backgroundPresentationInput);
     const dialogRef = useRef(null);
     const backgroundLibraryRequestRef = useRef(0);
     const [section, setSection] = useState(initialSection);
