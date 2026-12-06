@@ -14,6 +14,7 @@ test('background presentation uses readable defaults', () => {
         opacity: 1,
         zoom: 1,
         activityPanelOpacity: 1,
+        applyToActivityPanels: false,
         blur: 0,
         overlayOpacity: 0
     });
@@ -29,6 +30,7 @@ test('background presentation accepts contain and custom positioning', () => {
         opacity: 0.8,
         zoom: 1.75,
         activityPanelOpacity: 0.56,
+        applyToActivityPanels: true,
         blur: 4,
         overlayOpacity: 0.2
     }), {
@@ -38,6 +40,7 @@ test('background presentation accepts contain and custom positioning', () => {
         opacity: 0.8,
         zoom: 1.75,
         activityPanelOpacity: 0.56,
+        applyToActivityPanels: true,
         blur: 4,
         overlayOpacity: 0.2
     });
@@ -62,6 +65,7 @@ test('presentation values are clamped to supported limits', () => {
         opacity: 1,
         zoom: 3,
         activityPanelOpacity: 0,
+        applyToActivityPanels: false,
         blur: 12,
         overlayOpacity: 0.65
     });
@@ -82,6 +86,7 @@ test('non-numeric presentation values use safe defaults', () => {
         opacity: 1,
         zoom: 1,
         activityPanelOpacity: 1,
+        applyToActivityPanels: false,
         blur: 0,
         overlayOpacity: 0
     });
@@ -111,6 +116,7 @@ test('legacy in-memory presentation state defaults fields added in schema v2', (
 
     assert.equal(legacyPresentation.zoom, 1);
     assert.equal(legacyPresentation.activityPanelOpacity, 1);
+    assert.equal(legacyPresentation.applyToActivityPanels, false);
     assert.equal(Number.isFinite(Math.round(legacyPresentation.zoom * 100)), true);
     assert.equal(Number.isFinite(Math.round(legacyPresentation.activityPanelOpacity * 100)), true);
 });
