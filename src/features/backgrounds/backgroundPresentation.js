@@ -1,4 +1,5 @@
 export const DEFAULT_BACKGROUND_PRESENTATION = Object.freeze({
+    enabled: true,
     fit: 'cover',
     position: Object.freeze({ x: 50, y: 50 }),
     opacity: 1,
@@ -28,6 +29,7 @@ export function normalizeBackgroundPresentation(value = {}) {
     const fit = source.fit === 'contain' ? 'contain' : 'cover';
 
     return Object.freeze({
+        enabled: source.enabled !== false,
         fit,
         position: Object.freeze({
             x: clampNumber(sourcePosition.x, 50, 0, 100),
@@ -44,8 +46,7 @@ export function normalizeBackgroundImageSource(value) {
     const source = value.trim();
     if (!source) return '';
 
-    // B3 will provide validated local image data as a Data URL (or an object
-    // URL owned by the image service). Arbitrary remote URLs are not accepted.
+    // Only locally stored image data and owned object URLs are accepted.
     return /^(?:blob:|data:image\/(?:png|jpeg|webp);base64,)/i.test(source)
         ? source
         : '';
