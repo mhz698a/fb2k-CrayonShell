@@ -577,6 +577,20 @@ export default function SettingsCenterDialog({
                                             <small>Desactiva la presentación sin eliminar imágenes, reglas ni asignaciones.</small>
                                         </span>
                                     </label>
+                                    <label className="background-presentation-toggle">
+                                        <input
+                                            type="checkbox"
+                                            checked={backgroundPresentation.applyToActivityPanels === true}
+                                            disabled={backgroundPresentation.enabled === false}
+                                            onChange={(event) => updateBackgroundPresentation({
+                                                applyToActivityPanels: event.currentTarget.checked
+                                            })}
+                                        />
+                                        <span>
+                                            <strong>Aplicar imagen a ActivityBar y sus paneles</strong>
+                                            <small>Permite ver la imagen de fondo a través de la barra y los paneles laterales. Desactivado conserva el aspecto sólido anterior.</small>
+                                        </span>
+                                    </label>
                                     <div className="background-presentation-grid">
                                         <label className="background-presentation-field">
                                             <span>Ajuste de imagen</span>
@@ -612,7 +626,7 @@ export default function SettingsCenterDialog({
                                             <input
                                                 type="range" min="0" max="100" step="1"
                                                 value={Math.round(backgroundPresentation.activityPanelOpacity * 100)}
-                                                disabled={backgroundPresentation.enabled === false}
+                                                disabled={backgroundPresentation.enabled === false || backgroundPresentation.applyToActivityPanels !== true}
                                                 onChange={(event) => updateBackgroundPresentation({ activityPanelOpacity: Number(event.currentTarget.value) / 100 })}
                                             />
                                         </label>
