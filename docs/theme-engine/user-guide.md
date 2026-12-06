@@ -53,3 +53,10 @@ Los colores de Spectrum se pueden sincronizar con el tema mediante los ajustes p
 ## Caption de la titlebar
 
 En Standalone, cuando hay una pista en reproducción o pausada, el caption puede mostrar año, nombre de archivo, clasificación de carpeta y la etiqueta `[Video]` después de la clasificación cuando el archivo contiene video. Al detener la reproducción, vuelve a mostrar CrayonShell.
+
+
+## Theme JSON v3 background references
+
+Custom themes may include an optional \`backgroundImage\` field. The field is a relative reference to the shared CrayonShell image library, for example \`../backgrounds/bg_<asset-id>.webp\`. Theme export remains a single editable JSON file and does not embed image bytes.
+
+To transfer a theme background to another installation, copy the referenced image file separately into \`%profile%\\CrayonShell\\backgrounds\\\` while preserving its generated asset filename. Import keeps a valid reference when the image is missing and reports that the shared asset must be copied. Older v1/v2 JSON themes remain importable, as do ZIP archives created by older releases; current exports are JSON-only.
