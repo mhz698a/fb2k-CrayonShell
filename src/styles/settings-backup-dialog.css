@@ -531,13 +531,14 @@
 }
 
 .settings-backup-dialog .settings-backup-footer .activitybar-manager-primary {
-    color: var(--cs-text-on-accent);
-    background: var(--cs-accent-strong);
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
     border-color: var(--cs-accent);
 }
 
 .settings-backup-dialog .settings-backup-footer .activitybar-manager-primary:hover:not(:disabled) {
-    background: var(--cs-accent-hover);
+    color: var(--cs-text-on-accent);
+    background: var(--cs-accent-strong);
     border-color: var(--cs-accent-hover);
 }
 
