@@ -122,6 +122,7 @@ export default function SettingsCenterDialog({
     onMenuPresentationModeChange
 }) {
     const dialogRef = useRef(null);
+    const backgroundLibraryRequestRef = useRef(0);
     const [section, setSection] = useState(initialSection);
     const [settingsSnapshot, setSettingsSnapshot] = useState(() => settingsService.getSnapshot());
     const [diagnosticsSnapshot, setDiagnosticsSnapshot] = useState(null);
@@ -173,7 +174,9 @@ export default function SettingsCenterDialog({
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => {
-        if (open && openBackgroundLibraryRequest > 0) setBackgroundLibraryOpen(true);
+        if (!open || openBackgroundLibraryRequest <= backgroundLibraryRequestRef.current) return;
+        backgroundLibraryRequestRef.current = openBackgroundLibraryRequest;
+        setBackgroundLibraryOpen(true);
     }, [open, openBackgroundLibraryRequest]);
 
     useEffect(() => {
