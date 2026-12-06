@@ -1,0 +1,600 @@
+/* Global settings backup and restore dialog.
+   All styles are scoped so shared dialog controls cannot override its UI. */
+.settings-backup-dialog {
+    display: block;
+    box-sizing: border-box;
+    width: min(920px, calc(100vw - 32px));
+    max-width: 920px;
+    max-height: calc(100vh - 32px);
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-lg);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.settings-backup-dialog::backdrop {
+    background: var(--cs-overlay-scrim);
+    backdrop-filter: blur(2px);
+}
+
+.settings-backup-dialog .settings-backup-manager {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: calc(100vh - 34px);
+    min-height: 0;
+    color: var(--cs-text-primary);
+}
+
+.settings-backup-dialog .activitybar-manager-heading {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--cs-spacing-lg);
+    padding: 16px 18px;
+    background: var(--cs-panel-raised);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.settings-backup-dialog .activitybar-manager-heading > div {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--cs-spacing-xs);
+    min-width: 0;
+}
+
+.settings-backup-dialog .activitybar-manager-heading strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-md);
+    font-weight: var(--cs-font-weight-semibold);
+    line-height: var(--cs-line-height-normal);
+}
+
+.settings-backup-dialog .activitybar-manager-heading span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.settings-backup-dialog .activitybar-manager-close {
+    display: inline-grid;
+    flex: 0 0 30px;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: var(--cs-text-secondary);
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xl);
+    line-height: 1;
+}
+
+.settings-backup-dialog .activitybar-manager-close:hover:not(:disabled) {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border-strong);
+}
+
+.settings-backup-dialog .activitybar-manager-close:focus-visible,
+.settings-backup-dialog button:focus-visible {
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
+    outline-offset: 2px;
+}
+
+.settings-backup-dialog .settings-backup-content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--cs-spacing-lg);
+    min-height: 0;
+    padding: 15px 17px;
+    overflow: auto;
+    scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
+    scrollbar-width: thin;
+}
+
+.settings-backup-dialog .settings-backup-actions {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: stretch;
+    gap: var(--cs-spacing-md);
+}
+
+.settings-backup-dialog .settings-backup-intro {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--cs-spacing-md);
+    min-width: 0;
+    min-height: 154px;
+    padding: 13px;
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-md);
+}
+
+.settings-backup-dialog .settings-backup-card-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+}
+
+.settings-backup-dialog .settings-backup-card-heading > .fa {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    color: var(--cs-info);
+    font-size: var(--cs-font-size-xl);
+}
+
+.settings-backup-dialog .settings-backup-card-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cs-spacing-xs);
+    min-width: 0;
+}
+
+.settings-backup-dialog .settings-backup-card-heading strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+    font-weight: var(--cs-font-weight-semibold);
+}
+
+.settings-backup-dialog .settings-backup-card-heading span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.settings-backup-dialog .settings-backup-action-button {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-start;
+    gap: 7px;
+    min-height: var(--cs-control-height-md);
+    padding: 5px 9px;
+    color: var(--cs-text-primary);
+    background: var(--cs-accent-strong);
+    border: var(--cs-border-width) solid var(--cs-accent);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    line-height: 1.2;
+    white-space: nowrap;
+    transition: color var(--cs-transition-normal) ease,
+        background-color var(--cs-transition-normal) ease,
+        border-color var(--cs-transition-normal) ease;
+}
+
+.settings-backup-dialog .settings-backup-action-button > .fa,
+.settings-backup-dialog .settings-backup-action-button > span {
+    color: var(--cs-text-primary);
+}
+
+.settings-backup-dialog .settings-backup-action-button:hover:not(:disabled) {
+    color: var(--cs-text-primary);
+    background: var(--cs-accent-hover);
+    border-color: var(--cs-accent-hover);
+}
+
+.settings-backup-dialog .settings-backup-action-button:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+}
+
+.settings-backup-dialog .settings-backup-import-card {
+    gap: var(--cs-spacing-sm);
+}
+
+.settings-backup-dialog .settings-backup-file-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    min-width: 0;
+}
+
+.settings-backup-dialog .settings-backup-file-row > span {
+    flex: 1 1 140px;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.settings-backup-dialog .activitybar-manager-file-input {
+    display: none;
+}
+
+.settings-backup-dialog .settings-backup-import-note {
+    margin: 0;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.settings-backup-dialog .settings-backup-preview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cs-spacing-md);
+    min-width: 0;
+    padding: 13px;
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+}
+
+.settings-backup-dialog .settings-backup-preview-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 16px;
+    min-width: 0;
+}
+
+.settings-backup-dialog .settings-backup-preview-heading > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.settings-backup-dialog .settings-backup-preview-heading > div:first-child > strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+    font-weight: var(--cs-font-weight-semibold);
+}
+
+.settings-backup-dialog .settings-backup-preview-heading > div:first-child > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-backup-dialog .settings-backup-file-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    min-width: 0;
+    max-width: 48%;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-backup-dialog .settings-backup-file-meta > span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--cs-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.settings-backup-dialog .settings-backup-file-meta small {
+    font-size: var(--cs-font-size-xxs);
+}
+
+.settings-backup-dialog .settings-backup-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.settings-backup-dialog .settings-backup-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 8px 9px;
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.settings-backup-dialog .settings-backup-summary strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-lg);
+    font-variant-numeric: tabular-nums;
+}
+
+.settings-backup-dialog .settings-backup-summary span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-backup-dialog .settings-backup-selection-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 2px;
+}
+
+.settings-backup-dialog .settings-backup-selection-heading > strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-semibold);
+}
+
+.settings-backup-dialog .settings-backup-selection-heading > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.settings-backup-dialog .settings-backup-provider-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 300px;
+    min-height: 0;
+    overflow: auto;
+    padding-right: 3px;
+    scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
+    scrollbar-width: thin;
+}
+
+.settings-backup-dialog .settings-backup-provider {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--cs-spacing-md);
+    min-width: 0;
+    padding: 9px;
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.settings-backup-dialog .settings-backup-provider > input,
+.settings-backup-dialog .settings-backup-machine-confirm input {
+    flex: 0 0 auto;
+    margin: 3px 0 0;
+    accent-color: var(--cs-accent);
+}
+
+.settings-backup-dialog .settings-backup-provider-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cs-spacing-xs);
+    min-width: 0;
+}
+
+.settings-backup-dialog .settings-backup-provider-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px 9px;
+}
+
+.settings-backup-dialog .settings-backup-provider-heading > strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-semibold);
+}
+
+.settings-backup-dialog .settings-backup-status {
+    display: inline-flex;
+    align-items: center;
+    min-height: 18px;
+    padding: 2px 6px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-control-background);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xxs);
+    white-space: nowrap;
+}
+
+.settings-backup-dialog .settings-backup-status.is-ready,
+.settings-backup-dialog .settings-backup-status.is-migrated {
+    color: var(--cs-success);
+}
+
+.settings-backup-dialog .settings-backup-status.is-invalid,
+.settings-backup-dialog .settings-backup-status.is-newer-version,
+.settings-backup-dialog .settings-backup-status.is-migration-required {
+    color: var(--cs-danger);
+}
+
+.settings-backup-dialog .settings-backup-status.is-unknown {
+    color: var(--cs-warning);
+}
+
+.settings-backup-dialog .settings-backup-provider-main > p {
+    margin: 0;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+    overflow-wrap: anywhere;
+}
+
+.settings-backup-dialog .settings-backup-version {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    font-variant-numeric: tabular-nums;
+}
+
+.settings-backup-dialog .settings-backup-provider-main > .settings-backup-warning {
+    padding: 5px 7px;
+    color: var(--cs-warning);
+    background: var(--cs-warning-background);
+    border-left: var(--cs-border-width) solid var(--cs-warning-border);
+}
+
+.settings-backup-dialog .settings-backup-provider-main > .settings-backup-error {
+    padding: 5px 7px;
+    color: var(--cs-danger);
+    background: var(--cs-danger-background);
+    border-left: var(--cs-border-width) solid var(--cs-danger-border);
+}
+
+.settings-backup-dialog .settings-backup-machine-confirm {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--cs-spacing-md);
+    padding: 9px;
+    color: var(--cs-warning-text);
+    background: var(--cs-warning-background);
+    border: var(--cs-border-width) solid var(--cs-warning-border);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.settings-backup-dialog .settings-backup-feedback {
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--cs-success);
+    background: var(--cs-success-background);
+    border: var(--cs-border-width) solid var(--cs-success-border);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+    overflow-wrap: anywhere;
+}
+
+.settings-backup-dialog .settings-backup-feedback.is-error {
+    color: var(--cs-danger);
+    background: var(--cs-danger-background);
+    border-color: var(--cs-danger-border);
+}
+
+.settings-backup-dialog .activitybar-manager-note {
+    margin: 0;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.settings-backup-dialog .settings-backup-footer {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cs-spacing-lg);
+    padding: 12px 17px;
+    background: var(--cs-panel-raised);
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+
+.settings-backup-dialog .settings-backup-footer > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.settings-backup-dialog .settings-backup-footer > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.settings-backup-dialog .settings-backup-footer button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: var(--cs-control-height-md);
+    padding: 5px 11px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    white-space: nowrap;
+}
+
+.settings-backup-dialog .settings-backup-footer button:hover:not(:disabled) {
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border-color: var(--cs-border-strong);
+}
+
+.settings-backup-dialog .settings-backup-footer .activitybar-manager-primary {
+    color: var(--cs-text-on-accent);
+    background: var(--cs-accent-strong);
+    border-color: var(--cs-accent);
+}
+
+.settings-backup-dialog .settings-backup-footer .activitybar-manager-primary:hover:not(:disabled) {
+    background: var(--cs-accent-hover);
+    border-color: var(--cs-accent-hover);
+}
+
+.settings-backup-dialog .settings-backup-footer button:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+}
+
+@media (max-width: 680px) {
+    .settings-backup-dialog .settings-backup-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .settings-backup-dialog .settings-backup-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .settings-backup-dialog {
+        width: calc(100vw - 16px);
+        max-height: calc(100vh - 16px);
+    }
+
+    .settings-backup-dialog .settings-backup-manager {
+        max-height: calc(100vh - 18px);
+    }
+
+    .settings-backup-dialog .settings-backup-content {
+        padding: 11px;
+    }
+
+    .settings-backup-dialog .settings-backup-preview-heading {
+        flex-direction: column;
+    }
+
+    .settings-backup-dialog .settings-backup-file-meta {
+        align-items: flex-start;
+        max-width: 100%;
+    }
+
+    .settings-backup-dialog .settings-backup-provider-list {
+        max-height: 250px;
+    }
+
+    .settings-backup-dialog .settings-backup-footer {
+        align-items: stretch;
+        flex-direction: column;
+        padding: 11px;
+    }
+
+    .settings-backup-dialog .settings-backup-footer > div {
+        width: 100%;
+    }
+
+    .settings-backup-dialog .settings-backup-footer button {
+        flex: 1 1 auto;
+    }
+}
