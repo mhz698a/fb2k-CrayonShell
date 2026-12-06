@@ -2859,6 +2859,10 @@ button.play-btn {
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
 }
+.settings-backup-intro button.settings-backup-export-button,
+.settings-backup-intro button.settings-backup-export-button .fa {
+    color: var(--cs-text-primary);
+}
 .settings-backup-intro button:hover,
 .settings-backup-file-row button:hover {
     background: var(--cs-accent-hover);
