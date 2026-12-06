@@ -8,6 +8,7 @@ import {
 
 test('background presentation uses readable defaults', () => {
     assert.deepEqual(normalizeBackgroundPresentation(), {
+        enabled: true,
         fit: 'cover',
         position: { x: 50, y: 50 },
         opacity: 1,
@@ -15,16 +16,19 @@ test('background presentation uses readable defaults', () => {
         overlayOpacity: 0
     });
     assert.equal(DEFAULT_BACKGROUND_PRESENTATION.fit, 'cover');
+    assert.equal(DEFAULT_BACKGROUND_PRESENTATION.enabled, true);
 });
 
 test('background presentation accepts contain and custom positioning', () => {
     assert.deepEqual(normalizeBackgroundPresentation({
+        enabled: false,
         fit: 'contain',
         position: { x: 24, y: 78 },
         opacity: 0.8,
         blur: 4,
         overlayOpacity: 0.2
     }), {
+        enabled: false,
         fit: 'contain',
         position: { x: 24, y: 78 },
         opacity: 0.8,
@@ -44,6 +48,7 @@ test('presentation values are clamped to supported limits', () => {
         blur: 80,
         overlayOpacity: 1
     }), {
+        enabled: true,
         fit: 'cover',
         position: { x: 0, y: 100 },
         opacity: 1,
@@ -59,6 +64,7 @@ test('non-numeric presentation values use safe defaults', () => {
         blur: Number.NaN,
         overlayOpacity: {}
     }), {
+        enabled: true,
         fit: 'cover',
         position: { x: 50, y: 50 },
         opacity: 1,
