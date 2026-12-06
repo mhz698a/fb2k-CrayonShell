@@ -180,17 +180,186 @@
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xxs);
 }
-.background-auto-preset-rule select,
-.background-auto-preset-image-picker select {
-    min-height: 28px;
+.background-auto-preset-rule-main .background-auto-preset-image-field,
+.background-auto-preset-image-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.background-auto-preset-rule-main .background-auto-preset-image-field > span,
+.background-auto-preset-image-picker > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.background-auto-preset-image-combobox {
+    position: relative;
+    z-index: 1;
     width: 100%;
-    padding: 4px 7px;
+    min-width: 0;
+}
+
+.background-auto-preset-image-combobox.is-expanded {
+    z-index: 30;
+}
+
+.background-auto-preset-image-trigger {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr) 16px;
+    align-items: center;
+    gap: 9px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: 5px 8px;
     color: var(--cs-text-primary);
     background: var(--cs-input-background);
     border: 1px solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
+    cursor: pointer;
     font: inherit;
     font-size: var(--cs-font-size-xs);
+    text-align: left;
+}
+
+.background-auto-preset-image-trigger:hover:not(:disabled),
+.background-auto-preset-image-trigger[aria-expanded="true"] {
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border-strong);
+}
+
+.background-auto-preset-image-trigger:focus-visible,
+.background-auto-preset-image-option:focus-visible {
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
+    outline-offset: 1px;
+}
+
+.background-auto-preset-image-trigger:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.background-auto-preset-image-trigger-label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.background-auto-preset-image-trigger > .fa:last-child {
+    justify-self: end;
+    color: var(--cs-text-muted);
+}
+
+.background-auto-preset-image-thumbnail {
+    display: inline-flex;
+    flex: 0 0 54px;
+    align-items: center;
+    justify-content: center;
+    width: 54px;
+    height: 38px;
+    overflow: hidden;
+    color: var(--cs-text-muted);
+    background: var(--cs-panel-raised);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: 3px;
+}
+
+.background-auto-preset-image-thumbnail > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.background-auto-preset-image-thumbnail.is-unavailable {
+    color: var(--cs-warning);
+}
+
+.background-auto-preset-image-options {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    box-sizing: border-box;
+    width: 100%;
+    max-height: min(300px, 46vh);
+    padding: 5px;
+    overflow: auto;
+    background: var(--cs-panel-raised);
+    border: 1px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+    overscroll-behavior: contain;
+    scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
+    scrollbar-width: thin;
+}
+
+.background-auto-preset-image-option {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 52px;
+    padding: 5px;
+    color: var(--cs-text-primary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+}
+
+.background-auto-preset-image-option:hover,
+.background-auto-preset-image-option.is-selected {
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border);
+}
+
+.background-auto-preset-image-option .background-auto-preset-image-thumbnail {
+    width: 62px;
+    height: 44px;
+    flex-basis: 62px;
+}
+
+.background-auto-preset-image-option-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.background-auto-preset-image-option-meta > strong {
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.background-auto-preset-image-option-meta > small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    font-variant-numeric: tabular-nums;
+}
+
+.background-auto-preset-image-options-empty {
+    padding: 12px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-auto-preset-image-picker {
+    max-width: 460px;
 }
 .background-auto-preset-rule-enabled {
     display: flex;
@@ -212,9 +381,6 @@
     font-family: var(--cs-font-family-mono);
 }
 .background-auto-preset-image-picker {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
     max-width: 460px;
 }
 .background-auto-preset-message {
