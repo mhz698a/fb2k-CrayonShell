@@ -325,8 +325,8 @@ function AppContent() {
     useEffect(() => settingsService.subscribe(() => {
         try {
             setBackgroundPresentation(normalizeBackgroundPresentation(
-            settingsService.getSettings('background.presentation')
-        ));
+                settingsService.getSettings('background.presentation')
+            ));
         } catch (error) {
             console.error('[Settings] No se pudieron actualizar las preferencias de fondo.', error);
         }
