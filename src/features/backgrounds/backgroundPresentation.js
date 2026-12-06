@@ -5,6 +5,7 @@ export const DEFAULT_BACKGROUND_PRESENTATION = Object.freeze({
     opacity: 1,
     zoom: 1,
     activityPanelOpacity: 1,
+    applyToActivityPanels: false,
     blur: 0,
     overlayOpacity: 0
 });
@@ -40,6 +41,7 @@ export function normalizeBackgroundPresentation(value = {}) {
         opacity: clampNumber(source.opacity, 1, 0, 1),
         zoom: clampNumber(source.zoom, 1, 1, 3),
         activityPanelOpacity: clampNumber(source.activityPanelOpacity, 1, 0, 1),
+        applyToActivityPanels: source.applyToActivityPanels === true,
         blur: clampNumber(source.blur, 0, 0, 12),
         overlayOpacity: clampNumber(source.overlayOpacity, 0, 0, 0.65)
     });
