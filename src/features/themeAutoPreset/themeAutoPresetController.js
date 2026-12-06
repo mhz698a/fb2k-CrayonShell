@@ -1,5 +1,6 @@
 import { getFooSdk } from '../../services/fooSdk.js';
 import {
+    getPlaybackTrackContext,
     getPlaybackTrackPath,
     subscribePlaybackTrackContext
 } from '../playbackAutomation/playbackTrackContext.js';
@@ -49,6 +50,7 @@ export function createThemeAutoPresetController({
     subscribeEvents = subscribePlaybackEvent,
     subscribeTrackContext = null,
     subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
+    getCurrentTrackPath = () => getPlaybackTrackContext()?.path || '',
     isAvailable = hasNativePlaybackBridge
 } = {}) {
     let state = {
@@ -206,8 +208,22 @@ export function createThemeAutoPresetController({
         syncTrack('');
     }
 
+    function syncCurrentPlaybackTrack() {
+        let currentPath = '';
+        try {
+            currentPath = getPlaybackTrackPath(getCurrentTrackPath());
+        } catch (error) {
+            console.error('[Theme Auto-Presets] Could not read the current playback context.', error);
+        }
+        if (currentPath) syncTrack(currentPath, { force: true });
+    }
+
     function start() {
-        if (started) return () => stop();
+        if (started) {
+            // HMR and repeated initialization must still re-apply the current rule.
+            syncCurrentPlaybackTrack();
+            return () => stop();
+        }
         if (!isAvailable()) {
             publish({
                 status: 'unavailable',
@@ -235,6 +251,7 @@ export function createThemeAutoPresetController({
             trackContextUnsubscribe,
             subscribeThemeUpdates(handleThemeServiceChanged)
         );
+        syncCurrentPlaybackTrack();
         return () => stop();
     }
 
