@@ -1975,12 +1975,13 @@ button.play-btn {
 
 .spectrum-primary-button {
     color: var(--cs-text-on-accent);
-    background: var(--cs-accent-strong);
+    background: var(--cs-accent);
     border: var(--cs-border-width) solid var(--cs-accent);
 }
 
 .spectrum-primary-button:hover {
     background: var(--cs-accent-hover);
+    border-color: var(--cs-accent-hover);
 }
 
 @media (max-width: 360px) {
