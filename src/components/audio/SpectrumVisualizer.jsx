@@ -220,18 +220,18 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
             }
 
             const options = {
-                fftSize: settings.fftSize,
-                fps: settings.fps,
-                minFrequency: settings.minFrequency,
-                maxFrequency: settings.maxFrequency,
-                output: settings.output,
-                backgroundThrottle: settings.backgroundThrottle
+                fftSize: normalizedSettings.fftSize,
+                fps: normalizedSettings.fps,
+                minFrequency: normalizedSettings.minFrequency,
+                maxFrequency: normalizedSettings.maxFrequency,
+                output: normalizedSettings.output,
+                backgroundThrottle: normalizedSettings.backgroundThrottle
             };
-            if (settings.output === 'bands') {
-                options.bands = settings.bands;
-                options.scale = settings.scale;
+            if (normalizedSettings.output === 'bands') {
+                options.bands = normalizedSettings.bands;
+                options.scale = normalizedSettings.scale;
             } else {
-                options.channels = settings.channels;
+                options.channels = normalizedSettings.channels;
             }
 
             unsubscribe = sdk.audio.subscribeSpectrum((frame) => {
@@ -253,9 +253,9 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                     return;
                 }
 
-                if (settings.output === 'bins' && outcome.output !== 'bins') {
+                if (normalizedSettings.output === 'bins' && outcome.output !== 'bins') {
                     fallbackMessageRef.current = 'Este host no admite bins FFT; se usarán bandas logarítmicas.';
-                    const supported = normalizeSpectrumSettings({ ...settings, output: 'bands' });
+                    const supported = normalizeSpectrumSettings({ ...normalizedSettings, output: 'bands' });
                     setSettings(supported);
                     try {
                         writeSpectrumSettings(supported);
@@ -284,15 +284,15 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
         };
     }, [
         hasBeenVisible,
-        settings.bands,
-        settings.fftSize,
-        settings.fps,
-        settings.minFrequency,
-        settings.maxFrequency,
-        settings.output,
-        settings.scale,
-        settings.channels,
-        settings.backgroundThrottle,
+        normalizedSettings.bands,
+        normalizedSettings.fftSize,
+        normalizedSettings.fps,
+        normalizedSettings.minFrequency,
+        normalizedSettings.maxFrequency,
+        normalizedSettings.output,
+        normalizedSettings.scale,
+        normalizedSettings.channels,
+        normalizedSettings.backgroundThrottle,
         receiveFrame,
         redraw
     ]);
@@ -315,9 +315,10 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
     useEffect(() => {
         if (!dialogOpen) return undefined;
         let animationFrame = 0;
-        const startedAt = window.performance?.now?.() ?? Date.now();
+        let startedAt = null;
 
         function animate(timestamp) {
+            if (startedAt === null) startedAt = timestamp;
             const currentTime = (timestamp - startedAt) / 1000;
             const previewSettings = normalizeSpectrumSettings(previewSettingsRef.current);
             drawBars(
