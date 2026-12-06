@@ -151,7 +151,8 @@ export default function BackgroundAutoPresetDialog({
         setMessage('');
         try {
             const next = await action();
-            if (next) setSettings(next);
+            if (next && typeof next === 'object') setSettings(next);
+            else setSettings(backgroundAutoPresetService.getSnapshot());
             setMessage(successMessage);
         } catch (failure) {
             setError(failure?.message || 'No se pudo guardar la regla de fondo.');
@@ -260,7 +261,7 @@ export default function BackgroundAutoPresetDialog({
                 </header>
 
                 <div className="background-auto-preset-priority">
-                    **Orden de prioridad:** canción exacta → subcarpeta contenedora más profunda → imagen del tema activo → imagen predeterminada
+                    <strong>Orden de prioridad:</strong> canción exacta → subcarpeta contenedora más profunda → imagen del tema activo → imagen predeterminada
                 </div>
 
                 {isDemoMode && (
