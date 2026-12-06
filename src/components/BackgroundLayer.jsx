@@ -9,7 +9,7 @@ export default function BackgroundLayer({
     src = '',
     presentation = undefined
 }) {
-    const imageSource = normalizeBackgroundImageSource(src);
+    const imageSource = settings.enabled ? normalizeBackgroundImageSource(src) : '';
     const settings = normalizeBackgroundPresentation(presentation);
     const [currentImage, setCurrentImage] = useState(null);
     const [incomingImage, setIncomingImage] = useState(null);
