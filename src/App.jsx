@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import BackgroundLayer from './components/BackgroundLayer.jsx';
-import { backgroundAutoPresetController, startBackgroundAutoPresetController } from './features/backgrounds/index.js';
+import { backgroundAutoPresetController, startBackgroundAutoPresetController, registerBackgroundPresentationSettingsProvider } from './features/backgrounds/index.js';
 import ActivityBar from './components/activitybar/ActivityBar.jsx';
 import ActivityBarManagerDialog from './components/activitybar/ActivityBarManagerDialog.jsx';
 import ExternalToolsDialog from './components/activitybar/ExternalToolsDialog.jsx';
@@ -10,6 +10,7 @@ import SettingsCenterDialog from './components/settings/SettingsCenterDialog.jsx
 import WaveformCacheSettingsDialog from './components/settings/WaveformCacheSettingsDialog.jsx';
 import DspAutoPresetDialog from './components/dspAutoPreset/DspAutoPresetDialog.jsx';
 import ThemeAutoPresetDialog from './components/themeAutoPreset/ThemeAutoPresetDialog.jsx';
+import BackgroundAutoPresetDialog from './components/backgrounds/BackgroundAutoPresetDialog.jsx';
 import { useExternalToolsConfig } from './features/activitybar/hooks/useExternalToolsConfig.js';
 import { useActivityBarConfig } from './features/activitybar/hooks/useActivityBarConfig.js';
 import { useActivityBarActions } from './features/activitybar/hooks/useActivityBarActions.js';
@@ -47,7 +48,7 @@ import {
     readSidebarView,
     readSidebarWidth
 } from './features/settings/providers/coreUiSettings.js';
-import { settingsRegistry, diagnosticsRegistry } from './features/settings/index.js';
+import { settingsRegistry, settingsService, diagnosticsRegistry } from './features/settings/index.js';
 import { registerCoreSettingsProviders } from './features/settings/providers/coreSettingsProviders.js';
 import { createStructureService, createStructureDiagnosticsProvider } from './features/structure/index.js';
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
@@ -66,6 +67,7 @@ import {
 
 registerCoreSettingsProviders(settingsRegistry);
 registerThemeSettingsProvider(settingsRegistry, themeService);
+registerBackgroundPresentationSettingsProvider(settingsRegistry);
 void themeService.initialize();
 
 if (!diagnosticsRegistry.has('structure.source')) {
@@ -115,6 +117,9 @@ function AppContent() {
     }, []);
     const [spotlightOpen, setSpotlightOpen] = useState(false);
     const [backgroundImageSrc, setBackgroundImageSrc] = useState('');
+    const [backgroundPresentation, setBackgroundPresentation] = useState(
+        () => settingsService.getSettings('background.presentation')
+    );
     const spotlightNavigationGenerationRef = useRef(0);
     const refacetsNavigationRef = useRef(null);
     const [spotlightDirectoryCatalog, setSpotlightDirectoryCatalog] = useState({
@@ -136,6 +141,8 @@ function AppContent() {
     const [waveformCacheProgress, setWaveformCacheProgress] = useState(null);
     const [dspAutoPresetManagerOpen, setDspAutoPresetManagerOpen] = useState(false);
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
+    const [backgroundAutoPresetManagerOpen, setBackgroundAutoPresetManagerOpen] = useState(false);
+    const [backgroundLibraryOpenRequest, setBackgroundLibraryOpenRequest] = useState(0);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
     const externalToolsConfigRef = useRef(externalToolsConfig);
@@ -242,6 +249,22 @@ function AppContent() {
         setSettingsCenterOpen(false);
     }, []);
 
+    const openAppearanceSettings = useCallback(() => {
+        openSettingsCenter('appearance');
+    }, [openSettingsCenter]);
+
+    const openBackgroundLibraryFromMenu = useCallback(() => {
+        setSettingsCenterSection('appearance');
+        setSettingsCenterOpen(true);
+        setBackgroundLibraryOpenRequest((request) => request + 1);
+    }, []);
+
+    const updateBackgroundPresentation = useCallback((value) => {
+        const updated = settingsService.applySettings('background.presentation', value);
+        setBackgroundPresentation(settingsService.getSettings('background.presentation'));
+        return updated;
+    }, []);
+
     const openSettingsDiagnostics = useCallback(() => {
         openSettingsCenter('diagnostics');
     }, [openSettingsCenter]);
@@ -283,6 +306,22 @@ function AppContent() {
     const closeThemeAutoPresetManager = useCallback(() => {
         setThemeAutoPresetManagerOpen(false);
     }, []);
+
+    const openBackgroundAutoPresetManager = useCallback(() => {
+        setBackgroundAutoPresetManagerOpen(true);
+    }, []);
+
+    const closeBackgroundAutoPresetManager = useCallback(() => {
+        setBackgroundAutoPresetManagerOpen(false);
+    }, []);
+
+    useEffect(() => settingsService.subscribe(() => {
+        try {
+            setBackgroundPresentation(settingsService.getSettings('background.presentation'));
+        } catch (error) {
+            console.error('[Settings] No se pudieron actualizar las preferencias de fondo.', error);
+        }
+    }), []);
 
     useEffect(() => startDspAutoActivationController(), []);
     useEffect(() => startThemeAutoPresetController(), []);
@@ -717,7 +756,7 @@ function AppContent() {
 
     return (
         <div className="app-shell">
-            <BackgroundLayer src={backgroundImageSrc} />
+            <BackgroundLayer src={backgroundImageSrc} presentation={backgroundPresentation} />
             <CustomTitlebar
                 currentTrackPath={playingTrackPath}
                 playbackState={playbackController.playbackState}
@@ -753,6 +792,10 @@ function AppContent() {
                     actionCatalog={activityBarActionCatalog}
                     onExecuteAction={executeActivityBarAction}
                     onOpenSettingsCenter={() => openSettingsCenter('settings')}
+                    onOpenAppearance={openAppearanceSettings}
+                    onOpenThemeAutoPresetManager={openThemeAutoPresetManager}
+                    onOpenBackgroundAutoPresetManager={openBackgroundAutoPresetManager}
+                    onOpenBackgroundLibrary={openBackgroundLibraryFromMenu}
                     onOpenDiagnostics={openSettingsDiagnostics}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
@@ -769,6 +812,10 @@ function AppContent() {
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
                     onOpenDspAutoPresetManager={openDspAutoPresetManager}
                     onOpenThemeAutoPresetManager={openThemeAutoPresetManager}
+                    onOpenBackgroundAutoPresetManager={openBackgroundAutoPresetManager}
+                    backgroundPresentation={backgroundPresentation}
+                    onBackgroundPresentationChange={updateBackgroundPresentation}
+                    openBackgroundLibraryRequest={backgroundLibraryOpenRequest}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenYearbook={() => selectSidebarView('yearbook')}
                     onOpenLibrary={() => {
@@ -814,6 +861,14 @@ function AppContent() {
                     currentTrackPath={playingTrackPath}
                     isDemoMode={isDemoMode}
                     onClose={closeThemeAutoPresetManager}
+                />
+                <BackgroundAutoPresetDialog
+                    open={backgroundAutoPresetManagerOpen}
+                    currentTrackPath={playingTrackPath}
+                    currentSubsong={playingTrackSubsong ?? 0}
+                    isDemoMode={isDemoMode}
+                    onClose={closeBackgroundAutoPresetManager}
+                    onOpenLibrary={openBackgroundLibraryFromMenu}
                 />
                 <SpotlightDialog
                     open={spotlightOpen}
