@@ -4,7 +4,7 @@
 
 B4 adds the independent rule resolver, persistence API and playback controller for user-managed background images. It uses the playing track context. It does not use song artwork, selected playlist rows, ReFacets filters, DSP state or Theme Auto-Preset rules.
 
-The Background Auto-Preset management dialog and presentation preferences remain in B6. B4 exposes the service and controller APIs that B6 will use.
+The Background Auto-Preset management dialog and presentation preferences were added in B6. B4 continues to own the resolver, rule storage API and playback controller.
 
 ## Resolution priority
 
