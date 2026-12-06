@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
+import { backgroundImageService } from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
+import { toBackgroundLibraryImageReference } from '../../features/theme/themePresets.js';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
+import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
 
 const SECTIONS = Object.freeze([
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
@@ -63,6 +66,19 @@ function FaIcon({ name }) {
     return <i className={'fa fa-' + name} aria-hidden="true" />;
 }
 
+async function getThemeBackgroundImportWarning(theme) {
+    if (!theme?.backgroundImage) return '';
+    try {
+        const reference = toBackgroundLibraryImageReference(theme.backgroundImage);
+        await backgroundImageService.loadImageDataUrl(reference);
+        return '';
+    } catch (error) {
+        return ' La referencia de fondo se conservó, pero la imagen no está disponible o no se pudo validar en '
+            + '%profile%\\CrayonShell\\backgrounds (' + (error?.message || 'error desconocido') + '). '
+            + 'Copia el archivo correspondiente a esa carpeta para recuperar el fondo.';
+    }
+}
+
 function formatDiagnosticValue(value) {
     if (value === null || value === undefined || value === '') return '—';
     if (typeof value === 'boolean') return value ? 'Sí' : 'No';
@@ -113,6 +129,7 @@ export default function SettingsCenterDialog({
     const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
+    const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -151,7 +168,12 @@ export default function SettingsCenterDialog({
 
     useEffect(() => {
         if (open && section === 'appearance') {
-            void themeService.refreshSavedThemes().then(setThemeSnapshot);
+            void themeService.refreshSavedThemes()
+                .then(() => themeService.migrateLegacyThemeImages())
+                .then(() => setThemeSnapshot(themeService.getSnapshot()))
+                .catch((error) => {
+                    setThemeMessage(error?.message || 'No se pudieron actualizar los temas y sus fondos.');
+                });
         }
     }, [open, section]);
 
@@ -264,10 +286,17 @@ export default function SettingsCenterDialog({
             } else if (action.action === 'delete') {
                 await themeService.deleteTheme(action.theme.id);
                 message = 'Tema eliminado: ' + action.theme.name;
+                try {
+                    await backgroundImageService.removeThemeImage(action.theme.id);
+                } catch (cleanupError) {
+                    message += '. No se pudo limpiar su referencia de fondo: '
+                        + (cleanupError?.message || 'error desconocido');
+                }
             } else if (action.action === 'import') {
                 const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
-                message = 'Tema importado y activado: ' + imported.name;
+                message = 'Tema importado y activado: ' + imported.name
+                    + await getThemeBackgroundImportWarning(imported);
             }
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage(message);
@@ -348,7 +377,9 @@ export default function SettingsCenterDialog({
             anchor.click();
             anchor.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            setThemeMessage('Tema exportado: ' + filename);
+            setThemeMessage('Tema exportado: ' + filename + (theme.backgroundImage
+                ? '. La imagen se administra por separado; copia también su archivo desde %profile%\\CrayonShell\\backgrounds.'
+                : ''));
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo exportar el tema.');
         } finally {
@@ -391,7 +422,8 @@ export default function SettingsCenterDialog({
             }
             await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
             setThemeSnapshot(themeService.getSnapshot());
-            setThemeMessage('Tema importado y activado: ' + imported.name);
+            setThemeMessage('Tema importado y activado: ' + imported.name
+                + await getThemeBackgroundImportWarning(imported));
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo importar el tema.');
         } finally {
@@ -586,9 +618,27 @@ export default function SettingsCenterDialog({
                                     </div>
                                 </div>
 
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Biblioteca de imágenes de fondo</strong>
+                                        <span>Administra imágenes compartidas para temas y reglas de Background Auto-Presets.</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy}
+                                            onClick={() => setBackgroundLibraryOpen(true)}>
+                                            <FaIcon name="picture-o"/> Administrar imágenes
+                                        </button>
+                                    </div>
+                                </div>
+
                                 {themeSnapshot.lastError && (
                                     <p className="settings-center-inline-error" role="status">
                                         {themeSnapshot.lastError}
+                                    </p>
+                                )}
+                                {themeSnapshot.backgroundMigrationWarnings?.length > 0 && (
+                                    <p className="settings-center-theme-message" role="status">
+                                        {themeSnapshot.backgroundMigrationWarnings.join(' ')}
                                     </p>
                                 )}
                                 {themeMessage && (
@@ -807,6 +857,12 @@ export default function SettingsCenterDialog({
             onConfirm={handleConfirmThemeAction}
         />
         </dialog>
+        <BackgroundLibraryDialog
+            open={backgroundLibraryOpen}
+            themes={themeSnapshot.themes}
+            activeThemeId={themeSnapshot.activeThemeId}
+            onClose={() => setBackgroundLibraryOpen(false)}
+        />
 
 
         </>

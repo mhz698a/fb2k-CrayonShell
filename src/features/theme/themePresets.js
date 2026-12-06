@@ -1,5 +1,37 @@
 export const THEME_FILE_FORMAT = 'crayonshell-theme';
-export const THEME_FILE_FORMAT_VERSION = 2;
+export const THEME_FILE_FORMAT_VERSION = 3;
+
+const THEME_BACKGROUND_REFERENCE_PATTERN = /^\.\.\/backgrounds\/bg_[a-f0-9]{32}\.(?:png|jpg|webp)$/i;
+const BACKGROUND_LIBRARY_REFERENCE_PATTERN = /^backgrounds\/bg_[a-f0-9]{32}\.(?:png|jpg|webp)$/i;
+
+export function normalizeThemeBackgroundImageReference(value) {
+    if (value === undefined || value === null || value === '') return '';
+    if (typeof value !== 'string') {
+        throw new TypeError('La referencia de fondo del tema debe ser una cadena relativa.');
+    }
+    const reference = value.trim().replace(/\\/g, '/');
+    if (!THEME_BACKGROUND_REFERENCE_PATTERN.test(reference)) {
+        throw new TypeError('La referencia de fondo debe apuntar a un recurso válido dentro de ../backgrounds/.');
+    }
+    return reference;
+}
+
+export function toThemeBackgroundImageReference(value) {
+    if (value === undefined || value === null || value === '') return '';
+    if (typeof value !== 'string') {
+        throw new TypeError('La referencia de la biblioteca de fondos debe ser una cadena.');
+    }
+    const reference = value.trim().replace(/\\/g, '/');
+    if (!BACKGROUND_LIBRARY_REFERENCE_PATTERN.test(reference)) {
+        throw new TypeError('La imagen no pertenece a la biblioteca compartida de fondos.');
+    }
+    return '../' + reference;
+}
+
+export function toBackgroundLibraryImageReference(value) {
+    const reference = normalizeThemeBackgroundImageReference(value);
+    return reference ? reference.slice(3) : '';
+}
 
 export const THEME_ACTIVE_STORAGE_KEY = 'crayonshell.theme.active.v1';
 
@@ -580,7 +612,7 @@ export function normalizeThemeDefinition(value) {
         throw new TypeError('El archivo no es un tema de CrayonShell.');
     }
     if (value.formatVersion !== undefined
-        && ![1, THEME_FILE_FORMAT_VERSION].includes(value.formatVersion)) {
+        && ![1, 2, THEME_FILE_FORMAT_VERSION].includes(value.formatVersion)) {
         throw new TypeError('La versión del archivo de tema no es compatible.');
     }
 
@@ -632,6 +664,7 @@ export function normalizeThemeDefinition(value) {
         description: typeof value.description === 'string'
             ? value.description.trim().slice(0, 180)
             : '',
+        backgroundImage: normalizeThemeBackgroundImageReference(value.backgroundImage),
         tokens
     });
 }

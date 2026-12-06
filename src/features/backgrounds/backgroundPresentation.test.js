@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    DEFAULT_BACKGROUND_PRESENTATION,
+    normalizeBackgroundImageSource,
+    normalizeBackgroundPresentation
+} from './backgroundPresentation.js';
+
+test('background presentation uses readable defaults', () => {
+    assert.deepEqual(normalizeBackgroundPresentation(), {
+        fit: 'cover',
+        position: { x: 50, y: 50 },
+        opacity: 1,
+        blur: 0,
+        overlayOpacity: 0
+    });
+    assert.equal(DEFAULT_BACKGROUND_PRESENTATION.fit, 'cover');
+});
+
+test('background presentation accepts contain and custom positioning', () => {
+    assert.deepEqual(normalizeBackgroundPresentation({
+        fit: 'contain',
+        position: { x: 24, y: 78 },
+        opacity: 0.8,
+        blur: 4,
+        overlayOpacity: 0.2
+    }), {
+        fit: 'contain',
+        position: { x: 24, y: 78 },
+        opacity: 0.8,
+        blur: 4,
+        overlayOpacity: 0.2
+    });
+});
+
+test('invalid fit values fall back to cover', () => {
+    assert.equal(normalizeBackgroundPresentation({ fit: 'stretch' }).fit, 'cover');
+});
+
+test('presentation values are clamped to supported limits', () => {
+    assert.deepEqual(normalizeBackgroundPresentation({
+        position: { x: -10, y: 120 },
+        opacity: 4,
+        blur: 80,
+        overlayOpacity: 1
+    }), {
+        fit: 'cover',
+        position: { x: 0, y: 100 },
+        opacity: 1,
+        blur: 12,
+        overlayOpacity: 0.65
+    });
+});
+
+test('non-numeric presentation values use safe defaults', () => {
+    assert.deepEqual(normalizeBackgroundPresentation({
+        position: { x: 'center', y: null },
+        opacity: 'opaque',
+        blur: Number.NaN,
+        overlayOpacity: {}
+    }), {
+        fit: 'cover',
+        position: { x: 50, y: 50 },
+        opacity: 1,
+        blur: 0,
+        overlayOpacity: 0
+    });
+});
+
+test('only validated local image representations are accepted', () => {
+    assert.equal(
+        normalizeBackgroundImageSource('data:image/webp;base64,AAAA'),
+        'data:image/webp;base64,AAAA'
+    );
+    assert.equal(normalizeBackgroundImageSource('blob:http://localhost/image-id').startsWith('blob:'), true);
+    assert.equal(normalizeBackgroundImageSource('https://example.com/image.webp'), '');
+    assert.equal(normalizeBackgroundImageSource('javascript:alert(1)'), '');
+    assert.equal(normalizeBackgroundImageSource(''), '');
+});
