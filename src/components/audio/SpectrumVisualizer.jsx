@@ -465,17 +465,17 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                         <div className="spectrum-settings-grid">
                             <SelectField
                                 label="Salida"
-                                value={normalizedDraft.output}
+                                value={draft.output}
                                 options={[
                                     { value: 'bands', label: 'Bandas logarítmicas' },
                                     { value: 'bins', label: 'Bins FFT lineales' }
                                 ]}
                                 onChange={(value) => updateDraft('output', value)}
                             />
-                            {normalizedDraft.output === 'bands' && (
+                            {draft.output === 'bands' && (
                                 <SelectField
                                     label="Número de bandas"
-                                    value={String(normalizedDraft.bands)}
+                                    value={String(draft.bands)}
                                     options={BAND_OPTIONS.map((value) => ({
                                         value: String(value), label: String(value)
                                     }))}
@@ -484,7 +484,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                             )}
                             <SelectField
                                 label="Tamaño FFT"
-                                value={String(normalizedDraft.fftSize)}
+                                value={String(draft.fftSize)}
                                 options={FFT_OPTIONS.map((value) => ({
                                     value: String(value), label: value.toLocaleString('es-MX')
                                 }))}
@@ -492,16 +492,16 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                             />
                             <SelectField
                                 label="Actualización"
-                                value={String(normalizedDraft.fps)}
+                                value={String(draft.fps)}
                                 options={FPS_OPTIONS.map((value) => ({
                                     value: String(value), label: value + ' FPS'
                                 }))}
                                 onChange={(value) => updateDraft('fps', Number(value))}
                             />
-                            {normalizedDraft.output === 'bands' && (
+                            {draft.output === 'bands' && (
                                 <SelectField
                                     label="Escala de amplitud"
-                                    value={normalizedDraft.scale}
+                                    value={draft.scale}
                                     options={[
                                         { value: 'weighted', label: 'Weighted (visual)' },
                                         { value: 'db', label: 'Decibelios (dB)' }
@@ -509,10 +509,10 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                                     onChange={(value) => updateDraft('scale', value)}
                                 />
                             )}
-                            {normalizedDraft.output === 'bins' && (
+                            {draft.output === 'bins' && (
                                 <SelectField
                                     label="Canales"
-                                    value={normalizedDraft.channels}
+                                    value={draft.channels}
                                     options={[
                                         { value: 'mix', label: 'Mezcla' },
                                         { value: 'stereo', label: 'Estéreo (L / R)' }
@@ -522,22 +522,22 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                             )}
                             <NumberField
                                 label="Frecuencia mínima"
-                                value={normalizedDraft.minFrequency}
+                                value={draft.minFrequency}
                                 min={1}
                                 max={95999}
                                 onChange={(value) => updateDraft('minFrequency', value)}
                             />
                             <NumberField
                                 label="Frecuencia máxima"
-                                value={normalizedDraft.maxFrequency}
-                                min={Number(normalizedDraft.minFrequency) + 1}
+                                value={draft.maxFrequency}
+                                min={Number(draft.minFrequency) + 1}
                                 max={96000}
                                 onChange={(value) => updateDraft('maxFrequency', value)}
                             />
                             <label className="spectrum-check-field">
                                 <input
                                     type="checkbox"
-                                    checked={normalizedDraft.backgroundThrottle}
+                                    checked={draft.backgroundThrottle}
                                     onChange={(event) => updateDraft('backgroundThrottle', event.target.checked)}
                                 />
                                 <span>Reducir FPS cuando otra aplicación esté en primer plano</span>
@@ -553,7 +553,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                             que la API de espectro actual no expone. No se muestran como controles
                             porque no tendrían efecto.
                         </p>
-                        {normalizedDraft.fftSize >= 32768 && (
+                        {draft.fftSize >= 32768 && (
                             <p className="spectrum-settings-warning">
                                 FFT de alta resolución: 32768 o 65536 pueden aumentar notablemente
                                 el uso de CPU y el tiempo de análisis.
@@ -567,7 +567,7 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                             <label className="spectrum-check-field spectrum-theme-sync-field">
                                 <input
                                     type="checkbox"
-                                    checked={normalizedDraft.syncThemeColors}
+                                    checked={draft.syncThemeColors}
                                     onChange={(event) => updateDraft('syncThemeColors', event.target.checked)}
                                 />
                                 <span>
@@ -588,39 +588,39 @@ export default function SpectrumVisualizer({ visible = true, settingsRequest = 0
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Fondo del visualizador</span>
-                                <input type="color" value={normalizedDraft.backgroundColor} disabled={normalizedDraft.syncThemeColors} onChange={(event) => updateDraft('backgroundColor', event.target.value)} />
+                                <input type="color" value={draft.backgroundColor} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('backgroundColor', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Color inferior de barras</span>
-                                <input type="color" value={normalizedDraft.barColorStart} disabled={normalizedDraft.syncThemeColors} onChange={(event) => updateDraft('barColorStart', event.target.value)} />
+                                <input type="color" value={draft.barColorStart} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('barColorStart', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Color medio de barras</span>
-                                <input type="color" value={normalizedDraft.barColorMid} disabled={normalizedDraft.syncThemeColors} onChange={(event) => updateDraft('barColorMid', event.target.value)} />
+                                <input type="color" value={draft.barColorMid} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('barColorMid', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-color-field">
                                 <span>Color superior de barras</span>
-                                <input type="color" value={normalizedDraft.barColorEnd} disabled={normalizedDraft.syncThemeColors} onChange={(event) => updateDraft('barColorEnd', event.target.value)} />
+                                <input type="color" value={draft.barColorEnd} disabled={draft.syncThemeColors} onChange={(event) => updateDraft('barColorEnd', event.target.value)} />
                             </label>
                             <label className="spectrum-field spectrum-range-field">
                                 <span>
                                     Sensibilidad
-                                    <output>{Number(normalizedDraft.sensitivity).toFixed(1)}×</output>
+                                    <output>{Number(draft.sensitivity).toFixed(1)}×</output>
                                 </span>
                                 <input
                                     type="range" min="0.5" max="3" step="0.1"
-                                    value={normalizedDraft.sensitivity}
+                                    value={draft.sensitivity}
                                     onChange={(event) => updateDraft('sensitivity', Number(event.target.value))}
                                 />
                             </label>
                             <label className="spectrum-field spectrum-range-field">
                                 <span>
                                     Persistencia de barras
-                                    <output>{Math.round(normalizedDraft.decay * 100)}%</output>
+                                    <output>{Math.round(draft.decay * 100)}%</output>
                                 </span>
                                 <input
                                     type="range" min="0.75" max="0.98" step="0.01"
-                                    value={normalizedDraft.decay}
+                                    value={draft.decay}
                                     onChange={(event) => updateDraft('decay', Number(event.target.value))}
                                 />
                             </label>
