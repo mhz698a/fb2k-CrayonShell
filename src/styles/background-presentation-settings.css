@@ -74,3 +74,12 @@
 @media (max-width: 650px) {
     .background-presentation-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+.background-presentation-field input[type="range"] {
+    cursor: pointer;
+}
+
+.background-presentation-field input[type="range"]:disabled {
+    cursor: default;
+}
