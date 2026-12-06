@@ -22,6 +22,7 @@
     object-position: var(--background-image-position, 50% 50%);
     opacity: var(--background-image-opacity, 1);
     filter: blur(var(--background-image-blur, 0px));
+    transform-origin: var(--background-image-transform-origin, 50% 50%);
     transform: scale(var(--background-image-scale, 1));
     pointer-events: none;
     user-select: none;
@@ -66,4 +67,51 @@
     .background-layer__image.is-incoming.is-ready {
         animation-duration: 1ms;
     }
+}
+
+
+/* Translucency for the ActivityBar rail and the panels opened from it. */
+.cui-container .activitybar {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-sidebar-background) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .sidebar {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-sidebar-background) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .sidebar-refacets,
+.cui-container .yearbook-explorer-panel,
+.cui-container .playlist-manager {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-panel-raised) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .refacets-panel {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-facets-background) var(--activity-panel-opacity, 100%),
+        transparent
+    );
+}
+
+.cui-container .refacets-footer,
+.cui-container .yearbook-explorer-root,
+.cui-container .playlist-manager-heading,
+.cui-container .playlist-manager-toolbar {
+    background-color: color-mix(
+        in srgb,
+        var(--cs-panel-raised) var(--activity-panel-opacity, 100%),
+        transparent
+    );
 }
