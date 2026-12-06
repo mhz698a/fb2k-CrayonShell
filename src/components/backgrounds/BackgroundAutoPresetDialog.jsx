@@ -16,6 +16,52 @@ function FaIcon({ name }) {
 }
 
 let nextImagePickerId = 0;
+const imageThumbnailCache = new Map();
+const IMAGE_THUMBNAIL_CACHE_LIMIT = 128;
+
+async function loadImageThumbnail(reference) {
+    const cached = imageThumbnailCache.get(reference);
+    if (cached) {
+        imageThumbnailCache.delete(reference);
+        imageThumbnailCache.set(reference, cached);
+        return cached;
+    }
+
+    const source = await backgroundImageService.loadImageDataUrl(reference);
+    const thumbnail = await new Promise((resolve) => {
+        try {
+            const image = new Image();
+            image.onload = () => {
+                try {
+                    const maxEdge = 256;
+                    const scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+                    const context = canvas.getContext('2d');
+                    if (!context) {
+                        resolve(source);
+                        return;
+                    }
+                    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    resolve(canvas.toDataURL('image/webp', 0.8));
+                } catch {
+                    resolve(source);
+                }
+            };
+            image.onerror = () => resolve(source);
+            image.src = source;
+        } catch {
+            resolve(source);
+        }
+    });
+
+    imageThumbnailCache.set(reference, thumbnail);
+    while (imageThumbnailCache.size > IMAGE_THUMBNAIL_CACHE_LIMIT) {
+        imageThumbnailCache.delete(imageThumbnailCache.keys().next().value);
+    }
+    return thumbnail;
+}
 
 function ImageThumbnail({ image, rootRef, className = '' }) {
     const elementRef = useRef(null);
@@ -31,7 +77,7 @@ function ImageThumbnail({ image, rootRef, className = '' }) {
         if (!image?.reference) return undefined;
 
         const load = () => {
-            void backgroundImageService.loadImageDataUrl(image.reference)
+            void loadImageThumbnail(image.reference)
                 .then((dataUrl) => {
                     if (current) setSource(dataUrl);
                 })
@@ -74,7 +120,7 @@ function ImageThumbnail({ image, rootRef, className = '' }) {
     );
 }
 
-function ImagePicker({ images, value, onChange, disabled, ariaLabel, placeholder = 'Seleccionar imagen' }) {
+function ImagePicker({ images, value, onChange, disabled, ariaLabel, rootRef, placeholder = 'Seleccionar imagen' }) {
     const wrapperRef = useRef(null);
     const triggerRef = useRef(null);
     const listRef = useRef(null);
@@ -178,7 +224,7 @@ function ImagePicker({ images, value, onChange, disabled, ariaLabel, placeholder
                 disabled={isDisabled}
                 onClick={toggleExpanded}
             >
-                <ImageThumbnail image={selectedImage} className="is-selected" />
+                <ImageThumbnail image={selectedImage} rootRef={rootRef} className="is-selected" />
                 <span className="background-auto-preset-image-trigger-label" title={selectedLabel}>
                     {selectedLabel}
                 </span>
@@ -238,7 +284,7 @@ function formatRulePath(rule, kind) {
         : rule.path;
 }
 
-function RuleRow({ rule, kind, images, busy, onChange, onRemove }) {
+function RuleRow({ rule, kind, images, busy, rootRef, onChange, onRemove }) {
     return (
         <article className={'background-auto-preset-rule' + (rule.enabled ? '' : ' is-disabled')}>
             <div className="background-auto-preset-rule-main">
@@ -248,6 +294,7 @@ function RuleRow({ rule, kind, images, busy, onChange, onRemove }) {
                     <ImagePicker
                         images={images}
                         value={rule.image}
+                        rootRef={rootRef}
                         ariaLabel={'Imagen para ' + rule.path}
                         disabled={busy}
                         onChange={(reference) => onChange({ image: reference })}
@@ -286,6 +333,7 @@ export default function BackgroundAutoPresetDialog({
     onOpenLibrary
 }) {
     const dialogRef = useRef(null);
+    const managerRef = useRef(null);
     const [settings, setSettings] = useState(() => backgroundAutoPresetService.getSnapshot());
     const [library, setLibrary] = useState(() => backgroundImageService.getSnapshot());
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
@@ -452,7 +500,7 @@ export default function BackgroundAutoPresetDialog({
             }}
             onClose={onClose}
         >
-            <div className="background-auto-preset-manager">
+            <div ref={managerRef} className="background-auto-preset-manager">
                 <header className="background-auto-preset-heading">
                     <div>
                         <strong id="BackgroundAutoPresetTitle">Administrador de Background Auto-Presets</strong>
@@ -532,6 +580,7 @@ export default function BackgroundAutoPresetDialog({
                                     kind="folder"
                                     images={library.images}
                                     busy={busy}
+                                    rootRef={managerRef}
                                     onChange={(patch) => changeRule('folder', rule, patch)}
                                     onRemove={() => removeRule('folder', rule.id)}
                                 />
@@ -567,6 +616,7 @@ export default function BackgroundAutoPresetDialog({
                                     kind="song"
                                     images={library.images}
                                     busy={busy}
+                                    rootRef={managerRef}
                                     onChange={(patch) => changeRule('song', rule, patch)}
                                     onRemove={() => removeRule('song', rule.id)}
                                 />
@@ -590,6 +640,7 @@ export default function BackgroundAutoPresetDialog({
                         <ImagePicker
                             images={library.images}
                             value={selectedImage}
+                            rootRef={managerRef}
                             ariaLabel="Imagen para nuevas reglas"
                             placeholder="Seleccionar imagen para nuevas reglas"
                             disabled={busy || library.images.length === 0}
