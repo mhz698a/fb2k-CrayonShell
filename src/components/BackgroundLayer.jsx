@@ -54,12 +54,14 @@ export default function BackgroundLayer({
         setIncomingImage(null);
     };
 
+    const blurScale = settings.blur > 0 && settings.fit === 'cover' ? 1.04 : 1;
     const layerStyle = {
         '--background-image-fit': settings.fit,
         '--background-image-position': settings.position.x + '% ' + settings.position.y + '%',
+        '--background-image-transform-origin': settings.position.x + '% ' + settings.position.y + '%',
         '--background-image-opacity': String(settings.opacity),
         '--background-image-blur': settings.blur + 'px',
-        '--background-image-scale': settings.blur > 0 && settings.fit === 'cover' ? '1.04' : '1',
+        '--background-image-scale': String(settings.zoom * blurScale),
         '--background-overlay-opacity': String(settings.overlayOpacity)
     };
 
