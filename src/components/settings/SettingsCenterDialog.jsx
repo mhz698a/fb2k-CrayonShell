@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
-import { backgroundImageService } from '../../features/backgrounds/index.js';
+import { backgroundImageService, DEFAULT_BACKGROUND_PRESENTATION } from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
 import { toBackgroundLibraryImageReference } from '../../features/theme/themePresets.js';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
 import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
+import '../../styles/background-presentation-settings.css';
 
 const SECTIONS = Object.freeze([
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
@@ -108,6 +109,10 @@ export default function SettingsCenterDialog({
     onOpenWaveformCacheSettings,
     onOpenDspAutoPresetManager,
     onOpenThemeAutoPresetManager,
+    onOpenBackgroundAutoPresetManager,
+    backgroundPresentation = DEFAULT_BACKGROUND_PRESENTATION,
+    onBackgroundPresentationChange,
+    openBackgroundLibraryRequest = 0,
     onOpenSettingsBackup,
     onOpenYearbook,
     onOpenLibrary,
@@ -130,6 +135,7 @@ export default function SettingsCenterDialog({
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
+    const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
 
     const refreshSettings = useCallback(() => {
@@ -167,6 +173,10 @@ export default function SettingsCenterDialog({
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => {
+        if (open && openBackgroundLibraryRequest > 0) setBackgroundLibraryOpen(true);
+    }, [open, openBackgroundLibraryRequest]);
+
+    useEffect(() => {
         if (open && section === 'appearance') {
             void themeService.refreshSavedThemes()
                 .then(() => themeService.migrateLegacyThemeImages())
@@ -186,6 +196,31 @@ export default function SettingsCenterDialog({
     function navigateTo(callback) {
         onClose?.();
         callback?.();
+    }
+
+    function updateBackgroundPresentation(patch) {
+        const current = backgroundPresentation || DEFAULT_BACKGROUND_PRESENTATION;
+        const next = {
+            ...current,
+            ...patch,
+            position: {
+                ...(current.position || DEFAULT_BACKGROUND_PRESENTATION.position),
+                ...(patch.position || {})
+            }
+        };
+        setBackgroundPresentationError('');
+        try {
+            const result = onBackgroundPresentationChange?.(next);
+            if (result && typeof result.then === 'function') {
+                result.catch((error) => setBackgroundPresentationError(
+                    error?.message || 'No se pudieron guardar las preferencias de fondo.'
+                ));
+            }
+        } catch (error) {
+            setBackgroundPresentationError(
+                error?.message || 'No se pudieron guardar las preferencias de fondo.'
+            );
+        }
     }
 
     function handleModuleAction(providerId) {
@@ -515,6 +550,90 @@ export default function SettingsCenterDialog({
                                     </span>
                                 </label>
 
+                                <section className="background-presentation-settings" aria-labelledby="BackgroundPresentationHeading">
+                                    <div className="background-presentation-settings-heading">
+                                        <div>
+                                            <strong id="BackgroundPresentationHeading">Fondos visuales</strong>
+                                            <span>Preferencias globales guardadas en el respaldo de configuración.</span>
+                                        </div>
+                                    </div>
+                                    <label className="background-presentation-toggle">
+                                        <input
+                                            type="checkbox"
+                                            checked={backgroundPresentation.enabled !== false}
+                                            onChange={(event) => updateBackgroundPresentation({ enabled: event.currentTarget.checked })}
+                                        />
+                                        <span>
+                                            <strong>Mostrar imagen de fondo</strong>
+                                            <small>Desactiva la presentación sin eliminar imágenes, reglas ni asignaciones.</small>
+                                        </span>
+                                    </label>
+                                    <div className="background-presentation-grid">
+                                        <label className="background-presentation-field">
+                                            <span>Ajuste de imagen</span>
+                                            <select
+                                                value={backgroundPresentation.fit}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ fit: event.currentTarget.value })}
+                                            >
+                                                <option value="cover">Cubrir el área (Cover)</option>
+                                                <option value="contain">Contener imagen (Contain)</option>
+                                            </select>
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Opacidad <strong>{Math.round(backgroundPresentation.opacity * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={Math.round(backgroundPresentation.opacity * 100)}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ opacity: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Desenfoque <strong>{backgroundPresentation.blur} px</strong></span>
+                                            <input
+                                                type="range" min="0" max="12" step="0.5"
+                                                value={backgroundPresentation.blur}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ blur: Number(event.currentTarget.value) })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Superposición oscura <strong>{Math.round(backgroundPresentation.overlayOpacity * 100)}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="65" step="1"
+                                                value={Math.round(backgroundPresentation.overlayOpacity * 100)}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ overlayOpacity: Number(event.currentTarget.value) / 100 })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Posición horizontal <strong>{backgroundPresentation.position.x}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={backgroundPresentation.position.x}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ position: { x: Number(event.currentTarget.value) } })}
+                                            />
+                                        </label>
+                                        <label className="background-presentation-field">
+                                            <span>Posición vertical <strong>{backgroundPresentation.position.y}%</strong></span>
+                                            <input
+                                                type="range" min="0" max="100" step="1"
+                                                value={backgroundPresentation.position.y}
+                                                disabled={backgroundPresentation.enabled === false}
+                                                onChange={(event) => updateBackgroundPresentation({ position: { y: Number(event.currentTarget.value) } })}
+                                            />
+                                        </label>
+                                    </div>
+                                    {backgroundPresentationError && (
+                                        <p className="settings-center-inline-error" role="alert">{backgroundPresentationError}</p>
+                                    )}
+                                    <p className="background-presentation-order">
+                                        Resolución automática: canción → subcarpeta en reproducción → imagen del tema activo → fondo predeterminado.
+                                    </p>
+                                </section>
+
                                 <div className="settings-center-theme-grid">
                                     {themeSnapshot.themes.map((theme) => (
                                         <article
@@ -614,6 +733,18 @@ export default function SettingsCenterDialog({
                                     <div className="settings-center-theme-file-actions">
                                         <button type="button" onClick={onOpenThemeAutoPresetManager}>
                                             <FaIcon name="magic"/> Administrar reglas automáticas
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="settings-center-theme-files">
+                                    <div>
+                                        <strong>Background Auto-Presets</strong>
+                                        <span>Asigna fondos por canción y subcarpeta. La imagen del tema activo y la predeterminada funcionan como fallback.</span>
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" onClick={() => navigateTo(onOpenBackgroundAutoPresetManager)}>
+                                            <FaIcon name="image"/> Administrar fondos automáticos
                                         </button>
                                     </div>
                                 </div>
