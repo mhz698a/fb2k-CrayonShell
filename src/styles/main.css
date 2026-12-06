@@ -2790,7 +2790,7 @@ button.play-btn {
 
 /* Global settings backup and restore dialog. */
 .settings-backup-dialog {
-    width: min(820px, calc(100vw - 28px));
+    width: min(900px, calc(100vw - 28px));
 }
 .settings-backup-manager {
     width: 100%;
@@ -2806,39 +2806,46 @@ button.play-btn {
     scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
     scrollbar-width: thin;
 }
+.settings-backup-actions {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: var(--cs-spacing-md);
+    align-items: stretch;
+}
 .settings-backup-intro {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     justify-content: space-between;
-    gap: var(--cs-spacing-lg);
-    padding: 10px;
+    gap: var(--cs-spacing-md);
+    min-width: 0;
+    padding: 12px;
     background: var(--cs-panel-raised);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
 }
-.settings-backup-intro > div {
+.settings-backup-card-heading {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     min-width: 0;
 }
-.settings-backup-intro > div > .fa {
+.settings-backup-card-heading > .fa {
     flex: 0 0 auto;
     margin-top: 2px;
     color: var(--cs-info);
     font-size: var(--cs-font-size-xl);
 }
-.settings-backup-intro > div > div {
+.settings-backup-card-heading > div {
     display: flex;
     flex-direction: column;
     gap: var(--cs-spacing-xs);
     min-width: 0;
 }
-.settings-backup-intro strong {
+.settings-backup-card-heading strong {
     color: var(--cs-text-primary);
     font-size: var(--cs-font-size-sm);
 }
-.settings-backup-intro span {
+.settings-backup-card-heading span {
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
     line-height: var(--cs-line-height-normal);
@@ -2859,20 +2866,20 @@ button.play-btn {
     cursor: pointer;
     font-size: var(--cs-font-size-xs);
 }
-.settings-backup-intro button.settings-backup-export-button,
-.settings-backup-intro button.settings-backup-export-button .fa {
-    color: var(--cs-text-primary);
+.settings-backup-export button {
+    align-self: flex-start;
 }
 .settings-backup-intro button:hover,
 .settings-backup-file-row button:hover {
     background: var(--cs-accent-hover);
 }
-.settings-backup-import,
-.settings-backup-preview {
-    display: flex;
-    flex-direction: column;
-    gap: var(--cs-spacing-md);
-    min-width: 0;
+.settings-backup-intro button:disabled,
+.settings-backup-file-row button:disabled {
+    opacity: .4;
+    cursor: default;
+}
+.settings-backup-import-card {
+    gap: var(--cs-spacing-sm);
 }
 .settings-backup-file-row {
     display: flex;
@@ -2887,6 +2894,66 @@ button.play-btn {
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--cs-font-size-xs);
+}
+.settings-backup-import-note {
+    margin: 0;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+.settings-backup-preview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cs-spacing-md);
+    min-width: 0;
+    padding: 12px;
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+}
+.settings-backup-preview-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 16px;
+    min-width: 0;
+}
+.settings-backup-preview-heading > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.settings-backup-preview-heading > div:first-child > strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+.settings-backup-preview-heading > div:first-child > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+.settings-backup-file-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    min-width: 0;
+    max-width: 48%;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+.settings-backup-file-meta > span {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--cs-text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.settings-backup-file-meta small {
+    font-size: var(--cs-font-size-xxs);
 }
 .settings-backup-summary {
     display: grid;
@@ -2912,10 +2979,21 @@ button.play-btn {
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
 }
-.settings-backup-exported {
-    margin: 0;
+.settings-backup-selection-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 2px;
+}
+.settings-backup-selection-heading > strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+}
+.settings-backup-selection-heading > span {
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
+    font-variant-numeric: tabular-nums;
 }
 .settings-backup-provider-list {
     display: flex;
@@ -3048,14 +3126,23 @@ button.play-btn {
     color: var(--cs-text-primary);
     background: var(--cs-control-background);
 }
+@media (max-width: 680px) {
+    .settings-backup-actions {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .settings-backup-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
 @media (max-width: 560px) {
     .settings-backup-content { padding: 10px; }
-    .settings-backup-intro {
-        align-items: stretch;
+    .settings-backup-preview-heading {
         flex-direction: column;
     }
-    .settings-backup-intro button { align-self: flex-start; }
-    .settings-backup-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .settings-backup-file-meta {
+        align-items: flex-start;
+        max-width: 100%;
+    }
     .settings-backup-provider-list { max-height: 250px; }
     .settings-backup-footer {
         align-items: stretch;
