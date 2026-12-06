@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { backgroundImageService } from '../features/backgrounds/index.js';
+import { themeService } from '../features/theme/index.js';
+import {
+    toBackgroundLibraryImageReference,
+    toThemeBackgroundImageReference
+} from '../features/theme/themePresets.js';
 import '../styles/background-library.css';
 
 const DEFAULT_TARGET = '__default__';
@@ -41,7 +46,11 @@ export default function BackgroundLibraryDialog({
         .filter((themeId) => !customThemes.some((theme) => theme.id === themeId));
     const assignedReference = target === DEFAULT_TARGET
         ? snapshot.settings.defaultImage
-        : snapshot.settings.themeImages[target] || '';
+        : selectedTheme?.backgroundImage
+            ? toBackgroundLibraryImageReference(selectedTheme.backgroundImage)
+            : snapshot.settings.themeImages[target] || '';
+    const assignedImageAvailable = !assignedReference
+        || snapshot.images.some((image) => image.reference === assignedReference);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -138,8 +147,13 @@ export default function BackgroundLibraryDialog({
                 await backgroundImageService.setDefaultImage(selectedReference);
                 setMessage('Imagen predeterminada actualizada.');
             } else {
-                await backgroundImageService.setThemeImage(target, selectedReference);
-                setMessage('Imagen asignada al tema ' + (selectedTheme?.name || target) + '.');
+                if (!selectedTheme) throw new Error('El tema seleccionado ya no está disponible.');
+                const updatedTheme = await themeService.updateThemeDefinition({
+                    ...selectedTheme,
+                    backgroundImage: toThemeBackgroundImageReference(selectedReference)
+                });
+                await backgroundImageService.removeThemeImage(target);
+                setMessage('Imagen asignada al tema ' + updatedTheme.name + '.');
             }
             setSnapshot(backgroundImageService.getSnapshot());
         } catch (failure) {
@@ -159,7 +173,12 @@ export default function BackgroundLibraryDialog({
                 await backgroundImageService.setDefaultImage('');
                 setMessage('Imagen predeterminada retirada.');
             } else {
-                await backgroundImageService.setThemeImage(target, '');
+                if (!selectedTheme) throw new Error('El tema seleccionado ya no está disponible.');
+                await themeService.updateThemeDefinition({
+                    ...selectedTheme,
+                    backgroundImage: ''
+                });
+                await backgroundImageService.removeThemeImage(target);
                 setMessage('Imagen retirada del tema.');
             }
             setSnapshot(backgroundImageService.getSnapshot());
@@ -260,6 +279,11 @@ export default function BackgroundLibraryDialog({
                 <div className="background-library-current">
                     <span>Asignación actual</span>
                     <code>{assignedReference || 'Sin imagen asignada'}</code>
+                    {assignedReference && !assignedImageAvailable && (
+                        <p className="background-library-inline-warning" role="status">
+                            El tema conserva la referencia, pero el archivo no está disponible en la biblioteca compartida.
+                        </p>
+                    )}
                     {assignedReference && (
                         <button type="button" onClick={() => void handleClearAssignment()} disabled={busy}>
                             Quitar asignación
