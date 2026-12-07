@@ -10,24 +10,35 @@ function createStorage() {
     };
 }
 
-test('Windows Color Auto Presets se registra como provider independiente de respaldo global', () => {
+test('Windows Color Auto Presets se registra como provider versionado y conserva reglas en el respaldo', () => {
     const storage = createStorage();
     const provider = createCoreSettingsProviders(storage).find(
         (entry) => entry.id === 'windows.color-auto-presets'
     );
 
     assert.ok(provider);
-    assert.equal(provider.version, 1);
+    assert.equal(provider.version, 2);
     assert.equal(provider.readSettings().enabled, false);
 
     const settings = {
         enabled: true,
-        accentEnabled: true,
-        taskbarEnabled: false,
-        accentColorOverrides: { night: '#123456' },
-        taskbarColorOverrides: {},
-        taskbarAlpha: 128
+        presets: {
+            night: { target: 'taskbar', color: '#123456', alpha: 128 },
+            white: { target: 'accent', color: '#654321', alpha: 255 }
+        }
     };
     provider.applySettings(provider.validateSettings(settings));
     assert.deepEqual(provider.readSettings(), settings);
+
+    const migrated = provider.migrateSettings({
+        enabled: true,
+        accentEnabled: true,
+        taskbarEnabled: false,
+        accentColorOverrides: { night: '#abcdef' },
+        taskbarColorOverrides: {},
+        taskbarAlpha: 160
+    }, 1);
+    assert.deepEqual(migrated.presets, {
+        night: { target: 'accent', color: '#abcdef', alpha: 255 }
+    });
 });
