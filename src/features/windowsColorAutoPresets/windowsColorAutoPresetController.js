@@ -88,36 +88,36 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
         || (Boolean(themeId)
             && themeId === String(themeSnapshot?.defaultThemeId || 'default').toLowerCase());
 
-    if (!settings.enabled || !theme || isDefaultTheme) {
-        return Object.freeze({
-            featureEnabled: settings.enabled,
-            enabled: false,
-            themeId: themeId || null,
-            accentColor: null,
-            taskbarColor: null,
-            taskbarAlpha: settings.taskbarAlpha,
-            reason: !theme ? 'theme-unavailable'
-                : isDefaultTheme ? 'default-theme'
-                    : 'disabled'
-        });
-    }
+    const base = {
+        featureEnabled: settings.enabled,
+        enabled: false,
+        themeId: themeId || null,
+        method: null,
+        color: null,
+        alpha: 255,
+        accentColor: null,
+        taskbarColor: null,
+        taskbarAlpha: 255,
+        reason: null
+    };
 
-    const themeAccent = normalizeWindowsColorHex(theme.tokens?.accent);
-    const accentColor = settings.accentColorOverrides[themeId] || themeAccent;
-    const taskbarColor = settings.taskbarColorOverrides[themeId]
-        || settings.accentColorOverrides[themeId]
-        || themeAccent;
+    if (!theme) return Object.freeze({ ...base, reason: 'theme-unavailable' });
+    if (isDefaultTheme) return Object.freeze({ ...base, reason: 'default-theme' });
+    if (!settings.enabled) return Object.freeze({ ...base, reason: 'disabled' });
+
+    const preset = settings.presets[themeId];
+    if (!preset) return Object.freeze({ ...base, reason: 'no-preset' });
 
     return Object.freeze({
-        featureEnabled: true,
+        ...base,
         enabled: true,
-        themeId,
-        accentColor: settings.accentEnabled ? accentColor : null,
-        taskbarColor: settings.taskbarEnabled ? taskbarColor : null,
-        taskbarAlpha: settings.taskbarAlpha,
-        reason: null,
-        invalidAccentColor: settings.accentEnabled && !accentColor,
-        invalidTaskbarColor: settings.taskbarEnabled && !taskbarColor
+        method: preset.target,
+        color: preset.color,
+        alpha: preset.alpha,
+        accentColor: preset.target === 'accent' ? preset.color : null,
+        taskbarColor: preset.target === 'taskbar' ? preset.color : null,
+        taskbarAlpha: preset.target === 'taskbar' ? preset.alpha : 255,
+        reason: null
     });
 }
 
@@ -238,27 +238,23 @@ export function createWindowsColorAutoPresetsController({
     }
 
     function publishInactive(target) {
-        const status = !target.featureEnabled
-            ? 'disabled'
-            : target.reason === 'default-theme'
-                ? 'default-theme'
-                : target.invalidAccentColor || target.invalidTaskbarColor
-                    ? 'invalid-color'
-                    : 'inactive';
-        const invalidMessage = 'El token Accent del tema no se puede convertir a un color RGB sólido de Windows.';
+        const status = target.reason === 'default-theme' ? 'default-theme'
+            : target.reason === 'no-preset' ? 'no-preset'
+                : target.reason === 'theme-unavailable' ? 'inactive'
+                    : 'disabled';
         return publish({
             status,
             themeId: target.themeId,
             accent: {
-                status: target.invalidAccentColor ? 'invalid-color' : 'inactive',
+                status: pendingRestore.accent ? 'restore-pending' : 'inactive',
                 color: null,
-                error: target.invalidAccentColor ? invalidMessage : null
+                error: null
             },
             taskbar: {
-                status: target.invalidTaskbarColor ? 'invalid-color' : 'inactive',
+                status: pendingRestore.taskbar ? 'restore-pending' : 'inactive',
                 color: null,
-                alpha: target.taskbarAlpha,
-                error: target.invalidTaskbarColor ? invalidMessage : null
+                alpha: 255,
+                error: null
             }
         });
     }
@@ -294,15 +290,18 @@ export function createWindowsColorAutoPresetsController({
     }
 
     async function restoreManagedSubsystems(target, generation) {
-        const [accent, taskbar] = await Promise.all([
-            restoreManagedSubsystem(target, generation, 'accent'),
-            restoreManagedSubsystem(target, generation, 'taskbar')
-        ]);
+        // Restore sequentially. A prior session can leave one or both durable
+        // markers set; never overlap native ownership transitions.
+        const accent = await restoreManagedSubsystem(target, generation, 'accent');
         if (generation !== sequence) return getState();
+        const taskbar = await restoreManagedSubsystem(target, generation, 'taskbar');
+        if (generation !== sequence) return getState();
+
         const failed = accent.status === 'error' || taskbar.status === 'error';
         return publish({
             status: failed ? 'partial'
-                : target.featureEnabled ? 'default-theme' : 'disabled',
+                : target.reason === 'default-theme' ? 'default-theme'
+                    : target.reason === 'no-preset' ? 'no-preset' : 'disabled',
             themeId: target.themeId,
             accent,
             taskbar
@@ -399,27 +398,61 @@ export function createWindowsColorAutoPresetsController({
         }
     }
 
-    async function applySubsystems(target, generation) {
-        const [accentSupported, taskbarSupported] = await Promise.all([
-            target.accentColor
-                ? bridgeService.queryAccentCapabilities().then((value) => value.supported === true)
-                    .catch((error) => ({ error }))
-                : Promise.resolve(false),
-            target.taskbarColor
-                ? bridgeService.queryTaskbarCapabilities().then((value) => value.supported === true)
-                    .catch((error) => ({ error }))
-                : Promise.resolve(false)
-        ]);
+    async function applySelectedSubsystem(target, generation) {
+        const method = target.method;
+        if (method !== 'accent' && method !== 'taskbar') {
+            return restoreManagedSubsystems(target, generation);
+        }
+
+        // A theme can select a different destination than the previous theme.
+        // Restore the old destination and confirm ownership release before the
+        // new destination is allowed to apply anything.
+        const inactiveSubsystem = method === 'accent' ? 'taskbar' : 'accent';
+        const inactive = await restoreManagedSubsystem(target, generation, inactiveSubsystem);
         if (generation !== sequence) return getState();
 
-        const [accent, taskbar] = await Promise.all([
-            applyAccent(target, generation, accentSupported),
-            applyTaskbar(target, generation, taskbarSupported)
-        ]);
+        const selectedIsBlocked = inactive.status === 'error';
+        if (selectedIsBlocked) {
+            const selected = method === 'accent'
+                ? {
+                    status: 'blocked',
+                    color: target.color,
+                    error: 'No se aplicó Accent: primero debe confirmarse la restauración de la barra de tareas.'
+                }
+                : {
+                    status: 'blocked',
+                    color: target.color,
+                    alpha: target.alpha,
+                    error: 'No se aplicó la barra de tareas: primero debe confirmarse la restauración de Accent.'
+                };
+            return publish({
+                status: 'partial',
+                themeId: target.themeId,
+                accent: method === 'accent' ? selected : inactive,
+                taskbar: method === 'taskbar' ? selected : inactive
+            });
+        }
+
+        let supported;
+        try {
+            const capabilities = method === 'accent'
+                ? await bridgeService.queryAccentCapabilities()
+                : await bridgeService.queryTaskbarCapabilities();
+            supported = capabilities?.supported === true;
+        } catch (error) {
+            supported = { error };
+        }
         if (generation !== sequence) return getState();
 
-        const hasError = accent.status === 'error' || taskbar.status === 'error';
-        const hasUnsupported = accent.status === 'unsupported' || taskbar.status === 'unsupported';
+        const selected = method === 'accent'
+            ? await applyAccent(target, generation, supported)
+            : await applyTaskbar(target, generation, supported);
+        if (generation !== sequence || selected.status === 'stale') return getState();
+
+        const accent = method === 'accent' ? selected : inactive;
+        const taskbar = method === 'taskbar' ? selected : inactive;
+        const hasError = selected.status === 'error' || selected.status === 'blocked';
+        const hasUnsupported = selected.status === 'unsupported';
         return publish({
             status: hasError ? 'partial' : hasUnsupported ? 'unsupported' : 'active',
             themeId: target.themeId,
@@ -429,9 +462,9 @@ export function createWindowsColorAutoPresetsController({
     }
 
     function shouldContactBridge(target) {
-        // Master enable is an explicit opt-in. When disabled, only a durable
-        // restore marker is allowed to trigger local-network discovery.
-        return target.featureEnabled || hasPendingRestore();
+        // Do not discover the local service for themes without a user rule.
+        // A durable restore marker is the only exception while no rule is active.
+        return target.enabled || hasPendingRestore();
     }
 
     async function syncNow(generation) {
@@ -475,16 +508,16 @@ export function createWindowsColorAutoPresetsController({
                 status: 'unavailable',
                 themeId: target.themeId,
                 accent: {
-                    status: target.accentColor ? 'pending'
+                    status: target.method === 'accent' ? 'pending'
                         : pendingRestore.accent ? 'restore-pending' : 'inactive',
-                    color: target.accentColor,
+                    color: target.method === 'accent' ? target.color : null,
                     error: connection.error
                 },
                 taskbar: {
-                    status: target.taskbarColor ? 'pending'
+                    status: target.method === 'taskbar' ? 'pending'
                         : pendingRestore.taskbar ? 'restore-pending' : 'inactive',
-                    color: target.taskbarColor,
-                    alpha: target.taskbarAlpha,
+                    color: target.method === 'taskbar' ? target.color : null,
+                    alpha: target.method === 'taskbar' ? target.alpha : 255,
                     error: connection.error
                 }
             });
@@ -492,36 +525,7 @@ export function createWindowsColorAutoPresetsController({
 
         if (!target.enabled) return restoreManagedSubsystems(target, generation);
 
-        if (target.invalidAccentColor || target.invalidTaskbarColor) {
-            const sanitizedTarget = {
-                ...target,
-                accentColor: target.invalidAccentColor ? null : target.accentColor,
-                taskbarColor: target.invalidTaskbarColor ? null : target.taskbarColor
-            };
-            const result = await applySubsystems(sanitizedTarget, generation);
-            if (generation !== sequence) return result;
-            lastIntentSignature = null;
-            return publish({
-                status: 'partial',
-                accent: target.invalidAccentColor
-                    ? {
-                        status: 'invalid-color',
-                        color: null,
-                        error: 'El token Accent del tema no se puede convertir a un color RGB sólido de Windows.'
-                    }
-                    : result.accent,
-                taskbar: target.invalidTaskbarColor
-                    ? {
-                        status: 'invalid-color',
-                        color: null,
-                        alpha: target.taskbarAlpha,
-                        error: 'El token Accent del tema no se puede convertir a un color RGB sólido de Windows.'
-                    }
-                    : result.taskbar
-            });
-        }
-
-        const result = await applySubsystems(target, generation);
+        const result = await applySelectedSubsystem(target, generation);
         if (result.status === 'partial' || result.status === 'unsupported') {
             lastIntentSignature = null;
         }
@@ -551,7 +555,7 @@ export function createWindowsColorAutoPresetsController({
         // the previous WebView session left a durable restore marker.
         if (!shouldContactBridge(target)) {
             if (state.status !== 'disabled' && state.status !== 'default-theme'
-                && state.status !== 'inactive') {
+                && state.status !== 'no-preset' && state.status !== 'inactive') {
                 return scheduleSync();
             }
             return getState();
