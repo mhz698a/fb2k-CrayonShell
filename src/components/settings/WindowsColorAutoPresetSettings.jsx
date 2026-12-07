@@ -263,7 +263,10 @@ export default function WindowsColorAutoPresetSettings() {
                         <span>{activeTheme?.name || 'Tema no disponible'}{activeIsDefault ? ' · restauración' : ''}</span>
                     </div>
                     {activeRule && activeColor && (
-                        <span className="windows-color-current-swatch" style={{ backgroundColor: activeColor }}/>
+                        <div className="windows-color-current-swatch-wrap" title="Color manual de la regla de Windows">
+                            <span className="windows-color-current-swatch" style={{ backgroundColor: activeColor }} aria-hidden="true"/>
+                            <code>{activeColor.toUpperCase()}</code>
+                        </div>
                     )}
                 </div>
                 {activeIsDefault ? (
@@ -271,7 +274,6 @@ export default function WindowsColorAutoPresetSettings() {
                 ) : activeRule ? (
                     <div className="windows-color-current-rule-detail">
                         <strong>{destinationLabel(activeRule.target)}</strong>
-                        <code>{activeRule.color}</code>
                         {activeRule.target === 'taskbar'
                             && <span>Alfa {activeRule.alpha}/255 · {Math.round(activeRule.alpha / 255 * 100)}%</span>}
                         {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
