@@ -32,8 +32,13 @@ The user installed the native Windows Bridge component in the real foobar2000 en
 
 ## Verification
 
-Node tests cover the manual capability-check path, independent unsupported/error results and the unavailable-service path. The full CrayonShell CI remains the acceptance gate for this stage.
+CI de CrayonShell aprobado en el run #784: 
+
+- `npm test`: 466 pruebas aprobadas, 0 fallidas.
+- `npm run build`: compilación de producción y verificación del build completadas correctamente.
+
+Los tests cubren el diagnóstico manual, resultados independientes de incompatibilidad/error, servicio ausente, persistencia y restauración por propiedad.
 
 ## Installation status
 
-Stage 7 adds the Appearance controls but does not complete Stage 8 packaging/update/compatibility work. The native component has been installed experimentally in the user's real environment; continue with controlled validation of Accent, Taskbar Tint and restoration. This is not a daily-release declaration.
+Stage 7 está implementada y su CI frontend está aprobado. El componente nativo ya fue instalado experimentalmente en el entorno real del usuario sin degradación perceptible de rendimiento ni bloqueos reportados. Continúa pendiente validar de forma controlada la aplicación de Accent, el árbol XAML de Taskbar Tint, las transiciones de foco y la restauración. La etapa 8 de distribución, actualización y compatibilidad también sigue pendiente. Esto no constituye una declaración de versión para uso diario.

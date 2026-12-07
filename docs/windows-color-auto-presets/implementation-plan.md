@@ -230,8 +230,9 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 5 — Implementación: journal durable, restauración con propiedad, recuperación al arranque, supervisor del helper, foco nativo, Accent diferido/restaurado por foco y replay de Accent/Taskbar Tint tras reinicio del helper.
 - [x] Etapa 5 — CI final del commit de foco/replay `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` aprobado en push y pull request (runs `47755858800` y `47755863853`).
 - [ ] Etapa 5 — Validación interactiva de foco y XAML en Windows 11 real.
-- [x] Etapa 6 — Implementación frontend: descubrimiento/autenticación del bridge, sincronización con ThemeService, Theme Auto Presets, overrides y restauración independiente. CI pendiente.
-- [ ] Etapa 7 — Ajustes.
+- [x] Etapa 6 — Implementación frontend: descubrimiento/autenticación del bridge, sincronización con ThemeService, Theme Auto Presets, overrides y restauración independiente. CI frontend aprobado en el run #784.
+- [x] Etapa 7 — Ajustes de Windows Color Auto Presets en Appearance: opt-in, interruptores independientes, overrides por tema, herencia, alfa, vista previa local, diagnósticos manuales y restauración. CI aprobado en el run #784 (466/466 tests y build de producción).
+- [ ] Etapa 7 — Validación funcional controlada de Accent, Taskbar Tint, foco y restauración en Windows 11 real.
 
 - [ ] Etapa 8 — Distribución y compatibilidad.
 
@@ -304,6 +305,7 @@ La integración de etapa 6 mantiene la marca pendiente de restauración separada
 - [x] Manual bridge/agent/provider capability diagnostics with separate status and errors.
 - [x] Manual disable-and-restore action scoped to durable ownership markers.
 - [x] User-reported experimental installation of the native component without perceptible performance degradation or UI stalls (initial observation; feature behavior remains under validation).
-- [ ] Full frontend CI approval and controlled validation of Accent, Taskbar Tint, focus transitions and restoration.
+- [x] Full frontend CI approval: run #784 passed all 466 tests and the production build.
+- [ ] Controlled validation of Accent, Taskbar Tint, focus transitions and restoration in the real Windows 11 environment.
 
 See `docs/windows-color-auto-presets/stage7-appearance-settings.md` for the behavior contract and current validation limits.
