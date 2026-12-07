@@ -153,11 +153,11 @@ test('Default libera ambos subsistemas y no confunde el tema predeterminado conf
     assert.equal(builtInDefaultTarget.enabled, false);
 });
 
-test('las sobrescrituras por tema son independientes y la barra hereda Accent si no tiene override', () => {
+test('Taskbar Tint hereda la sobrescritura Accent cuando no tiene una propia', () => {
     const settings = normalizeWindowsColorAutoPresetSettings({
         enabled: true,
-        accentEnabled: true,
-        taskbarEnabled: false,
+        accentEnabled: false,
+        taskbarEnabled: true,
         accentColorOverrides: { night: '#abcdef' },
         taskbarColorOverrides: { other: '#ffffff' },
         taskbarAlpha: 200
@@ -166,7 +166,7 @@ test('las sobrescrituras por tema son independientes y la barra hereda Accent si
         makeThemeSnapshot(darkTheme),
         settings
     );
-    assert.equal(target.accentColor, '#abcdef');
+    assert.equal(target.accentColor, null);
     assert.equal(target.taskbarColor, '#abcdef');
     assert.equal(target.taskbarAlpha, 200);
 });
