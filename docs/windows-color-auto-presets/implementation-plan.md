@@ -227,8 +227,8 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 2 — Servicio local e IPC (CI x86/x64, IPC con helper, pruebas HTTP y empaquetado; pendiente validación en instalación real de foobar2000).
 - [x] Etapa 3 — Windows Accent Engine (primer proveedor Windows 11 x64 nativo; CI x86/x64 aprobado; sin instalación de uso real todavía).
 - [x] Etapa 4 — Taskbar Tint Engine (XAML TAP derivado de TranslucentTB 2026.4; CI x86/x64 y TAP/helper x64 aprobados; validación visual en escritorio pendiente).
-- [x] Etapa 5 — Recuperación durable de Accent, propiedad de cambios, recuperación al arranque y supervisión del helper (CI nativo x86/x64 aprobado).
-- [ ] Etapa 5 — Detección nativa de foco/ventana y replay automático de Taskbar Tint al reconectar el helper.
+- [x] Etapa 5 — Implementación: journal durable, restauración con propiedad, recuperación al arranque, supervisor del helper, foco nativo, Accent diferido/restaurado por foco y replay de Accent/Taskbar Tint tras reinicio del helper.
+- [ ] Etapa 5 — CI final del commit de foco/replay `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` y validación interactiva en Windows 11.
 - [ ] Etapa 6 — Integración frontend.
 - [ ] Etapa 7 — Ajustes.
 
@@ -260,7 +260,7 @@ La implementación está en la misma PR técnica [foo_crayonshell_windows_bridge
 
 El CI no inyecta en Explorer ni modifica la barra de tareas del runner. **Pendiente:** validar el árbol XAML, el aspecto y los cambios de Explorer en un escritorio Windows 11 real.
 
-**Instalación:** todavía no instalar en el perfil habitual. El journal persistente y la recuperación del registro ya están implementados y pasaron CI. Siguen pendientes la máquina nativa de foco/propiedad de ventana, el replay automático de Taskbar Tint tras reiniciar el helper, la validación de carga/descarga en una instalación real de foobar2000, el bootstrap WebView2 y la validación visual en un escritorio Windows 11 interactivo.
+**Instalación:** todavía no instalar en el perfil habitual. La implementación de etapa 5 ya incluye journal durable, propiedad de cambios, recuperación al arranque, foco nativo y replay de estado al reiniciar el helper. El núcleo durable pasó CI; el commit que incorpora foco/replay está ejecutando su CI. Siguen pendientes la validación de carga/descarga en una instalación real de foobar2000, el bootstrap WebView2 y la validación visual de foco y XAML en un escritorio Windows 11 interactivo.
 
 
 ### Estado técnico de la etapa 5 — recuperación y ciclo de vida
@@ -276,4 +276,8 @@ Implementación principal en la PR técnica [foo_crayonshell_windows_bridge #1](
 - CI aprobado para el commit de implementación 1184a78bb3ab7f72249d54b78bbf4c005184ba9b: componentes Win32/x64, helper/TAP x64, pruebas de recuperación y journal x86/x64, IPC de componente/helper y paquete/checksum.
 - El Brush XAML de la barra pertenece al proceso Explorer y no es serializable. El TAP lo restaura al perder el pipe; un helper reiniciado deja la barra en su apariencia original hasta que CrayonShell reaplique el tinte.
 
-**Pendiente para cerrar el resto de la etapa 5:** detección nativa de foco/ventana de CrayonShell y replay automático del estado deseado de Taskbar Tint después de un reinicio del helper. No se debe instalar para uso diario hasta completar estos puntos y validar el ciclo de vida foobar2000/WebView2 y el aspecto en Windows 11 real.
+**Estado de implementación de la etapa 5:** el bridge ahora usa `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` y comprueba el PID de la ventana foreground contra foobar2000; si el hook no está disponible, recurre a polling nativo de `GetForegroundWindow()`. Al perder el foco restaura Accent sin olvidar el color deseado; al recuperarlo lo reaplica. Las peticiones recibidas en segundo plano se difieren y la API declara `deferred-by-focus`. `AgentProcess` conserva el último Accent y el tinte de barra (RGB + alfa) durante reinicios del helper y los reenvía después de HELLO; Accent solo cuando el host está al frente. El TAP inicia su worker antes del handshake para recibir la petición de replay.
+
+El commit `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` incluye pruebas IPC de transición de foco, deferred Accent, restore/reapply y replay de Taskbar Tint después de detener e iniciar el helper. Su CI está en ejecución. El CI no sustituye la prueba de foco y aspecto de la barra en un escritorio real.
+
+No se debe instalar para uso diario hasta que pase ese CI y se valide el ciclo de vida foobar2000/WebView2, el foco y el aspecto XAML en Windows 11 real.
