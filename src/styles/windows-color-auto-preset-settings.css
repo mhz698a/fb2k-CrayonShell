@@ -467,11 +467,27 @@
 .windows-color-current-rule > p {
     margin: 0;
 }
+.windows-color-current-swatch-wrap {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 7px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-control-background);
+}
 .windows-color-current-swatch {
+    display: inline-block;
     width: 42px;
     height: 26px;
     border: 1px solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
+}
+.windows-color-current-swatch-wrap code {
+    color: var(--cs-text-secondary);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xxs);
 }
 .windows-color-current-rule-detail {
     display: flex;
