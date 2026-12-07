@@ -139,6 +139,9 @@ export function createWindowsColorAutoPresetsController({
     let queue = Promise.resolve();
     let intervalId = null;
     let lastIntentSignature = null;
+    // Tracks the destination applied by this controller instance. Durable
+    // markers found at startup are restored before a fresh rule is activated.
+    let activeMethod = null;
     let state = {
         status: 'idle',
         themeId: null,
@@ -274,6 +277,7 @@ export function createWindowsColorAutoPresetsController({
             if (!clearManaged(subsystem)) {
                 throw new Error('El sistema fue restaurado, pero no se pudo confirmar la limpieza de su marca pendiente.');
             }
+            if (activeMethod === subsystem) activeMethod = null;
             return subsystem === 'accent'
                 ? { status: 'restored', color: null, response, error: null }
                 : { status: 'restored', color: null, alpha: target.taskbarAlpha, response, error: null };
@@ -433,6 +437,34 @@ export function createWindowsColorAutoPresetsController({
             });
         }
 
+        // A durable marker without an in-memory owner belongs to an earlier
+        // controller instance. Restore it before starting a new application
+        // session on the same destination.
+        if (pendingRestore[method] && activeMethod !== method) {
+            const staleSelected = await restoreManagedSubsystem(target, generation, method);
+            if (generation !== sequence) return getState();
+            if (staleSelected.status === 'error') {
+                const blocked = method === 'accent'
+                    ? {
+                        status: 'blocked',
+                        color: target.color,
+                        error: 'No se aplicó Accent porque su sesión anterior aún no fue restaurada.'
+                    }
+                    : {
+                        status: 'blocked',
+                        color: target.color,
+                        alpha: target.alpha,
+                        error: 'No se aplicó la barra de tareas porque su sesión anterior aún no fue restaurada.'
+                    };
+                return publish({
+                    status: 'partial',
+                    themeId: target.themeId,
+                    accent: method === 'accent' ? blocked : staleSelected,
+                    taskbar: method === 'taskbar' ? blocked : staleSelected
+                });
+            }
+        }
+
         let supported;
         try {
             const capabilities = method === 'accent'
@@ -448,6 +480,7 @@ export function createWindowsColorAutoPresetsController({
             ? await applyAccent(target, generation, supported)
             : await applyTaskbar(target, generation, supported);
         if (generation !== sequence || selected.status === 'stale') return getState();
+        if (pendingRestore[method]) activeMethod = method;
 
         const accent = method === 'accent' ? selected : inactive;
         const taskbar = method === 'taskbar' ? selected : inactive;

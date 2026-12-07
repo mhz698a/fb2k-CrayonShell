@@ -110,7 +110,7 @@ function makeController({ bridge, themeSource, getSettings, storage = createStor
     return createWindowsColorAutoPresetsController({
         bridgeService: bridge,
         getThemeSnapshot: themeSource?.getSnapshot || (() => makeThemeSnapshot(nightTheme)),
-        subscribeThemeUpdates: themeSource?.subscribe || null,
+        subscribeThemeUpdates: themeSource?.subscribe || (() => () => {}),
         getSettings,
         storage,
         setIntervalFn: null
@@ -385,7 +385,7 @@ test('el apagado global restaura la sesión activa sin volver a aplicar la regla
     controller.stop();
 });
 
-test('restaura las marcas antiguas en secuencia antes de reanudar un preset', async () => {
+test('restaura la marca de otra sesión antes de volver a aplicar el destino elegido', async () => {
     const storage = createStorage();
     writeWindowsColorPendingRestoreState({ accent: true, taskbar: true }, storage);
     const bridge = createBridgeStub();
@@ -480,7 +480,7 @@ test('un Bridge ausente conserva la marca pendiente para intentar restaurar desp
 
 test('diagnóstico manual consulta ambos destinos sin aplicar colores', async () => {
     const bridge = createBridgeStub();
-    const controller = makeWindowsColorAutoPresetsController({
+    const controller = createWindowsColorAutoPresetsController({
         bridgeService: bridge,
         getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
         getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),

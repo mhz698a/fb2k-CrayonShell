@@ -127,7 +127,7 @@ test('rechaza reglas sin tema, destino, color sólido o alfa válido', () => {
     }), /ID de tema/);
     assert.throws(() => normalizeWindowsColorAutoPresetSettings({
         presets: { night: { target: 'window', color: '#ffffff' } }
-    }), /destino/);
+    }), /apuntar a accent o taskbar/);
     assert.throws(() => normalizeWindowsColorAutoPresetSettings({
         presets: { night: { target: 'taskbar', color: 'var(--accent)' } }
     }), /#RRGGBB/);
