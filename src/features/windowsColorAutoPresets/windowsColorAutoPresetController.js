@@ -228,10 +228,6 @@ export function createWindowsColorAutoPresetsController({
         return pendingRestore.accent || pendingRestore.taskbar;
     }
 
-    function hasDesiredColor(target) {
-        return Boolean(target.enabled && (target.accentColor || target.taskbarColor));
-    }
-
     function publishInactive(target) {
         const status = !target.featureEnabled
             ? 'disabled'

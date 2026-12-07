@@ -47,7 +47,7 @@ The master flag defaults to false. With the master flag off and no pending resto
 
 If service.json is absent, expired or malformed, the loopback service is unreachable, authentication fails, or the agent is unavailable, the controller publishes an unavailable state and retries discovery/health periodically while the feature is enabled or a restore marker is pending. With the feature disabled and no pending restore, it makes no loopback requests. It does not throw through React rendering, block playback, or prevent Theme Engine and Theme Auto-Presets from changing themes.
 
-A failed or unsupported Accent provider does not stop Taskbar Tint. A failed or unsupported Taskbar provider does not stop Accent Color. Selecting Default or disabling the feature sends restore requests to both independent endpoints.
+A failed or unsupported Accent provider does not stop Taskbar Tint. A failed or unsupported Taskbar provider does not stop Accent Color. Selecting Default or disabling the feature restores only the subsystems that have a pending ownership marker; unowned subsystems do not receive redundant restore requests.
 
 ## Verification
 
