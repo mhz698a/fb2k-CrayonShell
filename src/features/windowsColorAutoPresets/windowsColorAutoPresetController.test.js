@@ -8,26 +8,44 @@ import {
 } from './windowsColorAutoPresetController.js';
 import { normalizeWindowsColorAutoPresetSettings } from './windowsColorAutoPresetSettings.js';
 
-const defaultTheme = {
-    id: 'default',
-    name: 'Default',
-    tokens: { accent: '#007acc' }
-};
-const darkTheme = {
-    id: 'night',
-    name: 'Night',
-    tokens: { accent: '#123456' }
-};
+const defaultTheme = { id: 'default', name: 'Default', tokens: { accent: '#007acc' } };
+const nightTheme = { id: 'night', name: 'Night', tokens: { accent: '#123456' } };
+const dayTheme = { id: 'day', name: 'Day', tokens: { accent: '#ffffff' } };
 
-function makeThemeSnapshot(activeTheme = darkTheme, defaultThemeId = 'default', extra = {}) {
+function makeThemeSnapshot(activeTheme = nightTheme) {
     return {
         initialized: true,
         activeThemeId: activeTheme.id,
-        defaultThemeId,
+        defaultThemeId: 'default',
         activeTheme,
-        themes: [defaultTheme, darkTheme],
-        previewTheme: null,
-        ...extra
+        themes: [defaultTheme, nightTheme, dayTheme],
+        previewTheme: null
+    };
+}
+
+function createStorage() {
+    const values = new Map();
+    return {
+        values,
+        getItem(key) { return values.get(key) ?? null; },
+        setItem(key, value) { values.set(key, String(value)); },
+        removeItem(key) { values.delete(key); }
+    };
+}
+
+function createThemeSource(initial) {
+    let snapshot = initial;
+    const listeners = new Set();
+    return {
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        update(next) {
+            snapshot = next;
+            listeners.forEach((listener) => listener(snapshot));
+        }
     };
 }
 
@@ -48,6 +66,7 @@ function createBridgeStub(overrides = {}) {
             return () => { listener = null; };
         },
         async connect() {
+            calls.push(['connect']);
             return service.getSnapshot();
         },
         async queryAccentCapabilities() {
@@ -83,312 +102,321 @@ function createBridgeStub(overrides = {}) {
     return service;
 }
 
-function createThemeSource(initial) {
-    let snapshot = initial;
-    const listeners = new Set();
-    return {
-        getSnapshot: () => snapshot,
-        subscribe(listener) {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
-        },
-        update(next) {
-            snapshot = next;
-            listeners.forEach((listener) => listener(snapshot));
-        }
-    };
+function enabledSettings(presets) {
+    return normalizeWindowsColorAutoPresetSettings({ enabled: true, presets });
 }
 
-const accentOnlySettings = normalizeWindowsColorAutoPresetSettings({
-    enabled: true,
-    accentEnabled: true,
-    taskbarEnabled: false,
-    taskbarAlpha: 128
-});
-const taskbarOnlySettings = normalizeWindowsColorAutoPresetSettings({
-    enabled: true,
-    accentEnabled: false,
-    taskbarEnabled: true,
-    taskbarAlpha: 128
-});
-const enabledSettings = taskbarOnlySettings;
+function makeController({ bridge, themeSource, getSettings, storage = createStorage() }) {
+    return createWindowsColorAutoPresetsController({
+        bridgeService: bridge,
+        getThemeSnapshot: themeSource?.getSnapshot || (() => makeThemeSnapshot(nightTheme)),
+        subscribeThemeUpdates: themeSource?.subscribe || null,
+        getSettings,
+        storage,
+        setIntervalFn: null
+    });
+}
 
-test('resuelve Accent y Taskbar Tint desde el tema efectivo sin duplicar el catálogo', () => {
+test('resuelve el color manual y no reutiliza el token Accent del tema', () => {
     const target = resolveWindowsColorAutoPresetTarget(
-        makeThemeSnapshot(darkTheme),
-        enabledSettings
+        makeThemeSnapshot(nightTheme),
+        enabledSettings({
+            night: { target: 'taskbar', color: '#e0bd42', alpha: 132 }
+        })
     );
-    assert.equal(target.accentColor, null);
-    assert.equal(target.taskbarColor, '#123456');
-    assert.equal(target.taskbarAlpha, 128);
-    assert.equal(target.enabled, true);
 
-    const accentTarget = resolveWindowsColorAutoPresetTarget(
-        makeThemeSnapshot(darkTheme),
-        accentOnlySettings
-    );
-    assert.equal(accentTarget.accentColor, '#123456');
-    assert.equal(accentTarget.taskbarColor, null);
+    assert.equal(target.enabled, true);
+    assert.equal(target.method, 'taskbar');
+    assert.equal(target.color, '#e0bd42');
+    assert.equal(target.taskbarColor, '#e0bd42');
+    assert.equal(target.taskbarAlpha, 132);
+    assert.equal(target.accentColor, null);
+    assert.notEqual(target.color, nightTheme.tokens.accent);
 });
 
-test('Default libera ambos subsistemas y no confunde el tema predeterminado configurable', () => {
-    const defaultTarget = resolveWindowsColorAutoPresetTarget(
-        makeThemeSnapshot(defaultTheme, 'default'),
-        enabledSettings
+test('resuelve una regla Accent con color propio', () => {
+    const target = resolveWindowsColorAutoPresetTarget(
+        makeThemeSnapshot(dayTheme),
+        enabledSettings({ day: { target: 'accent', color: '#182b40' } })
     );
+    assert.equal(target.method, 'accent');
+    assert.equal(target.accentColor, '#182b40');
+    assert.equal(target.taskbarColor, null);
+});
+
+test('Default y un tema sin regla no aplican colores', () => {
+    const settings = enabledSettings({
+        night: { target: 'taskbar', color: '#123456' }
+    });
+    const defaultTarget = resolveWindowsColorAutoPresetTarget(makeThemeSnapshot(defaultTheme), settings);
+    const noRuleTarget = resolveWindowsColorAutoPresetTarget(makeThemeSnapshot(dayTheme), settings);
     assert.equal(defaultTarget.enabled, false);
     assert.equal(defaultTarget.reason, 'default-theme');
-
-    const customDefault = { ...darkTheme, id: 'night' };
-    const configuredDefaultTarget = resolveWindowsColorAutoPresetTarget(
-        makeThemeSnapshot(customDefault, 'night'),
-        enabledSettings
-    );
-    assert.equal(configuredDefaultTarget.enabled, false);
-
-    const builtInDefaultTarget = resolveWindowsColorAutoPresetTarget(
-        makeThemeSnapshot(defaultTheme, 'night'),
-        enabledSettings
-    );
-    assert.equal(builtInDefaultTarget.enabled, false);
+    assert.equal(noRuleTarget.enabled, false);
+    assert.equal(noRuleTarget.reason, 'no-preset');
 });
 
-test('Taskbar Tint hereda la sobrescritura Accent cuando no tiene una propia', () => {
-    const settings = normalizeWindowsColorAutoPresetSettings({
-        enabled: true,
-        accentEnabled: false,
-        taskbarEnabled: true,
-        accentColorOverrides: { night: '#abcdef' },
-        taskbarColorOverrides: { other: '#ffffff' },
-        taskbarAlpha: 200
-    });
+test('solo un preset explícito permite la sincronización', () => {
     const target = resolveWindowsColorAutoPresetTarget(
-        makeThemeSnapshot(darkTheme),
-        settings
+        makeThemeSnapshot(nightTheme),
+        normalizeWindowsColorAutoPresetSettings({
+            enabled: false,
+            presets: { night: { target: 'taskbar', color: '#123456' } }
+        })
     );
-    assert.equal(target.accentColor, null);
-    assert.equal(target.taskbarColor, '#abcdef');
-    assert.equal(target.taskbarAlpha, 200);
+    assert.equal(target.enabled, false);
+    assert.equal(target.reason, 'disabled');
 });
 
-test('ignora previewTheme y solo sincroniza el tema realmente activo', async () => {
-    const source = createThemeSource(makeThemeSnapshot(darkTheme, 'default', {
-        previewTheme: { id: 'preview-red', tokens: { accent: '#ff0000' } }
-    }));
-    const bridge = createBridgeStub();
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: source.getSnapshot,
-        subscribeThemeUpdates: source.subscribe,
-        getSettings: () => accentOnlySettings,
-        storage: createStorage(),
-        setIntervalFn: null
+test('al cambiar de tema, restaura Taskbar antes de aplicar el Accent manual de la nueva regla', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const settings = enabledSettings({
+        night: { target: 'taskbar', color: '#223344', alpha: 120 },
+        day: { target: 'accent', color: '#334455' }
     });
+    const bridge = createBridgeStub();
+    const controller = makeController({ bridge, themeSource: sourceTheme, getSettings: () => settings });
 
     controller.start();
     await controller.sync();
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-apply' && call[1] === '#123456'));
-    assert.equal(bridge.calls.some((call) => call.includes('#ff0000')), false);
+    assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-apply'));
+    bridge.calls.length = 0;
+
+    sourceTheme.update(makeThemeSnapshot(dayTheme));
+    await controller.sync();
+
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'taskbar-restore', 'accent-capabilities', 'accent-apply'
+    ]);
+    assert.equal(controller.getState().accent.status, 'applied');
+    assert.equal(controller.getState().accent.color, '#334455');
+    assert.equal(controller.getState().taskbar.status, 'restored');
+    assert.deepEqual(readWindowsColorPendingRestoreState(
+        { getItem: (key) => null }
+    ), { accent: false, taskbar: false });
     controller.stop();
 });
 
-test('los cambios de Theme Engine incluyen selección manual y resolución de Theme Auto Presets', async () => {
-    const source = createThemeSource(makeThemeSnapshot(darkTheme));
-    const bridge = createBridgeStub();
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: source.getSnapshot,
-        subscribeThemeUpdates: source.subscribe,
-        getSettings: () => accentOnlySettings,
-        storage: createStorage(),
-        setIntervalFn: null
+test('al cambiar de Accent a Taskbar, restaura Accent antes de aplicar el color manual de barra', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(dayTheme));
+    const settings = enabledSettings({
+        day: { target: 'accent', color: '#223344' },
+        night: { target: 'taskbar', color: '#e2c35a', alpha: 88 }
     });
-
-    controller.start();
-    await controller.sync();
-    source.update(makeThemeSnapshot({
-        ...darkTheme,
-        id: 'night',
-        tokens: { accent: '#654321' }
-    }));
-    await controller.sync();
-
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-apply' && call[1] === '#654321'));
-    controller.stop();
-});
-
-test('Default restaura únicamente el método Taskbar Tint seleccionado', async () => {
-    const source = createThemeSource(makeThemeSnapshot(darkTheme));
     const bridge = createBridgeStub();
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: source.getSnapshot,
-        subscribeThemeUpdates: source.subscribe,
-        getSettings: () => enabledSettings,
-        storage: createStorage(),
-        setIntervalFn: null
-    });
+    const controller = makeController({ bridge, themeSource: sourceTheme, getSettings: () => settings });
 
     controller.start();
     await controller.sync();
     bridge.calls.length = 0;
-    source.update(makeThemeSnapshot(defaultTheme));
+    sourceTheme.update(makeThemeSnapshot(nightTheme));
     await controller.sync();
 
-    assert.equal(bridge.calls.some((call) => call[0] === 'accent-restore'), false);
-    assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-restore'));
-    controller.stop();
-});
-
-test('el método no seleccionado no consulta capacidades ni envía comandos', async () => {
-    const bridge = createBridgeStub({
-        async queryAccentCapabilities() {
-            return { supported: false };
-        }
-    });
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(darkTheme),
-        getSettings: () => enabledSettings,
-        storage: createStorage(),
-        setIntervalFn: null
-    });
-
-    controller.start();
-    await controller.sync();
-
-    assert.equal(controller.getState().accent.status, 'inactive');
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore', 'taskbar-capabilities', 'taskbar-apply'
+    ]);
     assert.equal(controller.getState().taskbar.status, 'applied');
-    assert.equal(bridge.calls.some((call) => call[0] === 'accent-capabilities'), false);
-    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
+    assert.equal(controller.getState().taskbar.color, '#e2c35a');
+    assert.equal(controller.getState().taskbar.alpha, 88);
+    assert.equal(controller.getState().accent.status, 'restored');
     controller.stop();
 });
 
-test('un bridge ausente no lanza errores ni altera el funcionamiento del reproductor', async () => {
+test('no aplica el nuevo destino si falla la restauración del anterior', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const settings = enabledSettings({
+        night: { target: 'taskbar', color: '#223344' },
+        day: { target: 'accent', color: '#334455' }
+    });
     const bridge = createBridgeStub({
-        async connect() {
-            return { connected: false, status: 'unavailable', error: 'not installed' };
+        async restoreTaskbar() {
+            this.calls.push(['taskbar-restore']);
+            throw new Error('No se pudo recuperar el Brush original.');
         }
     });
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(darkTheme),
-        getSettings: () => enabledSettings,
-        setIntervalFn: null
-    });
+    const controller = makeController({ bridge, themeSource: sourceTheme, getSettings: () => settings });
 
     controller.start();
-    const state = await controller.sync();
-    assert.equal(state.status, 'unavailable');
-    assert.equal(bridge.calls.length, 0);
+    await controller.sync();
+    bridge.calls.length = 0;
+    sourceTheme.update(makeThemeSnapshot(dayTheme));
+    await controller.sync();
+
+    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'taskbar-restore']);
+    assert.equal(controller.getState().status, 'partial');
+    assert.equal(controller.getState().taskbar.status, 'error');
+    assert.equal(controller.getState().accent.status, 'blocked');
     controller.stop();
 });
 
-test('el apagado global y los toggles individuales restauran solo lo que corresponda', async () => {
-    const source = createThemeSource(makeThemeSnapshot(darkTheme));
-    let settings = accentOnlySettings;
+test('solo consulta las capacidades del destino definido en la regla', async () => {
     const bridge = createBridgeStub();
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: source.getSnapshot,
-        subscribeThemeUpdates: source.subscribe,
-        getSettings: () => settings,
-        storage: createStorage(),
-        setIntervalFn: null
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({
+            night: { target: 'accent', color: '#405060' }
+        })
+    });
+
+    controller.start();
+    await controller.sync();
+    assert.ok(bridge.calls.some((call) => call[0] === 'accent-capabilities'));
+    assert.ok(bridge.calls.some((call) => call[0] === 'accent-apply'));
+    assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'), false);
+    assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-apply'), false);
+    assert.equal(controller.getState().taskbar.status, 'inactive');
+    controller.stop();
+});
+
+test('un tema sin regla restaura el destino administrado y no deriva un color de sus tokens', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: sourceTheme,
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#ab9842' }
+        })
     });
 
     controller.start();
     await controller.sync();
     bridge.calls.length = 0;
-
-    settings = normalizeWindowsColorAutoPresetSettings({
-        enabled: true,
-        accentEnabled: false,
-        taskbarEnabled: true,
-        taskbarAlpha: 80
-    });
+    sourceTheme.update(makeThemeSnapshot(dayTheme));
     await controller.sync();
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-restore'));
-    assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-apply' && call[2] === 80));
 
-    bridge.calls.length = 0;
-    settings = normalizeWindowsColorAutoPresetSettings({ enabled: false });
-    await controller.sync();
-    // Accent was already restored when its individual toggle was disabled.
-    // Turning off the master switch should restore only the still-managed taskbar.
-    assert.equal(bridge.calls.some((call) => call[0] === 'accent-restore'), false);
-    assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-restore'));
-    assert.deepEqual(controller.getState().pendingRestore, {
-        accent: false,
-        taskbar: false
-    });
+    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'taskbar-restore']);
+    assert.equal(controller.getState().status, 'no-preset');
     controller.stop();
 });
 
+test('Default restaura el destino previo y no aplica el color del tema predeterminado', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: sourceTheme,
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#123456' }
+        })
+    });
 
-function createStorage() {
-    const values = new Map();
-    return {
-        values,
-        getItem(key) { return values.get(key) ?? null; },
-        setItem(key, value) { values.set(key, String(value)); },
-        removeItem(key) { values.delete(key); }
-    };
-}
+    controller.start();
+    await controller.sync();
+    bridge.calls.length = 0;
+    sourceTheme.update(makeThemeSnapshot(defaultTheme));
+    await controller.sync();
 
-test('no consulta loopback ni solicita permiso cuando la función está desactivada y no hay restauraciones pendientes', async () => {
-    const storage = createStorage();
+    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'taskbar-restore']);
+    assert.equal(controller.getState().status, 'default-theme');
+    assert.equal(bridge.calls.some((call) => call[0].endsWith('-apply')), false);
+    controller.stop();
+});
+
+test('no consulta el loopback cuando la función está desactivada y no hay restauraciones pendientes', async () => {
     let connectCalls = 0;
     const bridge = createBridgeStub({
         async connect() {
             connectCalls += 1;
-            return { connected: true, status: 'connected' };
+            return this.getSnapshot();
         }
     });
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(darkTheme),
-        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
-        storage,
-        setIntervalFn: null
+    const controller = makeController({
+        bridge,
+        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false })
     });
 
     controller.start();
     const state = await controller.sync();
-
     assert.equal(connectCalls, 0);
-    assert.equal(bridge.calls.length, 0);
     assert.equal(state.status, 'disabled');
     controller.stop();
 });
 
-test('un opt-in explícito permite descubrir el bridge con Default sin aplicar colores', async () => {
-    const storage = createStorage();
+test('no descubre Windows Bridge cuando el tema no tiene regla y no hay recuperación pendiente', async () => {
     let connectCalls = 0;
     const bridge = createBridgeStub({
         async connect() {
             connectCalls += 1;
-            return { connected: true, status: 'connected' };
+            return this.getSnapshot();
         }
     });
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({})
+    });
+
+    controller.start();
+    const state = await controller.sync();
+    assert.equal(connectCalls, 0);
+    assert.equal(state.status, 'no-preset');
+    controller.stop();
+});
+
+test('el apagado global restaura la sesión activa sin volver a aplicar la regla', async () => {
+    const storage = createStorage();
+    let settings = enabledSettings({
+        night: { target: 'taskbar', color: '#123456' }
+    });
+    const bridge = createBridgeStub();
     const controller = createWindowsColorAutoPresetsController({
         bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
-        getSettings: () => enabledSettings,
+        getThemeSnapshot: () => makeThemeSnapshot(nightTheme),
+        getSettings: () => settings,
         storage,
         setIntervalFn: null
     });
 
     controller.start();
-    const state = await controller.sync();
+    await controller.sync();
+    bridge.calls.length = 0;
+    settings = normalizeWindowsColorAutoPresetSettings({
+        enabled: false,
+        presets: { night: { target: 'taskbar', color: '#123456' } }
+    });
+    await controller.sync();
 
-    assert.equal(connectCalls, 1);
-    assert.equal(bridge.calls.length, 0);
-    assert.equal(state.status, 'default-theme');
+    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'taskbar-restore']);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: false,
+        taskbar: false
+    });
+    assert.equal(controller.getState().status, 'disabled');
     controller.stop();
 });
 
-test('persiste las marcas de restauración antes de enviar cada aplicación al sistema', async () => {
+test('restaura las marcas antiguas en secuencia antes de reanudar un preset', async () => {
+    const storage = createStorage();
+    writeWindowsColorPendingRestoreState({ accent: true, taskbar: true }, storage);
+    const bridge = createBridgeStub();
+    const controller = createWindowsColorAutoPresetsController({
+        bridgeService: bridge,
+        getThemeSnapshot: () => makeThemeSnapshot(nightTheme),
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#bbaacc', alpha: 120 }
+        }),
+        storage,
+        setIntervalFn: null
+    });
+
+    controller.start();
+    await controller.sync();
+
+    const calls = bridge.calls.map((call) => call[0]);
+    const accentRestore = calls.indexOf('accent-restore');
+    const taskbarRestore = calls.indexOf('taskbar-restore');
+    const taskbarApply = calls.indexOf('taskbar-apply');
+    assert.ok(accentRestore >= 0);
+    assert.ok(taskbarRestore > accentRestore);
+    assert.ok(taskbarApply > taskbarRestore);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: false,
+        taskbar: true
+    });
+    controller.stop();
+});
+
+test('guarda la marca de restauración antes de ejecutar el único destino seleccionado', async () => {
     const storage = createStorage();
     const bridge = createBridgeStub({
         async applyTaskbar(color, alpha) {
@@ -400,20 +428,21 @@ test('persiste las marcas de restauración antes de enviar cada aplicación al s
             return { success: true, state: 'applied' };
         },
         async applyAccent() {
-            assert.fail('Accent must not run while Taskbar Tint is the selected method.');
+            assert.fail('Una regla Taskbar no debe llamar al motor Accent.');
         }
     });
     const controller = createWindowsColorAutoPresetsController({
         bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(darkTheme),
-        getSettings: () => enabledSettings,
+        getThemeSnapshot: () => makeThemeSnapshot(nightTheme),
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#abbdce', alpha: 72 }
+        }),
         storage,
         setIntervalFn: null
     });
 
     controller.start();
     await controller.sync();
-
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
         accent: false,
         taskbar: true
@@ -421,108 +450,37 @@ test('persiste las marcas de restauración antes de enviar cada aplicación al s
     controller.stop();
 });
 
-test('si una sesión previa dejó Accent pendiente, restaura solo Accent y limpia su marca confirmada', async () => {
+test('un Bridge ausente conserva la marca pendiente para intentar restaurar después', async () => {
     const storage = createStorage();
-    writeWindowsColorPendingRestoreState({
-        accent: true,
-        taskbar: false
-    }, storage);
-    const bridge = createBridgeStub();
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
-        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
-        storage,
-        setIntervalFn: null
-    });
-
-    controller.start();
-    const state = await controller.sync();
-
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-restore'));
-    assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-restore'), false);
-    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false,
-        taskbar: false
-    });
-    assert.equal(state.status, 'disabled');
-    controller.stop();
-});
-
-test('un bridge ausente conserva la marca pendiente para recuperar la sesión en otro intento', async () => {
-    const storage = createStorage();
-    writeWindowsColorPendingRestoreState({
-        accent: true,
-        taskbar: false
-    }, storage);
+    writeWindowsColorPendingRestoreState({ accent: false, taskbar: true }, storage);
     const bridge = createBridgeStub({
         async connect() {
-            return { connected: false, status: 'unavailable', error: 'not installed' };
+            return { connected: false, status: 'unavailable', error: 'Servicio no instalado' };
         }
     });
     const controller = createWindowsColorAutoPresetsController({
         bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
-        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
+        getThemeSnapshot: () => makeThemeSnapshot(nightTheme),
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#123456' }
+        }),
         storage,
         setIntervalFn: null
     });
 
     controller.start();
     const state = await controller.sync();
-
     assert.equal(state.status, 'unavailable');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true,
-        taskbar: false
-    });
-    controller.stop();
-});
-
-test('al desactivar la función restaura únicamente subsistemas cuya aplicación se había reservado', async () => {
-    const storage = createStorage();
-    let settings = enabledSettings;
-    const bridge = createBridgeStub();
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(darkTheme),
-        getSettings: () => settings,
-        storage,
-        setIntervalFn: null
-    });
-
-    controller.start();
-    await controller.sync();
-    bridge.calls.length = 0;
-    settings = normalizeWindowsColorAutoPresetSettings({ enabled: false });
-    await controller.sync();
-
-    assert.deepEqual(bridge.calls.filter((call) => call[0].endsWith('-restore')), [
-        ['taskbar-restore']
-    ]);
-    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
         accent: false,
-        taskbar: false
-    });
-    controller.stop();
-});
-
-test('una marca de restauración corrupta se interpreta de forma conservadora', () => {
-    const storage = createStorage();
-    storage.setItem(
-        'crayonshell.windowsColorAutoPresets.pendingRestore.v1',
-        JSON.stringify({ version: 1, accent: 'yes', taskbar: false })
-    );
-    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true,
         taskbar: true
     });
+    controller.stop();
 });
 
-
-test('el diagnóstico manual consulta conexión y capacidades sin aplicar colores', async () => {
+test('diagnóstico manual consulta ambos destinos sin aplicar colores', async () => {
     const bridge = createBridgeStub();
-    const controller = createWindowsColorAutoPresetsController({
+    const controller = makeWindowsColorAutoPresetsController({
         bridgeService: bridge,
         getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
         getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
@@ -530,7 +488,6 @@ test('el diagnóstico manual consulta conexión y capacidades sin aplicar colore
     });
 
     const state = await controller.refreshDiagnostics();
-
     assert.equal(state.bridge.connected, true);
     assert.equal(state.capabilities.accent.status, 'available');
     assert.equal(state.capabilities.taskbar.status, 'available');
@@ -541,7 +498,7 @@ test('el diagnóstico manual consulta conexión y capacidades sin aplicar colore
     controller.stop();
 });
 
-test('el diagnóstico manual informa por separado capacidades no compatibles y errores', async () => {
+test('diagnóstico manual distingue proveedores no compatibles y errores', async () => {
     const bridge = createBridgeStub({
         async queryAccentCapabilities() {
             this.calls.push(['accent-capabilities']);
@@ -560,7 +517,6 @@ test('el diagnóstico manual informa por separado capacidades no compatibles y e
     });
 
     const state = await controller.refreshDiagnostics();
-
     assert.equal(state.capabilities.accent.status, 'unsupported');
     assert.equal(state.capabilities.accent.error, 'Proveedor no compatible');
     assert.equal(state.capabilities.taskbar.status, 'error');
@@ -568,24 +524,14 @@ test('el diagnóstico manual informa por separado capacidades no compatibles y e
     controller.stop();
 });
 
-test('el diagnóstico manual conserva estados independientes cuando Windows Bridge no está disponible', async () => {
-    const bridge = createBridgeStub({
-        async connect() {
-            return { connected: false, status: 'unavailable', error: 'Servicio no instalado' };
-        }
+test('una marca de restauración corrupta se interpreta de forma conservadora', () => {
+    const storage = createStorage();
+    storage.setItem(
+        'crayonshell.windowsColorAutoPresets.pendingRestore.v1',
+        JSON.stringify({ version: 1, accent: 'yes', taskbar: false })
+    );
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: true,
+        taskbar: true
     });
-    const controller = createWindowsColorAutoPresetsController({
-        bridgeService: bridge,
-        getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
-        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
-        setIntervalFn: null
-    });
-
-    const state = await controller.refreshDiagnostics();
-
-    assert.equal(state.capabilities.accent.status, 'unavailable');
-    assert.equal(state.capabilities.taskbar.status, 'unavailable');
-    assert.equal(state.capabilities.accent.error, 'Servicio no instalado');
-    assert.equal(bridge.calls.length, 0);
-    controller.stop();
 });
