@@ -108,8 +108,6 @@ export default function WindowsColorAutoPresetManagerDialog({
         }
     }
 
-    if (!open) return null;
-
     return (
         <dialog
             ref={dialogRef}
@@ -186,7 +184,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                                     </div>
                                 </div>
 
-                                <details className="windows-color-preset-token-details">
+                                <details className="windows-color-preset-token-details" open>
                                     <summary>Tokens de color del tema ({tokens.length})</summary>
                                     <div className="windows-color-preset-token-grid">
                                         {tokens.map((token) => (

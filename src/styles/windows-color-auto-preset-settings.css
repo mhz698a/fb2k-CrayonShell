@@ -431,3 +431,84 @@
     font-size: var(--cs-font-size-xs);
     line-height: 1.45;
 }
+
+
+.windows-color-current-rule {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 11px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-surface-raised);
+}
+.windows-color-current-rule-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.windows-color-current-rule-heading > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.windows-color-current-rule-heading strong {
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-current-rule-heading span,
+.windows-color-current-rule > p,
+.windows-color-current-rule-detail > span,
+.windows-color-current-rule-detail > small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: 1.45;
+}
+.windows-color-current-rule > p {
+    margin: 0;
+}
+.windows-color-current-swatch {
+    width: 42px;
+    height: 26px;
+    border: 1px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-current-rule-detail {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.windows-color-current-rule-detail strong {
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-current-rule-detail code {
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-current-rule-detail small {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+}
+.windows-color-settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.windows-color-settings-actions button {
+    display: inline-flex;
+    min-height: 31px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 5px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: 1px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-settings-actions button:hover {
+    border-color: var(--cs-accent);
+}

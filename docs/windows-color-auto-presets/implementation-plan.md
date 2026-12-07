@@ -48,32 +48,33 @@ El helper:
 
 La primera plataforma objetivo será Windows 11 x64. La compatibilidad ARM64 no se dará por supuesta.
 
-### 3. Dos subsistemas independientes
+### 3. Dos destinos nativos, una sola regla activa
 
-**Windows Accent Color**
+Windows Bridge conserva dos adaptadores internos de aplicación:
 
-- El color se aplica al ámbito del usuario de Windows; se acepta expresamente ese alcance global.
-- Mientras CrayonShell esté en primer plano y el tema activo no sea Default, se aplica el color asociado al tema.
-- Cuando CrayonShell pierde el foco, el tema pasa a Default o foobar2000 termina, se restaura el estado anterior.
-- Si cambia el tema mientras CrayonShell conserva el foco, el nuevo color se aplica sin iniciar otra sesión de captura.
+**Color de énfasis de Windows (Accent)**
 
-**Taskbar Tint**
+- Cambia el color de énfasis del ámbito del usuario de Windows.
+- Su alcance puede afectar superficies de Windows además de la barra; por eso el usuario debe escoger el color manualmente y evaluar su legibilidad.
+- La sesión conserva la lógica existente de foco y restauración.
 
-- El tinte permanece activo mientras foobar2000 esté ejecutándose y el tema efectivo no sea Default.
-- No necesita que CrayonShell conserve el foco.
-- Cambia cuando cambia el tema efectivo, incluso cuando el cambio proviene de Theme Auto Presets.
-- Se restaura al seleccionar Default, cerrar foobar2000 o desactivar la función.
+**Barra de tareas (Taskbar Tint)**
 
-Desactivar uno de los subsistemas no debe desactivar ni dejar inconsistente al otro.
+- Cambia el Brush XAML de la barra de tareas mediante el adaptador nativo existente.
+- Permite color y alfa manuales.
+- Conserva su supervisión de Explorer y su restauración.
 
-### 4. Resolución de colores
+CrayonShell ya no presenta estos destinos como dos switches independientes. Cada regla de tema selecciona exactamente uno. Al cambiar de destino, el controlador restaura el anterior y confirma la liberación de su propiedad antes de aplicar el siguiente. Nunca se mantienen ambos destinos aplicados por una misma sesión de presets.
 
-- Origen predeterminado: `theme.tokens.accent`.
-- Se permitirá una sobrescritura opcional de color de Windows por tema.
-- El color de la barra de tareas podrá usar un color independiente.
-- La opacidad/alfa de la barra de tareas será configurable.
-- Los cambios automáticos de Theme Auto Presets actualizarán ambos subsistemas.
-- La configuración de Windows Auto Presets se guardará fuera de los JSON de tema para no acoplar la personalización de Windows al formato de exportación de temas.
+### 4. Reglas de color definidas por el usuario
+
+- Cada tema puede tener una sola regla explícita: `target`, `color` y `alpha`.
+- `target` acepta `accent` o `taskbar`; no hay aplicación simultánea.
+- `color` siempre es un valor sólido `#RRGGBB` elegido por el usuario.
+- `alpha` solo afecta al destino `taskbar` y conserva el rango 0–255.
+- Los tokens de color del tema se muestran en el administrador como referencia, pero no se copian, no se heredan y no sustituyen una regla ausente.
+- Un tema sin regla no modifica Windows.
+- Las reglas se guardan en el proveedor de ajustes globales, fuera de los JSON de tema.
 - Default siempre significa liberar los cambios controlados por CrayonShell y recuperar la apariencia anterior.
 
 ## Etapas
@@ -163,25 +164,26 @@ No se asumirá que escribir una sola clave del registro es suficiente para todas
 - Crear el servicio frontend para descubrir, autenticar y consultar el nuevo bridge.
 - Leer el tema efectivo desde Theme Service, no duplicar el catálogo de temas.
 - Escuchar cambios manuales, cambios de Default y cambios automáticos.
-- Enviar el token `accent` y las sobrescrituras configuradas.
+- Resolver una regla explícita del tema efectivo y enviar solamente su destino y color manual.
 - Enviar al helper el estado de foco y el estado de ejecución requerido.
-- Coordinar ambos subsistemas sin bloquear React ni el WebView2.
+- Coordinar una sola transición de destino a la vez, restaurando el anterior antes de aplicar el siguiente y sin bloquear React ni WebView2.
 - Tratar la ausencia del bridge como una capacidad no disponible: CrayonShell debe seguir funcionando normalmente.
 
 **Resultado:** el tema efectivo gobierna los colores del sistema sin alterar el funcionamiento del reproductor.
 
-### Etapa 7 — Ajustes de Windows Color Auto Presets
+### Etapa 7 — Administrador modal de presets por tema
 
-Añadir una sección en Ajustes de apariencia con:
+La sección Windows Color de Settings presenta el estado general y abre un diálogo dedicado a las reglas:
 
-- Activar/desactivar Windows Color Auto Presets.
-- Seleccionar un único método de color: Windows Accent Color o Taskbar Tint.
-- Nunca aplicar ambos métodos en paralelo; al cambiar de método se restaura primero el anterior.
-- Elegir el color de énfasis por tema o usar automáticamente el token Accent.
-- Elegir color independiente de barra de tareas o heredar Accent.
-- Ajustar opacidad de barra de tareas.
-- Mostrar vista previa de los colores.
-- Mostrar disponibilidad, versión, estado de conexión y compatibilidad de cada subsistema.
+- Activar/desactivar la aplicación automática de reglas.
+- Enumerar todos los temas integrados y personalizados en el administrador modal.
+- Mostrar los tokens de color y sus valores como referencia visual.
+- Añadir, editar o eliminar una regla por tema.
+- Elegir un único destino por regla: barra de tareas o color de énfasis de Windows.
+- Definir un color hexadecimal manual; no inferirlo desde `theme.tokens.accent`.
+- Ajustar alfa 0–255 solo para reglas dirigidas a la barra de tareas.
+- Guardar el borrador explícitamente antes de permitir su aplicación.
+- Mostrar el estado del Bridge, compatibilidad de destinos y restauración pendiente.
 - Ofrecer restauración manual del estado de Windows.
 
 La interfaz no mostrará una operación como aplicada hasta recibir confirmación del bridge.
@@ -207,7 +209,7 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 2. No ejecutar escrituras de registro, comunicación con Explorer, espera de procesos ni operaciones de barra de tareas en el hilo de interfaz de foobar2000.
 3. Toda operación externa debe ser acotada, asíncrona, cancelable cuando sea seguro y devolver errores identificables.
 4. La ausencia o fallo del Windows Bridge nunca debe impedir que CrayonShell arranque, cambie de tema o reproduzca audio.
-5. Accent Color y Taskbar Tint deben poder fallar, reiniciarse y recuperarse independientemente.
+5. Accent Color y Taskbar Tint son adaptadores internos; una sesión de presets aplica uno solo y restaura el anterior antes de cambiar de destino.
 6. No elevar privilegios ni solicitar administrador para modificar preferencias del usuario actual.
 7. No tocar valores de Windows que el proveedor no necesite modificar.
 8. No asumir compatibilidad de Explorer por el número de versión únicamente; usar detección de capacidades y validación del proveedor.
@@ -231,8 +233,8 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 5 — CI final del commit de foco/replay `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` aprobado en push y pull request (runs `47755858800` y `47755863853`).
 - [ ] Etapa 5 — Validación interactiva de foco y XAML en Windows 11 real.
 - [x] Etapa 6 — Implementación frontend: descubrimiento/autenticación del bridge, sincronización con ThemeService, Theme Auto Presets, overrides y restauración independiente. CI frontend aprobado en el run #784.
-- [x] Etapa 7 — Ajustes de Windows Color Auto Presets en su propia sección de Settings: opt-in, selector exclusivo entre Accent y Taskbar Tint, overrides por tema, herencia, alfa, vista previa local, diagnósticos manuales y restauración. CI frontend aprobado en el run #788 (468/468 tests y build de producción).
-- [ ] Etapa 7 — Validación funcional controlada de Accent o Taskbar Tint (un único método por vez), foco y restauración en Windows 11 real.
+- [ ] Etapa 7 — Administrador modal de reglas explícitas por tema: destino único, color manual, alfa opcional para barra, referencia visual de tokens, migración del esquema v1 y aplicación secuencial. El diseño anterior de switches y herencia automática de Accent queda retirado.
+- [ ] Etapa 7 — CI de la nueva interfaz/controlador y validación funcional de reglas de barra de tareas o Accent, cambios de destino, foco y restauración en Windows 11 real.
 
 - [ ] Etapa 8 — Distribución y compatibilidad.
 

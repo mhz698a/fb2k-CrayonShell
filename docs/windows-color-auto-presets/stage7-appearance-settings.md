@@ -1,44 +1,61 @@
-# Stage 7 — Windows Color Auto Presets appearance settings
+# Etapa 7 — Administrador de presets de color de Windows
 
-## Scope
+## Objetivo
 
-Stage 7 adds the user-facing controls inside the existing Appearance page in Settings Center. It uses the settings provider and Theme Service already introduced in Stage 6; it does not create a second theme catalog or a second persistence system.
+La configuración de Windows deja de exponer dos controles técnicos independientes. El usuario define reglas explícitas por tema desde un diálogo propio. Cada regla decide qué superficie modificar y qué color debe recibir; CrayonShell no infiere el color a partir del token Accent.
 
-## Controls
+## Modelo de una regla
 
-- A master opt-in switch for Windows synchronization, off by default.
-- A mutually exclusive method selector: Windows Accent Color or Taskbar Tint. They are never applied concurrently; switching method restores the previous subsystem before applying the next.
-- Per-theme Accent Color overrides, with a one-click reset to the theme's Accent token.
-- Per-theme Taskbar Tint overrides, with a one-click reset to inherit the resolved Accent color.
-- A global Taskbar alpha slider with the native 0–255 range.
-- A local preview of the active theme's resolved Accent and Taskbar colors. Preview is informational and never calls the Windows Bridge.
-- A manual capability check for Windows Bridge, Windows Agent, Accent and Taskbar Tint. HTTP error payloads retain their nested message/code and Win32 error detail.
-- Independent status and error presentation for the two native subsystems, while only the selected method can be applied.
-- A manual “Disable and restore Windows” action. It turns the master switch off and asks the Stage 6 controller to restore only subsystems whose durable ownership markers are set.
+Cada tema puede tener una única regla:
 
-## Safety and behavior
+- **Destino:** barra de tareas o color de énfasis de Windows.
+- **Color:** valor hexadecimal sólido elegido por el usuario.
+- **Alfa:** valor 0–255, únicamente cuando el destino es la barra de tareas.
 
-- The master switch remains off by default. Editing colors, changing the slider, or opening Appearance does not discover the descriptor or issue loopback requests.
-- Only the explicit “Check” action can query diagnostics while the feature is disabled. It does not apply colors.
-- Default (including a configured custom default theme) is a restoration state; its per-theme color inputs are disabled.
-- Taskbar inherits the resolved Accent override unless a Taskbar-specific override exists.
-- Manual restoration disables automatic synchronization before requesting restoration, preventing an immediate re-apply on the next Theme Service update.
-- If the service is absent, unsupported or disconnected, the UI keeps the saved preferences and retains pending restore markers.
-- The visual preview is local CSS only; it does not send apply requests.
+Un tema sin regla no cambia Windows. Default es siempre una instrucción de restauración y no admite una regla de aplicación.
 
-## Initial real-environment installation feedback
+Las reglas se almacenan en el proveedor global de ajustes y no dentro de los JSON de tema. El catálogo de temas sigue perteneciendo al Theme Service.
 
-The user installed the native Windows Bridge component in the real foobar2000 environment and reported no perceptible performance degradation or UI stalls after installation. This is an initial installation/runtime observation only. It does not yet confirm Accent application, Taskbar XAML rendering, foreground transitions, restoration or helper-restart recovery.
+## Administrador modal
 
-## Verification
+La sección Settings / Windows Color muestra el estado general, la regla del tema efectivo, el opt-in global y el acceso al administrador.
 
-CI frontend de CrayonShell aprobado en el run #788: 
+El diálogo independiente:
 
-- `npm test`: 468 pruebas aprobadas, 0 fallidas.
-- `npm run build`: compilación de producción y verificación del build completadas correctamente.
+- Enumera todos los temas integrados y personalizados.
+- Muestra sus tokens de color y valores como referencia para la elección manual.
+- Permite añadir, editar o eliminar una regla por tema.
+- Deja elegir el destino de cada regla.
+- Permite introducir un color hexadecimal exacto o seleccionarlo visualmente.
+- Muestra y permite ajustar el alfa cuando la regla apunta a la barra de tareas.
+- Guarda los cambios de forma explícita; editar el borrador no ejecuta operaciones de Windows.
+- No propone automáticamente el token Accent ni lo usa como color de reserva.
 
-Los tests cubren el diagnóstico manual, resultados independientes de incompatibilidad/error, servicio ausente, persistencia/restauración por propiedad, selección de un solo método y propagación de errores Win32.
+La lista de tokens es informativa: el usuario decide el contraste y el tono apropiado según la superficie de Windows que haya elegido.
 
-## Installation status
+## Aplicación y exclusividad
 
-Stage 7 está implementada y su CI frontend está aprobado. El componente nativo ya fue instalado experimentalmente en el entorno real del usuario sin degradación perceptible de rendimiento ni bloqueos reportados. Se corrigió el parser de Taskbar Tint para aceptar alfa de un dígito (0–9), además de 10–255. Los errores 503 de IPC ahora incluyen el código Win32 del helper para identificar la causa real en CrayonShell. Continúa pendiente validar de forma controlada la aplicación de Accent, el árbol XAML de Taskbar Tint, las transiciones de foco y la restauración. La etapa 8 de distribución, actualización y compatibilidad también sigue pendiente. Esto no constituye una declaración de versión para uso diario.
+Accent Color y Taskbar Tint permanecen como adaptadores nativos internos de Windows Bridge, no como dos funciones que el usuario activa a la vez.
+
+El controlador acepta una sola regla para el tema efectivo. Cuando una transición cambia el destino (por ejemplo, de barra de tareas a Accent), restaura y confirma primero el destino anterior. Solo después consulta la capacidad y aplica el nuevo destino. Si la restauración falla, bloquea la aplicación nueva y conserva la marca de recuperación.
+
+Un tema sin regla, el tema Default o la desactivación global restauran la propiedad administrada por CrayonShell. La ausencia del Bridge conserva los ajustes y las marcas pendientes.
+
+## Migración de ajustes previos
+
+El proveedor pasa al esquema versión 2. Los ajustes previos se migran a reglas por tema usando únicamente los overrides explícitos del destino que estaba seleccionado. Los tokens Accent nunca se convierten implícitamente en reglas; los temas que no tenían un color personalizado quedan sin regla hasta que el usuario configure una.
+
+Los respaldos globales versión 1 del proveedor tienen una migración declarada a la versión 2.
+
+## Seguridad y verificación
+
+- Abrir el administrador, expandir tokens o editar un borrador no contacta Windows Bridge.
+- El opt-in global permanece desactivado por defecto.
+- La aplicación se confirma únicamente con la respuesta del destino seleccionado.
+- No se aplican los dos destinos en paralelo.
+- Los diagnósticos manuales pueden consultar ambos adaptadores sin modificar colores.
+- Una restauración pendiente bloquea cualquier cambio de destino hasta que sea confirmada.
+
+## Estado
+
+La nueva estructura, migración, controlador secuencial y diálogo de administración se encuentran en implementación en la PR de integración actual. La validación de CI y la comprobación funcional en Windows 11 se mantienen como criterios de cierre de esta etapa.
