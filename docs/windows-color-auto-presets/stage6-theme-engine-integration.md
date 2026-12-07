@@ -41,11 +41,11 @@ The new global settings provider is windows.color-auto-presets and is included i
 - Per-theme accentColorOverrides and taskbarColorOverrides.
 - Taskbar alpha (0–255).
 
-The master flag defaults to false. Stage 6 wires the complete service and controller, but no system color is changed until the feature is explicitly enabled. Stage 7 will expose these settings in Appearance.
+The master flag defaults to false. With the master flag off and no pending restore marker, the controller does not read the descriptor or send any loopback request. Enabling the feature is the explicit opt-in that allows bridge discovery; the built-in or configured Default theme still does not apply colors. Stage 7 will expose these settings in Appearance.
 
 ## Failure isolation
 
-If service.json is absent, expired or malformed, the loopback service is unreachable, authentication fails, or the agent is unavailable, the controller publishes an unavailable state and retries discovery/health periodically. It does not throw through React rendering, block playback, or prevent Theme Engine and Theme Auto-Presets from changing themes.
+If service.json is absent, expired or malformed, the loopback service is unreachable, authentication fails, or the agent is unavailable, the controller publishes an unavailable state and retries discovery/health periodically while the feature is enabled or a restore marker is pending. With the feature disabled and no pending restore, it makes no loopback requests. It does not throw through React rendering, block playback, or prevent Theme Engine and Theme Auto-Presets from changing themes.
 
 A failed or unsupported Accent provider does not stop Taskbar Tint. A failed or unsupported Taskbar provider does not stop Accent Color. Selecting Default or disabling the feature sends restore requests to both independent endpoints.
 
@@ -58,3 +58,7 @@ CI runs the full npm test suite and production build for the CrayonShell PR. No 
 ## Installation gate
 
 Stage 6 is frontend integration only. It does not make the native package ready for daily installation. Stage 7 settings UI, Stage 8 packaging/update/compatibility validation, installed foobar2000/WebView2 lifecycle checks and visual validation on a real supported Windows 11 desktop remain required.
+
+## Pending restore marker
+
+Before sending the first Accent or Taskbar Tint apply request, the controller stores a separate transient marker in local storage identifying the subsystem whose global Windows state it may have changed. The marker is not part of the theme JSON or the global settings backup. It is cleared only after the corresponding restore endpoint succeeds. If WebView2 reloads or loses its connection, the next controller instance retries only the marked restorations; a damaged marker is treated conservatively as both subsystems requiring restore. If local storage cannot persist a marker, the controller refuses to apply that subsystem.
