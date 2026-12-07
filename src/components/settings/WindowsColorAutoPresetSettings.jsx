@@ -8,6 +8,7 @@ import {
     windowsColorAutoPresetController
 } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetController.js';
 import { normalizeWindowsColorHex } from '../../features/windowsColorAutoPresets/windowsColorValue.js';
+import WindowsColorAutoPresetManagerDialog from './WindowsColorAutoPresetManagerDialog.jsx';
 import '../../styles/windows-color-auto-preset-settings.css';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
@@ -18,26 +19,19 @@ function readSettings() {
     );
 }
 
-function hexWithAlpha(color, alpha) {
-    const normalized = normalizeWindowsColorHex(color);
-    if (!normalized) return 'transparent';
-    const red = Number.parseInt(normalized.slice(1, 3), 16);
-    const green = Number.parseInt(normalized.slice(3, 5), 16);
-    const blue = Number.parseInt(normalized.slice(5, 7), 16);
-    return 'rgba(' + red + ', ' + green + ', ' + blue + ', ' + (alpha / 255) + ')';
-}
-
 function colorStatus(status) {
     if (status === 'available' || status === 'connected' || status === 'applied'
         || status === 'restored' || status === 'ready') {
         return 'ready';
     }
     if (status === 'unsupported' || status === 'deferred' || status === 'pending'
-        || status === 'restore-pending' || status === 'discovered') {
+        || status === 'restore-pending' || status === 'discovered' || status === 'no-preset'
+        || status === 'blocked') {
         return 'warning';
     }
     if (status === 'error' || status === 'unavailable' || status === 'degraded'
-        || status === 'invalid-descriptor' || status === 'invalid-color') {
+        || status === 'invalid-descriptor' || status === 'invalid-color'
+        || status === 'partial') {
         return 'error';
     }
     return 'muted';
@@ -63,25 +57,16 @@ function statusLabel(status) {
         inactive: 'Inactivo',
         disabled: 'Desactivado',
         'default-theme': 'Tema predeterminado',
-        'invalid-color': 'Color no compatible',
+        'no-preset': 'Sin regla para este tema',
+        blocked: 'Bloqueado por restauración pendiente',
+        partial: 'Requiere atención',
         error: 'Error'
     };
     return labels[status] || status || 'Sin comprobar';
 }
 
-function capabilityDetail(capability) {
-    if (!capability) return '';
-    const data = capability.data && typeof capability.data === 'object'
-        ? capability.data
-        : {};
-    const details = [
-        data.provider,
-        data.architecture,
-        data.windowsBuild ? 'Windows build ' + data.windowsBuild : null,
-        data.reason || data.message || capability.error,
-        Number.isInteger(data.win32Error) ? 'Win32 ' + data.win32Error : null
-    ].filter((value) => typeof value === 'string' && value.trim());
-    return details.join(' · ');
+function destinationLabel(target) {
+    return target === 'accent' ? 'Color de énfasis de Windows' : 'Barra de tareas';
 }
 
 function StatusCard({ title, status, detail }) {
@@ -105,11 +90,11 @@ export default function WindowsColorAutoPresetSettings() {
     const [controllerState, setControllerState] = useState(
         () => windowsColorAutoPresetController.getState()
     );
+    const [managerOpen, setManagerOpen] = useState(false);
     const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
     const [restoreBusy, setRestoreBusy] = useState(false);
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
-    const [alphaDraft, setAlphaDraft] = useState(settings.taskbarAlpha);
 
     useEffect(() => {
         const unsubscribeTheme = themeService.subscribe(setThemeSnapshot);
@@ -121,9 +106,8 @@ export default function WindowsColorAutoPresetSettings() {
                     const next = readSettings();
                     settingsRef.current = next;
                     setSettings(next);
-                    setAlphaDraft(next.taskbarAlpha);
                 } catch (failure) {
-                    setError(failure?.message || 'No se pudieron leer los ajustes de Windows.');
+                    setError(failure?.message || 'No se pudieron leer las reglas de Windows.');
                 }
             }
         });
@@ -141,31 +125,20 @@ export default function WindowsColorAutoPresetSettings() {
             settingsRef.current = next;
             setSettings(next);
             setError('');
-            if (!options.quiet) setNotice('Preferencias guardadas.');
+            if (!options.quiet) setNotice('Configuración guardada.');
             return next;
         } catch (failure) {
-            setError(failure?.message || 'No se pudieron guardar los ajustes de Windows.');
+            setError(failure?.message || 'No se pudo guardar la configuración de Windows.');
             return null;
         }
     }
 
-    function updateSetting(key, value) {
-        saveSettings({ ...settingsRef.current, [key]: value });
+    function saveManagerSettings(candidate) {
+        return saveSettings(candidate) !== null;
     }
 
-    function selectColorMethod(method) {
-        saveSettings({
-            ...settingsRef.current,
-            accentEnabled: method === 'accent',
-            taskbarEnabled: method === 'taskbar'
-        });
-    }
-
-    function updateOverride(field, themeId, color) {
-        const overrides = { ...settingsRef.current[field] };
-        if (color) overrides[themeId] = color.toLowerCase();
-        else delete overrides[themeId];
-        saveSettings({ ...settingsRef.current, [field]: overrides }, { quiet: true });
+    function updateEnabled(enabled) {
+        saveSettings({ ...settingsRef.current, enabled });
     }
 
     async function refreshDiagnostics() {
@@ -177,7 +150,7 @@ export default function WindowsColorAutoPresetSettings() {
             setControllerState(result);
             setNotice(result.bridge?.connected
                 ? 'Diagnóstico actualizado.'
-                : 'No se pudo establecer conexión con Windows Bridge. Los ajustes permanecen guardados.');
+                : 'Windows Bridge no está disponible. Las reglas permanecen guardadas.');
         } catch (failure) {
             setError(failure?.message || 'No se pudieron consultar los diagnósticos.');
         } finally {
@@ -199,21 +172,14 @@ export default function WindowsColorAutoPresetSettings() {
             const result = await windowsColorAutoPresetController.sync();
             setControllerState(result);
             if (result.pendingRestore?.accent || result.pendingRestore?.taskbar) {
-                setError('La restauración sigue pendiente. Conservamos la marca para volver a intentarlo cuando Windows Bridge esté disponible.');
+                setError('La restauración sigue pendiente. Se conserva la marca para reintentarlo cuando Windows Bridge esté disponible.');
             } else {
-                setNotice('Windows fue restaurado y la sincronización automática quedó desactivada.');
+                setNotice('Windows fue restaurado y la aplicación automática de reglas quedó desactivada.');
             }
         } catch (failure) {
             setError(failure?.message || 'No se pudo restaurar Windows.');
         } finally {
             setRestoreBusy(false);
-        }
-    }
-
-    function commitAlphaDraft() {
-        const value = Number(alphaDraft);
-        if (value !== settingsRef.current.taskbarAlpha) {
-            saveSettings({ ...settingsRef.current, taskbarAlpha: value }, { quiet: true });
         }
     }
 
@@ -225,33 +191,43 @@ export default function WindowsColorAutoPresetSettings() {
         activeTheme.id === 'default'
         || activeTheme.id === themeSnapshot.defaultThemeId
     ));
-    const activeThemeAccent = activeIsDefault
-        ? null
-        : settings.accentColorOverrides[activeTheme?.id]
-            || normalizeWindowsColorHex(activeTheme?.tokens?.accent);
-    const activeTaskbarColor = activeIsDefault
-        ? null
-        : settings.taskbarColorOverrides[activeTheme?.id]
-            || activeThemeAccent;
-    const hasPendingRestore = controllerState.pendingRestore?.accent === true
-        || controllerState.pendingRestore?.taskbar === true;
+    const activeRule = !activeIsDefault && activeTheme
+        ? settings.presets[activeTheme.id] || null
+        : null;
+    const pendingRestore = controllerState.pendingRestore || {};
+    const hasPendingRestore = pendingRestore.accent === true || pendingRestore.taskbar === true;
     const bridge = controllerState.bridge || {};
     const capabilities = controllerState.capabilities || {};
+    const activeCapability = activeRule?.target === 'accent'
+        ? capabilities.accent
+        : activeRule?.target === 'taskbar'
+            ? capabilities.taskbar
+            : null;
+    const activeSubsystem = activeRule?.target === 'accent'
+        ? controllerState.accent
+        : activeRule?.target === 'taskbar'
+            ? controllerState.taskbar
+            : null;
     const checkedAt = controllerState.diagnosticsCheckedAt
         ? new Date(controllerState.diagnosticsCheckedAt).toLocaleString()
         : 'Sin ejecutar';
+    const effectiveStatus = !settings.enabled
+        ? 'disabled'
+        : activeIsDefault ? 'default-theme'
+            : activeRule ? controllerState.status : 'no-preset';
+    const activeColor = activeRule?.color
+        ? normalizeWindowsColorHex(activeRule.color)
+        : null;
 
     return (
         <section className="windows-color-auto-preset-settings" aria-labelledby="WindowsColorAutoPresetsHeading">
             <div className="windows-color-auto-preset-heading">
                 <div>
                     <strong id="WindowsColorAutoPresetsHeading">Windows Color Auto Presets</strong>
-                    <span>Sincroniza un único método de color de Windows con el tema efectivo de CrayonShell.</span>
+                    <span>Reglas de color elegidas por el usuario y asociadas al tema efectivo de CrayonShell.</span>
                 </div>
-                <span className={'windows-color-status-pill is-' + colorStatus(
-                    settings.enabled ? controllerState.status : 'disabled'
-                )}>
-                    {settings.enabled ? statusLabel(controllerState.status) : 'Desactivado'}
+                <span className={'windows-color-status-pill is-' + colorStatus(effectiveStatus)}>
+                    {statusLabel(effectiveStatus)}
                 </span>
             </div>
 
@@ -259,182 +235,52 @@ export default function WindowsColorAutoPresetSettings() {
                 <input
                     type="checkbox"
                     checked={settings.enabled}
-                    onChange={(event) => updateSetting('enabled', event.currentTarget.checked)}
+                    onChange={(event) => updateEnabled(event.currentTarget.checked)}
                 />
                 <span>
-                    <strong>Activar sincronización con Windows</strong>
-                    <small>Al activarlo, el tema efectivo puede cambiar el color de énfasis y la barra de tareas. Al desactivarlo, CrayonShell restaura los cambios que tenga bajo su control.</small>
+                    <strong>Aplicar automáticamente las reglas guardadas</strong>
+                    <small>Al cambiar el tema, CrayonShell aplica únicamente la regla asociada. Un tema sin regla no modifica Windows; Default restaura el estado anterior.</small>
                 </span>
             </label>
 
-            <div className="windows-color-method-selector">
-                <div className="windows-color-section-heading">
+            <div className="windows-color-current-rule">
+                <div className="windows-color-current-rule-heading">
                     <div>
-                        <strong>Método de color (solo uno activo)</strong>
-                        <span>Accent Color y Taskbar Tint no se ejecutan a la vez. Cambiar de método restaura el anterior antes de aplicar el nuevo.</span>
+                        <strong>Tema efectivo</strong>
+                        <span>{activeTheme?.name || 'Tema no disponible'}{activeIsDefault ? ' · restauración' : ''}</span>
                     </div>
+                    {activeRule && activeColor && (
+                        <span className="windows-color-current-swatch" style={{ backgroundColor: activeColor }}/>
+                    )}
                 </div>
-                <label className="windows-color-method-option">
-                    <input
-                        type="radio"
-                        name="windows-color-auto-preset-method"
-                        value="accent"
-                        checked={settings.accentEnabled}
-                        onChange={() => selectColorMethod('accent')}
-                    />
-                    <span>
-                        <strong>Windows Accent Color</strong>
-                        <small>Modifica el color de énfasis del usuario de Windows y lo restaura al perder el foco de foobar2000.</small>
-                    </span>
-                </label>
-                <label className="windows-color-method-option">
-                    <input
-                        type="radio"
-                        name="windows-color-auto-preset-method"
-                        value="taskbar"
-                        checked={settings.taskbarEnabled}
-                        onChange={() => selectColorMethod('taskbar')}
-                    />
-                    <span>
-                        <strong>Taskbar Tint</strong>
-                        <small>Aplica el color directamente al fondo XAML de la barra de tareas mientras foobar2000 permanece ejecutándose.</small>
-                    </span>
-                </label>
-            </div>
-
-            <div className="windows-color-preview">
-                <div className="windows-color-preview-heading">
-                    <div>
-                        <strong>Vista previa</strong>
-                        <span>{activeTheme?.name || 'Tema no disponible'} · {settings.enabled ? 'Sincronización habilitada' : 'Solo visualización; Windows no se modifica'}</span>
+                {activeIsDefault ? (
+                    <p>Default libera cualquier cambio que Windows Color Auto Presets tenga bajo su control.</p>
+                ) : activeRule ? (
+                    <div className="windows-color-current-rule-detail">
+                        <strong>{destinationLabel(activeRule.target)}</strong>
+                        <code>{activeRule.color}</code>
+                        {activeRule.target === 'taskbar'
+                            && <span>Alfa {activeRule.alpha}/255 · {Math.round(activeRule.alpha / 255 * 100)}%</span>}
+                        {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
+                        {activeCapability?.error && <small>{activeCapability.error}</small>}
                     </div>
-                    {activeIsDefault && <span className="windows-color-preview-default">Default restaura Windows</span>}
-                </div>
-                {activeIsDefault || !activeTheme ? (
-                    <p>El tema predeterminado libera los cambios de apariencia propiedad de CrayonShell.</p>
                 ) : (
-                    <div className="windows-color-preview-swatches">
-                        {settings.accentEnabled ? (
-                            <div>
-                                <span className="windows-color-preview-swatch" style={{ backgroundColor: activeThemeAccent || 'transparent' }}/>
-                                <span>Windows Accent Color · {activeThemeAccent || 'Token no compatible'}</span>
-                            </div>
-                        ) : (
-                            <div>
-                                <span
-                                    className="windows-color-preview-swatch is-taskbar"
-                                    style={{ backgroundColor: hexWithAlpha(activeTaskbarColor, settings.taskbarAlpha) }}
-                                />
-                                <span>Taskbar Tint · {activeTaskbarColor || 'Token no compatible'} · {Math.round(settings.taskbarAlpha / 255 * 100)}%</span>
-                            </div>
-                        )}
-                    </div>
+                    <p>Este tema no tiene una regla. Windows conservará su apariencia original mientras esté activo.</p>
                 )}
             </div>
 
-            <div className="windows-color-appearance-controls">
-                <div className="windows-color-section-heading">
-                    <div>
-                        <strong>Colores por tema</strong>
-                        <span>Sin sobrescritura se utiliza el token Accent del tema. Taskbar Tint hereda el color Accent resuelto.</span>
-                    </div>
-                </div>
-                <div className="windows-color-theme-list">
-                    {themes.map((theme) => {
-                        const isDefault = theme.id === 'default'
-                            || theme.id === themeSnapshot.defaultThemeId;
-                        const themeAccent = normalizeWindowsColorHex(theme.tokens?.accent) || '#007acc';
-                        const accentOverride = settings.accentColorOverrides[theme.id] || '';
-                        const taskbarOverride = settings.taskbarColorOverrides[theme.id] || '';
-                        const resolvedAccent = accentOverride || themeAccent;
-                        const resolvedTaskbar = taskbarOverride || resolvedAccent;
-                        return (
-                            <article className="windows-color-theme-row" key={theme.id}>
-                                <div className="windows-color-theme-row-heading">
-                                    <div>
-                                        <span className="windows-color-theme-dot" style={{ backgroundColor: resolvedAccent }}/>
-                                        <strong>{theme.name}</strong>
-                                        <small>{theme.builtIn ? 'Integrado' : 'Personalizado'} · {theme.id}</small>
-                                    </div>
-                                    {isDefault && <span className="windows-color-preview-default">Restaura Windows</span>}
-                                </div>
-                                <div className="windows-color-theme-fields">
-                                    <label>
-                                        <span>Accent Color</span>
-                                        <span className="windows-color-picker-row">
-                                            <input
-                                                type="color"
-                                                value={resolvedAccent}
-                                                disabled={isDefault}
-                                                onChange={(event) => updateOverride(
-                                                    'accentColorOverrides', theme.id, event.currentTarget.value
-                                                )}
-                                            />
-                                            <code>{resolvedAccent}</code>
-                                            <button
-                                                type="button"
-                                                disabled={isDefault || !accentOverride}
-                                                onClick={() => updateOverride('accentColorOverrides', theme.id, '')}
-                                            >
-                                                Usar token Accent
-                                            </button>
-                                        </span>
-                                    </label>
-                                    <label>
-                                        <span>Taskbar Tint</span>
-                                        <span className="windows-color-picker-row">
-                                            <input
-                                                type="color"
-                                                value={resolvedTaskbar}
-                                                disabled={isDefault}
-                                                onChange={(event) => updateOverride(
-                                                    'taskbarColorOverrides', theme.id, event.currentTarget.value
-                                                )}
-                                            />
-                                            <code>{resolvedTaskbar}</code>
-                                            <button
-                                                type="button"
-                                                disabled={isDefault || !taskbarOverride}
-                                                onClick={() => updateOverride('taskbarColorOverrides', theme.id, '')}
-                                            >
-                                                Heredar Accent
-                                            </button>
-                                        </span>
-                                    </label>
-                                </div>
-                                {isDefault && (
-                                    <small className="windows-color-theme-help">El tema predeterminado siempre restaura la apariencia anterior de Windows; sus sobrescrituras no se aplican.</small>
-                                )}
-                            </article>
-                        );
-                    })}
-                </div>
+            <div className="windows-color-settings-actions">
+                <button type="button" onClick={() => setManagerOpen(true)}>
+                    <i className="fa fa-sliders" aria-hidden="true"/>
+                    Administrar presets por tema
+                </button>
             </div>
-
-            <label className="windows-color-alpha-control">
-                <span>
-                    <strong>Opacidad de Taskbar Tint</strong>
-                    <small>{Math.round(Number(alphaDraft) / 255 * 100)}% · alfa {alphaDraft}/255</small>
-                </span>
-                <input
-                    type="range"
-                    min="0"
-                    max="255"
-                    step="1"
-                    value={alphaDraft}
-                    onChange={(event) => setAlphaDraft(Number(event.currentTarget.value))}
-                    onPointerUp={commitAlphaDraft}
-                    onKeyUp={commitAlphaDraft}
-                    onBlur={commitAlphaDraft}
-                    disabled={!settings.taskbarEnabled}
-                />
-            </label>
 
             <div className="windows-color-diagnostics">
                 <div className="windows-color-section-heading">
                     <div>
-                        <strong>Estado y compatibilidad</strong>
-                        <span>La consulta es manual. No se contacta con el servicio local mientras la función está desactivada, salvo para recuperar una sesión pendiente.</span>
+                        <strong>Estado de Windows Bridge</strong>
+                        <span>La comprobación es manual y no aplica colores. Solo valida el servicio y los destinos disponibles.</span>
                     </div>
                     <button type="button" onClick={() => void refreshDiagnostics()} disabled={diagnosticsBusy}>
                         <i className="fa fa-refresh" aria-hidden="true"/>
@@ -453,61 +299,53 @@ export default function WindowsColorAutoPresetSettings() {
                         detail={bridge.agentConnected ? 'Heartbeat confirmado' : ''}
                     />
                     <StatusCard
-                        title="Windows Accent Color"
+                        title="Color de énfasis"
                         status={capabilities.accent?.status || 'unknown'}
-                        detail={capabilityDetail(capabilities.accent)}
+                        detail={capabilities.accent?.error || capabilities.accent?.data?.provider || ''}
                     />
                     <StatusCard
-                        title="Taskbar Tint"
+                        title="Barra de tareas"
                         status={capabilities.taskbar?.status || 'unknown'}
-                        detail={capabilityDetail(capabilities.taskbar)}
+                        detail={capabilities.taskbar?.error || capabilities.taskbar?.data?.provider || ''}
                     />
                 </div>
                 <p className="windows-color-diagnostics-time">Última comprobación: {checkedAt}</p>
-                <div className="windows-color-subsystem-status">
-                    <div>
-                        <strong>Accent</strong>
-                        <span className={'windows-color-status-pill is-' + colorStatus(controllerState.accent?.status)}>
-                            {statusLabel(controllerState.accent?.status)}
-                        </span>
-                        {controllerState.accent?.error && <small>{controllerState.accent.error}</small>}
-                    </div>
-                    <div>
-                        <strong>Taskbar</strong>
-                        <span className={'windows-color-status-pill is-' + colorStatus(controllerState.taskbar?.status)}>
-                            {statusLabel(controllerState.taskbar?.status)}
-                        </span>
-                        {controllerState.taskbar?.error && <small>{controllerState.taskbar.error}</small>}
-                    </div>
-                </div>
             </div>
 
-            <div className="windows-color-recovery">
-                <div>
-                    <strong>Restauración de Windows</strong>
-                    <small>
-                        La restauración manual desactiva la sincronización y recupera únicamente los subsistemas que CrayonShell marcó como modificados.
-                        {hasPendingRestore ? ' Hay una restauración pendiente.' : ' No hay cambios pendientes bajo control de CrayonShell.'}
-                    </small>
+            {hasPendingRestore && (
+                <div className="windows-color-recovery">
+                    <div>
+                        <strong>Restauración pendiente</strong>
+                        <small>
+                            {[
+                                pendingRestore.accent ? 'Color de énfasis' : null,
+                                pendingRestore.taskbar ? 'Barra de tareas' : null
+                            ].filter(Boolean).join(' y ')} aún pertenece a una sesión de CrayonShell.
+                        </small>
+                    </div>
+                    <button
+                        className="is-warning"
+                        type="button"
+                        onClick={() => void restoreWindowsState()}
+                        disabled={restoreBusy}
+                    >
+                        <i className="fa fa-undo" aria-hidden="true"/>
+                        {restoreBusy ? 'Restaurando…' : 'Desactivar y restaurar Windows'}
+                    </button>
                 </div>
-                <button
-                    type="button"
-                    className="is-warning"
-                    disabled={!hasPendingRestore || restoreBusy}
-                    onClick={() => void restoreWindowsState()}
-                >
-                    <i className="fa fa-undo" aria-hidden="true"/>
-                    {restoreBusy ? 'Restaurando…' : 'Desactivar y restaurar Windows'}
-                </button>
-            </div>
-
-            {!settings.enabled && (
-                <p className="windows-color-safe-default">
-                    La integración permanece desactivada. Los colores y preferencias se pueden preparar sin alterar Windows ni enviar solicitudes al servicio local.
-                </p>
             )}
-            {error && <p className="windows-color-inline-message is-error" role="alert">{error}</p>}
+
             {notice && <p className="windows-color-inline-message" role="status">{notice}</p>}
+            {error && <p className="windows-color-inline-message is-error" role="alert">{error}</p>}
+
+            <WindowsColorAutoPresetManagerDialog
+                open={managerOpen}
+                themes={themes}
+                activeThemeId={themeSnapshot.activeThemeId}
+                settings={settings}
+                onClose={() => setManagerOpen(false)}
+                onSave={saveManagerSettings}
+            />
         </section>
     );
 }
