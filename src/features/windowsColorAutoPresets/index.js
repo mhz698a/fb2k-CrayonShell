@@ -3,6 +3,7 @@ export {
     WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY,
     WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION,
     createWindowsColorAutoPresetSettingsProvider,
+    migrateWindowsColorAutoPresetSettings,
     normalizeWindowsColorAutoPresetSettings,
     readWindowsColorAutoPresetSettings,
     writeWindowsColorAutoPresetSettings
