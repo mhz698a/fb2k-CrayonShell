@@ -227,7 +227,8 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 2 — Servicio local e IPC (CI x86/x64, IPC con helper, pruebas HTTP y empaquetado; pendiente validación en instalación real de foobar2000).
 - [x] Etapa 3 — Windows Accent Engine (primer proveedor Windows 11 x64 nativo; CI x86/x64 aprobado; sin instalación de uso real todavía).
 - [x] Etapa 4 — Taskbar Tint Engine (XAML TAP derivado de TranslucentTB 2026.4; CI x86/x64 y TAP/helper x64 aprobados; validación visual en escritorio pendiente).
-- [ ] Etapa 5 — Sesiones y recuperación.
+- [x] Etapa 5 — Recuperación durable de Accent, propiedad de cambios, recuperación al arranque y supervisión del helper (CI nativo x86/x64 aprobado).
+- [ ] Etapa 5 — Detección nativa de foco/ventana y replay automático de Taskbar Tint al reconectar el helper.
 - [ ] Etapa 6 — Integración frontend.
 - [ ] Etapa 7 — Ajustes.
 
@@ -259,4 +260,20 @@ La implementación está en la misma PR técnica [foo_crayonshell_windows_bridge
 
 El CI no inyecta en Explorer ni modifica la barra de tareas del runner. **Pendiente:** validar el árbol XAML, el aspecto y los cambios de Explorer en un escritorio Windows 11 real.
 
-**Instalación:** todavía no instalar en el perfil habitual. La captura de estado aún es solo en memoria; el journal persistente y la recuperación frente a terminación forzada son parte de la etapa 5. También sigue pendiente validar carga/descarga en una instalación real de foobar2000 y el bootstrap WebView2.
+**Instalación:** todavía no instalar en el perfil habitual. El journal persistente y la recuperación del registro ya están implementados y pasaron CI. Siguen pendientes la máquina nativa de foco/propiedad de ventana, el replay automático de Taskbar Tint tras reiniciar el helper, la validación de carga/descarga en una instalación real de foobar2000, el bootstrap WebView2 y la validación visual en un escritorio Windows 11 interactivo.
+
+
+### Estado técnico de la etapa 5 — recuperación y ciclo de vida
+
+Implementación principal en la PR técnica [foo_crayonshell_windows_bridge #1](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/1).
+
+- Journal binario versionado y acotado, checksum CRC-32, escritura atómica con flush/write-through y DACL protegida user/SYSTEM en el perfil de foobar2000.
+- Guarda el estado original exacto (tipo, bytes y ausencia) y el último valor escrito por el bridge para cada uno de los seis valores del registro que modifica Accent Color.
+- Recuperación obligatoria al iniciar el helper antes de IPC HELLO; un journal corrupto o una restauración fallida bloquea nuevas aplicaciones de Accent.
+- Restore ownership-aware: solo revierte valores que aún coinciden con el último valor escrito por CrayonShell. Conserva cambios posteriores del usuario/Windows, informa conflictos y mantiene el journal ante restauración parcial.
+- El componente supervisa proceso y PING cada dos segundos y relanza el helper. La instancia nueva recupera el journal antes de aceptar solicitudes.
+- Shutdown ordenado centralizado en el helper: detiene/restaura Taskbar Tint y restaura Accent antes de ACK.
+- CI aprobado para el commit de implementación 1184a78bb3ab7f72249d54b78bbf4c005184ba9b: componentes Win32/x64, helper/TAP x64, pruebas de recuperación y journal x86/x64, IPC de componente/helper y paquete/checksum.
+- El Brush XAML de la barra pertenece al proceso Explorer y no es serializable. El TAP lo restaura al perder el pipe; un helper reiniciado deja la barra en su apariencia original hasta que CrayonShell reaplique el tinte.
+
+**Pendiente para cerrar el resto de la etapa 5:** detección nativa de foco/ventana de CrayonShell y replay automático del estado deseado de Taskbar Tint después de un reinicio del helper. No se debe instalar para uso diario hasta completar estos puntos y validar el ciclo de vida foobar2000/WebView2 y el aspecto en Windows 11 real.
