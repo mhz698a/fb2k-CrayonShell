@@ -49,6 +49,9 @@ import {
     readThemeAutoPresetSettings,
     writeThemeAutoPresetSettings
 } from '../../themeAutoPreset/themeAutoPresetSettings.js';
+import {
+    createWindowsColorAutoPresetSettingsProvider
+} from '../../windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
 
 function getStorage(storage) {
     return resolveSettingsStorage(storage);
@@ -189,7 +192,8 @@ export function createCoreSettingsProviders(storageOverride) {
             readSettings: () => readThemeAutoPresetSettings(storage),
             validateSettings: normalizeThemeAutoPresetSettings,
             applySettings: (value) => writeThemeAutoPresetSettings(value, storage)
-        }
+        },
+        createWindowsColorAutoPresetSettingsProvider(storage)
     ];
 }
 

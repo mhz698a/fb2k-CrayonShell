@@ -59,6 +59,7 @@ import { createStructureService, createStructureDiagnosticsProvider } from './fe
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
+import { startWindowsColorAutoPresetsController } from './features/windowsColorAutoPresets/index.js';
 import { startSpotlightShortcutController } from './features/shortcuts/spotlightShortcutController.js';
 import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
 import {
@@ -343,6 +344,24 @@ function AppContent() {
             if (active) releaseController = startThemeAutoPresetController();
         }).catch((error) => {
             console.error('[Theme Auto-Presets] No se pudo inicializar Theme Engine.', error);
+        });
+
+        return () => {
+            active = false;
+            releaseController?.();
+        };
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        let releaseController = null;
+
+        // Windows colors listen to the effective Theme Engine selection,
+        // including the resolution performed by Theme Auto-Presets above.
+        themeService.initialize().then(() => {
+            if (active) releaseController = startWindowsColorAutoPresetsController();
+        }).catch((error) => {
+            console.warn('[Windows Color Auto Presets] Theme Engine no está disponible.', error);
         });
 
         return () => {

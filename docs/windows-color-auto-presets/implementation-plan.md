@@ -230,7 +230,7 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 5 — Implementación: journal durable, restauración con propiedad, recuperación al arranque, supervisor del helper, foco nativo, Accent diferido/restaurado por foco y replay de Accent/Taskbar Tint tras reinicio del helper.
 - [x] Etapa 5 — CI final del commit de foco/replay `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` aprobado en push y pull request (runs `47755858800` y `47755863853`).
 - [ ] Etapa 5 — Validación interactiva de foco y XAML en Windows 11 real.
-- [ ] Etapa 6 — Integración frontend.
+- [x] Etapa 6 — Implementación frontend: descubrimiento/autenticación del bridge, sincronización con ThemeService, Theme Auto Presets, overrides y restauración independiente. CI pendiente.
 - [ ] Etapa 7 — Ajustes.
 
 - [ ] Etapa 8 — Distribución y compatibilidad.
@@ -261,7 +261,7 @@ La implementación está en la misma PR técnica [foo_crayonshell_windows_bridge
 
 El CI no inyecta en Explorer ni modifica la barra de tareas del runner. **Pendiente:** validar el árbol XAML, el aspecto y los cambios de Explorer en un escritorio Windows 11 real.
 
-**Instalación:** todavía no instalar en el perfil habitual. La implementación de etapa 5 ya incluye journal durable, propiedad de cambios, recuperación al arranque, foco nativo y replay de estado al reiniciar el helper. El núcleo durable y el commit que incorpora foco/replay pasaron CI en ambos workflows (push y pull request). Siguen pendientes la validación de carga/descarga en una instalación real de foobar2000, el bootstrap WebView2 y la validación visual de foco y XAML en un escritorio Windows 11 interactivo.
+**Instalación:** todavía no instalar en el perfil habitual. La etapa 5 pasó CI y la etapa 6 ya conecta el Theme Engine con el bridge, pero aún falta validar el CI frontend de esta etapa. Después quedan la interfaz de ajustes de etapa 7, distribución/actualización de etapa 8, la validación de carga/descarga en foobar2000/WebView2 y la comprobación visual de foco y XAML en Windows 11 real.
 
 
 ### Estado técnico de la etapa 5 — recuperación y ciclo de vida
@@ -282,3 +282,14 @@ Implementación principal en la PR técnica [foo_crayonshell_windows_bridge #1](
 El commit `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` incluye pruebas IPC de transición de foco, deferred Accent, restore/reapply y replay de Taskbar Tint después de detener e iniciar el helper. Sus workflows push y pull request pasaron. El CI no sustituye la prueba de foco y aspecto de la barra en un escritorio real.
 
 No se debe instalar para uso diario hasta que pase ese CI y se valide el ciclo de vida foobar2000/WebView2, el foco y el aspecto XAML en Windows 11 real.
+
+
+### Estado técnico de la etapa 6 — integración frontend
+
+El servicio windowsColorBridgeService lee %profile%\\foo_crayonshell_windows_bridge\\service.json mediante el SDK confiable, valida loopback/protocolo/token/expiración y verifica system health + agent heartbeat antes de enviar comandos. Si el proceso cambia de instancia, vuelve a leer el descriptor y renueva la autenticación.
+
+El controlador escucha ThemeService; no duplica el catálogo ni las reglas de Theme Auto Presets. El tema activo cambia tanto en selección manual como en resolución automática y ambas rutas actualizan los subsistemas. Ignora la previsualización temporal de tokens del editor. El tema Default libera ambos subsistemas; tokens.accent es el color de origen, con sobrescrituras por tema y alfa independiente para Taskbar Tint.
+
+El foco y la vida del proceso siguen bajo el componente nativo de etapa 5. React envía intención de apariencia, no un estado de foco simulado. La ausencia del bridge queda como capacidad no disponible y se reintenta sin afectar reproducción ni cambios de tema.
+
+El provider global windows.color-auto-presets persiste master enable, toggles independientes, overrides por tema y alfa. Master enable inicia desactivado hasta que etapa 7 aporte los controles de Appearance. La etapa 6 no cambia colores de Windows de forma predeterminada.
