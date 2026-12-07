@@ -293,3 +293,6 @@ El controlador escucha ThemeService; no duplica el catálogo ni las reglas de Th
 El foco y la vida del proceso siguen bajo el componente nativo de etapa 5. React envía intención de apariencia, no un estado de foco simulado. La ausencia del bridge queda como capacidad no disponible y se reintenta sin afectar reproducción ni cambios de tema.
 
 El provider global windows.color-auto-presets persiste master enable, toggles independientes, overrides por tema y alfa. Master enable inicia desactivado hasta que etapa 7 aporte los controles de Appearance. La etapa 6 no cambia colores de Windows de forma predeterminada.
+
+
+La integración de etapa 6 mantiene la marca pendiente de restauración separada de los respaldos globales. Antes de enviar un apply de Accent o Taskbar Tint, guarda qué subsistema puede haber quedado modificado; solo la respuesta satisfactoria de su endpoint restore permite borrar esa marca. Una marca dañada se interpreta conservadoramente como una posible sesión de ambos subsistemas. Sin el opt-in maestro y sin una marca pendiente, no lee el descriptor ni hace solicitudes loopback. Esto evita abrir el servicio local al iniciar CrayonShell cuando Windows Color Auto Presets está desactivado.
