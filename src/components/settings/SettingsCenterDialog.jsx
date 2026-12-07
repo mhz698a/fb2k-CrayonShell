@@ -17,6 +17,7 @@ import '../../styles/background-presentation-settings.css';
 const SECTIONS = Object.freeze([
     { id: 'settings', label: 'Configuración', icon: 'sliders' },
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
+    { id: 'windows-colors', label: 'Windows Color', icon: 'windows' },
     { id: 'diagnostics', label: 'Diagnósticos', icon: 'stethoscope' },
     { id: 'backup', label: 'Respaldo', icon: 'archive' }
 ]);
@@ -193,6 +194,12 @@ export default function SettingsCenterDialog({
                 .then(() => setThemeSnapshot(themeService.getSnapshot()))
                 .catch((error) => {
                     setThemeMessage(error?.message || 'No se pudieron actualizar los temas y sus fondos.');
+                });
+        } else if (open && section === 'windows-colors') {
+            void themeService.refreshSavedThemes()
+                .then(() => setThemeSnapshot(themeService.getSnapshot()))
+                .catch((error) => {
+                    setThemeMessage(error?.message || 'No se pudieron actualizar los temas.');
                 });
         }
     }, [open, section]);
@@ -676,7 +683,6 @@ export default function SettingsCenterDialog({
                                     </p>
                                 </section>
 
-                                <WindowsColorAutoPresetSettings />
 
                                 <div className="settings-center-theme-grid">
                                     {themeSnapshot.themes.map((theme) => (
@@ -824,6 +830,18 @@ export default function SettingsCenterDialog({
                                 <p className="settings-center-theme-note">
                                     Importa un archivo JSON de tema de CrayonShell. Guardar un tema requiere permiso FileWrite del host de foo_ui_webview2.
                                 </p>
+                            </section>
+                        )}
+
+                        {section === 'windows-colors' && (
+                            <section className="settings-center-page" aria-labelledby="SettingsWindowsColorHeading">
+                                <div className="settings-center-page-heading">
+                                    <div>
+                                        <strong id="SettingsWindowsColorHeading">Windows Color Auto Presets</strong>
+                                        <span>Elige un único método para sincronizar la apariencia de Windows con el tema efectivo de CrayonShell.</span>
+                                    </div>
+                                </div>
+                                <WindowsColorAutoPresetSettings />
                             </section>
                         )}
 

@@ -78,7 +78,8 @@ function capabilityDetail(capability) {
         data.provider,
         data.architecture,
         data.windowsBuild ? 'Windows build ' + data.windowsBuild : null,
-        data.reason || data.message || capability.error
+        data.reason || data.message || capability.error,
+        Number.isInteger(data.win32Error) ? 'Win32 ' + data.win32Error : null
     ].filter((value) => typeof value === 'string' && value.trim());
     return details.join(' · ');
 }
@@ -150,6 +151,14 @@ export default function WindowsColorAutoPresetSettings() {
 
     function updateSetting(key, value) {
         saveSettings({ ...settingsRef.current, [key]: value });
+    }
+
+    function selectColorMethod(method) {
+        saveSettings({
+            ...settingsRef.current,
+            accentEnabled: method === 'accent',
+            taskbarEnabled: method === 'taskbar'
+        });
     }
 
     function updateOverride(field, themeId, color) {
@@ -237,7 +246,7 @@ export default function WindowsColorAutoPresetSettings() {
             <div className="windows-color-auto-preset-heading">
                 <div>
                     <strong id="WindowsColorAutoPresetsHeading">Windows Color Auto Presets</strong>
-                    <span>Sincroniza Windows 11 con el tema efectivo de CrayonShell. Accent Color y Taskbar Tint mantienen estados independientes.</span>
+                    <span>Sincroniza un único método de color de Windows con el tema efectivo de CrayonShell.</span>
                 </div>
                 <span className={'windows-color-status-pill is-' + colorStatus(
                     settings.enabled ? controllerState.status : 'disabled'
@@ -258,27 +267,37 @@ export default function WindowsColorAutoPresetSettings() {
                 </span>
             </label>
 
-            <div className="windows-color-subsystem-toggles">
-                <label className="windows-color-setting-toggle">
+            <div className="windows-color-method-selector">
+                <div className="windows-color-section-heading">
+                    <div>
+                        <strong>Método de color (solo uno activo)</strong>
+                        <span>Accent Color y Taskbar Tint no se ejecutan a la vez. Cambiar de método restaura el anterior antes de aplicar el nuevo.</span>
+                    </div>
+                </div>
+                <label className="windows-color-method-option">
                     <input
-                        type="checkbox"
+                        type="radio"
+                        name="windows-color-auto-preset-method"
+                        value="accent"
                         checked={settings.accentEnabled}
-                        onChange={(event) => updateSetting('accentEnabled', event.currentTarget.checked)}
+                        onChange={() => selectColorMethod('accent')}
                     />
                     <span>
                         <strong>Windows Accent Color</strong>
-                        <small>Color de énfasis del usuario de Windows. El bridge lo restaura al perder el foco de foobar2000.</small>
+                        <small>Modifica el color de énfasis del usuario de Windows y lo restaura al perder el foco de foobar2000.</small>
                     </span>
                 </label>
-                <label className="windows-color-setting-toggle">
+                <label className="windows-color-method-option">
                     <input
-                        type="checkbox"
+                        type="radio"
+                        name="windows-color-auto-preset-method"
+                        value="taskbar"
                         checked={settings.taskbarEnabled}
-                        onChange={(event) => updateSetting('taskbarEnabled', event.currentTarget.checked)}
+                        onChange={() => selectColorMethod('taskbar')}
                     />
                     <span>
                         <strong>Taskbar Tint</strong>
-                        <small>Tinte de la barra de tareas mientras foobar2000 permanece ejecutándose.</small>
+                        <small>Aplica el color directamente al fondo XAML de la barra de tareas mientras foobar2000 permanece ejecutándose.</small>
                     </span>
                 </label>
             </div>
@@ -295,17 +314,20 @@ export default function WindowsColorAutoPresetSettings() {
                     <p>El tema predeterminado libera los cambios de apariencia propiedad de CrayonShell.</p>
                 ) : (
                     <div className="windows-color-preview-swatches">
-                        <div>
-                            <span className="windows-color-preview-swatch" style={{ backgroundColor: activeThemeAccent || 'transparent' }}/>
-                            <span>Accent · {activeThemeAccent || 'Token no compatible'}</span>
-                        </div>
-                        <div>
-                            <span
-                                className="windows-color-preview-swatch is-taskbar"
-                                style={{ backgroundColor: hexWithAlpha(activeTaskbarColor, settings.taskbarAlpha) }}
-                            />
-                            <span>Taskbar · {activeTaskbarColor || 'Token no compatible'} · {Math.round(settings.taskbarAlpha / 255 * 100)}%</span>
-                        </div>
+                        {settings.accentEnabled ? (
+                            <div>
+                                <span className="windows-color-preview-swatch" style={{ backgroundColor: activeThemeAccent || 'transparent' }}/>
+                                <span>Windows Accent Color · {activeThemeAccent || 'Token no compatible'}</span>
+                            </div>
+                        ) : (
+                            <div>
+                                <span
+                                    className="windows-color-preview-swatch is-taskbar"
+                                    style={{ backgroundColor: hexWithAlpha(activeTaskbarColor, settings.taskbarAlpha) }}
+                                />
+                                <span>Taskbar Tint · {activeTaskbarColor || 'Token no compatible'} · {Math.round(settings.taskbarAlpha / 255 * 100)}%</span>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

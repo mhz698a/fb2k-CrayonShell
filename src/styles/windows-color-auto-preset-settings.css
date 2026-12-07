@@ -390,3 +390,44 @@
         flex-wrap: wrap;
     }
 }
+
+.windows-color-method-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 11px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-method-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 9px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-surface-raised);
+    cursor: pointer;
+}
+.windows-color-method-option:has(input:checked) {
+    border-color: var(--cs-accent);
+    background: var(--cs-active-background);
+}
+.windows-color-method-option > input {
+    flex: 0 0 auto;
+    margin: 2px 0 0;
+    accent-color: var(--cs-accent);
+}
+.windows-color-method-option > span {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.windows-color-method-option strong {
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-method-option small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: 1.45;
+}

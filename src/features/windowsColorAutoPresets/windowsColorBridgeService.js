@@ -308,17 +308,33 @@ export function createWindowsColorBridgeService({
         }
 
         if (!result.response.ok) {
-            const message = typeof result.payload?.message === 'string'
-                ? result.payload.message
-                : 'Windows Bridge respondió con HTTP ' + result.response.status + '.';
-            const error = createBridgeError(
+            const nestedError = result.payload?.error
+                && typeof result.payload.error === 'object'
+                ? result.payload.error
+                : null;
+            const message = typeof nestedError?.message === 'string'
+                ? nestedError.message
+                : typeof result.payload?.message === 'string'
+                    ? result.payload.message
+                    : 'Windows Bridge respondió con HTTP ' + result.response.status + '.';
+            const code = nestedError?.code || result.payload?.code
+                || result.payload?.status || result.payload?.state || 'BRIDGE_HTTP_ERROR';
+            const win32Error = Number.isInteger(nestedError?.win32Error)
+                ? nestedError.win32Error
+                : Number.isInteger(result.payload?.win32Error)
+                    ? result.payload.win32Error
+                    : null;
+            const detail = [
                 message,
-                result.payload?.code || 'BRIDGE_HTTP_ERROR',
-                result.response.status
-            );
+                code !== 'BRIDGE_HTTP_ERROR' ? code : null,
+                win32Error !== null ? 'Win32 ' + win32Error : null
+            ].filter(Boolean).join(' · ');
+            const error = createBridgeError(detail, code, result.response.status);
+            error.win32Error = win32Error;
+            error.responsePayload = result.payload;
             publish({
                 status: result.response.status >= 500 ? 'degraded' : 'connected',
-                error: message
+                error: detail
             });
             throw error;
         }

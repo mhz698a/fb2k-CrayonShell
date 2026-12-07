@@ -122,6 +122,55 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     assert.deepEqual(JSON.parse(taskbarApply.options.body), { color: '#abcdef', alpha: 96 });
 });
 
+test('expone el error anidado del Bridge y su código Win32 en el mensaje del diagnóstico', async () => {
+    const sdk = {
+        file: {
+            async read() {
+                return { success: true, content: JSON.stringify(makeDescriptor()) };
+            }
+        }
+    };
+    const fetchImpl = async (url) => {
+        if (url.endsWith('/api/v1/system/health')) {
+            return jsonResponse({
+                success: true,
+                service: 'crayonshell-windows',
+                agentConnected: true
+            });
+        }
+        if (url.endsWith('/api/v1/agent/health')) {
+            return jsonResponse({ success: true, agent: 'connected' });
+        }
+        return jsonResponse({
+            success: false,
+            error: {
+                code: 'WINDOWS_AGENT_UNAVAILABLE',
+                message: 'The Windows helper could not return Accent Color capabilities.',
+                win32Error: 109
+            }
+        }, 503);
+    };
+    const service = createWindowsColorBridgeService({
+        getSdk: () => sdk,
+        fetchImpl,
+        now: () => NOW
+    });
+
+    await service.connect();
+    await assert.rejects(
+        service.queryAccentCapabilities(),
+        (error) => {
+            assert.equal(error.code, 'WINDOWS_AGENT_UNAVAILABLE');
+            assert.equal(error.status, 503);
+            assert.equal(error.win32Error, 109);
+            assert.match(error.message, /Accent Color capabilities/);
+            assert.match(error.message, /Win32 109/);
+            return true;
+        }
+    );
+    assert.match(service.getSnapshot().error, /WINDOWS_AGENT_UNAVAILABLE/);
+});
+
 test('la ausencia del descriptor deja el servicio no disponible y no intenta fetch', async () => {
     let fetchCalls = 0;
     const service = createWindowsColorBridgeService({

@@ -99,22 +99,36 @@ function createThemeSource(initial) {
     };
 }
 
-const enabledSettings = normalizeWindowsColorAutoPresetSettings({
+const accentOnlySettings = normalizeWindowsColorAutoPresetSettings({
     enabled: true,
     accentEnabled: true,
+    taskbarEnabled: false,
+    taskbarAlpha: 128
+});
+const taskbarOnlySettings = normalizeWindowsColorAutoPresetSettings({
+    enabled: true,
+    accentEnabled: false,
     taskbarEnabled: true,
     taskbarAlpha: 128
 });
+const enabledSettings = taskbarOnlySettings;
 
 test('resuelve Accent y Taskbar Tint desde el tema efectivo sin duplicar el catálogo', () => {
     const target = resolveWindowsColorAutoPresetTarget(
         makeThemeSnapshot(darkTheme),
         enabledSettings
     );
-    assert.equal(target.accentColor, '#123456');
+    assert.equal(target.accentColor, null);
     assert.equal(target.taskbarColor, '#123456');
     assert.equal(target.taskbarAlpha, 128);
     assert.equal(target.enabled, true);
+
+    const accentTarget = resolveWindowsColorAutoPresetTarget(
+        makeThemeSnapshot(darkTheme),
+        accentOnlySettings
+    );
+    assert.equal(accentTarget.accentColor, '#123456');
+    assert.equal(accentTarget.taskbarColor, null);
 });
 
 test('Default libera ambos subsistemas y no confunde el tema predeterminado configurable', () => {
@@ -142,6 +156,8 @@ test('Default libera ambos subsistemas y no confunde el tema predeterminado conf
 test('las sobrescrituras por tema son independientes y la barra hereda Accent si no tiene override', () => {
     const settings = normalizeWindowsColorAutoPresetSettings({
         enabled: true,
+        accentEnabled: true,
+        taskbarEnabled: false,
         accentColorOverrides: { night: '#abcdef' },
         taskbarColorOverrides: { other: '#ffffff' },
         taskbarAlpha: 200
@@ -164,7 +180,7 @@ test('ignora previewTheme y solo sincroniza el tema realmente activo', async () 
         bridgeService: bridge,
         getThemeSnapshot: source.getSnapshot,
         subscribeThemeUpdates: source.subscribe,
-        getSettings: () => enabledSettings,
+        getSettings: () => accentOnlySettings,
         storage: createStorage(),
         setIntervalFn: null
     });
@@ -183,7 +199,7 @@ test('los cambios de Theme Engine incluyen selección manual y resolución de Th
         bridgeService: bridge,
         getThemeSnapshot: source.getSnapshot,
         subscribeThemeUpdates: source.subscribe,
-        getSettings: () => enabledSettings,
+        getSettings: () => accentOnlySettings,
         storage: createStorage(),
         setIntervalFn: null
     });
@@ -201,7 +217,7 @@ test('los cambios de Theme Engine incluyen selección manual y resolución de Th
     controller.stop();
 });
 
-test('Default restaura Accent y Taskbar Tint por separado', async () => {
+test('Default restaura únicamente el método Taskbar Tint seleccionado', async () => {
     const source = createThemeSource(makeThemeSnapshot(darkTheme));
     const bridge = createBridgeStub();
     const controller = createWindowsColorAutoPresetsController({
@@ -219,12 +235,12 @@ test('Default restaura Accent y Taskbar Tint por separado', async () => {
     source.update(makeThemeSnapshot(defaultTheme));
     await controller.sync();
 
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-restore'));
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-restore'), false);
     assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-restore'));
     controller.stop();
 });
 
-test('un subsistema no compatible no bloquea el otro', async () => {
+test('el método no seleccionado no consulta capacidades ni envía comandos', async () => {
     const bridge = createBridgeStub({
         async queryAccentCapabilities() {
             return { supported: false };
@@ -241,8 +257,10 @@ test('un subsistema no compatible no bloquea el otro', async () => {
     controller.start();
     await controller.sync();
 
-    assert.equal(controller.getState().accent.status, 'unsupported');
+    assert.equal(controller.getState().accent.status, 'inactive');
     assert.equal(controller.getState().taskbar.status, 'applied');
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-capabilities'), false);
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
     controller.stop();
 });
 
@@ -268,7 +286,7 @@ test('un bridge ausente no lanza errores ni altera el funcionamiento del reprodu
 
 test('el apagado global y los toggles individuales restauran solo lo que corresponda', async () => {
     const source = createThemeSource(makeThemeSnapshot(darkTheme));
-    let settings = enabledSettings;
+    let settings = accentOnlySettings;
     const bridge = createBridgeStub();
     const controller = createWindowsColorAutoPresetsController({
         bridgeService: bridge,
@@ -373,15 +391,16 @@ test('un opt-in explícito permite descubrir el bridge con Default sin aplicar c
 test('persiste las marcas de restauración antes de enviar cada aplicación al sistema', async () => {
     const storage = createStorage();
     const bridge = createBridgeStub({
-        async applyAccent(color) {
-            assert.equal(readWindowsColorPendingRestoreState(storage).accent, true);
-            this.calls.push(['accent-apply', color]);
-            return { success: true, status: 'applied' };
-        },
         async applyTaskbar(color, alpha) {
-            assert.equal(readWindowsColorPendingRestoreState(storage).taskbar, true);
+            assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+                accent: false,
+                taskbar: true
+            });
             this.calls.push(['taskbar-apply', color, alpha]);
             return { success: true, state: 'applied' };
+        },
+        async applyAccent() {
+            assert.fail('Accent must not run while Taskbar Tint is the selected method.');
         }
     });
     const controller = createWindowsColorAutoPresetsController({
@@ -396,7 +415,7 @@ test('persiste las marcas de restauración antes de enviar cada aplicación al s
     await controller.sync();
 
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true,
+        accent: false,
         taskbar: true
     });
     controller.stop();
@@ -479,7 +498,6 @@ test('al desactivar la función restaura únicamente subsistemas cuya aplicació
     await controller.sync();
 
     assert.deepEqual(bridge.calls.filter((call) => call[0].endsWith('-restore')), [
-        ['accent-restore'],
         ['taskbar-restore']
     ]);
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {

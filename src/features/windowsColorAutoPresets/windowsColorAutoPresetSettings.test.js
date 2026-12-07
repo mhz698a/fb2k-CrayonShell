@@ -21,13 +21,39 @@ function createStorage() {
 test('Windows Color Auto Presets permanece desactivado por defecto hasta el opt-in de ajustes', () => {
     const settings = normalizeWindowsColorAutoPresetSettings();
     assert.equal(settings.enabled, false);
-    assert.equal(settings.accentEnabled, true);
+    assert.equal(settings.accentEnabled, false);
     assert.equal(settings.taskbarEnabled, true);
     assert.equal(settings.taskbarAlpha, 255);
     assert.deepEqual(settings.accentColorOverrides, {});
     assert.deepEqual(settings.taskbarColorOverrides, {});
     assert.deepEqual(readWindowsColorAutoPresetSettings(createStorage()), settings);
     assert.equal(DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS.enabled, false);
+});
+
+test('Accent Color y Taskbar Tint son excluyentes y el formato legado prioriza Taskbar Tint', () => {
+    const legacyBothEnabled = normalizeWindowsColorAutoPresetSettings({
+        enabled: true,
+        accentEnabled: true,
+        taskbarEnabled: true
+    });
+    assert.equal(legacyBothEnabled.accentEnabled, false);
+    assert.equal(legacyBothEnabled.taskbarEnabled, true);
+
+    const accentMode = normalizeWindowsColorAutoPresetSettings({
+        enabled: true,
+        accentEnabled: true,
+        taskbarEnabled: false
+    });
+    assert.equal(accentMode.accentEnabled, true);
+    assert.equal(accentMode.taskbarEnabled, false);
+
+    const taskbarMode = normalizeWindowsColorAutoPresetSettings({
+        enabled: true,
+        accentEnabled: false,
+        taskbarEnabled: true
+    });
+    assert.equal(taskbarMode.accentEnabled, false);
+    assert.equal(taskbarMode.taskbarEnabled, true);
 });
 
 test('persiste preferencias independientes y sobrescrituras acotadas por tema', () => {

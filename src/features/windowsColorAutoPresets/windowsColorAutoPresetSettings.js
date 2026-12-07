@@ -5,7 +5,7 @@ export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 1;
 
 export const DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS = Object.freeze({
     enabled: false,
-    accentEnabled: true,
+    accentEnabled: false,
     taskbarEnabled: true,
     accentColorOverrides: Object.freeze({}),
     taskbarColorOverrides: Object.freeze({}),
@@ -52,10 +52,16 @@ export function normalizeWindowsColorAutoPresetSettings(value = {}) {
         throw new RangeError('La opacidad de Taskbar Tint debe estar entre 0 y 255.');
     }
 
+    // Accent Color and Taskbar Tint are alternative ways to drive the
+    // Windows appearance. When legacy settings enable both, prefer Taskbar Tint.
+    const wantsAccent = source.accentEnabled === true;
+    const wantsTaskbar = source.taskbarEnabled === true;
+    const accentEnabled = wantsAccent && !wantsTaskbar;
+
     return Object.freeze({
         enabled: source.enabled === true,
-        accentEnabled: source.accentEnabled !== false,
-        taskbarEnabled: source.taskbarEnabled !== false,
+        accentEnabled,
+        taskbarEnabled: !accentEnabled,
         accentColorOverrides: Object.freeze(normalizeColorOverrides(
             source.accentColorOverrides, 'accentColorOverrides'
         )),
