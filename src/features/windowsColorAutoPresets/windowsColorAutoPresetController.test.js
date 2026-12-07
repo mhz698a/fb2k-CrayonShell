@@ -535,3 +535,31 @@ test('una marca de restauración corrupta se interpreta de forma conservadora', 
         taskbar: true
     });
 });
+
+
+test('no vuelve a enviar la misma regla de barra cuando el tema emite otra actualización sin cambiar', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: sourceTheme,
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#4b6381', alpha: 172 }
+        })
+    });
+
+    controller.start();
+    await controller.sync();
+
+    const callsAfterApply = bridge.calls.map((call) => [...call]);
+    assert.equal(callsAfterApply.filter((call) => call[0] === 'taskbar-apply').length, 1);
+
+    sourceTheme.update(makeThemeSnapshot(nightTheme));
+    await controller.sync();
+
+    assert.deepEqual(bridge.calls, callsAfterApply);
+    assert.equal(controller.getState().status, 'active');
+    assert.equal(controller.getState().taskbar.color, '#4b6381');
+    assert.equal(controller.getState().taskbar.alpha, 172);
+    controller.stop();
+});

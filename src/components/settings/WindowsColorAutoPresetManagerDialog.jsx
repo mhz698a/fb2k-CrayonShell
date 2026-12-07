@@ -1,19 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { THEME_COLOR_TOKEN_KEYS } from '../../features/theme/index.js';
 import { normalizeWindowsColorAutoPresetSettings } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
 import '../../styles/windows-color-auto-preset-manager-dialog.css';
 
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
-
-function tokenLabel(key) {
-    return key.replace(/([A-Z])/g, ' $1').replace(/^./, (value) => value.toUpperCase());
-}
-
-function getThemeTokens(theme) {
-    return THEME_COLOR_TOKEN_KEYS
-        .filter((key) => theme?.tokens?.[key] !== undefined && theme?.tokens?.[key] !== null)
-        .map((key) => ({ key, value: String(theme.tokens[key]) }));
-}
+const INITIAL_RULE_COLOR = '#007acc';
 
 function destinationLabel(target) {
     return target === 'accent' ? 'Color de énfasis de Windows' : 'Barra de tareas';
@@ -30,7 +20,7 @@ export default function WindowsColorAutoPresetManagerDialog({
 }) {
     const dialogRef = useRef(null);
     const [draft, setDraft] = useState(() => normalizeWindowsColorAutoPresetSettings(settings));
-    const [search, setSearch] = useState('');
+    const [selectedThemeId, setSelectedThemeId] = useState('');
     const [error, setError] = useState('');
 
     useEffect(() => {
@@ -39,7 +29,7 @@ export default function WindowsColorAutoPresetManagerDialog({
 
         if (open) {
             setDraft(normalizeWindowsColorAutoPresetSettings(settings));
-            setSearch('');
+            setSelectedThemeId('');
             setError('');
             if (!dialog.open) dialog.showModal();
         } else if (dialog.open) {
@@ -48,28 +38,44 @@ export default function WindowsColorAutoPresetManagerDialog({
         return undefined;
     }, [open]);
 
-    const visibleThemes = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        if (!query) return themes;
-        return themes.filter((theme) => (
-            String(theme.name || '').toLocaleLowerCase().includes(query)
-            || String(theme.id || '').toLocaleLowerCase().includes(query)
-        ));
-    }, [themes, search]);
+    const themeById = useMemo(
+        () => new Map(themes.map((theme) => [theme.id, theme])),
+        [themes]
+    );
+    const availableThemes = useMemo(() => themes.filter((theme) => (
+        theme.id !== 'default'
+        && theme.id !== defaultThemeId
+        && !draft.presets[theme.id]
+    )), [themes, defaultThemeId, draft.presets]);
+    const configuredThemes = useMemo(() => Object.entries(draft.presets).map(([themeId, rule]) => ({
+        theme: themeById.get(themeId) || {
+            id: themeId,
+            name: 'Tema no disponible',
+            builtIn: false
+        },
+        rule
+    })), [draft.presets, themeById]);
 
     const hasChanges = JSON.stringify(draft) !== JSON.stringify(
         normalizeWindowsColorAutoPresetSettings(settings)
     );
     const ruleCount = Object.keys(draft.presets).length;
+    const canAddTheme = availableThemes.some((theme) => theme.id === selectedThemeId);
 
-    function addRule(themeId) {
+    function addRule() {
+        if (!canAddTheme) return;
         setDraft((current) => ({
             ...current,
             presets: {
                 ...current.presets,
-                [themeId]: { target: 'taskbar', color: '', alpha: 255 }
+                [selectedThemeId]: {
+                    target: 'taskbar',
+                    color: INITIAL_RULE_COLOR,
+                    alpha: 255
+                }
             }
         }));
+        setSelectedThemeId('');
         setError('');
     }
 
@@ -126,7 +132,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                 <header className="activitybar-manager-heading">
                     <div>
                         <strong id="WindowsColorPresetManagerTitle">Administrador de Windows Color Auto Presets</strong>
-                        <span>Define una regla manual por tema. Cada regla elige un destino y un color independiente de los tokens.</span>
+                        <span>Añade únicamente los temas que necesiten una regla de color para Windows.</span>
                     </div>
                     <button
                         className="activitybar-manager-close"
@@ -139,33 +145,49 @@ export default function WindowsColorAutoPresetManagerDialog({
                 </header>
 
                 <div className="windows-color-preset-manager-toolbar">
-                    <label>
-                        <span>Buscar tema</span>
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(event) => setSearch(event.currentTarget.value)}
-                            placeholder="Nombre o ID del tema"
-                        />
-                    </label>
-                    <span>{ruleCount} {ruleCount === 1 ? 'regla guardada' : 'reglas guardadas'}</span>
+                    <div className="windows-color-preset-manager-add">
+                        <label>
+                            <span>Añadir tema</span>
+                            <select
+                                value={selectedThemeId}
+                                onChange={(event) => setSelectedThemeId(event.currentTarget.value)}
+                            >
+                                <option value="">Selecciona un tema…</option>
+                                {availableThemes.map((theme) => (
+                                    <option value={theme.id} key={theme.id}>
+                                        {theme.name} · {theme.builtIn ? 'Integrado' : 'Personalizado'}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        <button
+                            className="windows-color-preset-add-button"
+                            type="button"
+                            onClick={addRule}
+                            disabled={!canAddTheme}
+                        >
+                            <i className="fa fa-plus" aria-hidden="true"/>
+                            Añadir
+                        </button>
+                    </div>
+                    <span>{ruleCount} {ruleCount === 1 ? 'tema configurado' : 'temas configurados'}</span>
                 </div>
 
                 <div className="windows-color-preset-manager-content">
                     <p className="windows-color-preset-manager-note">
-                        Los tokens se muestran como referencia visual. No se copian ni se usan automáticamente:
-                        el color que guardes aquí será el que reciba Windows. Cada tema puede tener una sola regla
-                        activa, dirigida al color de énfasis o a la barra de tareas.
+                        Aquí solo aparecen los temas que agregues. Los tokens del tema no se leen ni intervienen
+                        en el color de Windows: cada regla conserva el color manual, el destino y la opacidad elegidos.
+                        El tema Default siempre restaura el estado anterior.
                     </p>
 
-                    {visibleThemes.length === 0 ? (
-                        <div className="windows-color-preset-empty">No hay temas que coincidan con la búsqueda.</div>
-                    ) : visibleThemes.map((theme) => {
+                    {configuredThemes.length === 0 ? (
+                        <div className="windows-color-preset-empty">
+                            Todavía no hay temas configurados. Añade uno desde el selector superior.
+                        </div>
+                    ) : configuredThemes.map(({ theme, rule }) => {
                         const isDefault = theme.id === 'default' || theme.id === defaultThemeId;
                         const isActive = theme.id === activeThemeId;
-                        const rule = draft.presets[theme.id] || null;
-                        const tokens = getThemeTokens(theme);
-                        const hasValidRuleColor = Boolean(rule && HEX_COLOR_PATTERN.test(rule.color));
+                        const hasValidRuleColor = HEX_COLOR_PATTERN.test(rule.color);
 
                         return (
                             <article
@@ -185,28 +207,10 @@ export default function WindowsColorAutoPresetManagerDialog({
                                     </div>
                                 </div>
 
-                                <details className="windows-color-preset-token-details" open>
-                                    <summary>Tokens de color del tema ({tokens.length})</summary>
-                                    <div className="windows-color-preset-token-grid">
-                                        {tokens.map((token) => (
-                                            <div className="windows-color-preset-token" key={token.key} title={token.key}>
-                                                <span
-                                                    className="windows-color-preset-token-swatch"
-                                                    style={{ backgroundColor: token.value }}
-                                                />
-                                                <span>
-                                                    <strong>{tokenLabel(token.key)}</strong>
-                                                    <code>{token.value}</code>
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                </details>
-
                                 <div className="windows-color-preset-rule">
                                     <div className="windows-color-preset-rule-heading">
                                         <strong>Regla de Windows</strong>
-                                        {rule && (
+                                        {!isDefault && (
                                             <span className="windows-color-preset-rule-destination">
                                                 {destinationLabel(rule.target)}
                                             </span>
@@ -214,24 +218,11 @@ export default function WindowsColorAutoPresetManagerDialog({
                                     </div>
 
                                     {isDefault ? (
-                                        <>
-                                            <p>El tema predeterminado efectivo siempre restaura el estado anterior. No admite una regla de aplicación.</p>
-                                            {rule && (
-                                                <div className="windows-color-preset-no-rule">
-                                                    <span>Se encontró una regla antigua para este tema predeterminado.</span>
-                                                    <button type="button" onClick={() => removeRule(theme.id)}>
-                                                        <i className="fa fa-trash" aria-hidden="true"/>
-                                                        Eliminar regla antigua
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </>
-                                    ) : !rule ? (
                                         <div className="windows-color-preset-no-rule">
-                                            <span>Sin regla. Este tema no cambiará la apariencia de Windows.</span>
-                                            <button type="button" onClick={() => addRule(theme.id)}>
-                                                <i className="fa fa-plus" aria-hidden="true"/>
-                                                Añadir regla
+                                            <span>El tema predeterminado efectivo no aplica colores; libera los cambios administrados.</span>
+                                            <button type="button" onClick={() => removeRule(theme.id)}>
+                                                <i className="fa fa-trash" aria-hidden="true"/>
+                                                Eliminar regla antigua
                                             </button>
                                         </div>
                                     ) : (
@@ -253,7 +244,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                                                     <span className="windows-color-preset-color-inputs">
                                                         <input
                                                             type="color"
-                                                            value={hasValidRuleColor ? rule.color : '#007acc'}
+                                                            value={hasValidRuleColor ? rule.color : INITIAL_RULE_COLOR}
                                                             onChange={(event) => updateRule(theme.id, { color: event.currentTarget.value })}
                                                             aria-label={'Selector de color para ' + theme.name}
                                                         />
@@ -293,14 +284,14 @@ export default function WindowsColorAutoPresetManagerDialog({
                                             )}
 
                                             <div className="windows-color-preset-rule-actions">
-                                                <span>El cambio se aplicará al guardar y activar la sincronización.</span>
+                                                <span>Se aplicará al activar este tema efectivo, con la sincronización habilitada.</span>
                                                 <button
                                                     className="is-danger"
                                                     type="button"
                                                     onClick={() => removeRule(theme.id)}
                                                 >
                                                     <i className="fa fa-trash" aria-hidden="true"/>
-                                                    Eliminar regla
+                                                    Eliminar tema
                                                 </button>
                                             </div>
                                         </div>

@@ -337,6 +337,7 @@ export function createWindowsColorAutoPresetsController({
             };
         }
 
+        activeMethod = 'accent';
         try {
             const response = await bridgeService.applyAccent(target.accentColor);
             if (generation !== sequence) return { status: 'stale' };
@@ -380,6 +381,7 @@ export function createWindowsColorAutoPresetsController({
             };
         }
 
+        activeMethod = 'taskbar';
         try {
             const response = await bridgeService.applyTaskbar(
                 target.taskbarColor, target.taskbarAlpha
@@ -500,6 +502,31 @@ export function createWindowsColorAutoPresetsController({
         return target.enabled || hasPendingRestore();
     }
 
+    function hasActiveIntent(target) {
+        if (!target?.enabled || !['accent', 'taskbar'].includes(target.method)
+            || state.status !== 'active'
+            || state.themeId !== target.themeId
+            || activeMethod !== target.method
+            || !pendingRestore[target.method]) {
+            return false;
+        }
+
+        const selected = target.method === 'accent' ? state.accent : state.taskbar;
+        if (selected?.color !== target.color) return false;
+        return target.method !== 'taskbar'
+            || Number(selected?.alpha) === Number(target.alpha);
+    }
+
+    function scheduleSyncIfIntentChanged() {
+        try {
+            const signature = JSON.stringify(readTarget());
+            if (signature === lastIntentSignature) return Promise.resolve(getState());
+        } catch {
+            // Let syncNow publish the actual target-resolution error.
+        }
+        return scheduleSync();
+    }
+
     async function syncNow(generation) {
         if (generation !== sequence) return getState();
         let target;
@@ -519,8 +546,8 @@ export function createWindowsColorAutoPresetsController({
         }
 
         const signature = JSON.stringify(target);
-        if (signature === lastIntentSignature && state.bridge.connected
-            && state.status === 'active' && !hasPendingRestore()) {
+        if (signature === lastIntentSignature && bridgeService.getSnapshot().connected
+            && hasActiveIntent(target)) {
             return getState();
         }
         lastIntentSignature = signature;
@@ -688,13 +715,11 @@ export function createWindowsColorAutoPresetsController({
         }
         started = true;
         unsubscribers.push(subscribeThemeUpdates(() => {
-            lastIntentSignature = null;
-            scheduleSync();
+            scheduleSyncIfIntentChanged();
         }));
         if (typeof subscribeSettings === 'function') {
             unsubscribers.push(subscribeSettings(() => {
-                lastIntentSignature = null;
-                scheduleSync();
+                scheduleSyncIfIntentChanged();
             }));
         }
         if (typeof bridgeService.subscribe === 'function') {

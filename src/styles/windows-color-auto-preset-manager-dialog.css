@@ -1,5 +1,5 @@
 .windows-color-preset-manager-dialog {
-    width: min(1080px, calc(100vw - 28px));
+    width: min(900px, calc(100vw - 28px));
     max-width: none;
 }
 .windows-color-preset-manager {
@@ -13,19 +13,27 @@
     padding: 0 15px 12px;
     border-bottom: 1px solid var(--cs-border);
 }
-.windows-color-preset-manager-toolbar label {
+.windows-color-preset-manager-add {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: flex-end;
+    gap: 8px;
+    max-width: 620px;
+    min-width: 0;
+}
+.windows-color-preset-manager-add label {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     gap: 5px;
-    max-width: 420px;
+    min-width: 0;
 }
 .windows-color-preset-manager-toolbar label > span,
 .windows-color-preset-manager-toolbar > span {
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
 }
-.windows-color-preset-manager-toolbar input,
+.windows-color-preset-manager-toolbar select,
 .windows-color-preset-rule-editor select,
 .windows-color-preset-color-inputs input[type="text"] {
     min-height: 30px;
@@ -35,6 +43,34 @@
     border: 1px solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font: inherit;
+}
+.windows-color-preset-manager-toolbar select {
+    width: 100%;
+}
+.windows-color-preset-add-button,
+.windows-color-preset-no-rule button,
+.windows-color-preset-rule-actions button,
+.windows-color-preset-manager-footer button {
+    display: inline-flex;
+    min-height: 29px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 5px 9px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: 1px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xs);
+    cursor: pointer;
+}
+.windows-color-preset-add-button {
+    flex: 0 0 auto;
+    min-height: 32px;
+}
+.windows-color-preset-add-button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
 }
 .windows-color-preset-manager-content {
     display: flex;
@@ -99,58 +135,6 @@
     border: 1px solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-pill);
 }
-.windows-color-preset-token-details {
-    border-top: 1px solid var(--cs-border-subtle);
-    padding-top: 9px;
-}
-.windows-color-preset-token-details summary {
-    color: var(--cs-text-secondary);
-    cursor: pointer;
-    font-size: var(--cs-font-size-xs);
-    user-select: none;
-}
-.windows-color-preset-token-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
-    gap: 6px;
-    margin-top: 9px;
-}
-.windows-color-preset-token {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-    padding: 5px 6px;
-    border: 1px solid var(--cs-border-subtle);
-    border-radius: var(--cs-radius-sm);
-}
-.windows-color-preset-token-swatch {
-    flex: 0 0 22px;
-    width: 22px;
-    height: 22px;
-    border: 1px solid var(--cs-border-strong);
-    border-radius: 4px;
-}
-.windows-color-preset-token > span:last-child {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-width: 0;
-    gap: 2px;
-}
-.windows-color-preset-token strong {
-    color: var(--cs-text-secondary);
-    font-size: var(--cs-font-size-xxs);
-    font-weight: var(--cs-font-weight-medium);
-}
-.windows-color-preset-token code {
-    overflow: hidden;
-    color: var(--cs-text-muted);
-    font-family: var(--cs-font-family-mono);
-    font-size: 9px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
 .windows-color-preset-rule {
     display: flex;
     flex-direction: column;
@@ -172,29 +156,9 @@
 }
 .windows-color-preset-rule-destination,
 .windows-color-preset-no-rule > span,
-.windows-color-preset-rule-actions > span,
-.windows-color-preset-rule > p {
+.windows-color-preset-rule-actions > span {
     color: var(--cs-text-muted);
     font-size: var(--cs-font-size-xs);
-}
-.windows-color-preset-rule > p {
-    margin: 0;
-}
-.windows-color-preset-no-rule button,
-.windows-color-preset-rule-actions button,
-.windows-color-preset-manager-footer button {
-    display: inline-flex;
-    min-height: 29px;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    padding: 5px 9px;
-    color: var(--cs-text-primary);
-    background: var(--cs-control-background);
-    border: 1px solid var(--cs-border-strong);
-    border-radius: var(--cs-radius-sm);
-    font-size: var(--cs-font-size-xs);
-    cursor: pointer;
 }
 .windows-color-preset-rule-editor {
     display: grid;
@@ -288,6 +252,7 @@
 }
 .windows-color-preset-rule-actions button:hover,
 .windows-color-preset-no-rule button:hover,
+.windows-color-preset-add-button:not(:disabled):hover,
 .windows-color-preset-manager-footer button:hover {
     border-color: var(--cs-accent);
 }
@@ -318,7 +283,7 @@
     cursor: not-allowed;
 }
 @media (max-width: 640px) {
-    .windows-color-preset-rule-editor {
+    .windows-color-preset-manager-rule-editor {
         grid-template-columns: minmax(0, 1fr);
     }
     .windows-color-preset-color-editor {
@@ -327,5 +292,8 @@
     .windows-color-preset-manager-toolbar {
         align-items: stretch;
         flex-direction: column;
+    }
+    .windows-color-preset-manager-add {
+        align-items: stretch;
     }
 }

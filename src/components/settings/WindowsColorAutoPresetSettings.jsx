@@ -21,7 +21,7 @@ function readSettings() {
 
 function colorStatus(status) {
     if (status === 'available' || status === 'connected' || status === 'applied'
-        || status === 'restored' || status === 'ready') {
+        || status === 'active' || status === 'restored' || status === 'ready') {
         return 'ready';
     }
     if (status === 'unsupported' || status === 'deferred' || status === 'pending'
@@ -52,6 +52,10 @@ function statusLabel(status) {
         applied: 'Aplicado',
         deferred: 'Pendiente por foco',
         pending: 'Pendiente',
+        injecting: 'Conectando con Explorer',
+        'waiting-for-taskbar': 'Esperando la barra de tareas',
+        accepted: 'Solicitud enviada',
+        active: 'Aplicado al tema activo',
         'restore-pending': 'Restauración pendiente',
         restored: 'Restaurado',
         inactive: 'Inactivo',
@@ -211,10 +215,19 @@ export default function WindowsColorAutoPresetSettings() {
     const checkedAt = controllerState.diagnosticsCheckedAt
         ? new Date(controllerState.diagnosticsCheckedAt).toLocaleString()
         : 'Sin ejecutar';
+    const activeSubsystemMatches = Boolean(activeRule && activeTheme
+        && controllerState.themeId === activeTheme.id
+        && activeSubsystem?.color === activeRule.color
+        && (activeRule.target !== 'taskbar'
+            || Number(activeSubsystem?.alpha) === Number(activeRule.alpha)));
     const effectiveStatus = !settings.enabled
         ? 'disabled'
         : activeIsDefault ? 'default-theme'
-            : activeRule ? controllerState.status : 'no-preset';
+            : activeRule
+                ? activeSubsystemMatches
+                    ? activeSubsystem?.status || controllerState.status
+                    : controllerState.status === 'error' ? 'error' : 'pending'
+                : 'no-preset';
     const activeColor = activeRule?.color
         ? normalizeWindowsColorHex(activeRule.color)
         : null;
@@ -262,6 +275,9 @@ export default function WindowsColorAutoPresetSettings() {
                         {activeRule.target === 'taskbar'
                             && <span>Alfa {activeRule.alpha}/255 · {Math.round(activeRule.alpha / 255 * 100)}%</span>}
                         {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
+                        {!activeSubsystem?.error && (
+                            <small>{statusLabel(effectiveStatus)}</small>
+                        )}
                         {activeCapability?.error && <small>{activeCapability.error}</small>}
                     </div>
                 ) : (
