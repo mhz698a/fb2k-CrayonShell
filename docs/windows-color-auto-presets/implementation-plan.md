@@ -1,0 +1,233 @@
+# Windows Color Auto Presets — plan de implementación
+
+## Objetivo
+
+Sincronizar el color de énfasis de Windows 11 y el tinte de la barra de tareas con el tema efectivo de CrayonShell, con restauración fiable cuando corresponda y sin bloquear la interfaz de foobar2000.
+
+Este documento es la hoja de ruta funcional. Las etapas se implementarán incrementalmente y no se abrirá una PR nueva por cada etapa dentro del mismo repositorio.
+
+## Decisiones de arquitectura
+
+### 1. Bridge exclusivo
+
+Se creará un proyecto y repositorio independiente:
+
+- Nombre previsto: `foo_crayonshell_windows_bridge`.
+- Propósito único: controlar el énfasis de Windows 11 y la apariencia de su barra de tareas.
+- No se añadirán estas funciones a `foo_crayonshell_bridge`.
+- No se modificarán, reutilizarán ni acoplarán sus módulos de operaciones de archivos.
+- Ambos componentes podrán instalarse y ejecutarse simultáneamente.
+
+El nuevo bridge seguirá el patrón técnico del bridge de archivos, adaptado a esta función:
+
+- Componente C++ de foobar2000 para Win32/x86 y x64.
+- Servicio HTTP limitado a `127.0.0.1`, con puerto dinámico.
+- Token aleatorio generado con CNG para cada instancia.
+- Validación estricta de Host, Origin y autorización.
+- Descriptor de servicio en un directorio de perfil propio, con DACL restringida al usuario actual y LocalSystem.
+- Parser HTTP estricto, límites de tamaño, workers acotados y apagado ordenado.
+- Operaciones potencialmente largas como trabajos asíncronos con consulta de estado.
+- Sin operaciones de registro, Explorer o sistema en el hilo de interfaz de foobar2000.
+
+El descriptor y la identidad del servicio serán independientes de los utilizados por el bridge de archivos.
+
+### 2. Helper de Windows independiente del proceso de foobar2000
+
+El bridge podrá iniciar y supervisar un helper nativo, previsto como `CrayonShell.WindowsAgent.exe`.
+
+Se separan por una razón de arquitectura: el componente de foobar2000 debe admitir x86 y x64, mientras que Explorer en Windows 11 x64 es un proceso x64. El helper x64 permite mantener una integración compatible con Explorer cuando foobar2000 sea de 32 bits.
+
+El helper:
+
+- Ejecutará las operaciones de Windows fuera del hilo de foobar2000.
+- Recibirá instrucciones por Named Pipes locales con ACL del usuario actual y autenticación de sesión.
+- Mantendrá un heartbeat y un canal de desconexión detectable.
+- Supervisará el proceso anfitrión y la disponibilidad de Explorer.
+- Restaurará el estado ante la desconexión o terminación inesperada del bridge.
+- Informará capacidades, versión de Windows y errores concretos.
+
+La primera plataforma objetivo será Windows 11 x64. La compatibilidad ARM64 no se dará por supuesta.
+
+### 3. Dos subsistemas independientes
+
+**Windows Accent Color**
+
+- El color se aplica al ámbito del usuario de Windows; se acepta expresamente ese alcance global.
+- Mientras CrayonShell esté en primer plano y el tema activo no sea Default, se aplica el color asociado al tema.
+- Cuando CrayonShell pierde el foco, el tema pasa a Default o foobar2000 termina, se restaura el estado anterior.
+- Si cambia el tema mientras CrayonShell conserva el foco, el nuevo color se aplica sin iniciar otra sesión de captura.
+
+**Taskbar Tint**
+
+- El tinte permanece activo mientras foobar2000 esté ejecutándose y el tema efectivo no sea Default.
+- No necesita que CrayonShell conserve el foco.
+- Cambia cuando cambia el tema efectivo, incluso cuando el cambio proviene de Theme Auto Presets.
+- Se restaura al seleccionar Default, cerrar foobar2000 o desactivar la función.
+
+Desactivar uno de los subsistemas no debe desactivar ni dejar inconsistente al otro.
+
+### 4. Resolución de colores
+
+- Origen predeterminado: `theme.tokens.accent`.
+- Se permitirá una sobrescritura opcional de color de Windows por tema.
+- El color de la barra de tareas podrá usar un color independiente.
+- La opacidad/alfa de la barra de tareas será configurable.
+- Los cambios automáticos de Theme Auto Presets actualizarán ambos subsistemas.
+- La configuración de Windows Auto Presets se guardará fuera de los JSON de tema para no acoplar la personalización de Windows al formato de exportación de temas.
+- Default siempre significa liberar los cambios controlados por CrayonShell y recuperar la apariencia anterior.
+
+## Etapas
+
+### Etapa 0 — Contrato y arquitectura
+
+**Alcance de esta etapa**
+
+- Registrar estas decisiones y el ciclo de vida de cada subsistema.
+- Definir el contrato del bridge, el helper, los estados y los mensajes de error.
+- Definir la ubicación independiente del descriptor y del journal de recuperación.
+- Documentar los límites de seguridad y de compatibilidad.
+- Establecer los criterios de aceptación para cada etapa.
+
+**Resultado:** arquitectura aprobada antes de empezar la implementación.
+
+### Etapa 1 — Crear el repositorio y la base del Windows Bridge
+
+- Crear el repositorio independiente `foo_crayonshell_windows_bridge`.
+- Crear la solución C++ y la estructura de módulos.
+- Configurar SDK de foobar2000 y compilaciones Win32/x86 y x64.
+- Preparar CI para compilar y ejecutar las pruebas nativas del componente en ambas arquitecturas.
+- Crear el esqueleto del helper Windows x64.
+- Establecer versionado, empaquetado y documentación propios.
+- Verificar que no exista dependencia de código ni de estado con `foo_crayonshell_bridge`.
+
+**Resultado:** ambos bridges son proyectos independientes y pueden convivir.
+
+### Etapa 2 — Servicio local, autenticación y canal IPC
+
+- Implementar el servidor loopback con puerto dinámico.
+- Implementar token CNG por instancia y descriptor protegido.
+- Implementar validación de origen, Host y autorización.
+- Implementar Named Pipes entre el componente y el helper, con ACL y autenticación de sesión.
+- Implementar workers acotados, cola de trabajos, cancelación cuando sea segura y consulta de estado.
+- Implementar endpoints tipados para consultar capacidades, iniciar/actualizar una sesión de color, consultar su estado y liberar la sesión.
+- Rechazar rutas de registro arbitrarias, comandos de shell y parámetros no admitidos.
+- Garantizar que las llamadas HTTP nunca esperen una operación de Explorer en el hilo de interfaz.
+
+**Resultado:** comunicación segura y asíncrona, sin aplicar todavía cambios persistentes de apariencia.
+
+### Etapa 3 — Windows Accent Engine
+
+- Investigar y encapsular distintos proveedores de cambio de color según versión y compilación de Windows 11.
+- Implementar detección de capacidades y selección de proveedor.
+- Evaluar los valores de personalización del usuario, las claves relevantes y el mecanismo correcto de notificación/refresco del shell.
+- Capturar antes de modificar los valores originales, incluyendo tipo, contenido y ausencia de valores.
+- Aplicar el color solicitado con validación de formato y rango.
+- Notificar los cambios a Windows mediante el mecanismo compatible con el proveedor seleccionado.
+- Leer de vuelta el estado efectivo y devolver diagnóstico si Windows no confirma el cambio.
+- Implementar restauración idempotente.
+
+No se asumirá que escribir una sola clave del registro es suficiente para todas las compilaciones. Cada proveedor deberá declarar qué versiones soporta y qué valores modifica.
+
+**Resultado:** cambio y restauración del énfasis de Windows, aislados del sistema de barra de tareas.
+
+### Etapa 4 — Taskbar Tint Engine
+
+- Integrar en el repositorio exclusivo la implementación necesaria basada en TranslucentTB.
+- Fijar la revisión upstream utilizada y conservar avisos, licencia y modificaciones.
+- Mantener la integración XAML/Explorer dentro del helper de arquitectura compatible.
+- Aplicar color y alfa personalizados a la barra de tareas.
+- Limitar el alcance a la barra de tareas; no cambiar Inicio, el fondo ni otras superficies.
+- Detectar ausencia, reinicio o incompatibilidad de Explorer.
+- Reaplicar el tinte después de reinicios de Explorer cuando la versión sea compatible.
+- Desactivar únicamente Taskbar Tint ante una incompatibilidad, sin afectar Accent Color ni foobar2000.
+- No modificar ni tomar control de una instalación externa de TranslucentTB.
+
+**Resultado:** tinte de la barra de tareas controlado por CrayonShell y aislado del resto de Windows.
+
+### Etapa 5 — Sesiones, foco, recuperación y propiedad de cambios
+
+- Implementar la máquina de estados de la sesión: inactiva, capturando, aplicada, restaurando, recuperada y error.
+- Detectar el foco real de la ventana de CrayonShell/foobar2000 mediante eventos de ventana de Windows; no depender solamente del foco interno de React.
+- Supervisar la vida del proceso anfitrión con un handle de proceso y heartbeat.
+- Guardar un journal atómico antes del primer cambio del sistema.
+- Registrar valores originales, valores aplicados, proveedor, proceso propietario y versión del esquema.
+- Restaurar al perder el foco, cambiar a Default, cerrar foobar2000 o perder el canal IPC.
+- En el siguiente inicio, detectar sesiones incompletas y recuperar antes de permitir una nueva aplicación.
+- Si el usuario modifica manualmente una preferencia mientras está activa la sesión, detectar el cambio externo y actualizar la referencia de restauración o suspender esa propiedad; nunca sobrescribir silenciosamente una modificación posterior del usuario.
+- Hacer que la restauración sea segura aunque se ejecute más de una vez.
+
+**Resultado:** los cambios no quedan abandonados después de un cierre inesperado, reinicio del helper o reinicio de Explorer.
+
+### Etapa 6 — Integración con Theme Engine y Theme Auto Presets
+
+- Crear el servicio frontend para descubrir, autenticar y consultar el nuevo bridge.
+- Leer el tema efectivo desde Theme Service, no duplicar el catálogo de temas.
+- Escuchar cambios manuales, cambios de Default y cambios automáticos.
+- Enviar el token `accent` y las sobrescrituras configuradas.
+- Enviar al helper el estado de foco y el estado de ejecución requerido.
+- Coordinar ambos subsistemas sin bloquear React ni el WebView2.
+- Tratar la ausencia del bridge como una capacidad no disponible: CrayonShell debe seguir funcionando normalmente.
+
+**Resultado:** el tema efectivo gobierna los colores del sistema sin alterar el funcionamiento del reproductor.
+
+### Etapa 7 — Ajustes de Windows Color Auto Presets
+
+Añadir una sección en Ajustes de apariencia con:
+
+- Activar/desactivar Windows Color Auto Presets.
+- Activar/desactivar Windows Accent Color.
+- Activar/desactivar Taskbar Tint.
+- Elegir el color de énfasis por tema o usar automáticamente el token Accent.
+- Elegir color independiente de barra de tareas o heredar Accent.
+- Ajustar opacidad de barra de tareas.
+- Mostrar vista previa de los colores.
+- Mostrar disponibilidad, versión, estado de conexión y compatibilidad de cada subsistema.
+- Ofrecer restauración manual del estado de Windows.
+
+La interfaz no mostrará una operación como aplicada hasta recibir confirmación del bridge.
+
+**Resultado:** configuración explícita y diagnóstico visible desde CrayonShell.
+
+### Etapa 8 — Distribución, actualización y compatibilidad
+
+- Empaquetar el componente foobar2000 para x86 y x64.
+- Distribuir el helper x64 junto con el componente, con extracción controlada a una ubicación del perfil protegida.
+- Versionar el protocolo HTTP, el descriptor y el IPC.
+- Implementar actualización sin dejar sesiones activas ni reemplazar un helper que esté ejecutándose.
+- Incorporar logs acotados y diagnósticos de Windows, proveedor y Explorer.
+- Definir matriz de compatibilidad por compilación de Windows 11.
+- Verificar instalación, actualización, desactivación, restauración y convivencia con el bridge de archivos.
+- Documentar la licencia y los avisos de terceros.
+
+**Resultado:** paquete reproducible, actualizable y con compatibilidad declarada.
+
+## Reglas de implementación para todas las etapas
+
+1. No modificar `foo_crayonshell_bridge`; queda reservado exclusivamente para operaciones de archivos.
+2. No ejecutar escrituras de registro, comunicación con Explorer, espera de procesos ni operaciones de barra de tareas en el hilo de interfaz de foobar2000.
+3. Toda operación externa debe ser acotada, asíncrona, cancelable cuando sea seguro y devolver errores identificables.
+4. La ausencia o fallo del Windows Bridge nunca debe impedir que CrayonShell arranque, cambie de tema o reproduzca audio.
+5. Accent Color y Taskbar Tint deben poder fallar, reiniciarse y recuperarse independientemente.
+6. No elevar privilegios ni solicitar administrador para modificar preferencias del usuario actual.
+7. No tocar valores de Windows que el proveedor no necesite modificar.
+8. No asumir compatibilidad de Explorer por el número de versión únicamente; usar detección de capacidades y validación del proveedor.
+9. Mantener las etapas dentro de la PR de integración de CrayonShell y el trabajo del componente en su repositorio propio. GitHub no permite que una PR abarque dos repositorios: el repositorio del bridge tendrá su propia PR de implementación, vinculada a esta PR principal.
+
+## Referencias técnicas
+
+- [Windows settings: colores y valores de personalización](https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common)
+- [WM_SETTINGCHANGE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-settingchange)
+- [TranslucentTB — código y licencia GPL-3.0](https://github.com/TranslucentTB/TranslucentTB)
+- [Cómo funciona TranslucentTB — integración con Explorer y XAML](https://translucenttb.dev/docs/how-it-works/)
+
+## Estado
+
+- [x] Etapa 0 — Arquitectura y hoja de ruta.
+- [ ] Etapa 1 — Repositorio y base del nuevo bridge.
+- [ ] Etapa 2 — Servicio local e IPC.
+- [ ] Etapa 3 — Windows Accent Engine.
+- [ ] Etapa 4 — Taskbar Tint Engine.
+- [ ] Etapa 5 — Sesiones y recuperación.
+- [ ] Etapa 6 — Integración frontend.
+- [ ] Etapa 7 — Ajustes.
+- [ ] Etapa 8 — Distribución y compatibilidad.
