@@ -226,7 +226,7 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 1 — Repositorio y base del nuevo bridge.
 - [x] Etapa 2 — Servicio local e IPC (CI x86/x64, IPC con helper, pruebas HTTP y empaquetado; pendiente validación en instalación real de foobar2000).
 - [x] Etapa 3 — Windows Accent Engine (primer proveedor Windows 11 x64 nativo; CI x86/x64 aprobado; sin instalación de uso real todavía).
-- [ ] Etapa 4 — Taskbar Tint Engine.
+- [x] Etapa 4 — Taskbar Tint Engine (XAML TAP derivado de TranslucentTB 2026.4; CI x86/x64 y TAP/helper x64 aprobados; validación visual en escritorio pendiente).
 - [ ] Etapa 5 — Sesiones y recuperación.
 - [ ] Etapa 6 — Integración frontend.
 - [ ] Etapa 7 — Ajustes.
@@ -242,5 +242,21 @@ La implementación está en la PR técnica [foo_crayonshell_windows_bridge #1](h
 - Escritura de valores DWM/Explorer, lectura posterior del registro y confirmación del color efectivo DWM mediante `DwmGetColorizationColor`.
 - Rollback en caso de error de escritura, notificación o discrepancia con el color efectivo.
 - CI aprobado en el commit técnico `bfa2b12620f2b85c73ee6e1218ca18b97fd55d20`: componente Win32/x64, helper x64, compilación y ejecución de pruebas x86/x64, empaquetado y checksum. Las pruebas de registro usan dobles simulados; no alteran el registro del runner.
+
+### Estado técnico de la etapa 4
+
+La implementación está en la misma PR técnica [foo_crayonshell_windows_bridge #1](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/1) y el mismo branch de trabajo.
+
+- Upstream fijado: TranslucentTB 2026.4, commit `05bbdf57c8a185bfbb44e5f11457e45365994e82`, GPL-3.0. El paquete conserva el texto completo de licencia y el aviso de modificaciones.
+- Proveedor limitado a Windows 11 Workstation x64 nativo, build 22000 o posterior y al `TaskbarFrame/BackgroundFill` de la barra XAML moderna.
+- Captura y restauración de la referencia exacta del Brush original, color sólido RGB con alfa 0–255 y seguimiento de reemplazos de brush por Windows.
+- TAP por sesión: CLSID y pipe propios, DLL de nombre aleatorio, DACL user/SYSTEM, rechazo de clientes remotos y verificación de PID, ruta y arquitectura de Explorer.
+- Supervisión de reinicios de Explorer, conflicto explícito ante un `TranslucentTB.exe` externo y endpoints independientes de capacidades, estado, aplicación y restauración.
+- No modifica Start, BackgroundStroke, bordes, taskbars clásicos, otras superficies ni una instalación externa de TranslucentTB.
+- CI aprobado en el commit técnico `7cc20012919a3a71a4c5a744d32d5951549691a5`: componente Win32/x64, TAP x64, helper x64, compilación y ejecución de suites x86/x64, empaquetado y checksum. Los workflows de PR y push terminaron en éxito:
+  - https://github.com/mhz698a/foo_crayonshell_windows_bridge/actions/runs/47748953472
+  - https://github.com/mhz698a/foo_crayonshell_windows_bridge/actions/runs/47748947303
+
+El CI no inyecta en Explorer ni modifica la barra de tareas del runner. **Pendiente:** validar el árbol XAML, el aspecto y los cambios de Explorer en un escritorio Windows 11 real.
 
 **Instalación:** todavía no instalar en el perfil habitual. La captura de estado aún es solo en memoria; el journal persistente y la recuperación frente a terminación forzada son parte de la etapa 5. También sigue pendiente validar carga/descarga en una instalación real de foobar2000 y el bootstrap WebView2.
