@@ -225,9 +225,22 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 0 — Arquitectura y hoja de ruta.
 - [x] Etapa 1 — Repositorio y base del nuevo bridge.
 - [x] Etapa 2 — Servicio local e IPC (CI x86/x64, IPC con helper, pruebas HTTP y empaquetado; pendiente validación en instalación real de foobar2000).
-- [ ] Etapa 3 — Windows Accent Engine.
+- [x] Etapa 3 — Windows Accent Engine (primer proveedor Windows 11 x64 nativo; CI x86/x64 aprobado; sin instalación de uso real todavía).
 - [ ] Etapa 4 — Taskbar Tint Engine.
 - [ ] Etapa 5 — Sesiones y recuperación.
 - [ ] Etapa 6 — Integración frontend.
 - [ ] Etapa 7 — Ajustes.
+
 - [ ] Etapa 8 — Distribución y compatibilidad.
+
+### Estado técnico de la etapa 3
+
+La implementación está en la PR técnica [foo_crayonshell_windows_bridge #1](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/1), dentro del mismo branch de trabajo.
+
+- Proveedor inicial `windows11-registry-v1`: Windows 11 Workstation x64 nativo, build 22000 o posterior; ARM64 y Windows Server se rechazan.
+- Captura y restauración exacta de valores HKCU (tipo, bytes y valores ausentes). `AccentPalette` se captura, pero no se altera para evitar modificar superficies de barra de tareas sin un mapeo validado.
+- Escritura de valores DWM/Explorer, lectura posterior del registro y confirmación del color efectivo DWM mediante `DwmGetColorizationColor`.
+- Rollback en caso de error de escritura, notificación o discrepancia con el color efectivo.
+- CI aprobado en el commit técnico `bfa2b12620f2b85c73ee6e1218ca18b97fd55d20`: componente Win32/x64, helper x64, compilación y ejecución de pruebas x86/x64, empaquetado y checksum. Las pruebas de registro usan dobles simulados; no alteran el registro del runner.
+
+**Instalación:** todavía no instalar en el perfil habitual. La captura de estado aún es solo en memoria; el journal persistente y la recuperación frente a terminación forzada son parte de la etapa 5. También sigue pendiente validar carga/descarga en una instalación real de foobar2000 y el bootstrap WebView2.
