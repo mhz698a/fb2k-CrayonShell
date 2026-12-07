@@ -28,7 +28,7 @@ function createMemoryStorage(initial = {}) {
     };
 }
 
-test('registers nine real providers in stable order and exports all current configuration areas', () => {
+test('registers ten real providers in stable order and exports all current configuration areas', () => {
     const storage = createMemoryStorage();
     const registry = createSettingsRegistry();
     registerCoreSettingsProviders(registry, storage);
@@ -51,7 +51,8 @@ test('registers nine real providers in stable order and exports all current conf
         'spectrum',
         'waveform.cache',
         'dsp.auto-preset',
-        'theme.auto-preset'
+        'theme.auto-preset',
+        'windows.color-auto-presets'
     ]);
     assert.deepEqual(backup.providers['dsp.auto-preset'].settings, {
         defaultPreset: '',
@@ -208,12 +209,12 @@ test('is idempotent when the bootstrap is evaluated again', () => {
     registerCoreSettingsProviders(registry, storage);
 
     assert.doesNotThrow(() => registerCoreSettingsProviders(registry, storage));
-    assert.equal(registry.getProviders().length, 9);
+    assert.equal(registry.getProviders().length, 10);
 });
 
 test('provider factories are usable with injected storage without browser globals', () => {
     const providers = createCoreSettingsProviders(createMemoryStorage());
-    assert.equal(providers.length, 9);
+    assert.equal(providers.length, 10);
     assert.deepEqual(providers.map((provider) => provider.id), [
         'core.ui',
         'activitybar',
@@ -223,6 +224,7 @@ test('provider factories are usable with injected storage without browser global
         'spectrum',
         'waveform.cache',
         'dsp.auto-preset',
-        'theme.auto-preset'
+        'theme.auto-preset',
+        'windows.color-auto-presets'
     ]);
 });

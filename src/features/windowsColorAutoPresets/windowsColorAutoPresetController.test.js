@@ -165,6 +165,7 @@ test('ignora previewTheme y solo sincroniza el tema realmente activo', async () 
         getThemeSnapshot: source.getSnapshot,
         subscribeThemeUpdates: source.subscribe,
         getSettings: () => enabledSettings,
+        storage: createStorage(),
         setIntervalFn: null
     });
 
@@ -183,6 +184,7 @@ test('los cambios de Theme Engine incluyen selección manual y resolución de Th
         getThemeSnapshot: source.getSnapshot,
         subscribeThemeUpdates: source.subscribe,
         getSettings: () => enabledSettings,
+        storage: createStorage(),
         setIntervalFn: null
     });
 
@@ -207,6 +209,7 @@ test('Default restaura Accent y Taskbar Tint por separado', async () => {
         getThemeSnapshot: source.getSnapshot,
         subscribeThemeUpdates: source.subscribe,
         getSettings: () => enabledSettings,
+        storage: createStorage(),
         setIntervalFn: null
     });
 
@@ -231,6 +234,7 @@ test('un subsistema no compatible no bloquea el otro', async () => {
         bridgeService: bridge,
         getThemeSnapshot: () => makeThemeSnapshot(darkTheme),
         getSettings: () => enabledSettings,
+        storage: createStorage(),
         setIntervalFn: null
     });
 
@@ -271,6 +275,7 @@ test('el apagado global y los toggles individuales restauran solo lo que corresp
         getThemeSnapshot: source.getSnapshot,
         subscribeThemeUpdates: source.subscribe,
         getSettings: () => settings,
+        storage: createStorage(),
         setIntervalFn: null
     });
 

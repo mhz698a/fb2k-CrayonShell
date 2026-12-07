@@ -175,7 +175,11 @@ export function createWindowsColorBridgeService({
                 agentConnected: false,
                 descriptorExpiresAt: null,
                 instanceId: null,
-                error: response?.error || 'Windows Bridge no está instalado o todavía no ha iniciado.'
+                error: typeof response?.error === 'string' && response.error.trim()
+                    ? (response.error.toLowerCase().includes('windows bridge')
+                        ? response.error
+                        : 'Windows Bridge no está disponible: ' + response.error)
+                    : 'Windows Bridge no está instalado o todavía no ha iniciado.'
             });
             throw createBridgeError(
                 'Windows Bridge no está disponible en el perfil actual.',
