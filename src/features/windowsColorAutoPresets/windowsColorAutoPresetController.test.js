@@ -296,8 +296,14 @@ test('el apagado global y los toggles individuales restauran solo lo que corresp
     bridge.calls.length = 0;
     settings = normalizeWindowsColorAutoPresetSettings({ enabled: false });
     await controller.sync();
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-restore'));
+    // Accent was already restored when its individual toggle was disabled.
+    // Turning off the master switch should restore only the still-managed taskbar.
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-restore'), false);
     assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-restore'));
+    assert.deepEqual(controller.getState().pendingRestore, {
+        accent: false,
+        taskbar: false
+    });
     controller.stop();
 });
 
