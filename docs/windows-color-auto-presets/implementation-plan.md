@@ -175,8 +175,8 @@ No se asumirá que escribir una sola clave del registro es suficiente para todas
 Añadir una sección en Ajustes de apariencia con:
 
 - Activar/desactivar Windows Color Auto Presets.
-- Activar/desactivar Windows Accent Color.
-- Activar/desactivar Taskbar Tint.
+- Seleccionar un único método de color: Windows Accent Color o Taskbar Tint.
+- Nunca aplicar ambos métodos en paralelo; al cambiar de método se restaura primero el anterior.
 - Elegir el color de énfasis por tema o usar automáticamente el token Accent.
 - Elegir color independiente de barra de tareas o heredar Accent.
 - Ajustar opacidad de barra de tareas.
@@ -231,8 +231,8 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 - [x] Etapa 5 — CI final del commit de foco/replay `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` aprobado en push y pull request (runs `47755858800` y `47755863853`).
 - [ ] Etapa 5 — Validación interactiva de foco y XAML en Windows 11 real.
 - [x] Etapa 6 — Implementación frontend: descubrimiento/autenticación del bridge, sincronización con ThemeService, Theme Auto Presets, overrides y restauración independiente. CI frontend aprobado en el run #784.
-- [x] Etapa 7 — Ajustes de Windows Color Auto Presets en Appearance: opt-in, interruptores independientes, overrides por tema, herencia, alfa, vista previa local, diagnósticos manuales y restauración. CI aprobado en el run #784 (466/466 tests y build de producción).
-- [ ] Etapa 7 — Validación funcional controlada de Accent, Taskbar Tint, foco y restauración en Windows 11 real.
+- [x] Etapa 7 — Ajustes de Windows Color Auto Presets en su propia sección de Settings: opt-in, selector exclusivo entre Accent y Taskbar Tint, overrides por tema, herencia, alfa, vista previa local, diagnósticos manuales y restauración. CI frontend aprobado en el run #788 (468/468 tests y build de producción).
+- [ ] Etapa 7 — Validación funcional controlada de Accent o Taskbar Tint (un único método por vez), foco y restauración en Windows 11 real.
 
 - [ ] Etapa 8 — Distribución y compatibilidad.
 
