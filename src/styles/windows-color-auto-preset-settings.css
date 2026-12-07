@@ -467,6 +467,10 @@
 .windows-color-current-rule > p {
     margin: 0;
 }
+.windows-color-current-rule-heading > .windows-color-current-swatch-wrap {
+    flex-direction: row;
+    align-items: center;
+}
 .windows-color-current-swatch-wrap {
     display: inline-flex;
     flex: 0 0 auto;
