@@ -23,6 +23,7 @@ export default function WindowsColorAutoPresetManagerDialog({
     open = false,
     themes = [],
     activeThemeId = 'default',
+    defaultThemeId = 'default',
     settings,
     onClose,
     onSave
@@ -160,7 +161,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                     {visibleThemes.length === 0 ? (
                         <div className="windows-color-preset-empty">No hay temas que coincidan con la búsqueda.</div>
                     ) : visibleThemes.map((theme) => {
-                        const isDefault = theme.id === 'default';
+                        const isDefault = theme.id === 'default' || theme.id === defaultThemeId;
                         const isActive = theme.id === activeThemeId;
                         const rule = draft.presets[theme.id] || null;
                         const tokens = getThemeTokens(theme);
@@ -213,7 +214,18 @@ export default function WindowsColorAutoPresetManagerDialog({
                                     </div>
 
                                     {isDefault ? (
-                                        <p>Default siempre restaura el estado anterior. No admite una regla de aplicación.</p>
+                                        <>
+                                            <p>El tema predeterminado efectivo siempre restaura el estado anterior. No admite una regla de aplicación.</p>
+                                            {rule && (
+                                                <div className="windows-color-preset-no-rule">
+                                                    <span>Se encontró una regla antigua para este tema predeterminado.</span>
+                                                    <button type="button" onClick={() => removeRule(theme.id)}>
+                                                        <i className="fa fa-trash" aria-hidden="true"/>
+                                                        Eliminar regla antigua
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </>
                                     ) : !rule ? (
                                         <div className="windows-color-preset-no-rule">
                                             <span>Sin regla. Este tema no cambiará la apariencia de Windows.</span>

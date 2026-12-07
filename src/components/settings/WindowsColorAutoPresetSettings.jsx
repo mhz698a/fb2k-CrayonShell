@@ -342,6 +342,7 @@ export default function WindowsColorAutoPresetSettings() {
                 open={managerOpen}
                 themes={themes}
                 activeThemeId={themeSnapshot.activeThemeId}
+                defaultThemeId={themeSnapshot.defaultThemeId}
                 settings={settings}
                 onClose={() => setManagerOpen(false)}
                 onSave={saveManagerSettings}
