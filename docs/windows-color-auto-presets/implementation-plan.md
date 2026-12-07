@@ -223,8 +223,8 @@ La interfaz no mostrará una operación como aplicada hasta recibir confirmació
 ## Estado
 
 - [x] Etapa 0 — Arquitectura y hoja de ruta.
-- [ ] Etapa 1 — Repositorio y base del nuevo bridge.
-- [ ] Etapa 2 — Servicio local e IPC.
+- [x] Etapa 1 — Repositorio y base del nuevo bridge.
+- [x] Etapa 2 — Servicio local e IPC (CI x86/x64, IPC con helper, pruebas HTTP y empaquetado; pendiente validación en instalación real de foobar2000).
 - [ ] Etapa 3 — Windows Accent Engine.
 - [ ] Etapa 4 — Taskbar Tint Engine.
 - [ ] Etapa 5 — Sesiones y recuperación.
