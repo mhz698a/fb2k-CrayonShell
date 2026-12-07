@@ -1,0 +1,392 @@
+.windows-color-auto-preset-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 16px 0;
+    padding: 15px;
+    color: var(--cs-text-primary);
+    background: var(--cs-surface-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-md);
+}
+.windows-color-auto-preset-heading,
+.windows-color-section-heading,
+.windows-color-preview-heading,
+.windows-color-recovery {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+.windows-color-auto-preset-heading > div,
+.windows-color-section-heading > div,
+.windows-color-preview-heading > div,
+.windows-color-recovery > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.windows-color-auto-preset-heading strong,
+.windows-color-section-heading strong,
+.windows-color-preview-heading strong,
+.windows-color-recovery strong {
+    font-size: var(--cs-font-size-sm);
+}
+.windows-color-auto-preset-heading > div > span,
+.windows-color-section-heading > div > span,
+.windows-color-preview-heading > div > span,
+.windows-color-recovery small,
+.windows-color-setting-toggle small,
+.windows-color-theme-help,
+.windows-color-preview > p,
+.windows-color-diagnostics-time,
+.windows-color-inline-message,
+.windows-color-safe-default {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: 1.45;
+}
+.windows-color-status-pill {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    min-height: 20px;
+    padding: 2px 7px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-pill);
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xxs);
+    white-space: nowrap;
+}
+.windows-color-status-pill.is-ready {
+    color: var(--cs-success-text);
+    border-color: var(--cs-success-border-strong);
+    background: var(--cs-success-background);
+}
+.windows-color-status-pill.is-warning {
+    color: var(--cs-warning-text);
+    border-color: var(--cs-warning-border);
+    background: var(--cs-warning-background);
+}
+.windows-color-status-pill.is-error {
+    color: var(--cs-danger-text);
+    border-color: var(--cs-danger-border);
+    background: var(--cs-danger-background);
+}
+.windows-color-status-pill.is-muted {
+    color: var(--cs-text-muted);
+}
+.windows-color-setting-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+}
+.windows-color-setting-toggle > input {
+    margin: 2px 0 0;
+    accent-color: var(--cs-accent);
+}
+.windows-color-setting-toggle > span {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.windows-color-setting-toggle strong {
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-setting-toggle.is-master {
+    padding: 11px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-surface-raised);
+}
+.windows-color-subsystem-toggles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.windows-color-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 11px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-preview-default {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    white-space: nowrap;
+}
+.windows-color-preview-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+}
+.windows-color-preview-swatches > div {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-preview-swatch {
+    display: inline-block;
+    width: 46px;
+    height: 25px;
+    border: 1px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+    background-image: linear-gradient(45deg, rgba(128,128,128,.18) 25%, transparent 25%, transparent 75%, rgba(128,128,128,.18) 75%), linear-gradient(45deg, rgba(128,128,128,.18) 25%, transparent 25%, transparent 75%, rgba(128,128,128,.18) 75%);
+    background-position: 0 0, 5px 5px;
+    background-size: 10px 10px;
+    background-blend-mode: normal;
+}
+.windows-color-preview-swatch.is-taskbar {
+    background-color: var(--cs-panel-background);
+    background-blend-mode: normal;
+    box-shadow: inset 0 0 0 999px transparent;
+}
+.windows-color-theme-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.windows-color-theme-row {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 10px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-surface-raised);
+}
+.windows-color-theme-row-heading,
+.windows-color-theme-row-heading > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.windows-color-theme-row-heading {
+    justify-content: space-between;
+}
+.windows-color-theme-row-heading strong {
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-theme-row-heading small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+.windows-color-theme-dot {
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--cs-border-strong);
+    border-radius: 50%;
+}
+.windows-color-theme-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.windows-color-theme-fields > label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+.windows-color-theme-fields > label > span:first-child {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+.windows-color-picker-row input[type="color"] {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 27px;
+    padding: 2px;
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-input-background);
+    cursor: pointer;
+}
+.windows-color-picker-row input[type="color"]:disabled {
+    opacity: .5;
+    cursor: default;
+}
+.windows-color-picker-row code {
+    flex: 0 0 auto;
+    color: var(--cs-text-secondary);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xxs);
+}
+.windows-color-picker-row button,
+.windows-color-diagnostics button,
+.windows-color-recovery button {
+    min-height: 27px;
+    padding: 4px 8px;
+    color: var(--cs-text-primary);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-control-background);
+    font-size: var(--cs-font-size-xxs);
+    cursor: pointer;
+}
+.windows-color-picker-row button:disabled,
+.windows-color-diagnostics button:disabled,
+.windows-color-recovery button:disabled {
+    opacity: .48;
+    cursor: default;
+}
+.windows-color-alpha-control {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.windows-color-alpha-control > span {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.windows-color-alpha-control strong {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-alpha-control small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+.windows-color-alpha-control input[type="range"] {
+    width: 100%;
+    accent-color: var(--cs-accent);
+}
+.windows-color-diagnostics {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 11px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-diagnostics .windows-color-section-heading {
+    align-items: center;
+}
+.windows-color-diagnostics button,
+.windows-color-recovery button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    flex: 0 0 auto;
+}
+.windows-color-status-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.windows-color-status-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-status-card > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.windows-color-status-card strong {
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-status-card small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    overflow-wrap: anywhere;
+}
+.windows-color-diagnostics-time {
+    margin: 0;
+}
+.windows-color-subsystem-status {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.windows-color-subsystem-status > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    min-width: 0;
+}
+.windows-color-subsystem-status strong {
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-subsystem-status small {
+    flex-basis: 100%;
+    color: var(--cs-danger-text);
+    font-size: var(--cs-font-size-xxs);
+    overflow-wrap: anywhere;
+}
+.windows-color-recovery {
+    align-items: center;
+    padding-top: 11px;
+    border-top: 1px solid var(--cs-border-subtle);
+}
+.windows-color-recovery button.is-warning {
+    color: var(--cs-warning-text);
+    border-color: var(--cs-warning-border);
+    background: var(--cs-warning-background);
+}
+.windows-color-recovery small {
+    max-width: 610px;
+}
+.windows-color-safe-default {
+    margin: 0;
+}
+.windows-color-inline-message {
+    margin: 0;
+    padding: 8px 9px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-surface-raised);
+}
+.windows-color-inline-message.is-error {
+    color: var(--cs-danger-text);
+    border-color: var(--cs-danger-border);
+    background: var(--cs-danger-background);
+}
+.windows-color-auto-preset-settings button:hover:not(:disabled) {
+    border-color: var(--cs-accent);
+}
+@media (max-width: 760px) {
+    .windows-color-subsystem-toggles,
+    .windows-color-theme-fields,
+    .windows-color-status-grid,
+    .windows-color-subsystem-status {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .windows-color-recovery {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .windows-color-recovery button {
+        align-self: flex-start;
+    }
+}
+@media (max-width: 520px) {
+    .windows-color-picker-row {
+        flex-wrap: wrap;
+    }
+}

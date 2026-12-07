@@ -296,3 +296,14 @@ El provider global windows.color-auto-presets persiste master enable, toggles in
 
 
 La integración de etapa 6 mantiene la marca pendiente de restauración separada de los respaldos globales. Antes de enviar un apply de Accent o Taskbar Tint, guarda qué subsistema puede haber quedado modificado; solo la respuesta satisfactoria de su endpoint restore permite borrar esa marca. Una marca dañada se interpreta conservadoramente como una posible sesión de ambos subsistemas. Sin el opt-in maestro y sin una marca pendiente, no lee el descriptor ni hace solicitudes loopback. Esto evita abrir el servicio local al iniciar CrayonShell cuando Windows Color Auto Presets está desactivado.
+
+
+### Stage 7 — Appearance settings
+
+- [x] Appearance section with explicit master opt-in, independent Accent and Taskbar switches, per-theme overrides, inheritance, alpha and local preview.
+- [x] Manual bridge/agent/provider capability diagnostics with separate status and errors.
+- [x] Manual disable-and-restore action scoped to durable ownership markers.
+- [x] User-reported experimental installation of the native component without perceptible performance degradation or UI stalls (initial observation; feature behavior remains under validation).
+- [ ] Full frontend CI approval and controlled validation of Accent, Taskbar Tint, focus transitions and restoration.
+
+See `docs/windows-color-auto-presets/stage7-appearance-settings.md` for the behavior contract and current validation limits.

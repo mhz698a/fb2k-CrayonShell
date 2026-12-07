@@ -11,6 +11,7 @@ import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
 import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
+import WindowsColorAutoPresetSettings from './WindowsColorAutoPresetSettings.jsx';
 import '../../styles/background-presentation-settings.css';
 
 const SECTIONS = Object.freeze([
@@ -674,6 +675,8 @@ export default function SettingsCenterDialog({
                                         Resolución automática: canción → subcarpeta en reproducción → imagen del tema activo → fondo predeterminado.
                                     </p>
                                 </section>
+
+                                <WindowsColorAutoPresetSettings />
 
                                 <div className="settings-center-theme-grid">
                                     {themeSnapshot.themes.map((theme) => (

@@ -145,6 +145,11 @@ export function createWindowsColorAutoPresetsController({
         accent: { status: 'idle', color: null, error: null },
         taskbar: { status: 'idle', color: null, alpha: 255, error: null },
         pendingRestore: { ...pendingRestore },
+        capabilities: {
+            accent: { status: 'unknown', supported: null, data: null, error: null },
+            taskbar: { status: 'unknown', supported: null, data: null, error: null }
+        },
+        diagnosticsCheckedAt: null,
         bridge: bridgeService.getSnapshot(),
         updatedAt: null
     };
@@ -175,6 +180,10 @@ export function createWindowsColorAutoPresetsController({
             accent: { ...state.accent },
             taskbar: { ...state.taskbar },
             pendingRestore: { ...pendingRestore },
+            capabilities: {
+                accent: { ...state.capabilities.accent },
+                taskbar: { ...state.capabilities.taskbar }
+            },
             bridge: { ...state.bridge }
         };
     }
@@ -571,6 +580,70 @@ export function createWindowsColorAutoPresetsController({
         return getState();
     }
 
+    async function refreshDiagnostics() {
+        let connection;
+        try {
+            connection = await bridgeService.connect({ force: true });
+        } catch (error) {
+            connection = {
+                connected: false,
+                status: 'unavailable',
+                error: error?.message || String(error)
+            };
+        }
+
+        if (!connection?.connected) {
+            const error = connection?.error || 'Windows Bridge no está conectado.';
+            const unavailable = {
+                status: 'unavailable',
+                supported: false,
+                data: null,
+                error
+            };
+            return publish({
+                capabilities: {
+                    accent: { ...unavailable },
+                    taskbar: { ...unavailable }
+                },
+                diagnosticsCheckedAt: new Date().toISOString()
+            });
+        }
+
+        async function inspectCapability(query) {
+            try {
+                const data = await query();
+                const supported = data?.supported === true;
+                return {
+                    status: supported ? 'available'
+                        : data?.supported === false ? 'unsupported' : 'unknown',
+                    supported: data?.supported === true ? true
+                        : data?.supported === false ? false : null,
+                    data,
+                    error: data?.supported === false
+                        ? data.reason || data.message || 'El proveedor no admite este subsistema.'
+                        : null
+                };
+            } catch (error) {
+                return {
+                    status: 'error',
+                    supported: null,
+                    data: null,
+                    error: error?.message || String(error)
+                };
+            }
+        }
+
+        const [accent, taskbar] = await Promise.all([
+            inspectCapability(() => bridgeService.queryAccentCapabilities()),
+            inspectCapability(() => bridgeService.queryTaskbarCapabilities())
+        ]);
+
+        return publish({
+            capabilities: { accent, taskbar },
+            diagnosticsCheckedAt: new Date().toISOString()
+        });
+    }
+
     function start() {
         if (started) {
             scheduleSync();
@@ -622,6 +695,7 @@ export function createWindowsColorAutoPresetsController({
         start,
         stop,
         sync: scheduleSync,
+        refreshDiagnostics,
         getState,
         subscribe
     });

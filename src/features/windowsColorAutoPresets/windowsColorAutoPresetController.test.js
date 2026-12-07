@@ -489,3 +489,74 @@ test('una marca de restauración corrupta se interpreta de forma conservadora', 
         taskbar: true
     });
 });
+
+
+test('el diagnóstico manual consulta conexión y capacidades sin aplicar colores', async () => {
+    const bridge = createBridgeStub();
+    const controller = createWindowsColorAutoPresetsController({
+        bridgeService: bridge,
+        getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
+        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
+        setIntervalFn: null
+    });
+
+    const state = await controller.refreshDiagnostics();
+
+    assert.equal(state.bridge.connected, true);
+    assert.equal(state.capabilities.accent.status, 'available');
+    assert.equal(state.capabilities.taskbar.status, 'available');
+    assert.ok(state.diagnosticsCheckedAt);
+    assert.ok(bridge.calls.some((call) => call[0] === 'accent-capabilities'));
+    assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'));
+    assert.equal(bridge.calls.some((call) => call[0].endsWith('-apply')), false);
+    controller.stop();
+});
+
+test('el diagnóstico manual informa por separado capacidades no compatibles y errores', async () => {
+    const bridge = createBridgeStub({
+        async queryAccentCapabilities() {
+            this.calls.push(['accent-capabilities']);
+            return { supported: false, reason: 'Proveedor no compatible' };
+        },
+        async queryTaskbarCapabilities() {
+            this.calls.push(['taskbar-capabilities']);
+            throw new Error('Explorer no está disponible');
+        }
+    });
+    const controller = createWindowsColorAutoPresetsController({
+        bridgeService: bridge,
+        getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
+        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
+        setIntervalFn: null
+    });
+
+    const state = await controller.refreshDiagnostics();
+
+    assert.equal(state.capabilities.accent.status, 'unsupported');
+    assert.equal(state.capabilities.accent.error, 'Proveedor no compatible');
+    assert.equal(state.capabilities.taskbar.status, 'error');
+    assert.equal(state.capabilities.taskbar.error, 'Explorer no está disponible');
+    controller.stop();
+});
+
+test('el diagnóstico manual conserva estados independientes cuando Windows Bridge no está disponible', async () => {
+    const bridge = createBridgeStub({
+        async connect() {
+            return { connected: false, status: 'unavailable', error: 'Servicio no instalado' };
+        }
+    });
+    const controller = createWindowsColorAutoPresetsController({
+        bridgeService: bridge,
+        getThemeSnapshot: () => makeThemeSnapshot(defaultTheme),
+        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
+        setIntervalFn: null
+    });
+
+    const state = await controller.refreshDiagnostics();
+
+    assert.equal(state.capabilities.accent.status, 'unavailable');
+    assert.equal(state.capabilities.taskbar.status, 'unavailable');
+    assert.equal(state.capabilities.accent.error, 'Servicio no instalado');
+    assert.equal(bridge.calls.length, 0);
+    controller.stop();
+});
