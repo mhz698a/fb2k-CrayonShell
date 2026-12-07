@@ -6863,6 +6863,80 @@ button.play-btn {
     border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
 }
 
+.theme-auto-preset-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
+    scrollbar-width: thin;
+}
+
+.theme-auto-preset-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    gap: 6px;
+    padding: 10px 20px 0;
+    background: var(--cs-panel-raised);
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.theme-auto-preset-tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 7px 13px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-control-background);
+    border: var(--cs-border-width) solid transparent;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--cs-radius-sm) var(--cs-radius-sm) 0 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+
+.theme-auto-preset-tabs button:hover {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+}
+
+.theme-auto-preset-tabs button.is-active {
+    color: var(--cs-text-primary);
+    background: var(--cs-active-background);
+    border-color: var(--cs-border);
+    border-bottom-color: var(--cs-accent);
+}
+
+.theme-auto-preset-tabs button:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: -2px;
+}
+
+.theme-auto-preset-tabs button > span {
+    display: inline-grid;
+    place-items: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 5px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: 999px;
+    font-size: var(--cs-font-size-xxs);
+    font-variant-numeric: tabular-nums;
+}
+
+.theme-auto-preset-tab-panel {
+    border-bottom: 0;
+}
+
 .theme-auto-preset-global-toggle {
     display: flex;
     align-items: center;
@@ -6924,8 +6998,8 @@ button.play-btn {
     display: flex;
     flex-direction: column;
     gap: 7px;
-    max-height: 70px;
-    overflow: auto;
+    max-height: none;
+    overflow: visible;
 }
 
 .theme-auto-preset-rule {
@@ -7196,6 +7270,10 @@ button.play-btn {
 
     .theme-auto-preset-section {
         padding: 10px 12px;
+    }
+
+    .theme-auto-preset-tabs {
+        padding: 8px 12px 0;
     }
 
     .theme-token-picker-panel {
