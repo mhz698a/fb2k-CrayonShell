@@ -17,22 +17,22 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
     );
 
     assert.ok(provider);
-    assert.equal(provider.version, 3);
+    assert.equal(provider.version, 4);
     assert.equal(provider.readSettings().enabled, false);
 
     const settings = {
         enabled: true,
         presets: {
-            night: { target: 'taskbar', color: '#123456', alpha: 128 },
-            white: { target: 'accent', color: '#654321', alpha: 255 }
+            night: { target: 'accent', color: '#123456' },
+            white: { target: 'accent', color: '#654321' }
         }
     };
     provider.applySettings(provider.validateSettings(settings));
     assert.deepEqual(provider.readSettings(), {
         enabled: true,
         presets: {
-            night: { target: 'taskbar', color: '#123456', alpha: 128 },
-            white: { target: 'taskbar', color: '#654321', alpha: 255 }
+            night: { target: 'accent', color: '#123456' },
+            white: { target: 'accent', color: '#654321' }
         }
     });
 
@@ -45,6 +45,6 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
         taskbarAlpha: 160
     }, 1);
     assert.deepEqual(migrated.presets, {
-        night: { target: 'taskbar', color: '#abcdef', alpha: 160 }
+        night: { target: 'accent', color: '#abcdef' }
     });
 });
