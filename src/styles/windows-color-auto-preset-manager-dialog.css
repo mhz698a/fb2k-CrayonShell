@@ -162,7 +162,7 @@
 }
 .windows-color-preset-rule-editor {
     display: grid;
-    grid-template-columns: minmax(180px, .8fr) minmax(240px, 1.2fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
 }
 .windows-color-preset-rule-editor > label,

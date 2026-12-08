@@ -24,7 +24,9 @@ function colorStatus(status) {
         || status === 'active' || status === 'restored' || status === 'ready') {
         return 'ready';
     }
-    if (status === 'unsupported' || status === 'deferred' || status === 'pending'
+    if (status === 'unsupported' || status === 'external-conflict'
+        || status === 'explorer-unavailable' || status === 'timeout'
+        || status === 'deferred' || status === 'pending'
         || status === 'restore-pending' || status === 'discovered' || status === 'no-preset'
         || status === 'blocked') {
         return 'warning';
