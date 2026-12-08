@@ -11,6 +11,7 @@ export default function ActivityBar({
     onOpenSettingsCenter,
     onOpenAppearance,
     onOpenThemeAutoPresetManager,
+    onOpenWindowsColorAutoPresetManager,
     onOpenBackgroundAutoPresetManager,
     onOpenBackgroundLibrary,
     onOpenDiagnostics,
@@ -142,6 +143,14 @@ export default function ActivityBar({
                             >
                                 <FaIcon name="magic"/>
                                 <span>Theme Auto-Presets</span>
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => runSettingsAction(onOpenWindowsColorAutoPresetManager)}
+                            >
+                                <FaIcon name="windows"/>
+                                <span>Windows Color Auto-Presets</span>
                             </button>
                             <button
                                 type="button"
