@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { settingsService } from '../../features/settings/index.js';
 import { themeService } from '../../features/theme/index.js';
 import {
@@ -92,15 +93,16 @@ function StatusCard({ title, status, detail }) {
     );
 }
 
-export default function WindowsColorAutoPresetSettings({ openManagerRequest = 0 } = {}) {
+export default function WindowsColorAutoPresetSettings({
+    managerOpen = false,
+    onManagerOpenChange
+} = {}) {
     const [settings, setSettings] = useState(readSettings);
     const settingsRef = useRef(settings);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [controllerState, setControllerState] = useState(
         () => windowsColorAutoPresetController.getState()
     );
-    const [managerOpen, setManagerOpen] = useState(false);
-    const managerRequestRef = useRef(0);
     const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
     const [restoreBusy, setRestoreBusy] = useState(false);
     const [notice, setNotice] = useState('');
@@ -128,11 +130,6 @@ export default function WindowsColorAutoPresetSettings({ openManagerRequest = 0 
         };
     }, []);
 
-    useEffect(() => {
-        if (openManagerRequest <= managerRequestRef.current) return;
-        managerRequestRef.current = openManagerRequest;
-        setManagerOpen(true);
-    }, [openManagerRequest]);
 
     function saveSettings(candidate, options = {}) {
         try {
@@ -288,7 +285,7 @@ export default function WindowsColorAutoPresetSettings({ openManagerRequest = 0 
             </div>
 
             <div className="windows-color-settings-actions">
-                <button type="button" onClick={() => setManagerOpen(true)}>
+                <button type="button" onClick={() => onManagerOpenChange?.(true)}>
                     <i className="fa fa-sliders" aria-hidden="true"/>
                     Administrar presets por tema
                 </button>
@@ -352,15 +349,18 @@ export default function WindowsColorAutoPresetSettings({ openManagerRequest = 0 
             {notice && <p className="windows-color-inline-message" role="status">{notice}</p>}
             {error && <p className="windows-color-inline-message is-error" role="alert">{error}</p>}
 
-            <WindowsColorAutoPresetManagerDialog
-                open={managerOpen}
-                themes={themes}
-                activeThemeId={themeSnapshot.activeThemeId}
-                defaultThemeId={themeSnapshot.defaultThemeId}
-                settings={settings}
-                onClose={() => setManagerOpen(false)}
-                onSave={saveManagerSettings}
-            />
+            {createPortal(
+                <WindowsColorAutoPresetManagerDialog
+                    open={managerOpen}
+                    themes={themes}
+                    activeThemeId={themeSnapshot.activeThemeId}
+                    defaultThemeId={themeSnapshot.defaultThemeId}
+                    settings={settings}
+                    onClose={() => onManagerOpenChange?.(false)}
+                    onSave={saveManagerSettings}
+                />,
+                document.body
+            )}
         </section>
     );
 }
