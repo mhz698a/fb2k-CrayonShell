@@ -61,7 +61,7 @@ export function createWindowsColorBridgeService({
     fetchImpl = (...args) => globalThis.fetch(...args),
     now = () => Date.now(),
     timeoutMs = 4000,
-    descriptorRefreshMs = 5000
+    descriptorRefreshMs = 60000
 } = {}) {
     let descriptor = null;
     let lastDescriptorReadAt = 0;
@@ -189,16 +189,28 @@ export function createWindowsColorBridgeService({
 
         try {
             const parsed = JSON.parse(response.content);
-            descriptor = normalizeWindowsBridgeDescriptor(parsed, now());
+            const previousDescriptor = descriptor;
+            const refreshedDescriptor = normalizeWindowsBridgeDescriptor(parsed, now());
+            const sameInstance = previousDescriptor
+                && previousDescriptor.pid === refreshedDescriptor.pid
+                && previousDescriptor.baseUrl === refreshedDescriptor.baseUrl
+                && previousDescriptor.token === refreshedDescriptor.token
+                && previousDescriptor.instanceId === refreshedDescriptor.instanceId;
+            const keepHealthyConnection = sameInstance
+                && state.connected === true
+                && state.agentConnected === true;
+            descriptor = refreshedDescriptor;
             lastDescriptorReadAt = now();
-            publish({
-                status: 'discovered',
-                connected: false,
-                agentConnected: false,
-                descriptorExpiresAt: descriptor.expiresAt,
-                instanceId: descriptor.instanceId,
-                error: null
-            });
+            if (!keepHealthyConnection) {
+                publish({
+                    status: 'discovered',
+                    connected: false,
+                    agentConnected: false,
+                    descriptorExpiresAt: descriptor.expiresAt,
+                    instanceId: descriptor.instanceId,
+                    error: null
+                });
+            }
             return descriptor;
         } catch (error) {
             descriptor = null;
@@ -302,7 +314,6 @@ export function createWindowsColorBridgeService({
         }
 
         if (result.response.status === 401 && retryUnauthorized) {
-            descriptor = null;
             await readDescriptor({ force: true });
             return fetchJson(path, { method, body, retryUnauthorized: false });
         }
@@ -348,7 +359,8 @@ export function createWindowsColorBridgeService({
     async function connect(options = {}) {
         try {
             if (options.force === true) {
-                descriptor = null;
+                // Revalidate the descriptor without dropping a healthy connection
+                // when it still belongs to the same Bridge process instance.
                 lastDescriptorReadAt = 0;
             }
             const health = await fetchJson('/api/v1/system/health');

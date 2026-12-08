@@ -127,6 +127,61 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     assert.ok(requests.some((request) => request.url.endsWith('/api/v1/taskbar/status')));
 });
 
+test('refrescar el mismo descriptor no desconecta Windows Bridge ni reinicia el estado de Agent', async () => {
+    let currentTime = NOW;
+    let descriptorReads = 0;
+    const states = [];
+    const sdk = {
+        file: {
+            async read() {
+                descriptorReads += 1;
+                return { success: true, content: JSON.stringify(makeDescriptor()) };
+            }
+        }
+    };
+    const fetchImpl = async (url) => {
+        if (url.endsWith('/api/v1/system/health')) {
+            return jsonResponse({
+                success: true,
+                service: 'crayonshell-windows',
+                agentConnected: true
+            });
+        }
+        if (url.endsWith('/api/v1/agent/health')) {
+            return jsonResponse({ success: true, agent: 'connected' });
+        }
+        if (url.endsWith('/api/v1/taskbar/status')) {
+            return jsonResponse({ success: true, state: 'applied', jobId: 12 });
+        }
+        return jsonResponse({ success: true });
+    };
+    const service = createWindowsColorBridgeService({
+        getSdk: () => sdk,
+        fetchImpl,
+        now: () => currentTime,
+        descriptorRefreshMs: 1000
+    });
+    service.subscribe((snapshot) => states.push(snapshot));
+
+    await service.connect();
+    assert.equal(service.getSnapshot().connected, true);
+    assert.equal(service.getSnapshot().agentConnected, true);
+
+    currentTime += 1500;
+    const status = await service.queryTaskbarStatus();
+
+    assert.equal(status.state, 'applied');
+    assert.equal(descriptorReads, 2);
+    assert.equal(service.getSnapshot().status, 'connected');
+    assert.equal(service.getSnapshot().connected, true);
+    assert.equal(service.getSnapshot().agentConnected, true);
+    assert.equal(states.some((snapshot) => (
+        snapshot.status === 'discovered'
+        && snapshot.connected === false
+        && snapshot.agentConnected === false
+    )), false);
+});
+
 test('expone el error anidado del Bridge y su código Win32 en el mensaje del diagnóstico', async () => {
     const sdk = {
         file: {

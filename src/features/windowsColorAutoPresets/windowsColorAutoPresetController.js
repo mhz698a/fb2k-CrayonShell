@@ -9,8 +9,8 @@ import { createWindowsColorBridgeService } from './windowsColorBridgeService.js'
 
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
-const TASKBAR_STATUS_POLL_INTERVAL_MS = 500;
-const TASKBAR_STATUS_POLL_TIMEOUT_MS = 35000;
+const TASKBAR_STATUS_POLL_INTERVAL_MS = 1000;
+const TASKBAR_STATUS_POLL_TIMEOUT_MS = 105000;
 const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'restoring']);
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
@@ -144,6 +144,8 @@ export function createWindowsColorAutoPresetsController({
     let sequence = 0;
     let queue = Promise.resolve();
     let intervalId = null;
+    let syncInProgress = false;
+    let connectionCheckInProgress = false;
     let lastIntentSignature = null;
     // Tracks the destination applied by this controller instance. Durable
     // markers found at startup are restored before a fresh rule is activated.
@@ -442,7 +444,9 @@ export function createWindowsColorAutoPresetsController({
                 'external-conflict': 'Se detectó una instancia externa de TranslucentTB; la barra no se modificó.',
                 'explorer-unavailable': 'No se pudo localizar la instancia de Explorer que contiene la barra de tareas.',
                 timeout: response?.error || 'No se confirmó la aplicación del color de la barra de tareas.',
-                error: response?.error || 'Explorer rechazó la operación de Taskbar Tint.'
+                error: Number(response?.win32Error) === 1460
+                    ? 'Windows Agent agotó la espera de comunicación con Explorer/TAP (Win32 1460). Revisa el Registro de Aplicación del Visor de eventos para identificar la operación nativa que no respondió.'
+                    : response?.error || 'Explorer rechazó la operación de Taskbar Tint.'
             };
             const win32Diagnostic = Number(response?.win32Error) > 0
                 ? ' (Win32 ' + response.win32Error + ')'
@@ -660,11 +664,21 @@ export function createWindowsColorAutoPresetsController({
     function scheduleSync() {
         if (!started) return Promise.resolve(getState());
         const generation = ++sequence;
-        queue = queue.catch(() => undefined).then(() => syncNow(generation));
+        queue = queue.catch(() => undefined).then(async () => {
+            syncInProgress = true;
+            try {
+                return await syncNow(generation);
+            } finally {
+                syncInProgress = false;
+            }
+        });
         return queue;
     }
 
     async function checkConnection() {
+        if (syncInProgress || connectionCheckInProgress) return getState();
+        connectionCheckInProgress = true;
+        try {
         let target;
         try {
             target = readTarget();
@@ -701,12 +715,14 @@ export function createWindowsColorAutoPresetsController({
             lastIntentSignature = null;
             return publish({ status: 'unavailable', bridge: connection });
         }
-        if (!wasConnected || state.status === 'partial'
-            || state.status === 'unsupported' || state.status === 'unavailable') {
+        if (!wasConnected) {
             lastIntentSignature = null;
             return scheduleSync();
         }
         return getState();
+        } finally {
+            connectionCheckInProgress = false;
+        }
     }
 
     async function refreshDiagnostics() {
@@ -794,9 +810,7 @@ export function createWindowsColorAutoPresetsController({
         }
         scheduleSync();
         if (typeof setIntervalFn === 'function') {
-            intervalId = setIntervalFn(() => {
-                void checkConnection();
-            }, reconnectIntervalMs);
+            intervalId = setIntervalFn(() => checkConnection(), reconnectIntervalMs);
         }
         return () => stop();
     }

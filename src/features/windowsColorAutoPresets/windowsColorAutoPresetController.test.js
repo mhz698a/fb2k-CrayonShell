@@ -363,6 +363,46 @@ test('publica el conflicto externo de TranslucentTB como estado no compatible', 
     controller.stop();
 });
 
+test('no repite automáticamente una regla fallida mientras Windows Bridge sigue conectado', async () => {
+    let intervalCallback = null;
+    const bridge = createBridgeStub({
+        async applyTaskbar(color, alpha) {
+            this.calls.push(['taskbar-apply', color, alpha]);
+            return {
+                success: true,
+                state: 'error',
+                win32Error: 1460,
+                explorerPid: 456
+            };
+        }
+    });
+    const controller = createWindowsColorAutoPresetsController({
+        bridgeService: bridge,
+        getThemeSnapshot: () => makeThemeSnapshot(nightTheme),
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#315a84', alpha: 220 }
+        }),
+        setIntervalFn: (callback) => {
+            intervalCallback = callback;
+            return 1;
+        },
+        clearIntervalFn: () => {}
+    });
+
+    controller.start();
+    const result = await controller.sync();
+    assert.equal(result.status, 'partial');
+    assert.equal(result.taskbar.status, 'error');
+    assert.match(result.taskbar.error, /Win32 1460/);
+    assert.equal(bridge.calls.filter((call) => call[0] === 'taskbar-apply').length, 1);
+
+    await intervalCallback();
+
+    assert.equal(bridge.calls.filter((call) => call[0] === 'taskbar-apply').length, 1);
+    assert.equal(controller.getState().status, 'partial');
+    controller.stop();
+});
+
 test('un tema sin regla restaura el destino administrado y no deriva un color de sus tokens', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const bridge = createBridgeStub();
