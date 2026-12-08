@@ -112,10 +112,12 @@ export default function ThemeAutoPresetDialog({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [info, setInfo] = useState('');
+    const [activeTab, setActiveTab] = useState('folder');
 
     useEffect(() => {
         if (!open) return undefined;
         setConfig(readThemeAutoPresetSettings());
+        setActiveTab('folder');
         setThemeSnapshot(themeService.getSnapshot());
         setControllerState(getThemeAutoPresetState());
         setError('');
@@ -283,15 +285,16 @@ export default function ThemeAutoPresetDialog({
                     )}
                 </div>
 
-                {isDemoMode && (
-                    <div className="theme-auto-preset-message is-warning">
-                        La aplicación automática requiere reproducir una pista local dentro de foobar2000.
-                    </div>
-                )}
-                {error && <div className="theme-auto-preset-message is-error" role="alert">{error}</div>}
-                {info && <div className="theme-auto-preset-message" role="status">{info}</div>}
+                <div className="theme-auto-preset-body">
+                    {isDemoMode && (
+                        <div className="theme-auto-preset-message is-warning">
+                            La aplicación automática requiere reproducir una pista local dentro de foobar2000.
+                        </div>
+                    )}
+                    {error && <div className="theme-auto-preset-message is-error" role="alert">{error}</div>}
+                    {info && <div className="theme-auto-preset-message" role="status">{info}</div>}
 
-                <section className="theme-auto-preset-section">
+                    <section className="theme-auto-preset-section">
                     <label className="theme-auto-preset-global-toggle">
                         <input
                             type="checkbox"
@@ -311,76 +314,119 @@ export default function ThemeAutoPresetDialog({
                     </div>
                 </section>
 
-                <section className="theme-auto-preset-section">
-                    <div className="theme-auto-preset-section-heading">
-                        <div>
-                            <strong>Reglas por carpeta</strong>
-                            <span>Se aplica a las canciones dentro de la carpeta y sus subcarpetas.</span>
-                        </div>
-                        <span className="theme-auto-preset-count">{config.folderRules.length}</span>
-                    </div>
-                    <div className="theme-auto-preset-rules">
-                        {config.folderRules.length === 0 && (
-                            <div className="theme-auto-preset-empty">No hay reglas por carpeta.</div>
-                        )}
-                        {config.folderRules.map((rule) => (
-                            <RuleRow
-                                key={rule.id}
-                                rule={rule}
-                                themes={themes}
-                                onChange={(patch) => updateRule('folderRules', rule.id, patch)}
-                                onRemove={() => removeRule('folderRules', rule.id)}
-                            />
-                        ))}
-                    </div>
-                    <button
-                        type="button"
-                        className="theme-auto-preset-add"
-                        disabled={saving || themes.length === 0 || !getThemeTrackDirectory(activeTrackPath)}
-                        title={getThemeTrackDirectory(activeTrackPath) || 'No hay una canción local en reproducción'}
-                        onClick={() => addRule('folder')}
-                    >
-                        <FaIcon name="folder-open" /> Agregar carpeta de la canción actual
-                    </button>
-                </section>
+                    <nav className="theme-auto-preset-tabs" role="tablist" aria-label="Categoría de reglas">
+                        <button
+                            id="theme-auto-preset-folder-tab"
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'folder'}
+                            aria-controls="theme-auto-preset-folder-panel"
+                            className={activeTab === 'folder' ? 'is-active' : ''}
+                            onClick={() => setActiveTab('folder')}
+                        >
+                            <FaIcon name="folder-open" />
+                            Carpetas
+                            <span>{config.folderRules.length}</span>
+                        </button>
+                        <button
+                            id="theme-auto-preset-track-tab"
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'track'}
+                            aria-controls="theme-auto-preset-track-panel"
+                            className={activeTab === 'track' ? 'is-active' : ''}
+                            onClick={() => setActiveTab('track')}
+                        >
+                            <FaIcon name="music" />
+                            Canciones
+                            <span>{config.trackRules.length}</span>
+                        </button>
+                    </nav>
 
-                <section className="theme-auto-preset-section">
-                    <div className="theme-auto-preset-section-heading">
-                        <div>
-                            <strong>Reglas por canción</strong>
-                            <span>Una coincidencia exacta tiene prioridad sobre cualquier carpeta.</span>
-                        </div>
-                        <span className="theme-auto-preset-count">{config.trackRules.length}</span>
-                    </div>
-                    <div className="theme-auto-preset-rules">
-                        {config.trackRules.length === 0 && (
-                            <div className="theme-auto-preset-empty">No hay reglas por canción.</div>
-                        )}
-                        {config.trackRules.map((rule) => (
-                            <RuleRow
-                                key={rule.id}
-                                rule={rule}
-                                themes={themes}
-                                onChange={(patch) => updateRule('trackRules', rule.id, patch)}
-                                onRemove={() => removeRule('trackRules', rule.id)}
-                            />
-                        ))}
-                    </div>
-                    <button
-                        type="button"
-                        className="theme-auto-preset-add"
-                        disabled={saving || themes.length === 0 || !isLocalTrackPath(activeTrackPath)}
-                        title={activeTrackPath || 'No hay una canción local en reproducción'}
-                        onClick={() => addRule('track')}
-                    >
-                        <FaIcon name="music" /> Agregar canción actual
-                    </button>
-                    {activeTrackPath && (
-                        <div className="theme-auto-preset-current-path" title={activeTrackPath}>
-                            En reproducción: {activeTrackPath}
-                        </div>
+                    {activeTab === 'folder' ? (
+                        <section
+                            className="theme-auto-preset-section theme-auto-preset-tab-panel"
+                            id="theme-auto-preset-folder-panel"
+                            role="tabpanel"
+                            aria-labelledby="theme-auto-preset-folder-tab"
+                        >
+                            <div className="theme-auto-preset-section-heading">
+                                <div>
+                                    <strong>Reglas por carpeta</strong>
+                                    <span>Se aplica a las canciones dentro de la carpeta y sus subcarpetas.</span>
+                                </div>
+                                <span className="theme-auto-preset-count">{config.folderRules.length}</span>
+                            </div>
+                            <div className="theme-auto-preset-rules">
+                                {config.folderRules.length === 0 && (
+                                    <div className="theme-auto-preset-empty">No hay reglas por carpeta.</div>
+                                )}
+                                {config.folderRules.map((rule) => (
+                                    <RuleRow
+                                        key={rule.id}
+                                        rule={rule}
+                                        themes={themes}
+                                        onChange={(patch) => updateRule('folderRules', rule.id, patch)}
+                                        onRemove={() => removeRule('folderRules', rule.id)}
+                                    />
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                className="theme-auto-preset-add"
+                                disabled={saving || themes.length === 0 || !getThemeTrackDirectory(activeTrackPath)}
+                                title={getThemeTrackDirectory(activeTrackPath) || 'No hay una canción local en reproducción'}
+                                onClick={() => addRule('folder')}
+                            >
+                                <FaIcon name="folder-open" /> Agregar carpeta de la canción actual
+                            </button>
+                        </section>
+                    ) : (
+                        <section
+                            className="theme-auto-preset-section theme-auto-preset-tab-panel"
+                            id="theme-auto-preset-track-panel"
+                            role="tabpanel"
+                            aria-labelledby="theme-auto-preset-track-tab"
+                        >
+                            <div className="theme-auto-preset-section-heading">
+                                <div>
+                                    <strong>Reglas por canción</strong>
+                                    <span>Una coincidencia exacta tiene prioridad sobre cualquier carpeta.</span>
+                                </div>
+                                <span className="theme-auto-preset-count">{config.trackRules.length}</span>
+                            </div>
+                            <div className="theme-auto-preset-rules">
+                                {config.trackRules.length === 0 && (
+                                    <div className="theme-auto-preset-empty">No hay reglas por canción.</div>
+                                )}
+                                {config.trackRules.map((rule) => (
+                                    <RuleRow
+                                        key={rule.id}
+                                        rule={rule}
+                                        themes={themes}
+                                        onChange={(patch) => updateRule('trackRules', rule.id, patch)}
+                                        onRemove={() => removeRule('trackRules', rule.id)}
+                                    />
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                className="theme-auto-preset-add"
+                                disabled={saving || themes.length === 0 || !isLocalTrackPath(activeTrackPath)}
+                                title={activeTrackPath || 'No hay una canción local en reproducción'}
+                                onClick={() => addRule('track')}
+                            >
+                                <FaIcon name="music" /> Agregar canción actual
+                            </button>
+                            {activeTrackPath && (
+                                <div className="theme-auto-preset-current-path" title={activeTrackPath}>
+                                    En reproducción: {activeTrackPath}
+                                </div>
+                            )}
+                        </section>
                     )}
-                </section>
+
+                </div>
 
                 <footer className="theme-auto-preset-footer">
                     <span>{themes.length} temas disponibles · {config.folderRules.length + config.trackRules.length} reglas</span>

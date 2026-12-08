@@ -62,6 +62,61 @@ function createSimpleProvider(id, version = 1, initialValue = 'local', overrides
     return provider;
 }
 
+test('exports and restores Windows Color Auto Presets rules and activation state', async () => {
+    const windowsColorSettings = {
+        enabled: true,
+        presets: {
+            night: { target: 'accent', color: '#123456' },
+            white: { target: 'accent', color: '#abcdef' }
+        }
+    };
+    const sourceStorage = createMemoryStorage({
+        'crayonshell.windowsColorAutoPresets.v1': JSON.stringify({
+            version: 4,
+            settings: windowsColorSettings
+        })
+    });
+    const sourceRegistry = createSettingsRegistry();
+    registerCoreSettingsProviders(sourceRegistry, sourceStorage);
+
+    const backup = createSettingsBackup(sourceRegistry);
+    assert.deepEqual(
+        backup.providers['windows.color-auto-presets'],
+        { version: 4, settings: windowsColorSettings }
+    );
+
+    const destinationStorage = createMemoryStorage({
+        'crayonshell.windowsColorAutoPresets.v1': JSON.stringify({
+            version: 4,
+            settings: {
+                enabled: false,
+                presets: {
+                    old: { target: 'accent', color: '#ff0000' }
+                }
+            }
+        })
+    });
+    const destinationRegistry = createSettingsRegistry();
+    registerCoreSettingsProviders(destinationRegistry, destinationStorage);
+
+    const plan = inspectSettingsBackup(destinationRegistry, backup);
+    const preview = plan.providers.find((row) => row.id === 'windows.color-auto-presets');
+    assert.equal(preview.status, 'ready');
+    assert.deepEqual(preview.settings, windowsColorSettings);
+
+    const result = await applySettingsBackup(destinationRegistry, backup, {
+        providerIds: ['windows.color-auto-presets']
+    });
+    assert.equal(result.success, true);
+    assert.ok(result.importedProviderIds.includes('windows.color-auto-presets'));
+
+    const restored = JSON.parse(
+        destinationStorage.getItem('crayonshell.windowsColorAutoPresets.v1')
+    );
+    assert.equal(restored.version, 4);
+    assert.deepEqual(restored.settings, windowsColorSettings);
+});
+
 test('inspects a backup without writing and exposes provider versions and machine-specific warnings', () => {
     const storage = createMemoryStorage({
         'crayonshell.externalTools.v1': JSON.stringify({

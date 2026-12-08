@@ -338,6 +338,7 @@ export default function BackgroundAutoPresetDialog({
     const [library, setLibrary] = useState(() => backgroundImageService.getSnapshot());
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [selectedImage, setSelectedImage] = useState('');
+    const [activeTab, setActiveTab] = useState('subfolder');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
@@ -374,6 +375,7 @@ export default function BackgroundAutoPresetDialog({
         let current = true;
         setError('');
         setMessage('');
+        setActiveTab('subfolder');
         setThemeSnapshot(themeService.getSnapshot());
         void Promise.all([
             backgroundAutoPresetService.initialize(),
@@ -562,77 +564,140 @@ export default function BackgroundAutoPresetDialog({
                     <small>La imagen del tema se define en cada tema personalizado. La imagen predeterminada se administra desde la misma biblioteca.</small>
                 </section>
 
-                <section className="background-auto-preset-section">
-                    <div className="background-auto-preset-section-heading">
-                        <div>
-                            <strong>Reglas por subcarpeta</strong>
-                            <span>Se utiliza únicamente la regla de la carpeta contenedora más profunda.</span>
-                        </div>
-                        <span>{settings.subfolderRules.length}</span>
-                    </div>
-                    <div className="background-auto-preset-rules">
-                        {settings.subfolderRules.length === 0
-                            ? <div className="background-auto-preset-empty">No hay reglas por subcarpeta.</div>
-                            : settings.subfolderRules.map((rule) => (
-                                <RuleRow
-                                    key={rule.id}
-                                    rule={rule}
-                                    kind="folder"
-                                    images={library.images}
-                                    busy={busy}
-                                    rootRef={managerRef}
-                                    onChange={(patch) => changeRule('folder', rule, patch)}
-                                    onRemove={() => removeRule('folder', rule.id)}
-                                />
-                            ))}
-                    </div>
+                <div className="background-auto-preset-tabs" role="tablist" aria-label="Tipo de reglas de fondo">
                     <button
+                        id="background-auto-preset-tab-subfolders"
                         type="button"
-                        className="background-auto-preset-add"
-                        disabled={busy || !currentDirectory || !library.images.length}
-                        title={currentDirectory || 'No hay una subcarpeta local en reproducción'}
-                        onClick={addFolderRule}
+                        role="tab"
+                        aria-selected={activeTab === 'subfolder'}
+                        aria-controls="background-auto-preset-panel-subfolders"
+                        data-background-auto-preset-tab="subfolder"
+                        tabIndex={activeTab === 'subfolder' ? 0 : -1}
+                        className={activeTab === 'subfolder' ? 'is-active' : ''}
+                        onClick={() => setActiveTab('subfolder')}
+                        onKeyDown={(event) => {
+                            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                            event.preventDefault();
+                            const nextTab = event.key === 'Home' ? 'subfolder'
+                                : event.key === 'End' ? 'song'
+                                    : activeTab === 'subfolder' ? 'song' : 'subfolder';
+                            setActiveTab(nextTab);
+                            event.currentTarget.parentElement
+                                ?.querySelector('[data-background-auto-preset-tab="' + nextTab + '"]')
+                                ?.focus();
+                        }}
                     >
-                        <FaIcon name="folder-open" /> Agregar subcarpeta actual
+                        Subcarpetas <span>{settings.subfolderRules.length}</span>
                     </button>
-                    {currentDirectory && <code className="background-auto-preset-current-path">{currentDirectory}</code>}
-                </section>
+                    <button
+                        id="background-auto-preset-tab-songs"
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'song'}
+                        aria-controls="background-auto-preset-panel-songs"
+                        data-background-auto-preset-tab="song"
+                        tabIndex={activeTab === 'song' ? 0 : -1}
+                        className={activeTab === 'song' ? 'is-active' : ''}
+                        onClick={() => setActiveTab('song')}
+                        onKeyDown={(event) => {
+                            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                            event.preventDefault();
+                            const nextTab = event.key === 'Home' ? 'subfolder'
+                                : event.key === 'End' ? 'song'
+                                    : activeTab === 'subfolder' ? 'song' : 'subfolder';
+                            setActiveTab(nextTab);
+                            event.currentTarget.parentElement
+                                ?.querySelector('[data-background-auto-preset-tab="' + nextTab + '"]')
+                                ?.focus();
+                        }}
+                    >
+                        Canciones <span>{settings.songRules.length}</span>
+                    </button>
+                </div>
 
-                <section className="background-auto-preset-section">
-                    <div className="background-auto-preset-section-heading">
-                        <div>
-                            <strong>Reglas por canción</strong>
-                            <span>Admite identidad CUE: una regla diferente para cada subsong del mismo archivo.</span>
-                        </div>
-                        <span>{settings.songRules.length}</span>
-                    </div>
-                    <div className="background-auto-preset-rules">
-                        {settings.songRules.length === 0
-                            ? <div className="background-auto-preset-empty">No hay reglas por canción.</div>
-                            : settings.songRules.map((rule) => (
-                                <RuleRow
-                                    key={rule.id}
-                                    rule={rule}
-                                    kind="song"
-                                    images={library.images}
-                                    busy={busy}
-                                    rootRef={managerRef}
-                                    onChange={(patch) => changeRule('song', rule, patch)}
-                                    onRemove={() => removeRule('song', rule.id)}
-                                />
-                            ))}
-                    </div>
-                    <button
-                        type="button"
-                        className="background-auto-preset-add"
-                        disabled={busy || !isLocalTrackPath(currentTrackPath) || !library.images.length}
-                        title={currentTrackPath || 'No hay una canción local en reproducción'}
-                        onClick={addSongRule}
+                {activeTab === 'subfolder' ? (
+                    <section
+                        id="background-auto-preset-panel-subfolders"
+                        className="background-auto-preset-section background-auto-preset-tab-panel"
+                        role="tabpanel"
+                        aria-labelledby="background-auto-preset-tab-subfolders"
                     >
-                        <FaIcon name="music" /> Agregar canción actual
-                    </button>
-                    {currentTrackPath && <code className="background-auto-preset-current-path">{currentTrackPath}</code>}
-                </section>
+                        <div className="background-auto-preset-section-heading">
+                            <div>
+                                <strong>Reglas por subcarpeta</strong>
+                                <span>Se utiliza únicamente la regla de la carpeta contenedora más profunda.</span>
+                            </div>
+                            <span>{settings.subfolderRules.length}</span>
+                        </div>
+                        <div className="background-auto-preset-rules">
+                            {settings.subfolderRules.length === 0
+                                ? <div className="background-auto-preset-empty">No hay reglas por subcarpeta.</div>
+                                : settings.subfolderRules.map((rule) => (
+                                    <RuleRow
+                                        key={rule.id}
+                                        rule={rule}
+                                        kind="folder"
+                                        images={library.images}
+                                        busy={busy}
+                                        rootRef={managerRef}
+                                        onChange={(patch) => changeRule('folder', rule, patch)}
+                                        onRemove={() => removeRule('folder', rule.id)}
+                                    />
+                                ))}
+                        </div>
+                        <button
+                            type="button"
+                            className="background-auto-preset-add"
+                            disabled={busy || !currentDirectory || !library.images.length}
+                            title={currentDirectory || 'No hay una subcarpeta local en reproducción'}
+                            onClick={addFolderRule}
+                        >
+                            <FaIcon name="folder-open" /> Agregar subcarpeta actual
+                        </button>
+                        {currentDirectory && <code className="background-auto-preset-current-path">{currentDirectory}</code>}
+                    </section>
+                ) : (
+                    <section
+                        id="background-auto-preset-panel-songs"
+                        className="background-auto-preset-section background-auto-preset-tab-panel"
+                        role="tabpanel"
+                        aria-labelledby="background-auto-preset-tab-songs"
+                    >
+                        <div className="background-auto-preset-section-heading">
+                            <div>
+                                <strong>Reglas por canción</strong>
+                                <span>Admite identidad CUE: una regla diferente para cada subsong del mismo archivo.</span>
+                            </div>
+                            <span>{settings.songRules.length}</span>
+                        </div>
+                        <div className="background-auto-preset-rules">
+                            {settings.songRules.length === 0
+                                ? <div className="background-auto-preset-empty">No hay reglas por canción.</div>
+                                : settings.songRules.map((rule) => (
+                                    <RuleRow
+                                        key={rule.id}
+                                        rule={rule}
+                                        kind="song"
+                                        images={library.images}
+                                        busy={busy}
+                                        rootRef={managerRef}
+                                        onChange={(patch) => changeRule('song', rule, patch)}
+                                        onRemove={() => removeRule('song', rule.id)}
+                                    />
+                                ))}
+                        </div>
+                        <button
+                            type="button"
+                            className="background-auto-preset-add"
+                            disabled={busy || !isLocalTrackPath(currentTrackPath) || !library.images.length}
+                            title={currentTrackPath || 'No hay una canción local en reproducción'}
+                            onClick={addSongRule}
+                        >
+                            <FaIcon name="music" /> Agregar canción actual
+                        </button>
+                        {currentTrackPath && <code className="background-auto-preset-current-path">{currentTrackPath}</code>}
+                    </section>
+                )}
 
                 <section className="background-auto-preset-section">
                     <div className="background-auto-preset-image-picker">

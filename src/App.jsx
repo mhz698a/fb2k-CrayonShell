@@ -16,6 +16,7 @@ import WaveformCacheSettingsDialog from './components/settings/WaveformCacheSett
 import DspAutoPresetDialog from './components/dspAutoPreset/DspAutoPresetDialog.jsx';
 import ThemeAutoPresetDialog from './components/themeAutoPreset/ThemeAutoPresetDialog.jsx';
 import BackgroundAutoPresetDialog from './components/backgrounds/BackgroundAutoPresetDialog.jsx';
+import WindowsColorAutoPresetManagerHost from './components/settings/WindowsColorAutoPresetManagerHost.jsx';
 import { useExternalToolsConfig } from './features/activitybar/hooks/useExternalToolsConfig.js';
 import { useActivityBarConfig } from './features/activitybar/hooks/useActivityBarConfig.js';
 import { useActivityBarActions } from './features/activitybar/hooks/useActivityBarActions.js';
@@ -59,6 +60,7 @@ import { createStructureService, createStructureDiagnosticsProvider } from './fe
 import { registerThemeSettingsProvider, themeService } from './features/theme/index.js';
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
+import { startWindowsColorAutoPresetsController } from './features/windowsColorAutoPresets/index.js';
 import { startSpotlightShortcutController } from './features/shortcuts/spotlightShortcutController.js';
 import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
 import {
@@ -148,6 +150,7 @@ function AppContent() {
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const [backgroundAutoPresetManagerOpen, setBackgroundAutoPresetManagerOpen] = useState(false);
     const [backgroundLibraryOpenRequest, setBackgroundLibraryOpenRequest] = useState(0);
+    const [windowsColorAutoPresetManagerOpen, setWindowsColorAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
     const externalToolsConfigRef = useRef(externalToolsConfig);
@@ -322,6 +325,14 @@ function AppContent() {
         setBackgroundAutoPresetManagerOpen(false);
     }, []);
 
+    const openWindowsColorAutoPresetManager = useCallback(() => {
+        setWindowsColorAutoPresetManagerOpen(true);
+    }, []);
+
+    const closeWindowsColorAutoPresetManager = useCallback(() => {
+        setWindowsColorAutoPresetManagerOpen(false);
+    }, []);
+
     useEffect(() => settingsService.subscribe(() => {
         try {
             setBackgroundPresentation(normalizeBackgroundPresentation(
@@ -343,6 +354,24 @@ function AppContent() {
             if (active) releaseController = startThemeAutoPresetController();
         }).catch((error) => {
             console.error('[Theme Auto-Presets] No se pudo inicializar Theme Engine.', error);
+        });
+
+        return () => {
+            active = false;
+            releaseController?.();
+        };
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        let releaseController = null;
+
+        // Windows colors listen to the effective Theme Engine selection,
+        // including the resolution performed by Theme Auto-Presets above.
+        themeService.initialize().then(() => {
+            if (active) releaseController = startWindowsColorAutoPresetsController();
+        }).catch((error) => {
+            console.warn('[Windows Color Auto Presets] Theme Engine no está disponible.', error);
         });
 
         return () => {
@@ -820,6 +849,7 @@ function AppContent() {
                     onOpenSettingsCenter={() => openSettingsCenter('settings')}
                     onOpenAppearance={openAppearanceSettings}
                     onOpenThemeAutoPresetManager={openThemeAutoPresetManager}
+                    onOpenWindowsColorAutoPresetManager={openWindowsColorAutoPresetManager}
                     onOpenBackgroundAutoPresetManager={openBackgroundAutoPresetManager}
                     onOpenBackgroundLibrary={openBackgroundLibraryFromMenu}
                     onOpenDiagnostics={openSettingsDiagnostics}
@@ -833,6 +863,7 @@ function AppContent() {
                     open={settingsCenterOpen}
                     initialSection={settingsCenterSection}
                     onClose={closeSettingsCenter}
+                    onOpenWindowsColorAutoPresetManager={openWindowsColorAutoPresetManager}
                     onOpenActivityBarManager={openActivityBarManager}
                     onOpenExternalToolsSettings={openExternalToolsSettings}
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
@@ -858,6 +889,10 @@ function AppContent() {
                             console.error('[Settings] No se pudo guardar el modo de menú.', error);
                         }
                     }}
+                />
+                <WindowsColorAutoPresetManagerHost
+                    open={windowsColorAutoPresetManagerOpen}
+                    onClose={closeWindowsColorAutoPresetManager}
                 />
 
                 <ExternalToolsDialog

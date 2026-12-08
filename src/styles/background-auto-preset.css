@@ -281,7 +281,8 @@
 
 .background-auto-preset-image-options {
     position: absolute;
-    top: calc(100% + 4px);
+    top: auto;
+    bottom: calc(100% + 4px);
     left: 0;
     z-index: 40;
     display: flex;
@@ -289,9 +290,11 @@
     gap: 3px;
     box-sizing: border-box;
     width: 100%;
-    max-height: min(300px, 46vh);
+    /* Five fixed-height options, their gaps, padding and border. */
+    max-height: min(304px, calc(100vh - 32px));
     padding: 5px;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     background: var(--cs-panel-raised);
     border: 1px solid var(--cs-border-strong);
     border-radius: var(--cs-radius-md);
@@ -303,11 +306,14 @@
 
 .background-auto-preset-image-option {
     display: grid;
+    box-sizing: border-box;
     grid-template-columns: 62px minmax(0, 1fr);
     align-items: center;
+    flex: 0 0 56px;
     gap: 9px;
     width: 100%;
-    min-height: 52px;
+    height: 56px;
+    min-height: 56px;
     padding: 5px;
     color: var(--cs-text-primary);
     background: transparent;
@@ -407,7 +413,70 @@
         max-height: calc(100vh - 14px);
     }
     .background-auto-preset-fallbacks { grid-template-columns: minmax(0, 1fr); }
+    .background-auto-preset-tabs { padding-right: 12px; padding-left: 12px; }
     .background-auto-preset-rule { grid-template-columns: minmax(0, 1fr) auto; }
     .background-auto-preset-rule-enabled { grid-column: 1; }
     .background-auto-preset-icon-button { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+
+.background-auto-preset-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 5px;
+    padding: 8px 16px 0;
+    border-bottom: 1px solid var(--cs-border-subtle);
+    background: var(--cs-panel-raised);
+}
+
+.background-auto-preset-tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 12px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-control-background);
+    border: 1px solid transparent;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--cs-radius-sm) var(--cs-radius-sm) 0 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+
+.background-auto-preset-tabs button:hover {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+}
+
+.background-auto-preset-tabs button.is-active {
+    color: var(--cs-text-primary);
+    background: var(--cs-active-background);
+    border-color: var(--cs-border);
+    border-bottom-color: var(--cs-accent);
+}
+
+.background-auto-preset-tabs button:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: -2px;
+}
+
+.background-auto-preset-tabs button > span {
+    display: inline-grid;
+    place-items: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 5px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-panel-background);
+    border: 1px solid var(--cs-border);
+    border-radius: 999px;
+    font-size: var(--cs-font-size-xxs);
+    font-variant-numeric: tabular-nums;
+}
+
+.background-auto-preset-tab-panel {
+    border-bottom: 1px solid var(--cs-border-subtle);
 }

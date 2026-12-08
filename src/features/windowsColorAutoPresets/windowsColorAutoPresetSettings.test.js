@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+    DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS,
+    WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY,
+    WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION,
+    createWindowsColorAutoPresetSettingsProvider,
+    migrateWindowsColorAutoPresetSettings,
+    normalizeWindowsColorAutoPresetSettings,
+    readWindowsColorAutoPresetSettings,
+    writeWindowsColorAutoPresetSettings
+} from './windowsColorAutoPresetSettings.js';
+
+function createStorage() {
+    const values = new Map();
+    return {
+        values,
+        getItem(key) { return values.get(key) ?? null; },
+        setItem(key, value) { values.set(key, String(value)); }
+    };
+}
+
+test('Windows Color Auto Presets parte desactivado y sin reglas implícitas', () => {
+    const settings = normalizeWindowsColorAutoPresetSettings();
+    assert.equal(settings.enabled, false);
+    assert.deepEqual(settings.presets, {});
+    assert.deepEqual(readWindowsColorAutoPresetSettings(createStorage()), settings);
+    assert.equal(DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS.enabled, false);
+    assert.equal(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION, 4);
+});
+
+test('normaliza reglas Accent y Taskbar antiguas al color de énfasis nativo', () => {
+    const settings = normalizeWindowsColorAutoPresetSettings({
+        enabled: true,
+        presets: {
+            night: { target: 'taskbar', color: '#12AB34', alpha: 148 },
+            white: { target: 'accent', color: '#9022ff', alpha: 200 }
+        }
+    });
+    assert.equal(settings.enabled, true);
+    assert.deepEqual(settings.presets.night, { target: 'accent', color: '#12ab34' });
+    assert.deepEqual(settings.presets.white, { target: 'accent', color: '#9022ff' });
+});
+
+test('guarda reglas nuevas sin alfa ni acoplamiento a los tokens del tema', () => {
+    const storage = createStorage();
+    const first = writeWindowsColorAutoPresetSettings({
+        enabled: true,
+        presets: { night: { target: 'taskbar', color: '#123456', alpha: 96 } }
+    }, storage);
+    assert.deepEqual(readWindowsColorAutoPresetSettings(storage), first);
+
+    const second = writeWindowsColorAutoPresetSettings({
+        ...first,
+        presets: { night: { target: 'accent', color: '#fedcba' } }
+    }, storage);
+    assert.equal(storage.values.has(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY), true);
+    assert.deepEqual(readWindowsColorAutoPresetSettings(storage), second);
+    assert.deepEqual(second.presets.night, { target: 'accent', color: '#fedcba' });
+    assert.deepEqual(normalizeWindowsColorAutoPresetSettings({
+        enabled: true, presets: {}
+    }).presets, {});
+});
+
+test('migra overrides globales antiguos al Accent nativo con el método seleccionado', () => {
+    const migratedTaskbar = migrateWindowsColorAutoPresetSettings({
+        enabled: true,
+        accentEnabled: false,
+        taskbarEnabled: true,
+        accentColorOverrides: { night: '#eeeeee' },
+        taskbarColorOverrides: { night: '#234567', white: '#aabbcc' },
+        taskbarAlpha: 112
+    }, 1);
+    assert.deepEqual(migratedTaskbar.presets, {
+        night: { target: 'accent', color: '#234567' },
+        white: { target: 'accent', color: '#aabbcc' }
+    });
+
+    const migratedAccent = migrateWindowsColorAutoPresetSettings({
+        enabled: true,
+        accentEnabled: true,
+        taskbarEnabled: false,
+        accentColorOverrides: { night: '#654321' },
+        taskbarColorOverrides: { night: '#abcdef' },
+        taskbarAlpha: 40
+    }, 1);
+    assert.deepEqual(migratedAccent.presets, {
+        night: { target: 'accent', color: '#654321' }
+    });
+});
+
+test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
+    const storage = createStorage();
+    const provider = createWindowsColorAutoPresetSettingsProvider(storage);
+    assert.equal(provider.id, 'windows.color-auto-presets');
+    assert.equal(provider.version, 4);
+    assert.equal(provider.readSettings().enabled, false);
+
+    const migratedV1 = provider.migrateSettings({
+        enabled: true,
+        accentEnabled: true,
+        taskbarEnabled: false,
+        accentColorOverrides: { night: '#123456' },
+        taskbarColorOverrides: {},
+        taskbarAlpha: 80
+    }, 1);
+    assert.deepEqual(migratedV1.presets.night, {
+        target: 'accent', color: '#123456'
+    });
+
+    const migratedV2 = provider.migrateSettings({
+        enabled: true,
+        presets: { night: { target: 'accent', color: '#654321', alpha: 132 } }
+    }, 2);
+    assert.deepEqual(migratedV2.presets.night, {
+        target: 'accent', color: '#654321'
+    });
+
+    const migratedV3 = provider.migrateSettings({
+        enabled: true,
+        presets: { night: { target: 'taskbar', color: '#aabbcc', alpha: 42 } }
+    }, 3);
+    assert.deepEqual(migratedV3.presets.night, {
+        target: 'accent', color: '#aabbcc'
+    });
+
+    provider.applySettings({
+        enabled: true,
+        presets: { night: { target: 'accent', color: '#123456' } }
+    });
+    assert.deepEqual(provider.readSettings().presets.night, {
+        target: 'accent', color: '#123456'
+    });
+});
+
+test('rechaza reglas sin tema, destino o color sólido y limita 100 temas', () => {
+    assert.throws(() => normalizeWindowsColorAutoPresetSettings({
+        presets: { '../escape': { target: 'taskbar', color: '#ffffff' } }
+    }), /ID de tema/);
+    assert.throws(() => normalizeWindowsColorAutoPresetSettings({
+        presets: { night: { target: 'window', color: '#ffffff' } }
+    }), /destino de Windows no válido/);
+    assert.throws(() => normalizeWindowsColorAutoPresetSettings({
+        presets: { night: { target: 'taskbar', color: 'var(--accent)' } }
+    }), /#RRGGBB/);
+    assert.throws(() => normalizeWindowsColorAutoPresetSettings({
+        presets: Object.fromEntries(Array.from({ length: 101 }, (_, index) => [
+            'theme-' + index, { target: 'taskbar', color: '#ffffff' }
+        ]))
+    }), /100 reglas/);
+});
