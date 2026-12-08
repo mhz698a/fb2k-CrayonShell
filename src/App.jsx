@@ -16,6 +16,7 @@ import WaveformCacheSettingsDialog from './components/settings/WaveformCacheSett
 import DspAutoPresetDialog from './components/dspAutoPreset/DspAutoPresetDialog.jsx';
 import ThemeAutoPresetDialog from './components/themeAutoPreset/ThemeAutoPresetDialog.jsx';
 import BackgroundAutoPresetDialog from './components/backgrounds/BackgroundAutoPresetDialog.jsx';
+import WindowsColorAutoPresetManagerHost from './components/settings/WindowsColorAutoPresetManagerHost.jsx';
 import { useExternalToolsConfig } from './features/activitybar/hooks/useExternalToolsConfig.js';
 import { useActivityBarConfig } from './features/activitybar/hooks/useActivityBarConfig.js';
 import { useActivityBarActions } from './features/activitybar/hooks/useActivityBarActions.js';
@@ -149,7 +150,7 @@ function AppContent() {
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const [backgroundAutoPresetManagerOpen, setBackgroundAutoPresetManagerOpen] = useState(false);
     const [backgroundLibraryOpenRequest, setBackgroundLibraryOpenRequest] = useState(0);
-    const [windowsColorAutoPresetManagerRequest, setWindowsColorAutoPresetManagerRequest] = useState(0);
+    const [windowsColorAutoPresetManagerOpen, setWindowsColorAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
     const externalToolsConfigRef = useRef(externalToolsConfig);
@@ -325,9 +326,11 @@ function AppContent() {
     }, []);
 
     const openWindowsColorAutoPresetManager = useCallback(() => {
-        setSettingsCenterSection('windows-colors');
-        setSettingsCenterOpen(true);
-        setWindowsColorAutoPresetManagerRequest((request) => request + 1);
+        setWindowsColorAutoPresetManagerOpen(true);
+    }, []);
+
+    const closeWindowsColorAutoPresetManager = useCallback(() => {
+        setWindowsColorAutoPresetManagerOpen(false);
     }, []);
 
     useEffect(() => settingsService.subscribe(() => {
@@ -859,8 +862,8 @@ function AppContent() {
                 <SettingsCenterDialog
                     open={settingsCenterOpen}
                     initialSection={settingsCenterSection}
-                    windowsColorAutoPresetManagerRequest={windowsColorAutoPresetManagerRequest}
                     onClose={closeSettingsCenter}
+                    onOpenWindowsColorAutoPresetManager={openWindowsColorAutoPresetManager}
                     onOpenActivityBarManager={openActivityBarManager}
                     onOpenExternalToolsSettings={openExternalToolsSettings}
                     onOpenWaveformCacheSettings={openWaveformCacheSettings}
@@ -886,6 +889,10 @@ function AppContent() {
                             console.error('[Settings] No se pudo guardar el modo de menú.', error);
                         }
                     }}
+                />
+                <WindowsColorAutoPresetManagerHost
+                    open={windowsColorAutoPresetManagerOpen}
+                    onClose={closeWindowsColorAutoPresetManager}
                 />
 
                 <ExternalToolsDialog
