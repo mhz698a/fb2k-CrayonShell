@@ -281,7 +281,8 @@
 
 .background-auto-preset-image-options {
     position: absolute;
-    top: calc(100% + 4px);
+    top: auto;
+    bottom: calc(100% + 4px);
     left: 0;
     z-index: 40;
     display: flex;
@@ -289,9 +290,11 @@
     gap: 3px;
     box-sizing: border-box;
     width: 100%;
-    max-height: min(300px, 46vh);
+    /* Five fixed-height options, their gaps, padding and border. */
+    max-height: min(304px, calc(100vh - 32px));
     padding: 5px;
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     background: var(--cs-panel-raised);
     border: 1px solid var(--cs-border-strong);
     border-radius: var(--cs-radius-md);
@@ -303,11 +306,14 @@
 
 .background-auto-preset-image-option {
     display: grid;
+    box-sizing: border-box;
     grid-template-columns: 62px minmax(0, 1fr);
     align-items: center;
+    flex: 0 0 56px;
     gap: 9px;
     width: 100%;
-    min-height: 52px;
+    height: 56px;
+    min-height: 56px;
     padding: 5px;
     color: var(--cs-text-primary);
     background: transparent;
