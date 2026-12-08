@@ -133,6 +133,8 @@ export default function SettingsCenterDialog({
     const dialogRef = useRef(null);
     const backgroundLibraryRequestRef = useRef(0);
     const [section, setSection] = useState(initialSection);
+    const [windowsColorManagerOpen, setWindowsColorManagerOpen] = useState(false);
+    const windowsColorManagerRequestRef = useRef(windowsColorAutoPresetManagerRequest);
     const [settingsSnapshot, setSettingsSnapshot] = useState(() => settingsService.getSnapshot());
     const [diagnosticsSnapshot, setDiagnosticsSnapshot] = useState(null);
     const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
@@ -179,6 +181,16 @@ export default function SettingsCenterDialog({
             dialog.close();
         }
     }, [open, initialSection, refreshSettings]);
+
+    useEffect(() => {
+        if (windowsColorAutoPresetManagerRequest <= windowsColorManagerRequestRef.current) return;
+        windowsColorManagerRequestRef.current = windowsColorAutoPresetManagerRequest;
+        setWindowsColorManagerOpen(true);
+    }, [windowsColorAutoPresetManagerRequest]);
+
+    useEffect(() => {
+        if (!open) setWindowsColorManagerOpen(false);
+    }, [open]);
 
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
@@ -843,7 +855,8 @@ export default function SettingsCenterDialog({
                                     </div>
                                 </div>
                                 <WindowsColorAutoPresetSettings
-                                    openManagerRequest={windowsColorAutoPresetManagerRequest}
+                                    managerOpen={windowsColorManagerOpen}
+                                    onManagerOpenChange={setWindowsColorManagerOpen}
                                 />
                             </section>
                         )}
