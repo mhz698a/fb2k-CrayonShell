@@ -1,7 +1,7 @@
 export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.v1';
 
-export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 3;
+export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 4;
 
 export const DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS = Object.freeze({
     enabled: false,
@@ -36,12 +36,9 @@ function normalizePreset(value, themeId) {
         throw new TypeError('El color de "' + themeId + '" debe ser un color sólido #RRGGBB.');
     }
 
-    const alpha = value.alpha === undefined ? 255 : Number(value.alpha);
-    if (!Number.isInteger(alpha) || alpha < 0 || alpha > 255) {
-        throw new RangeError('La opacidad de la regla "' + themeId + '" debe estar entre 0 y 255.');
-    }
-
-    return Object.freeze({ target: 'taskbar', color, alpha });
+    // Legacy taskbar/accent rules now converge on native Windows Accent.
+    // Alpha belonged to ExplorerTAP and is no longer part of this method.
+    return Object.freeze({ target: 'accent', color });
 }
 
 function normalizePresetCollection(value) {
@@ -101,15 +98,10 @@ function migrateLegacyPresets(source) {
         ? 'accent'
         : 'taskbar';
     const selectedOverrides = legacyTarget === 'accent' ? accentOverrides : taskbarOverrides;
-    const alpha = source.taskbarAlpha === undefined ? 255 : Number(source.taskbarAlpha);
     const presets = {};
 
     for (const [themeId, color] of Object.entries(selectedOverrides)) {
-        presets[themeId] = {
-            target: 'taskbar',
-            color,
-            alpha
-        };
+        presets[themeId] = { target: 'accent', color };
     }
     return presets;
 }
@@ -129,10 +121,11 @@ export function normalizeWindowsColorAutoPresetSettings(value = {}) {
 }
 
 export function migrateWindowsColorAutoPresetSettings(value, fromVersion) {
-    if (fromVersion !== 1 && fromVersion !== 2) {
+    if (fromVersion !== 1 && fromVersion !== 2 && fromVersion !== 3) {
         throw new RangeError('No existe una migración de Windows Color Auto Presets desde la versión ' + fromVersion + '.');
     }
-    // Version 2 allowed Accent Color; version 3 always targets the taskbar.
+    // Version 4 routes every rule through native Windows Accent. Legacy
+    // taskbar alpha is discarded because Windows controls its own opacity.
     return normalizeWindowsColorAutoPresetSettings(value);
 }
 

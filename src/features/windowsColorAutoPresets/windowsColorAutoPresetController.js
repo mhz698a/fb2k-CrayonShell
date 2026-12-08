@@ -114,12 +114,12 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
     return Object.freeze({
         ...base,
         enabled: true,
-        method: 'taskbar',
+        method: 'accent',
         color: preset.color,
-        alpha: preset.alpha,
-        accentColor: null,
-        taskbarColor: preset.color,
-        taskbarAlpha: preset.alpha,
+        alpha: 255,
+        accentColor: preset.color,
+        taskbarColor: null,
+        taskbarAlpha: 255,
         reason: null
     });
 }
@@ -471,97 +471,64 @@ export function createWindowsColorAutoPresetsController({
     }
 
     async function applySelectedSubsystem(target, generation) {
-        const method = target.method;
-        if (method !== 'accent' && method !== 'taskbar') {
+        // New rules use native Windows Accent exclusively. Restore any
+        // Taskbar Tint session left by an older build before applying the color.
+        if (target.method !== 'accent') {
             return restoreManagedSubsystems(target, generation);
         }
 
-        // A theme can select a different destination than the previous theme.
-        // Restore the old destination and confirm ownership release before the
-        // new destination is allowed to apply anything.
-        const inactiveSubsystem = method === 'accent' ? 'taskbar' : 'accent';
-        const inactive = await restoreManagedSubsystem(target, generation, inactiveSubsystem);
+        const legacyTaskbar = await restoreManagedSubsystem(target, generation, 'taskbar');
         if (generation !== sequence) return getState();
-
-        const selectedIsBlocked = inactive.status === 'error';
-        if (selectedIsBlocked) {
-            const selected = method === 'accent'
-                ? {
-                    status: 'blocked',
-                    color: target.color,
-                    error: 'No se aplicó Accent: primero debe confirmarse la restauración de la barra de tareas.'
-                }
-                : {
-                    status: 'blocked',
-                    color: target.color,
-                    alpha: target.alpha,
-                    error: 'No se aplicó la barra de tareas: primero debe confirmarse la restauración de Accent.'
-                };
+        if (legacyTaskbar.status === 'error') {
             return publish({
                 status: 'partial',
                 themeId: target.themeId,
-                accent: method === 'accent' ? selected : inactive,
-                taskbar: method === 'taskbar' ? selected : inactive
+                accent: {
+                    status: 'blocked',
+                    color: target.color,
+                    error: 'No se aplicó el color de énfasis porque una sesión anterior de Taskbar Tint no pudo restaurarse.'
+                },
+                taskbar: legacyTaskbar
             });
         }
 
-        // A durable marker without an in-memory owner belongs to an earlier
-        // controller instance. Restore it before starting a new application
-        // session on the same destination.
-        if (pendingRestore[method] && activeMethod !== method) {
-            const staleSelected = await restoreManagedSubsystem(target, generation, method);
+        if (pendingRestore.accent && activeMethod !== 'accent') {
+            const staleAccent = await restoreManagedSubsystem(target, generation, 'accent');
             if (generation !== sequence) return getState();
-            if (staleSelected.status === 'error') {
-                const blocked = method === 'accent'
-                    ? {
-                        status: 'blocked',
-                        color: target.color,
-                        error: 'No se aplicó Accent porque su sesión anterior aún no fue restaurada.'
-                    }
-                    : {
-                        status: 'blocked',
-                        color: target.color,
-                        alpha: target.alpha,
-                        error: 'No se aplicó la barra de tareas porque su sesión anterior aún no fue restaurada.'
-                    };
+            if (staleAccent.status === 'error') {
                 return publish({
                     status: 'partial',
                     themeId: target.themeId,
-                    accent: method === 'accent' ? blocked : staleSelected,
-                    taskbar: method === 'taskbar' ? blocked : staleSelected
+                    accent: {
+                        status: 'blocked',
+                        color: target.color,
+                        error: 'No se aplicó el color de énfasis porque su sesión anterior aún no fue restaurada.'
+                    },
+                    taskbar: legacyTaskbar
                 });
             }
         }
 
         let supported;
         try {
-            const capabilities = method === 'accent'
-                ? await bridgeService.queryAccentCapabilities()
-                : await bridgeService.queryTaskbarCapabilities();
-            supported = capabilities?.supported === true
-                ? true
-                : method === 'taskbar' ? capabilities : false;
+            const capabilities = await bridgeService.queryAccentCapabilities();
+            supported = capabilities?.supported === true ? true : capabilities;
         } catch (error) {
             supported = { error };
         }
         if (generation !== sequence) return getState();
 
-        const selected = method === 'accent'
-            ? await applyAccent(target, generation, supported)
-            : await applyTaskbar(target, generation, supported);
+        const selected = await applyAccent(target, generation, supported);
         if (generation !== sequence || selected.status === 'stale') return getState();
-        if (pendingRestore[method]) activeMethod = method;
+        if (pendingRestore.accent) activeMethod = 'accent';
 
-        const accent = method === 'accent' ? selected : inactive;
-        const taskbar = method === 'taskbar' ? selected : inactive;
         const hasError = selected.status === 'error' || selected.status === 'blocked';
-        const hasUnsupported = ['unsupported', 'external-conflict', 'explorer-unavailable', 'timeout']
-            .includes(selected.status);
+        const hasUnsupported = selected.status === 'unsupported';
         return publish({
             status: hasError ? 'partial' : hasUnsupported ? 'unsupported' : 'active',
             themeId: target.themeId,
-            accent,
-            taskbar
+            accent: selected,
+            taskbar: legacyTaskbar
         });
     }
 
@@ -737,54 +704,53 @@ export function createWindowsColorAutoPresetsController({
             };
         }
 
+        const legacyTaskbar = {
+            status: 'legacy-disabled',
+            supported: false,
+            data: null,
+            error: null
+        };
+
         if (!connection?.connected) {
             const error = connection?.error || 'Windows Bridge no está conectado.';
-            const unavailable = {
-                status: 'unavailable',
-                supported: false,
-                data: null,
-                error
-            };
             return publish({
                 capabilities: {
-                    accent: { ...unavailable },
-                    taskbar: { ...unavailable }
+                    accent: {
+                        status: 'unavailable',
+                        supported: false,
+                        data: null,
+                        error
+                    },
+                    taskbar: legacyTaskbar
                 },
                 diagnosticsCheckedAt: new Date().toISOString()
             });
         }
 
-        async function inspectCapability(query) {
-            try {
-                const data = await query();
-                const supported = data?.supported === true;
-                return {
-                    status: supported ? 'available'
-                        : data?.supported === false ? 'unsupported' : 'unknown',
-                    supported: data?.supported === true ? true
-                        : data?.supported === false ? false : null,
-                    data,
-                    error: data?.supported === false
-                        ? data.reason || data.message || 'El proveedor no admite este subsistema.'
-                        : null
-                };
-            } catch (error) {
-                return {
-                    status: 'error',
-                    supported: null,
-                    data: null,
-                    error: error?.message || String(error)
-                };
-            }
+        let accent;
+        try {
+            const data = await bridgeService.queryAccentCapabilities();
+            accent = {
+                status: data?.supported === true ? 'available'
+                    : data?.supported === false ? 'unsupported' : 'unknown',
+                supported: data?.supported === true ? true
+                    : data?.supported === false ? false : null,
+                data,
+                error: data?.supported === false
+                    ? data.reason || data.message || 'El proveedor nativo de Windows Accent no admite este entorno.'
+                    : null
+            };
+        } catch (error) {
+            accent = {
+                status: 'error',
+                supported: null,
+                data: null,
+                error: error?.message || String(error)
+            };
         }
 
-        const [accent, taskbar] = await Promise.all([
-            inspectCapability(() => bridgeService.queryAccentCapabilities()),
-            inspectCapability(() => bridgeService.queryTaskbarCapabilities())
-        ]);
-
         return publish({
-            capabilities: { accent, taskbar },
+            capabilities: { accent, taskbar: legacyTaskbar },
             diagnosticsCheckedAt: new Date().toISOString()
         });
     }

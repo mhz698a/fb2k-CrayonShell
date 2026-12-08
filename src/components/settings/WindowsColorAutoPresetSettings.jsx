@@ -75,7 +75,7 @@ function statusLabel(status) {
 }
 
 function destinationLabel() {
-    return 'Barra de tareas';
+    return 'Color de énfasis de Windows';
 }
 
 function StatusCard({ title, status, detail }) {
@@ -207,24 +207,14 @@ export default function WindowsColorAutoPresetSettings() {
     const hasPendingRestore = pendingRestore.accent === true || pendingRestore.taskbar === true;
     const bridge = controllerState.bridge || {};
     const capabilities = controllerState.capabilities || {};
-    const activeCapability = activeRule?.target === 'accent'
-        ? capabilities.accent
-        : activeRule?.target === 'taskbar'
-            ? capabilities.taskbar
-            : null;
-    const activeSubsystem = activeRule?.target === 'accent'
-        ? controllerState.accent
-        : activeRule?.target === 'taskbar'
-            ? controllerState.taskbar
-            : null;
+    const activeCapability = activeRule ? capabilities.accent : null;
+    const activeSubsystem = activeRule ? controllerState.accent : null;
     const checkedAt = controllerState.diagnosticsCheckedAt
         ? new Date(controllerState.diagnosticsCheckedAt).toLocaleString()
         : 'Sin ejecutar';
     const activeSubsystemMatches = Boolean(activeRule && activeTheme
         && controllerState.themeId === activeTheme.id
-        && activeSubsystem?.color === activeRule.color
-        && (activeRule.target !== 'taskbar'
-            || Number(activeSubsystem?.alpha) === Number(activeRule.alpha)));
+        && activeSubsystem?.color === activeRule.color);
     const effectiveStatus = !settings.enabled
         ? 'disabled'
         : activeIsDefault ? 'default-theme'
@@ -242,7 +232,7 @@ export default function WindowsColorAutoPresetSettings() {
             <div className="windows-color-auto-preset-heading">
                 <div>
                     <strong id="WindowsColorAutoPresetsHeading">Windows Color Auto Presets</strong>
-                    <span>Reglas de color elegidas por el usuario y asociadas al tema efectivo de CrayonShell.</span>
+                    <span>Reglas de color de énfasis nativo de Windows asociadas al tema efectivo de CrayonShell.</span>
                 </div>
                 <span className={'windows-color-status-pill is-' + colorStatus(effectiveStatus)}>
                     {statusLabel(effectiveStatus)}
@@ -279,18 +269,9 @@ export default function WindowsColorAutoPresetSettings() {
                 ) : activeRule ? (
                     <div className="windows-color-current-rule-detail">
                         <strong>{destinationLabel(activeRule.target)}</strong>
-                        {activeRule.target === 'taskbar'
-                            && <span>Alfa {activeRule.alpha}/255 · {Math.round(activeRule.alpha / 255 * 100)}%</span>}
                         {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
                         {!activeSubsystem?.error && (
                             <small>{statusLabel(effectiveStatus)}</small>
-                        )}
-                        {activeRule.target === 'taskbar' && activeSubsystem?.response && (
-                            <small>
-                                Explorer PID {activeSubsystem.response.explorerPid || '—'} ·
-                                {' '}BackgroundFill {activeSubsystem.response.taskbarCount ?? 0} ·
-                                {' '}Win32 {activeSubsystem.response.win32Error ?? 0}
-                            </small>
                         )}
                         {activeCapability?.error && <small>{activeCapability.error}</small>}
                     </div>
@@ -310,7 +291,7 @@ export default function WindowsColorAutoPresetSettings() {
                 <div className="windows-color-section-heading">
                     <div>
                         <strong>Estado de Windows Bridge</strong>
-                        <span>La comprobación es manual y no aplica colores. Solo valida el servicio y los destinos disponibles.</span>
+                        <span>La comprobación es manual y no aplica colores. Valida el servicio y el proveedor nativo de Windows Accent; no inicia ExplorerTAP.</span>
                     </div>
                     <button type="button" onClick={() => void refreshDiagnostics()} disabled={diagnosticsBusy}>
                         <i className="fa fa-refresh" aria-hidden="true"/>
@@ -329,15 +310,11 @@ export default function WindowsColorAutoPresetSettings() {
                         detail={bridge.agentConnected ? 'Heartbeat confirmado' : ''}
                     />
                     <StatusCard
-                        title="Color de énfasis"
+                        title="Color de énfasis e Inicio/barra de tareas"
                         status={capabilities.accent?.status || 'unknown'}
                         detail={capabilities.accent?.error || capabilities.accent?.data?.provider || ''}
                     />
-                    <StatusCard
-                        title="Barra de tareas"
-                        status={capabilities.taskbar?.status || 'unknown'}
-                        detail={capabilities.taskbar?.error || capabilities.taskbar?.data?.provider || ''}
-                    />
+
                 </div>
                 <p className="windows-color-diagnostics-time">Última comprobación: {checkedAt}</p>
             </div>
@@ -349,7 +326,7 @@ export default function WindowsColorAutoPresetSettings() {
                         <small>
                             {[
                                 pendingRestore.accent ? 'Color de énfasis' : null,
-                                pendingRestore.taskbar ? 'Barra de tareas' : null
+                                pendingRestore.taskbar ? 'Sesión anterior de Taskbar Tint' : null
                             ].filter(Boolean).join(' y ')} aún pertenece a una sesión de CrayonShell.
                         </small>
                     </div>

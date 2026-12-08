@@ -6,7 +6,7 @@ const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const INITIAL_RULE_COLOR = '#007acc';
 
 function destinationLabel() {
-    return 'Barra de tareas';
+    return 'Color de énfasis de Windows';
 }
 
 export default function WindowsColorAutoPresetManagerDialog({
@@ -69,9 +69,8 @@ export default function WindowsColorAutoPresetManagerDialog({
             presets: {
                 ...current.presets,
                 [selectedThemeId]: {
-                    target: 'taskbar',
-                    color: INITIAL_RULE_COLOR,
-                    alpha: 255
+                    target: 'accent',
+                    color: INITIAL_RULE_COLOR
                 }
             }
         }));
@@ -175,9 +174,11 @@ export default function WindowsColorAutoPresetManagerDialog({
 
                 <div className="windows-color-preset-manager-content">
                     <p className="windows-color-preset-manager-note">
-                        Aquí solo aparecen los temas que agregues. Cada regla aplica su color manual exclusivamente
-                        a la barra de tareas; los tokens del tema no intervienen en ese color. El tema Default restaura
-                        el estado anterior.
+                        Aquí solo aparecen los temas que agregues. Cada regla cambia el color de énfasis nativo de
+                        Windows y activa su aplicación en Inicio y la barra de tareas. No se modifica la preferencia
+                        independiente de barras de título y bordes de ventana. Los tokens del tema no intervienen
+                        en el color y el tema Default restaura el estado anterior. Windows debe usar el modo Oscuro
+                        o Personalizado para mostrar el color en Inicio y la barra de tareas.
                     </p>
 
                     {configuredThemes.length === 0 ? (
@@ -255,25 +256,8 @@ export default function WindowsColorAutoPresetManagerDialog({
                                                 />
                                             </div>
 
-                                            {rule.target === 'taskbar' && (
-                                                <label className="windows-color-preset-alpha">
-                                                    <span>
-                                                        <strong>Opacidad de la barra</strong>
-                                                        <small>{Math.round(Number(rule.alpha) / 255 * 100)}% · alfa {rule.alpha}/255</small>
-                                                    </span>
-                                                    <input
-                                                        type="range"
-                                                        min="0"
-                                                        max="255"
-                                                        step="1"
-                                                        value={rule.alpha}
-                                                        onChange={(event) => updateRule(theme.id, { alpha: Number(event.currentTarget.value) })}
-                                                    />
-                                                </label>
-                                            )}
-
                                             <div className="windows-color-preset-rule-actions">
-                                                <span>Se aplicará al activar este tema efectivo, con la sincronización habilitada.</span>
+                                                <span>Windows actualizará el color de énfasis al activar este tema, con la sincronización habilitada.</span>
                                                 <button
                                                     className="is-danger"
                                                     type="button"
