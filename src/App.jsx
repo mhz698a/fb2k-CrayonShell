@@ -149,6 +149,7 @@ function AppContent() {
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const [backgroundAutoPresetManagerOpen, setBackgroundAutoPresetManagerOpen] = useState(false);
     const [backgroundLibraryOpenRequest, setBackgroundLibraryOpenRequest] = useState(0);
+    const [windowsColorAutoPresetManagerRequest, setWindowsColorAutoPresetManagerRequest] = useState(0);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
     const externalToolsConfigRef = useRef(externalToolsConfig);
@@ -321,6 +322,12 @@ function AppContent() {
 
     const closeBackgroundAutoPresetManager = useCallback(() => {
         setBackgroundAutoPresetManagerOpen(false);
+    }, []);
+
+    const openWindowsColorAutoPresetManager = useCallback(() => {
+        setSettingsCenterSection('windows-colors');
+        setSettingsCenterOpen(true);
+        setWindowsColorAutoPresetManagerRequest((request) => request + 1);
     }, []);
 
     useEffect(() => settingsService.subscribe(() => {
@@ -839,6 +846,7 @@ function AppContent() {
                     onOpenSettingsCenter={() => openSettingsCenter('settings')}
                     onOpenAppearance={openAppearanceSettings}
                     onOpenThemeAutoPresetManager={openThemeAutoPresetManager}
+                    onOpenWindowsColorAutoPresetManager={openWindowsColorAutoPresetManager}
                     onOpenBackgroundAutoPresetManager={openBackgroundAutoPresetManager}
                     onOpenBackgroundLibrary={openBackgroundLibraryFromMenu}
                     onOpenDiagnostics={openSettingsDiagnostics}
@@ -851,6 +859,7 @@ function AppContent() {
                 <SettingsCenterDialog
                     open={settingsCenterOpen}
                     initialSection={settingsCenterSection}
+                    windowsColorAutoPresetManagerRequest={windowsColorAutoPresetManagerRequest}
                     onClose={closeSettingsCenter}
                     onOpenActivityBarManager={openActivityBarManager}
                     onOpenExternalToolsSettings={openExternalToolsSettings}
