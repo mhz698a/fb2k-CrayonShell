@@ -116,6 +116,7 @@ export default function SettingsCenterDialog({
     onOpenDspAutoPresetManager,
     onOpenThemeAutoPresetManager,
     onOpenBackgroundAutoPresetManager,
+    windowsColorAutoPresetManagerRequest = 0,
     backgroundPresentation: backgroundPresentationInput = DEFAULT_BACKGROUND_PRESENTATION,
     onBackgroundPresentationChange,
     openBackgroundLibraryRequest = 0,
@@ -841,7 +842,9 @@ export default function SettingsCenterDialog({
                                         <span>Elige un único método para sincronizar la apariencia de Windows con el tema efectivo de CrayonShell.</span>
                                     </div>
                                 </div>
-                                <WindowsColorAutoPresetSettings />
+                                <WindowsColorAutoPresetSettings
+                                    openManagerRequest={windowsColorAutoPresetManagerRequest}
+                                />
                             </section>
                         )}
 
