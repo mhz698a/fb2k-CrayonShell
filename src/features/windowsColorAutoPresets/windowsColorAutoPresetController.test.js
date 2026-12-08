@@ -382,6 +382,7 @@ test('no repite automáticamente una regla fallida mientras Windows Bridge sigue
         getSettings: () => enabledSettings({
             night: { target: 'taskbar', color: '#315a84', alpha: 220 }
         }),
+        storage: createStorage(),
         setIntervalFn: (callback) => {
             intervalCallback = callback;
             return 1;

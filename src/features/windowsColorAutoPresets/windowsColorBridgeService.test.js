@@ -166,6 +166,7 @@ test('refrescar el mismo descriptor no desconecta Windows Bridge ni reinicia el 
     await service.connect();
     assert.equal(service.getSnapshot().connected, true);
     assert.equal(service.getSnapshot().agentConnected, true);
+    const statesAfterInitialConnection = states.length;
 
     currentTime += 1500;
     const status = await service.queryTaskbarStatus();
@@ -175,7 +176,7 @@ test('refrescar el mismo descriptor no desconecta Windows Bridge ni reinicia el 
     assert.equal(service.getSnapshot().status, 'connected');
     assert.equal(service.getSnapshot().connected, true);
     assert.equal(service.getSnapshot().agentConnected, true);
-    assert.equal(states.some((snapshot) => (
+    assert.equal(states.slice(statesAfterInitialConnection).some((snapshot) => (
         snapshot.status === 'discovered'
         && snapshot.connected === false
         && snapshot.agentConnected === false
