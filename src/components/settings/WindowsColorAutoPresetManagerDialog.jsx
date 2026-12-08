@@ -121,6 +121,7 @@ export default function WindowsColorAutoPresetManagerDialog({
             aria-labelledby="WindowsColorPresetManagerTitle"
             onCancel={(event) => {
                 event.preventDefault();
+                event.stopPropagation();
                 onClose?.();
             }}
             onClick={(event) => {
