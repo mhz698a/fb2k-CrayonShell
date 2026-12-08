@@ -92,7 +92,7 @@ function StatusCard({ title, status, detail }) {
     );
 }
 
-export default function WindowsColorAutoPresetSettings() {
+export default function WindowsColorAutoPresetSettings({ openManagerRequest = 0 } = {}) {
     const [settings, setSettings] = useState(readSettings);
     const settingsRef = useRef(settings);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
@@ -100,6 +100,7 @@ export default function WindowsColorAutoPresetSettings() {
         () => windowsColorAutoPresetController.getState()
     );
     const [managerOpen, setManagerOpen] = useState(false);
+    const managerRequestRef = useRef(0);
     const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
     const [restoreBusy, setRestoreBusy] = useState(false);
     const [notice, setNotice] = useState('');
@@ -126,6 +127,12 @@ export default function WindowsColorAutoPresetSettings() {
             unsubscribeSettings();
         };
     }, []);
+
+    useEffect(() => {
+        if (openManagerRequest <= managerRequestRef.current) return;
+        managerRequestRef.current = openManagerRequest;
+        setManagerOpen(true);
+    }, [openManagerRequest]);
 
     function saveSettings(candidate, options = {}) {
         try {
