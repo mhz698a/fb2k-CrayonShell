@@ -9,6 +9,9 @@ import { createWindowsColorBridgeService } from './windowsColorBridgeService.js'
 
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
+const TASKBAR_STATUS_POLL_INTERVAL_MS = 500;
+const TASKBAR_STATUS_POLL_TIMEOUT_MS = 35000;
+const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'restoring']);
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
@@ -111,12 +114,12 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
     return Object.freeze({
         ...base,
         enabled: true,
-        method: preset.target,
+        method: 'taskbar',
         color: preset.color,
         alpha: preset.alpha,
-        accentColor: preset.target === 'accent' ? preset.color : null,
-        taskbarColor: preset.target === 'taskbar' ? preset.color : null,
-        taskbarAlpha: preset.target === 'taskbar' ? preset.alpha : 255,
+        accentColor: null,
+        taskbarColor: preset.color,
+        taskbarAlpha: preset.alpha,
         reason: null
     });
 }
@@ -130,7 +133,10 @@ export function createWindowsColorAutoPresetsController({
     storage,
     setIntervalFn = globalThis.setInterval?.bind(globalThis),
     clearIntervalFn = globalThis.clearInterval?.bind(globalThis),
-    reconnectIntervalMs = RECONNECT_INTERVAL_MS
+    reconnectIntervalMs = RECONNECT_INTERVAL_MS,
+    taskbarStatusPollIntervalMs = TASKBAR_STATUS_POLL_INTERVAL_MS,
+    taskbarStatusPollTimeoutMs = TASKBAR_STATUS_POLL_TIMEOUT_MS,
+    delayFn = (milliseconds) => new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds))
 } = {}) {
     const pendingStorage = resolveStorage(storage);
     let pendingRestore = readWindowsColorPendingRestoreState(pendingStorage);
@@ -356,6 +362,39 @@ export function createWindowsColorAutoPresetsController({
         }
     }
 
+    async function waitForTaskbarResult(initialResponse, generation) {
+        if (!TASKBAR_PENDING_STATES.has(initialResponse?.state)
+            || typeof bridgeService.queryTaskbarStatus !== 'function') {
+            return initialResponse;
+        }
+
+        const expectedJobId = Number(initialResponse.jobId) || 0;
+        const interval = Math.max(50, Number(taskbarStatusPollIntervalMs) || TASKBAR_STATUS_POLL_INTERVAL_MS);
+        const timeout = Math.max(interval, Number(taskbarStatusPollTimeoutMs) || TASKBAR_STATUS_POLL_TIMEOUT_MS);
+        const maxAttempts = Math.ceil(timeout / interval);
+        let latest = initialResponse;
+
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+            if (generation !== sequence) return { state: 'stale' };
+            await delayFn(interval);
+            if (generation !== sequence) return { state: 'stale' };
+            try {
+                const observed = await bridgeService.queryTaskbarStatus();
+                if (expectedJobId > 0 && Number(observed?.jobId) !== expectedJobId) continue;
+                latest = observed;
+            } catch (error) {
+                return { ...latest, state: 'error', error: error?.message || String(error) };
+            }
+            if (!TASKBAR_PENDING_STATES.has(latest?.state)) return latest;
+        }
+
+        return {
+            ...latest,
+            state: 'timeout',
+            error: 'Windows Bridge no confirmó la aplicación del color de la barra de tareas dentro del tiempo esperado.'
+        };
+    }
+
     async function applyTaskbar(target, generation, supported) {
         if (!target.taskbarColor) {
             return restoreManagedSubsystem(target, generation, 'taskbar');
@@ -364,11 +403,18 @@ export function createWindowsColorAutoPresetsController({
             if (pendingRestore.taskbar) {
                 return restoreManagedSubsystem(target, generation, 'taskbar');
             }
+            const message = supported?.externalTranslucentTbConflict
+                ? 'Se detectó una instancia externa de TranslucentTB; Taskbar Tint no modificará la barra.'
+                : supported?.explorerFound === false
+                    ? 'No se encontró la ventana de Explorer que contiene la barra de tareas.'
+                    : supported?.error?.message || supported?.reason || 'El proveedor Taskbar Tint no es compatible con este entorno.';
             return {
-                status: supported?.error ? 'error' : 'unsupported',
+                status: supported?.externalTranslucentTbConflict ? 'external-conflict'
+                    : supported?.explorerFound === false ? 'explorer-unavailable'
+                        : supported?.error ? 'error' : 'unsupported',
                 color: target.taskbarColor,
                 alpha: target.taskbarAlpha,
-                error: supported?.error?.message || null
+                error: message
             };
         }
 
@@ -383,16 +429,25 @@ export function createWindowsColorAutoPresetsController({
 
         activeMethod = 'taskbar';
         try {
-            const response = await bridgeService.applyTaskbar(
+            const accepted = await bridgeService.applyTaskbar(
                 target.taskbarColor, target.taskbarAlpha
             );
             if (generation !== sequence) return { status: 'stale' };
+            const response = await waitForTaskbarResult(accepted, generation);
+            if (generation !== sequence || response?.state === 'stale') return { status: 'stale' };
+            const failures = {
+                unsupported: 'El entorno de Windows no admite Taskbar Tint.',
+                'external-conflict': 'Se detectó una instancia externa de TranslucentTB; la barra no se modificó.',
+                'explorer-unavailable': 'No se pudo localizar la instancia de Explorer que contiene la barra de tareas.',
+                timeout: response?.error || 'No se confirmó la aplicación del color de la barra de tareas.',
+                error: response?.error || 'Explorer rechazó la operación de Taskbar Tint.'
+            };
             return {
                 status: response.state === 'applied' ? 'applied' : response.state || 'accepted',
                 color: target.taskbarColor,
                 alpha: target.taskbarAlpha,
                 response,
-                error: null
+                error: failures[response?.state] || response?.error || null
             };
         } catch (error) {
             return {
@@ -472,7 +527,9 @@ export function createWindowsColorAutoPresetsController({
             const capabilities = method === 'accent'
                 ? await bridgeService.queryAccentCapabilities()
                 : await bridgeService.queryTaskbarCapabilities();
-            supported = capabilities?.supported === true;
+            supported = capabilities?.supported === true
+                ? true
+                : method === 'taskbar' ? capabilities : false;
         } catch (error) {
             supported = { error };
         }
@@ -487,7 +544,8 @@ export function createWindowsColorAutoPresetsController({
         const accent = method === 'accent' ? selected : inactive;
         const taskbar = method === 'taskbar' ? selected : inactive;
         const hasError = selected.status === 'error' || selected.status === 'blocked';
-        const hasUnsupported = selected.status === 'unsupported';
+        const hasUnsupported = ['unsupported', 'external-conflict', 'explorer-unavailable', 'timeout']
+            .includes(selected.status);
         return publish({
             status: hasError ? 'partial' : hasUnsupported ? 'unsupported' : 'active',
             themeId: target.themeId,

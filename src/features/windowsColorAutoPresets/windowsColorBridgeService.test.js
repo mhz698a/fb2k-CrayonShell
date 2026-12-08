@@ -86,6 +86,9 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         if (url.endsWith('/api/v1/taskbar/apply')) {
             return jsonResponse({ success: true, state: 'applied' });
         }
+        if (url.endsWith('/api/v1/taskbar/status')) {
+            return jsonResponse({ success: true, state: 'applied', jobId: 7 });
+        }
         if (url.endsWith('/api/v1/accent/restore')) {
             return jsonResponse({ success: true, status: 'restored' });
         }
@@ -105,12 +108,13 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     assert.equal(service.getSnapshot().agentConnected, true);
     assert.equal((await service.queryAccentCapabilities()).supported, true);
     assert.equal((await service.queryTaskbarCapabilities()).supported, true);
+    assert.equal((await service.queryTaskbarStatus()).state, 'applied');
     assert.equal((await service.applyAccent('#123456')).status, 'applied');
     assert.equal((await service.applyTaskbar('#abcdef', 96)).state, 'applied');
     assert.equal((await service.restoreAccent()).status, 'restored');
     assert.equal((await service.restoreTaskbar()).state, 'disabled');
 
-    assert.ok(requests.length >= 8);
+    assert.ok(requests.length >= 9);
     for (const request of requests) {
         assert.equal(request.options.headers.Authorization, 'Bearer ' + token);
         assert.equal(request.options.cache, 'no-store');
@@ -120,6 +124,7 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     assert.deepEqual(JSON.parse(accentApply.options.body), { color: '#123456' });
     const taskbarApply = requests.find((request) => request.url.endsWith('/api/v1/taskbar/apply'));
     assert.deepEqual(JSON.parse(taskbarApply.options.body), { color: '#abcdef', alpha: 96 });
+    assert.ok(requests.some((request) => request.url.endsWith('/api/v1/taskbar/status')));
 });
 
 test('expone el error anidado del Bridge y su código Win32 en el mensaje del diagnóstico', async () => {

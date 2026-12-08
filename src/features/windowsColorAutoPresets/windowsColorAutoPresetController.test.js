@@ -106,14 +106,15 @@ function enabledSettings(presets) {
     return normalizeWindowsColorAutoPresetSettings({ enabled: true, presets });
 }
 
-function makeController({ bridge, themeSource, getSettings, storage = createStorage() }) {
+function makeController({ bridge, themeSource, getSettings, storage = createStorage(), delayFn }) {
     return createWindowsColorAutoPresetsController({
         bridgeService: bridge,
         getThemeSnapshot: themeSource?.getSnapshot || (() => makeThemeSnapshot(nightTheme)),
         subscribeThemeUpdates: themeSource?.subscribe || (() => () => {}),
         getSettings,
         storage,
-        setIntervalFn: null
+        setIntervalFn: null,
+        ...(delayFn ? { delayFn } : {})
     });
 }
 
@@ -134,14 +135,15 @@ test('resuelve el color manual y no reutiliza el token Accent del tema', () => {
     assert.notEqual(target.color, nightTheme.tokens.accent);
 });
 
-test('resuelve una regla Accent con color propio', () => {
+test('las reglas Accent antiguas se normalizan al destino Taskbar', () => {
     const target = resolveWindowsColorAutoPresetTarget(
         makeThemeSnapshot(dayTheme),
         enabledSettings({ day: { target: 'accent', color: '#182b40' } })
     );
-    assert.equal(target.method, 'accent');
-    assert.equal(target.accentColor, '#182b40');
-    assert.equal(target.taskbarColor, null);
+    assert.equal(target.method, 'taskbar');
+    assert.equal(target.accentColor, null);
+    assert.equal(target.taskbarColor, '#182b40');
+    assert.equal(target.taskbarAlpha, 255);
 });
 
 test('Default y un tema sin regla no aplican colores', () => {
@@ -168,7 +170,7 @@ test('solo un preset explícito permite la sincronización', () => {
     assert.equal(target.reason, 'disabled');
 });
 
-test('al cambiar de tema, restaura Taskbar antes de aplicar el Accent manual de la nueva regla', async () => {
+test('al cambiar de tema, conserva Taskbar y aplica el color manual de la nueva regla', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const settings = enabledSettings({
         night: { target: 'taskbar', color: '#223344', alpha: 120 },
@@ -186,18 +188,19 @@ test('al cambiar de tema, restaura Taskbar antes de aplicar el Accent manual de 
     await controller.sync();
 
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'taskbar-restore', 'accent-capabilities', 'accent-apply'
+        'connect', 'taskbar-capabilities', 'taskbar-apply'
     ]);
-    assert.equal(controller.getState().accent.status, 'applied');
-    assert.equal(controller.getState().accent.color, '#334455');
-    assert.equal(controller.getState().taskbar.status, 'restored');
+    assert.equal(controller.getState().taskbar.status, 'applied');
+    assert.equal(controller.getState().taskbar.color, '#334455');
+    assert.equal(controller.getState().taskbar.alpha, 255);
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
     assert.deepEqual(readWindowsColorPendingRestoreState(
         { getItem: (key) => null }
     ), { accent: false, taskbar: false });
     controller.stop();
 });
 
-test('al cambiar de Accent a Taskbar, restaura Accent antes de aplicar el color manual de barra', async () => {
+test('al cambiar entre temas Accent antiguos, las reglas siguen aplicándose a Taskbar', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(dayTheme));
     const settings = enabledSettings({
         day: { target: 'accent', color: '#223344' },
@@ -213,27 +216,22 @@ test('al cambiar de Accent a Taskbar, restaura Accent antes de aplicar el color 
     await controller.sync();
 
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-restore', 'taskbar-capabilities', 'taskbar-apply'
+        'connect', 'taskbar-capabilities', 'taskbar-apply'
     ]);
     assert.equal(controller.getState().taskbar.status, 'applied');
     assert.equal(controller.getState().taskbar.color, '#e2c35a');
     assert.equal(controller.getState().taskbar.alpha, 88);
-    assert.equal(controller.getState().accent.status, 'restored');
+    assert.equal(controller.getState().accent.status, 'inactive');
     controller.stop();
 });
 
-test('no aplica el nuevo destino si falla la restauración del anterior', async () => {
+test('una regla antigua Accent no llama al endpoint Accent', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const settings = enabledSettings({
         night: { target: 'taskbar', color: '#223344' },
         day: { target: 'accent', color: '#334455' }
     });
-    const bridge = createBridgeStub({
-        async restoreTaskbar() {
-            this.calls.push(['taskbar-restore']);
-            throw new Error('No se pudo recuperar el Brush original.');
-        }
-    });
+    const bridge = createBridgeStub();
     const controller = makeController({ bridge, themeSource: sourceTheme, getSettings: () => settings });
 
     controller.start();
@@ -242,10 +240,12 @@ test('no aplica el nuevo destino si falla la restauración del anterior', async 
     sourceTheme.update(makeThemeSnapshot(dayTheme));
     await controller.sync();
 
-    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'taskbar-restore']);
-    assert.equal(controller.getState().status, 'partial');
-    assert.equal(controller.getState().taskbar.status, 'error');
-    assert.equal(controller.getState().accent.status, 'blocked');
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'taskbar-capabilities', 'taskbar-apply'
+    ]);
+    assert.equal(controller.getState().status, 'active');
+    assert.equal(controller.getState().taskbar.status, 'applied');
+    assert.equal(bridge.calls.some((call) => call[0].startsWith('accent-')), false);
     controller.stop();
 });
 
@@ -260,11 +260,69 @@ test('solo consulta las capacidades del destino definido en la regla', async () 
 
     controller.start();
     await controller.sync();
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-capabilities'));
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-apply'));
-    assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'), false);
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-capabilities'), false);
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
+    assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'));
+    assert.ok(bridge.calls.some((call) => call[0] === 'taskbar-apply'));
+    assert.equal(controller.getState().taskbar.status, 'applied');
+    controller.stop();
+});
+
+test('espera el estado final de Explorer antes de marcar Taskbar como aplicado', async () => {
+    const observed = [
+        { success: true, state: 'injecting', jobId: 42 },
+        { success: true, state: 'waiting-for-taskbar', jobId: 42 },
+        { success: true, state: 'applied', jobId: 42, taskbarCount: 1 }
+    ];
+    const bridge = createBridgeStub({
+        async applyTaskbar(color, alpha) {
+            this.calls.push(['taskbar-apply', color, alpha]);
+            return { success: true, state: 'injecting', jobId: 42 };
+        },
+        async queryTaskbarStatus() {
+            this.calls.push(['taskbar-status']);
+            return observed.shift();
+        }
+    });
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#315a84', alpha: 220 }
+        }),
+        delayFn: async () => {}
+    });
+
+    controller.start();
+    const state = await controller.sync();
+
+    assert.equal(state.status, 'active');
+    assert.equal(state.taskbar.status, 'applied');
+    assert.equal(state.taskbar.response.taskbarCount, 1);
+    assert.equal(bridge.calls.filter((call) => call[0] === 'taskbar-status').length, 3);
+    controller.stop();
+});
+
+test('publica el conflicto externo de TranslucentTB como estado no compatible', async () => {
+    const bridge = createBridgeStub({
+        async queryTaskbarCapabilities() {
+            this.calls.push(['taskbar-capabilities']);
+            return { supported: false, externalTranslucentTbConflict: true };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#315a84' }
+        })
+    });
+
+    controller.start();
+    const state = await controller.sync();
+
+    assert.equal(state.status, 'unsupported');
+    assert.equal(state.taskbar.status, 'external-conflict');
+    assert.match(state.taskbar.error, /TranslucentTB/);
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-apply'), false);
-    assert.equal(controller.getState().taskbar.status, 'inactive');
     controller.stop();
 });
 

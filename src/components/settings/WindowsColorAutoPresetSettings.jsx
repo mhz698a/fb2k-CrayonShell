@@ -54,6 +54,9 @@ function statusLabel(status) {
         pending: 'Pendiente',
         injecting: 'Conectando con Explorer',
         'waiting-for-taskbar': 'Esperando la barra de tareas',
+        'external-conflict': 'Conflicto con TranslucentTB',
+        'explorer-unavailable': 'Explorer no disponible',
+        timeout: 'Tiempo de espera agotado',
         accepted: 'Solicitud enviada',
         active: 'Aplicado al tema activo',
         'restore-pending': 'Restauración pendiente',
@@ -69,8 +72,8 @@ function statusLabel(status) {
     return labels[status] || status || 'Sin comprobar';
 }
 
-function destinationLabel(target) {
-    return target === 'accent' ? 'Color de énfasis de Windows' : 'Barra de tareas';
+function destinationLabel() {
+    return 'Barra de tareas';
 }
 
 function StatusCard({ title, status, detail }) {

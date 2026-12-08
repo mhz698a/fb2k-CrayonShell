@@ -5,8 +5,8 @@ import '../../styles/windows-color-auto-preset-manager-dialog.css';
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const INITIAL_RULE_COLOR = '#007acc';
 
-function destinationLabel(target) {
-    return target === 'accent' ? 'Color de énfasis de Windows' : 'Barra de tareas';
+function destinationLabel() {
+    return 'Barra de tareas';
 }
 
 export default function WindowsColorAutoPresetManagerDialog({
@@ -175,9 +175,9 @@ export default function WindowsColorAutoPresetManagerDialog({
 
                 <div className="windows-color-preset-manager-content">
                     <p className="windows-color-preset-manager-note">
-                        Aquí solo aparecen los temas que agregues. Los tokens del tema no se leen ni intervienen
-                        en el color de Windows: cada regla conserva el color manual, el destino y la opacidad elegidos.
-                        El tema Default siempre restaura el estado anterior.
+                        Aquí solo aparecen los temas que agregues. Cada regla aplica su color manual exclusivamente
+                        a la barra de tareas; los tokens del tema no intervienen en ese color. El tema Default restaura
+                        el estado anterior.
                     </p>
 
                     {configuredThemes.length === 0 ? (
@@ -227,17 +227,6 @@ export default function WindowsColorAutoPresetManagerDialog({
                                         </div>
                                     ) : (
                                         <div className="windows-color-preset-rule-editor">
-                                            <label>
-                                                <span>Aplicar el color a</span>
-                                                <select
-                                                    value={rule.target}
-                                                    onChange={(event) => updateRule(theme.id, { target: event.currentTarget.value })}
-                                                >
-                                                    <option value="taskbar">Barra de tareas</option>
-                                                    <option value="accent">Color de énfasis de Windows</option>
-                                                </select>
-                                            </label>
-
                                             <div className="windows-color-preset-color-editor">
                                                 <label>
                                                     <span>Color elegido</span>

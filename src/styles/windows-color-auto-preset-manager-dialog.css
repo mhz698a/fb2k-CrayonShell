@@ -275,8 +275,8 @@
 }
 .windows-color-preset-manager-footer button.is-primary {
     color: var(--cs-text-primary);
-    background: var(--cs-accent);
-    border-color: var(--cs-accent);
+    background: var(--cs-dialog-button-background, var(--cs-control-background));
+    border-color: var(--cs-border-strong);
 }
 .windows-color-preset-manager-footer button:disabled {
     opacity: .45;

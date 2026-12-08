@@ -423,6 +423,10 @@ export function createWindowsColorBridgeService({
         });
     }
 
+    async function queryTaskbarStatus() {
+        return fetchJson('/api/v1/taskbar/status');
+    }
+
     async function restoreTaskbar() {
         return fetchJson('/api/v1/taskbar/restore', {
             method: 'POST',
@@ -439,6 +443,7 @@ export function createWindowsColorBridgeService({
         applyAccent,
         restoreAccent,
         applyTaskbar,
+        queryTaskbarStatus,
         restoreTaskbar,
         refreshDescriptor: () => readDescriptor({ force: true })
     });
