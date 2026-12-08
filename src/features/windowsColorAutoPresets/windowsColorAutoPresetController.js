@@ -436,18 +436,25 @@ export function createWindowsColorAutoPresetsController({
             const response = await waitForTaskbarResult(accepted, generation);
             if (generation !== sequence || response?.state === 'stale') return { status: 'stale' };
             const failures = {
-                unsupported: 'El entorno de Windows no admite Taskbar Tint.',
+                unsupported: Number(response?.taskbarCount) === 0
+                    ? 'Explorer no expuso el elemento XAML Taskbar.TaskbarFrame/BackgroundFill; no se pudo aplicar el color.'
+                    : 'El entorno de Windows no admite Taskbar Tint.',
                 'external-conflict': 'Se detectó una instancia externa de TranslucentTB; la barra no se modificó.',
                 'explorer-unavailable': 'No se pudo localizar la instancia de Explorer que contiene la barra de tareas.',
                 timeout: response?.error || 'No se confirmó la aplicación del color de la barra de tareas.',
                 error: response?.error || 'Explorer rechazó la operación de Taskbar Tint.'
             };
+            const win32Diagnostic = Number(response?.win32Error) > 0
+                ? ' (Win32 ' + response.win32Error + ')'
+                : '';
             return {
                 status: response.state === 'applied' ? 'applied' : response.state || 'accepted',
                 color: target.taskbarColor,
                 alpha: target.taskbarAlpha,
                 response,
-                error: failures[response?.state] || response?.error || null
+                error: (failures[response?.state] || response?.error || null)
+                    ? (failures[response?.state] || response?.error) + win32Diagnostic
+                    : null
             };
         } catch (error) {
             return {

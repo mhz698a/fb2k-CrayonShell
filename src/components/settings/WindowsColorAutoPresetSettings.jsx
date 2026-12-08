@@ -285,6 +285,13 @@ export default function WindowsColorAutoPresetSettings() {
                         {!activeSubsystem?.error && (
                             <small>{statusLabel(effectiveStatus)}</small>
                         )}
+                        {activeRule.target === 'taskbar' && activeSubsystem?.response && (
+                            <small>
+                                Explorer PID {activeSubsystem.response.explorerPid || '—'} ·
+                                {' '}BackgroundFill {activeSubsystem.response.taskbarCount ?? 0} ·
+                                {' '}Win32 {activeSubsystem.response.win32Error ?? 0}
+                            </small>
+                        )}
                         {activeCapability?.error && <small>{activeCapability.error}</small>}
                     </div>
                 ) : (

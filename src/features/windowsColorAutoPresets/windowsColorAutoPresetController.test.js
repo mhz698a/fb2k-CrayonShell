@@ -302,6 +302,43 @@ test('espera el estado final de Explorer antes de marcar Taskbar como aplicado',
     controller.stop();
 });
 
+test('expone el diagnóstico cuando Explorer no entrega BackgroundFill', async () => {
+    const bridge = createBridgeStub({
+        async applyTaskbar(color, alpha) {
+            this.calls.push(['taskbar-apply', color, alpha]);
+            return { success: true, state: 'waiting-for-taskbar', jobId: 91 };
+        },
+        async queryTaskbarStatus() {
+            this.calls.push(['taskbar-status']);
+            return {
+                success: false,
+                state: 'unsupported',
+                jobId: 91,
+                explorerPid: 456,
+                taskbarCount: 0,
+                win32Error: 0
+            };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({
+            night: { target: 'taskbar', color: '#315a84', alpha: 240 }
+        }),
+        delayFn: async () => {}
+    });
+
+    controller.start();
+    const state = await controller.sync();
+
+    assert.equal(state.status, 'unsupported');
+    assert.equal(state.taskbar.status, 'unsupported');
+    assert.match(state.taskbar.error, /BackgroundFill/);
+    assert.equal(state.taskbar.response.explorerPid, 456);
+    assert.equal(state.taskbar.response.taskbarCount, 0);
+    controller.stop();
+});
+
 test('publica el conflicto externo de TranslucentTB como estado no compatible', async () => {
     const bridge = createBridgeStub({
         async queryTaskbarCapabilities() {
