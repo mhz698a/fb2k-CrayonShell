@@ -9,6 +9,7 @@ const LABELS = { theme: 'Tema', background: 'Fondo', dsp: 'DSP' };
 function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange }) {
     const rootRef = useRef(null);
     const triggerRef = useRef(null);
+    const listRef = useRef(null);
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(-1);
     const selectedIndex = options.findIndex(option => option.value === value);
@@ -22,6 +23,11 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
         document.addEventListener('pointerdown', dismiss);
         return () => document.removeEventListener('pointerdown', dismiss);
     }, [open]);
+
+    useEffect(() => {
+        if (!open || activeIndex < 0) return;
+        listRef.current?.children?.[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+    }, [open, activeIndex]);
 
     function openOptions() {
         if (disabled || !options.length) return;
@@ -81,7 +87,7 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
             <span>{selectedOption?.label || placeholder}</span>
             <i className="fa fa-angle-down" aria-hidden="true" />
         </button>
-        {open && <div id="AutoPresetCompactOptions" className="auto-preset-compact-select-list" role="listbox">
+        {open && <div id="AutoPresetCompactOptions" ref={listRef} className="auto-preset-compact-select-list" role="listbox">
             {options.map((option, index) => <button
                 id={'AutoPresetCompactOption-' + index}
                 key={option.value}
