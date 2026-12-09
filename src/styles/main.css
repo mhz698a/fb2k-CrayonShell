@@ -7632,8 +7632,13 @@ button.play-btn {
     font: inherit;
     font-size: var(--cs-font-size-xs);
 }
-.properties-tag-field textarea:read-only {
-    opacity: .9;
+.properties-tag-field textarea:disabled {
+    opacity: .58;
+    cursor: not-allowed;
+}
+.properties-tags-status {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xxs);
 }
 .properties-tag-actions {
     display: flex;
