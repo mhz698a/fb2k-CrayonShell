@@ -1782,6 +1782,7 @@ function AppContent() {
                     fileMetadata={windowsFileMetadata}
                     fileMetadataLoading={windowsFileMetadataLoading}
                     fileMetadataError={windowsFileMetadataError}
+                    playlistIndex={activePlaylist?.index}
                 />
 
                 {contextPopup && (
