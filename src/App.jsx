@@ -484,7 +484,7 @@ function AppContent() {
         playItem,
         playTrackByIdentity,
         focusPlayingTrack
-    } = usePlaylist();
+    } = usePlaylist({ internalBasePath: externalToolsConfig.internalBasePath });
 
     // Keep one native playback controller alive and expose its snapshot/actions to the bar.
     const playbackController = usePlaybackController();
