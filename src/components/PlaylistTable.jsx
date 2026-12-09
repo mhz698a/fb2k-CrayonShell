@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { formatItemLine, formatItemSubtitle } from '../utils/playlistDisplay.js';
+import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
 
 export default function PlaylistTable({
     items,
@@ -9,6 +10,7 @@ export default function PlaylistTable({
     playbackState,
     playlistGuid,
     scrollRequest = { version: 0, target: 'playing' },
+    cutItem = null,
     onSelect,
     onPlay,
     onContextMenu
@@ -178,6 +180,11 @@ export default function PlaylistTable({
                     {items.map((item) => {
                         const isFocused = item.index === focusedItem;
                         const isPlaying = item.index === playingItemIndex;
+                        const isCutPending = Boolean(cutItem && (
+                            (cutItem.handle && item.handle && String(cutItem.handle) === String(item.handle))
+                            || normalizeMediaPath(cutItem.absolutePath || cutItem.path)
+                                === normalizeMediaPath(item.absolutePath || item.path)
+                        ));
                         const line = formatItemLine(item, playingItemIndex, playbackState);
                         const subtitle = formatItemSubtitle(item);
 
@@ -185,8 +192,9 @@ export default function PlaylistTable({
                             <tr
                                 key={playlistGuid + ':' + item.index}
                                 data-index={item.index}
-                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing' : '')}
+                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending' : '')}
                                 aria-selected={isFocused}
+                                aria-label={isCutPending ? line + ' · Pendiente de pegar' : line}
                                 onClick={() => handleClick(item.index)}
                                 onDoubleClick={() => handleDoubleClick(item.index)}
                                 onContextMenu={(event) => handleContextMenu(event, item.index)}
