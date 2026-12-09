@@ -125,12 +125,6 @@ export function FoobarMenuActions({
     propertiesVisible = false,
     onToggleProperties,
     onExecuteAction,
-    onOpenSpotlight
-export function FoobarMenuActions({
-    contentView = 'playlist',
-    propertiesVisible = false,
-    onToggleProperties,
-    onExecuteAction,
     onOpenSpotlight,
     onOpenRecycleBin
 }) {
