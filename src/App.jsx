@@ -30,7 +30,6 @@ import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
 import AutoPresetAssignmentDialog from './components/AutoPresetAssignmentDialog.jsx';
-import PlaylistContextMenu from './components/PlaylistContextMenu.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
 import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
@@ -168,8 +167,6 @@ function AppContent() {
     const [backgroundAutoPresetManagerOpen, setBackgroundAutoPresetManagerOpen] = useState(false);
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
-    const [playlistContextMenu, setPlaylistContextMenu] = useState(null);
-    const [contextNewgroundsId, setContextNewgroundsId] = useState('');
     const contextMenuRequestRef = useRef(0);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
@@ -476,7 +473,6 @@ function AppContent() {
 
     // Keep one native playback controller alive and expose its snapshot/actions to the bar.
     const playbackController = usePlaybackController();
-    const contextMenuItem=playlistContextMenu?items.find(x=>x.index===playlistContextMenu.index)||null:null;
     const shareYearFolder=async(folderPath)=>{
         const exe=String(externalToolsConfig.pythonExecutable||'pythonw.exe').trim(),script=String(externalToolsConfig.smbYearScript||'').trim();
         if(!script){setActivityActionError('Compartir con SMB: configura el script SMB en Herramientas externas.');setExternalToolsSettingsOpen(true);return;}
@@ -484,9 +480,9 @@ function AppContent() {
         catch(e){setActivityActionError('Compartir con SMB: '+(e?.message||String(e)));}
     };
     const openTrackContainingFolder=async(item)=>{
-        const path=String(item?.absolutePath||item?.path||'').replace(/\|subsong:\d+$/i,''),sep=Math.max(path.lastIndexOf('\\'),path.lastIndexOf('/'));
-        if(sep<0){setActivityActionError('Open Containing Folder: la pista no tiene una ruta local válida.');return;}
-        try{const r=await getFooSdk().shell.showInExplorer(path.slice(0,sep));if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la carpeta.');setActivityActionError('');}
+        const path=String(item?.absolutePath||item?.path||'').replace(/\|subsong:\d+$/i,'');
+        if(!path||!(/^[a-z]:[\\/]/i.test(path)||/^\\\\/.test(path))){setActivityActionError('Open Containing Folder: la pista no tiene una ruta local válida.');return;}
+        try{const r=await getFooSdk().shell.showInExplorer(path);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la carpeta.');setActivityActionError('');}
         catch(e){setActivityActionError('Open Containing Folder: '+(e?.message||String(e)));}
     };
     const copyPlaylistItemValue=async(item,kind)=>{
@@ -495,11 +491,20 @@ function AppContent() {
         try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
         catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
     };
+    const copyArtworkDataUrl=async(dataUrl,label='Artwork')=>{
+        const source=String(dataUrl||'').trim();
+        if(!source.startsWith('data:image/'))throw Error('El artwork mostrado no contiene una imagen válida.');
+        const escaped=source.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+        const result=await getFooSdk().clipboard.writeHTML('<img src="'+escaped+'" alt="CrayonShell artwork" />',label);
+        if(!result||result.success===false)throw Error(result?.error||'No se pudo copiar el artwork.');
+        setActivityActionError('');
+    };
     const copyPlaylistArtwork=async(item,type)=>{
         const path=String(item?.absolutePath||item?.path||'');if(!path)return;
-        try{const sdk=getFooSdk(),art=await sdk.artwork.getForTrack(path,type);if(!art||art.success===false||!art.available||!art.dataUrl)throw Error(art?.error||'La pista no tiene ese tipo de artwork disponible.');
-            const data=String(art.dataUrl).replace(/&/g,'&amp;').replace(/"/g,'&quot;'),r=await sdk.clipboard.writeHTML('<img src="'+data+'" alt="CrayonShell artwork" />','Artwork '+type);
-            if(!r||r.success===false)throw Error(r?.error||'No se pudo copiar el artwork.');setActivityActionError('');
+        try{
+            const art=await getFooSdk().artwork.getForTrack(path,type);
+            if(!art||art.success===false||!art.available||!art.dataUrl)throw Error(art?.error||'La pista no tiene ese tipo de artwork disponible.');
+            await copyArtworkDataUrl(art.dataUrl,'Artwork '+type);
         }catch(e){setActivityActionError('Copy Artwork: '+(e?.message||String(e)));}
     };
     const resolveNewgroundsId = async (item) => {
@@ -522,8 +527,8 @@ function AppContent() {
         }
     };
 
-    const copyNewgroundsId = async (item) => {
-        const id = contextNewgroundsId || getNewgroundsId(item);
+    const copyNewgroundsId = async (item, resolvedId = '') => {
+        const id = resolvedId || getNewgroundsId(item);
         if (!id) return;
         try {
             const result = await getFooSdk().clipboard.write(id);
@@ -533,8 +538,8 @@ function AppContent() {
             setActivityActionError('Newgrounds: ' + (error?.message || String(error)));
         }
     };
-    const openNewgroundsPage = async (item) => {
-        const id = contextNewgroundsId || getNewgroundsId(item);
+    const openNewgroundsPage = async (item, resolvedId = '') => {
+        const id = resolvedId || getNewgroundsId(item);
         if (!id) return;
         try {
             const result = await getFooSdk().shell.openExternal('https://www.newgrounds.com/audio/listen/' + id);
@@ -563,6 +568,111 @@ function AppContent() {
     const openRecycleBin=async()=>{const p=String(externalToolsConfig.recycleBinPath||'').trim();if(!p){setActivityActionError('Configura la ruta de Open Recycle Bin en Herramientas externas.');setExternalToolsSettingsOpen(true);return;}
         try{const r=await getFooSdk().shell.showInExplorer(p);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la Papelera configurada.');setActivityActionError('');}catch(e){setActivityActionError('Open Recycle Bin: '+(e?.message||String(e)));}};
     const updatePropertiesContextAction=(v)=>{const n=v==='panel'?'panel':'native';setPropertiesContextAction(n);try{window.localStorage.setItem(PROPERTIES_CONTEXT_STORAGE_KEY,n);}catch{/* session-only */}};
+
+    const openPlaylistContextMenu=async(index,point)=>{
+        const requestId=++contextMenuRequestRef.current;
+        const item=items.find(entry=>entry.index===index);
+        if(!item)return;
+        try{
+            await selectItem(index);
+            const newgroundsId=await resolveNewgroundsId(item);
+            if(contextMenuRequestRef.current!==requestId)return;
+            const menuItems=[
+                {id:'play',label:'Play'},
+                {id:'open-containing-folder',label:'Open Containing Folder'},
+                {type:'separator'},
+                {id:'copy',label:'Copy',submenu:[
+                    {id:'copy-filename',label:'Filename'},
+                    {id:'copy-title-artist',label:'Title + Artist'},
+                    {id:'copy-path',label:'Path'}
+                ]},
+                {id:'copy-artwork',label:'Copy Artwork',submenu:[
+                    {id:'copy-artwork-front',label:'Front Cover (Main)'},
+                    {id:'copy-artwork-back',label:'Back Cover'},
+                    {id:'copy-artwork-disc',label:'Disc'},
+                    {id:'copy-artwork-icon',label:'Icon'},
+                    {id:'copy-artwork-artist',label:'Artist'}
+                ]},
+                {type:'separator'},
+                {id:'cut',label:'Cut',enabled:false},
+                {id:'paste',label:'Paste',enabled:false},
+                {type:'separator'},
+                {id:'set-theme',label:'Set Theme'},
+                {id:'set-background',label:'Set Background'},
+                {id:'rename-file',label:'Rename File',enabled:false}
+            ];
+            if(newgroundsId)menuItems.push({id:'newgrounds',label:'Newgrounds',submenu:[
+                {id:'newgrounds-copy-id',label:'Copy ID'},
+                {id:'newgrounds-open',label:'Open Original Webpage'}
+            ]});
+            menuItems.push(
+                {id:'google-search',label:'Google Search',submenu:[
+                    {id:'google-filename',label:'By Filename'},
+                    {id:'google-filename-lyrics',label:'By Filename + Lyrics'},
+                    {id:'google-filename-release',label:'By Filename + Release Date'},
+                    {id:'google-title-artist',label:'By Title + Artist'},
+                    {id:'google-title-artist-lyrics',label:'By Title + Artist + Lyrics'},
+                    {id:'google-title-artist-release',label:'By Title + Artist + Release Date'}
+                ]},
+                {type:'separator'},
+                {id:'properties',label:'Properties'}
+            );
+            const selectedId=await getFooSdk().menu.popup(
+                menuItems,
+                {x:Math.round(Number(point?.x)||0),y:Math.round(Number(point?.y)||0)},
+                {windowModel:'contentSized',backdrop:'acrylic'}
+            );
+            if(!selectedId||contextMenuRequestRef.current!==requestId)return;
+            switch(selectedId){
+                case 'play': void playItem(item.index); break;
+                case 'open-containing-folder': await openTrackContainingFolder(item); break;
+                case 'copy-filename': await copyPlaylistItemValue(item,'filename'); break;
+                case 'copy-title-artist': await copyPlaylistItemValue(item,'title-artist'); break;
+                case 'copy-path': await copyPlaylistItemValue(item,'path'); break;
+                case 'copy-artwork-front': await copyPlaylistArtwork(item,'front'); break;
+                case 'copy-artwork-back': await copyPlaylistArtwork(item,'back'); break;
+                case 'copy-artwork-disc': await copyPlaylistArtwork(item,'disc'); break;
+                case 'copy-artwork-icon': await copyPlaylistArtwork(item,'icon'); break;
+                case 'copy-artwork-artist': await copyPlaylistArtwork(item,'artist'); break;
+                case 'set-theme': setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path}); break;
+                case 'set-background': setAutoPresetAssignment({type:'background',scope:'track',path:item.absolutePath||item.path}); break;
+                case 'newgrounds-copy-id': await copyNewgroundsId(item,newgroundsId); break;
+                case 'newgrounds-open': await openNewgroundsPage(item,newgroundsId); break;
+                case 'google-filename': await searchPlaylistItem(item,'filename'); break;
+                case 'google-filename-lyrics': await searchPlaylistItem(item,'filename-lyrics'); break;
+                case 'google-filename-release': await searchPlaylistItem(item,'filename-release'); break;
+                case 'google-title-artist': await searchPlaylistItem(item,'title-artist'); break;
+                case 'google-title-artist-lyrics': await searchPlaylistItem(item,'title-artist-lyrics'); break;
+                case 'google-title-artist-release': await searchPlaylistItem(item,'title-artist-release'); break;
+                case 'properties':
+                    if(propertiesContextAction==='panel'){
+                        setPropertiesCollapsed(false);
+                        await selectItem(item.index);
+                    }else{
+                        await openNativeProperties(item);
+                    }
+                    break;
+                default: break;
+            }
+        }catch(error){
+            if(contextMenuRequestRef.current===requestId)setActivityActionError('Menú contextual: '+(error?.message||String(error)));
+        }
+    };
+
+    const handleViewerArtworkContextMenu=async(point,artwork)=>{
+        const dataUrl=String(artwork?.dataUrl||'');
+        if(!artwork?.available||!dataUrl)return;
+        try{
+            const selectedId=await getFooSdk().menu.popup(
+                [{id:'copy-viewer-artwork',label:'Copy Artwork'}],
+                {x:Math.round(Number(point?.x)||0),y:Math.round(Number(point?.y)||0)},
+                {windowModel:'contentSized',backdrop:'acrylic'}
+            );
+            if(selectedId==='copy-viewer-artwork')await copyArtworkDataUrl(dataUrl,'Viewer Artwork');
+        }catch(error){
+            setActivityActionError('Copy Artwork: '+(error?.message||String(error)));
+        }
+    };
 
 
     const activateManagedPlaylist = useCallback(async (playlistGuid) => {
@@ -1148,20 +1258,7 @@ function AppContent() {
                                     onSelect={selectItem}
                                     onPlay={playItem}
                                     onContextMenu={(index, point) => {
-                                        void selectItem(index);
-                                        const requestId = ++contextMenuRequestRef.current;
-                                        const targetItem = items.find((entry) => entry.index === index);
-                                        setContextNewgroundsId('');
-                                        setPlaylistContextMenu({
-                                            index,
-                                            position: {
-                                                left: Math.max(8, Math.min(point.x, window.innerWidth - 292)),
-                                                top: Math.max(8, Math.min(point.y, window.innerHeight - 540))
-                                            }
-                                        });
-                                        void resolveNewgroundsId(targetItem).then((id) => {
-                                            if (contextMenuRequestRef.current === requestId) setContextNewgroundsId(id);
-                                        });
+                                        void openPlaylistContextMenu(index, point);
                                     }}
                                 />
                             </div>
@@ -1169,6 +1266,7 @@ function AppContent() {
                                 viewMode={contentView}
                                 diagnosticsOpen={diagnosticsOpen}
                                 onCloseDiagnostics={() => setDiagnosticsOpen(false)}
+                                onArtworkContextMenu={handleViewerArtworkContextMenu}
                             />
                         </div>
 
@@ -1197,10 +1295,6 @@ function AppContent() {
                     onDoubleClick={handlePropertiesResizerDoubleClick}
                 />
 
-                <PlaylistContextMenu item={contextMenuItem} position={playlistContextMenu?.position} newgroundsId={contextNewgroundsId} onClose={()=>{contextMenuRequestRef.current += 1; setPlaylistContextMenu(null); setContextNewgroundsId('');}} onPlay={item=>playItem(item.index)} onOpenFolder={openTrackContainingFolder} onCopy={copyPlaylistItemValue} onCopyArtwork={copyPlaylistArtwork}
-                    onSetTheme={item=>setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path})} onSetBackground={item=>setAutoPresetAssignment({type:'background',scope:'track',path:item.absolutePath||item.path})}
-                    onNewgroundsCopyId={copyNewgroundsId} onNewgroundsOpen={openNewgroundsPage} onGoogleSearch={searchPlaylistItem}
-                    onProperties={item=>{if(propertiesContextAction==='panel'){setPropertiesCollapsed(false);void selectItem(item.index);}else void openNativeProperties(item);}} />
                 <PropertiesPanel
                     selectedItem={selectedItem}
                     properties={trackProperties}
