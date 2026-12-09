@@ -38,7 +38,7 @@ export default function AutoPresetAssignmentDialog({ open = false, type = 'theme
         if(loading||saving||!path||!selectedValue)return;setSaving(true);setError('');
         try{
             if(type==='theme'){
-                const c=readThemeAutoPresetSettings(),key=scope==='folder'?'folderRules':'trackRules',rules=[...c[key];
+                const c=readThemeAutoPresetSettings(),key=scope==='folder'?'folderRules':'trackRules',rules=[...c[key]];
                 const index=rules.findIndex(x=>normalizeThemeAutoPresetPath(x.path)===normalizeThemeAutoPresetPath(path));
                 const rule=index>=0?{...rules[index],path,themeId:selectedValue}:createThemeAutoPresetRule(path,selectedValue);
                 if(index>=0)rules[index]=rule;else rules.push(rule);writeThemeAutoPresetSettings({...c,[key]:rules});
