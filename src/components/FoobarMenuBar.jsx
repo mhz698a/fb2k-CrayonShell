@@ -21,13 +21,15 @@ function getRootMenuPosition(button) {
     };
 }
 
-function getSubmenuPosition(button, childCount = 1) {
+function getSubmenuPosition(button, childCount = null) {
     const rect = button.getBoundingClientRect();
     const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
     const menuWidth = Math.min(SUBMENU_WIDTH, viewportWidth - 16);
     const menuMaxHeight = Math.min(viewportHeight * 0.72, viewportHeight - 16);
-    const estimatedHeight = Math.min(menuMaxHeight, Math.max(36, childCount * 31 + 12));
+    const estimatedHeight = Number.isFinite(childCount)
+        ? Math.min(menuMaxHeight, Math.max(36, childCount * 31 + 12))
+        : menuMaxHeight;
     const opensRight = rect.right + menuWidth <= viewportWidth - 8;
 
     return {
