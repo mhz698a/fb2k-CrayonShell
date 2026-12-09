@@ -1,8 +1,3 @@
-import {
-    readWindowsFileMetadata,
-    writeWindowsFileTimestamps
-} from './windowsFileMetadata.js';
-
 export const TRACK_TAG_FIELDS = Object.freeze([
     ['Title', 'TITLE'],
     ['Artist', 'ARTIST'],
@@ -214,8 +209,8 @@ export async function writeTrackMetadataWithPreservedDates({
     playlistIndex,
     itemIndex,
     subsong,
-    readTimestamps = readWindowsFileMetadata,
-    restoreTimestamps = writeWindowsFileTimestamps,
+    readTimestamps,
+    restoreTimestamps,
     timeoutMs = 30_000
 }) {
     if (!path || typeof path !== 'string') {
@@ -228,6 +223,11 @@ export async function writeTrackMetadataWithPreservedDates({
         || !Number.isInteger(itemIndex) || itemIndex < 0) {
         const error = new TypeError('Se necesita una fila válida de playlist para preservar las fechas de Windows.');
         error.code = 'TIMESTAMP_COORDINATES_UNAVAILABLE';
+        throw error;
+    }
+    if (typeof readTimestamps !== 'function' || typeof restoreTimestamps !== 'function') {
+        const error = new TypeError('Se deben proporcionar las funciones de lectura y restauración de fechas de Windows.');
+        error.code = 'TIMESTAMP_SERVICES_UNAVAILABLE';
         throw error;
     }
 
