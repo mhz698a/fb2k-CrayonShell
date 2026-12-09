@@ -9,6 +9,7 @@ import {
     buildTrackTagWritePayload,
     normalizeTrackTagMetadata,
     normalizeTrackTagValues,
+    parseTrackTagEditorValue,
     writeTrackMetadataWithPreservedDates
 } from '../services/trackMetadataEditor.js';
 import {
@@ -90,9 +91,15 @@ export default function PropertiesPanel({
         if (!selectedItem || !path) {
             setArtwork(null);
             setArtworkLoading(false);
+            setArtworkSaving(false);
+            setArtworkError('');
+            setArtworkStatus('');
+            setTagUtilityMenu(null);
             return () => { active = false; };
         }
         setArtwork(null);
+        setArtworkError('');
+        setArtworkStatus('');
         setArtworkLoading(true);
         Promise.resolve()
             .then(() => getFooSdk().artwork.getForTrack(path, artworkType))
@@ -103,7 +110,8 @@ export default function PropertiesPanel({
                 }
                 setArtwork({
                     available: Boolean(result.available && result.dataUrl),
-                    dataUrl: result.dataUrl || ''
+                    dataUrl: result.dataUrl || '',
+                    mimeType: result.mimeType || ''
                 });
             })
             .catch((failure) => {
@@ -158,6 +166,10 @@ export default function PropertiesPanel({
 
         return () => { active = false; };
     }, [selectedItem?.handle, metadataPath, tagSelectionKey]);
+
+    useEffect(() => {
+        setTagUtilityMenu(null);
+    }, [tagSelectionKey]);
 
     useEffect(() => {
         if (!tagUtilityMenu) return undefined;
