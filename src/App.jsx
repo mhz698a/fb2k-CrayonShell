@@ -342,8 +342,6 @@ function AppContent() {
     }, []);
 
     useEffect(() => settingsService.subscribe(() => {
-    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
-
         try {
             setBackgroundPresentation(normalizeBackgroundPresentation(
                 settingsService.getSettings('background.presentation')
@@ -352,6 +350,8 @@ function AppContent() {
             console.error('[Settings] No se pudieron actualizar las preferencias de fondo.', error);
         }
     }), []);
+
+    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => startDspAutoActivationController(), []);
     useEffect(() => {
