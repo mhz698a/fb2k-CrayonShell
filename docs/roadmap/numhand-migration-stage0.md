@@ -230,15 +230,17 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 ### Etapa 2 — Administración individual de archivos
 
-**Estado de implementación:** código incorporado a la PR #27. El commit `b5d8b1971162c26131540df2e399ffe12c907279` pasó CI: 485 pruebas unitarias aprobadas y compilación de producción correcta. Validación interactiva en foobar2000/WebView2 pendiente.
+**Estado de implementación:** código incorporado a la PR #27. El commit `80f22d2c454bb368b13340b4f442cd7c393f77a7` pasó CI: 490 pruebas unitarias aprobadas (0 fallidas) y compilación de producción correcta. Validación interactiva en foobar2000/WebView2 pendiente.
 
-1. [x] Activar Rename File con validación y preservación de reproducción. El plan conserva explícitamente el nombre nuevo escrito en el diálogo; el manejador valida ese valor y no vuelve a validar accidentalmente el nombre anterior.
+1. [x] Activar Rename File con validación y preservación de reproducción. El plan conserva el nombre editado. Al reanudar, el flujo espera a que `playTrack` cargue la ruta y el subsong nuevos y a que el SDK indique `canSeek: true` antes de restaurar la posición.
 2. [x] Activar Cut/Paste con marca visual persistente al navegar entre facetas.
 3. [x] Implementar movimiento dentro de Media Library con verificación de GUID de volumen.
-4. [x] Actualizar playlist, Media Library, selección y foco; conservar/reanudar reproducción cuando la pista activa se modifica. La operación consulta el estado y la pista actuales del SDK, espera la liberación del archivo y puede reanudar desde la ruta nueva cuando ya no está disponible la fila temporal original de Library Viewer Selection.
+4. [x] Actualizar playlist, Media Library, selección y foco; conservar/reanudar reproducción cuando la pista activa se modifica. La operación consulta el estado y la pista actuales del SDK, espera la liberación del archivo y puede reanudar desde la ruta nueva cuando ya no está disponible la fila temporal original de Library Viewer Selection. La prueba del usuario confirmó que Cut/Paste durante reproducción recupera la posición correctamente.
 5. [x] Retirar Google Searcher Song y Abrir Origen en Newgrounds de ActivityBar; quedan integrados al menú contextual de playlist.
 6. [x] Retirar del menú NumHand extras las acciones sustituidas Open Recycle Bin, Connect Current Year to SMB y Explore Folder of current song.
 7. [x] Incorporar etiquetas en Properties en modo lectura; Aplicar/Restaurar siguen deshabilitados hasta Etapa 3.
+
+**Title Formatting:** las expresiones de año de la playlist y del titlebar se basan en la longitud/ruta de `%path%`, no en `%length%`. La duración puede no estar disponible temporalmente después de reinsertar una pista renombrada; ya no se utiliza como condición para mostrar el año o el nombre del archivo.
 
 **Dependencia:** Cut/Paste requiere instalar foo_crayonshell_bridge 0.1.3 o posterior con la API de volumen de la PR #2. La operación bloquea el movimiento cuando no se puede confirmar que ambos GUIDs coinciden.
 
