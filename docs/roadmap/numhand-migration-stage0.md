@@ -240,7 +240,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 6. [x] Retirar del menú NumHand extras las acciones sustituidas Open Recycle Bin, Connect Current Year to SMB y Explore Folder of current song.
 7. [x] Incorporar etiquetas en Properties en modo lectura; Aplicar/Restaurar siguen deshabilitados hasta Etapa 3.
 
-**Title Formatting:** las expresiones de año de la playlist y del titlebar se basan en la longitud/ruta de `%path%`, no en `%length%`. La duración puede no estar disponible temporalmente después de reinsertar una pista renombrada; ya no se utiliza como condición para mostrar el año o el nombre del archivo.
+**Title Formatting de playlist:** el año se obtiene del primer directorio de cuatro dígitos dentro de la ruta relativa a `externalTools.internalBasePath` (raíz configurada de Yearbook). La extracción usa la ruta de la pista (`absolutePath` o `path`), admite letras de unidad y subcarpetas variables, y no depende de `%length%` ni de posiciones fijas de caracteres. Si la ruta no pertenece a la raíz configurada o no contiene un directorio de año, no se inventa `00.`: simplemente no se antepone un año. El nombre de archivo y los marcadores de video siguen evaluándose mediante Title Formatting nativo. La expresión independiente del titlebar no forma parte de esta corrección.
 
 **Dependencia:** Cut/Paste requiere instalar foo_crayonshell_bridge 0.1.3 o posterior con la API de volumen de la PR #2. La operación bloquea el movimiento cuando no se puede confirmar que ambos GUIDs coinciden.
 
