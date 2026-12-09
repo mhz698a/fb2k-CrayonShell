@@ -714,6 +714,7 @@ function AppContent() {
             subsong:Number.isInteger(item.subsong)?item.subsong:0,
             playlistGuid:activePlaylistGuid,
             playlistIndex,
+            playlistName:playlists.find(entry=>entry.guid===activePlaylistGuid)?.name||'',
             itemIndex:item.index,
             volumeIdentity:''
         };
@@ -780,7 +781,26 @@ function AppContent() {
         let wasPlaying=false;
         let previousPlaybackState=playbackController.playbackState;
         let previousPosition=0;
+        let sourcePlaylistRowIndex=-1;
+        const sourcePlaylistIndex=getPlaylistIndex(source.playlistGuid);
+        const sourceIsLibraryViewer=source.playlistName===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME;
+        if(sourcePlaylistIndex<0){
+            setActivityActionError('Paste cancelado: la playlist de origen ya no está disponible.');
+            return;
+        }
         try{
+            const sourcePage=await sdk.playlist.getTracks(sourcePlaylistIndex,source.itemIndex,1);
+            if(!sourcePage||sourcePage.success===false){
+                throw new Error(sourcePage?.error||'No se pudo verificar la fila de origen en su playlist.');
+            }
+            const sourceRow=(Array.isArray(sourcePage.tracks)?sourcePage.tracks:[])
+                .find(row=>Number(row.index)===source.itemIndex);
+            if(sourceRow&&normalizeMediaPath(sourceRow.absolutePath||sourceRow.path)===normalizeMediaPath(source.path)){
+                sourcePlaylistRowIndex=Number(sourceRow.index);
+            }else if(!sourceIsLibraryViewer){
+                throw new Error('La playlist de origen cambió desde Cut. Vuelve a marcar la pista para evitar modificar una fila distinta.');
+            }
+
             const sourceInfo=await sdk.file.getInfo(source.path);
             if(!sourceInfo||sourceInfo.success===false||!sourceInfo.exists||!sourceInfo.isFile){
                 throw new Error(sourceInfo?.error||'El archivo marcado para Cut ya no existe.');
@@ -795,6 +815,9 @@ function AppContent() {
 
             wasPlaying=previousPlaybackState!=='stopped'
                 && normalizeMediaPath(playbackController.currentTrackPath)===normalizeMediaPath(source.path);
+            if(wasPlaying&&sourcePlaylistRowIndex<0){
+                throw new Error('La pista sigue reproduciéndose, pero la fila original ya no está disponible para restaurar su reproducción de forma segura.');
+            }
             if(wasPlaying){
                 const position=await sdk.player.getPosition();
                 if(position?.success===false)throw new Error(position.error||'No se pudo leer la posición de reproducción.');
@@ -809,17 +832,19 @@ function AppContent() {
             if(!moveResult||moveResult.success===false)throw new Error(moveResult?.error||'Windows no pudo mover el archivo.');
             moved=true;
 
-            const removeResult=await sdk.playlist.removeTracks(source.playlistGuid,[source.itemIndex]);
-            if(!removeResult||removeResult.success===false)throw new Error(removeResult?.error||'No se pudo retirar la referencia antigua de la playlist.');
-            sourcePlaylistRowRemoved=true;
+            if(sourcePlaylistRowIndex>=0){
+                const removeResult=await sdk.playlist.removeTracks(sourcePlaylistIndex,[sourcePlaylistRowIndex]);
+                if(!removeResult||removeResult.success===false)throw new Error(removeResult?.error||'No se pudo retirar la referencia antigua de la playlist.');
+                sourcePlaylistRowRemoved=true;
 
-            const insertResult=await sdk.playlist.insertTracks(
-                source.playlistGuid,
-                source.itemIndex,
-                [{path:destinationPath,subsong:source.subsong||0}]
-            );
-            if(!insertResult||insertResult.success===false)throw new Error(insertResult?.error||'No se pudo actualizar la playlist con la nueva ruta.');
-            sourcePlaylistRowInserted=true;
+                const insertResult=await sdk.playlist.insertTracks(
+                    sourcePlaylistIndex,
+                    sourcePlaylistRowIndex,
+                    [{path:destinationPath,subsong:source.subsong||0}]
+                );
+                if(!insertResult||insertResult.success===false)throw new Error(insertResult?.error||'No se pudo actualizar la playlist con la nueva ruta.');
+                sourcePlaylistRowInserted=true;
+            }
             transactionCommitted=true;
 
             try{
@@ -833,19 +858,19 @@ function AppContent() {
             if(source.playlistGuid===activePlaylistGuid){
                 const movedRow=refreshedItems.find(row=>normalizeMediaPath(row.absolutePath||row.path)===normalizeMediaPath(destinationPath));
                 if(movedRow){
-                    await sdk.playlist.setSelection(source.playlistGuid,[movedRow.index],true);
-                    await sdk.playlist.setFocused(source.playlistGuid,movedRow.index);
+                    await sdk.playlist.setSelection(targetPlaylistIndex,[movedRow.index],true);
+                    await sdk.playlist.setFocused(targetPlaylistIndex,movedRow.index);
                 }
             }else{
                 const targetRow=refreshedItems.find(row=>isSameTrackIdentity(row,targetItem));
                 if(targetRow){
-                    await sdk.playlist.setSelection(activePlaylistGuid,[targetRow.index],true);
-                    await sdk.playlist.setFocused(activePlaylistGuid,targetRow.index);
+                    await sdk.playlist.setSelection(targetPlaylistIndex,[targetRow.index],true);
+                    await sdk.playlist.setFocused(targetPlaylistIndex,targetRow.index);
                 }
             }
 
             if(wasPlaying){
-                const resume=await sdk.playlist.playTrack(source.playlistGuid,source.itemIndex);
+                const resume=await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex);
                 if(!resume||resume.success===false)throw new Error(resume?.error||'El archivo se movió, pero no se pudo reanudar la reproducción.');
                 if(previousPosition>0){
                     const seek=await sdk.player.seek(previousPosition);
@@ -863,15 +888,15 @@ function AppContent() {
             if(moved&&!transactionCommitted){
                 try{
                     if(sourcePlaylistRowInserted){
-                        const removeNew=await sdk.playlist.removeTracks(source.playlistGuid,[source.itemIndex]);
+                        const removeNew=await sdk.playlist.removeTracks(sourcePlaylistIndex,[sourcePlaylistRowIndex]);
                         if(!removeNew||removeNew.success===false)throw new Error(removeNew?.error||'No se pudo retirar la ruta nueva para revertir el movimiento.');
                     }
                     const rollback=await sdk.file.move(destinationPath,source.path);
                     if(!rollback||rollback.success===false)throw new Error(rollback?.error||'No se pudo revertir el movimiento del archivo.');
                     if(sourcePlaylistRowRemoved){
                         const restore=await sdk.playlist.insertTracks(
-                            source.playlistGuid,
-                            source.itemIndex,
+                            sourcePlaylistIndex,
+                            sourcePlaylistRowIndex,
                             [{path:source.path,subsong:source.subsong||0}]
                         );
                         if(!restore||restore.success===false)throw new Error(restore?.error||'No se pudo restaurar la fila original.');
@@ -888,7 +913,7 @@ function AppContent() {
             }
             if(wasPlaying){
                 try{
-                    const restore=await sdk.playlist.playTrack(source.playlistGuid,source.itemIndex);
+                    const restore=await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex);
                     if(restore?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
                     if(previousPlaybackState==='paused')await sdk.player.pause();
                 }catch(restoreError){
@@ -965,6 +990,7 @@ function AppContent() {
         const item=renameFileItem;
         const sourcePath=stripSubsongSuffix(item.absolutePath||item.path||'');
         const activeGuid=activePlaylistGuid;
+        const activePlaylistIndex=getPlaylistIndex(activeGuid);
         const sdk=getFooSdk();
         let renamed=false;
         let rowRemoved=false;
@@ -1005,12 +1031,12 @@ function AppContent() {
             renamed=true;
 
             // Rebuild this playlist row from the new path instead of retaining the old metadb handle.
-            if(!activeGuid)throw new Error('No hay una playlist activa para actualizar la pista renombrada.');
-            const removeResponse=await sdk.playlist.removeTracks(activeGuid,[item.index]);
+            if(!activeGuid||activePlaylistIndex<0)throw new Error('No hay una playlist activa para actualizar la pista renombrada.');
+            const removeResponse=await sdk.playlist.removeTracks(activePlaylistIndex,[item.index]);
             if(!removeResponse||removeResponse.success===false)throw new Error(removeResponse?.error||'El archivo se renombró, pero no se pudo retirar la referencia anterior de la playlist.');
             rowRemoved=true;
             const insertResponse=await sdk.playlist.insertTracks(
-                activeGuid,
+                activePlaylistIndex,
                 item.index,
                 [{path:validated.targetPath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]
             );
@@ -1024,14 +1050,14 @@ function AppContent() {
             if(!renamedTrack)throw new Error('El archivo se renombró y se insertó, pero CrayonShell no pudo localizar la nueva fila.');
             const nextIndex=renamedTrack.index;
             const nextSelection=selectedIndices.includes(item.index)?selectedIndices:[nextIndex];
-            const selectionResponse=await sdk.playlist.setSelection(activeGuid,nextSelection,true);
+            const selectionResponse=await sdk.playlist.setSelection(activePlaylistIndex,nextSelection,true);
             if(selectionResponse?.success===false)throw new Error(selectionResponse.error||'No se pudo restaurar la selección.');
-            const focusResponse=await sdk.playlist.setFocused(activeGuid,nextIndex);
+            const focusResponse=await sdk.playlist.setFocused(activePlaylistIndex,nextIndex);
             if(focusResponse?.success===false)throw new Error(focusResponse.error||'No se pudo restaurar el foco.');
             transactionCommitted=true;
 
             if(pausedForRename){
-                const playResponse=await sdk.playlist.playTrack(activeGuid,nextIndex);
+                const playResponse=await sdk.playlist.playTrack(activePlaylistIndex,nextIndex);
                 if(!playResponse||playResponse.success===false)throw new Error(playResponse?.error||'El archivo se renombró, pero no se pudo reanudar la reproducción.');
                 if(previousPosition>0){
                     const seekResponse=await sdk.player.seek(previousPosition);
@@ -1054,7 +1080,7 @@ function AppContent() {
             if(renamed){
                 try{
                     if(rowInserted&&activeGuid){
-                        const removeNew=await sdk.playlist.removeTracks(activeGuid,[item.index]);
+                        const removeNew=await sdk.playlist.removeTracks(activePlaylistIndex,[item.index]);
                         if(!removeNew||removeNew.success===false)throw new Error(removeNew?.error||'No se pudo retirar la referencia de la nueva ruta.');
                         rowInserted=false;
                     }
@@ -1063,7 +1089,7 @@ function AppContent() {
                     if(!rollback||rollback.success===false)throw new Error(rollback?.error||'No se pudo revertir el nombre del archivo.');
                     renameRollbackSucceeded=true;
                     if(rowRemoved&&activeGuid){
-                        const restore=await sdk.playlist.insertTracks(activeGuid,item.index,[{path:sourcePath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]);
+                        const restore=await sdk.playlist.insertTracks(activePlaylistIndex,item.index,[{path:sourcePath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]);
                         if(!restore||restore.success===false)throw new Error(restore?.error||'No se pudo restaurar la fila anterior.');
                     }
                     await refreshPlaylist();
