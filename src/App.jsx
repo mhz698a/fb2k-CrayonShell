@@ -28,9 +28,13 @@ import PlaybackBar from './components/PlaybackBar.jsx';
 import FoobarMenuBar, { FoobarMenuActions } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
+import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
+import AutoPresetAssignmentDialog from './components/AutoPresetAssignmentDialog.jsx';
+import PlaylistContextMenu from './components/PlaylistContextMenu.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
 import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
+import { getFooSdk } from './services/fooSdk.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
 import { useWindowsFileMetadata } from './hooks/useWindowsFileMetadata.js';
@@ -82,6 +86,10 @@ if (!diagnosticsRegistry.has('structure.source')) {
         createStructureDiagnosticsProvider(createStructureService())
     );
 }
+
+const PROPERTIES_CONTEXT_STORAGE_KEY='crayonshell.playlist.properties-context-action.v1';
+function readPropertiesContextAction(){try{return window.localStorage.getItem(PROPERTIES_CONTEXT_STORAGE_KEY)==='panel'?'panel':'native';}catch{return'native';}}
+function getNewgroundsId(item){if(!item)return'';const text=[item.path,item.absolutePath,item.title,item.details].filter(Boolean).join(' ');const m=text.match(/newgrounds(?:\.com)?\/audio\/listen\/(\d+)/i)||text.match(/\bID\s*[:#]\s*(\d{4,})/i);return m?.[1]||'';}
 
 function clampSidebarWidth(width, containerWidth) {
     const availableMaximum = Math.max(
@@ -149,7 +157,11 @@ function AppContent() {
     const [dspAutoPresetManagerOpen, setDspAutoPresetManagerOpen] = useState(false);
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const [backgroundAutoPresetManagerOpen, setBackgroundAutoPresetManagerOpen] = useState(false);
-    const [backgroundLibraryOpenRequest, setBackgroundLibraryOpenRequest] = useState(0);
+    const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
+    const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
+    const [playlistContextMenu, setPlaylistContextMenu] = useState(null);
+    const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
+    const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
     const [windowsColorAutoPresetManagerOpen, setWindowsColorAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
@@ -261,11 +273,7 @@ function AppContent() {
         openSettingsCenter('appearance');
     }, [openSettingsCenter]);
 
-    const openBackgroundLibraryFromMenu = useCallback(() => {
-        setSettingsCenterSection('appearance');
-        setSettingsCenterOpen(true);
-        setBackgroundLibraryOpenRequest((request) => request + 1);
-    }, []);
+    const openBackgroundLibraryFromMenu = useCallback(() => { setBackgroundLibraryOpen(true); }, []);
 
     const updateBackgroundPresentation = useCallback((value) => {
         const updated = settingsService.applySettings('background.presentation', value);
@@ -334,6 +342,8 @@ function AppContent() {
     }, []);
 
     useEffect(() => settingsService.subscribe(() => {
+    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
+
         try {
             setBackgroundPresentation(normalizeBackgroundPresentation(
                 settingsService.getSettings('background.presentation')
@@ -450,12 +460,60 @@ function AppContent() {
         selectItem,
         playItem,
         playTrackByIdentity,
-        focusPlayingTrack,
-        openNativeContextMenu
+        focusPlayingTrack
     } = usePlaylist();
 
     // Keep one native playback controller alive and expose its snapshot/actions to the bar.
     const playbackController = usePlaybackController();
+    const contextMenuItem=playlistContextMenu?items.find(x=>x.index===playlistContextMenu.index)||null:null;
+    const shareYearFolder=async(folderPath)=>{
+        const exe=String(externalToolsConfig.pythonExecutable||'pythonw.exe').trim(),script=String(externalToolsConfig.smbYearScript||'').trim();
+        if(!script){setActivityActionError('Compartir con SMB: configura el script SMB en Herramientas externas.');setExternalToolsSettingsOpen(true);return;}
+        try{const r=await getFooSdk().shell.spawn(exe,{args:[script,folderPath],hidden:false});if(!r||r.success===false)throw Error(r?.error||'No se pudo iniciar la herramienta SMB.');setActivityActionError('');}
+        catch(e){setActivityActionError('Compartir con SMB: '+(e?.message||String(e)));}
+    };
+    const openTrackContainingFolder=async(item)=>{
+        const path=String(item?.absolutePath||item?.path||'').replace(/\|subsong:\d+$/i,''),sep=Math.max(path.lastIndexOf('\\'),path.lastIndexOf('/'));
+        if(sep<0){setActivityActionError('Open Containing Folder: la pista no tiene una ruta local válida.');return;}
+        try{const r=await getFooSdk().shell.showInExplorer(path.slice(0,sep));if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la carpeta.');setActivityActionError('');}
+        catch(e){setActivityActionError('Open Containing Folder: '+(e?.message||String(e)));}
+    };
+    const copyPlaylistItemValue=async(item,kind)=>{
+        const p=String(item?.absolutePath||item?.path||''),filename=p.split(/[\\/]/).pop()||p,title=String(item?.title||filename.replace(/\.[^.]*$/,'')),artist=String(item?.artist||'');
+        const value=kind==='filename'?filename:kind==='path'?p:[title,artist].filter(Boolean).join(' - ');
+        try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
+        catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
+    };
+    const copyPlaylistArtwork=async(item,type)=>{
+        const path=String(item?.absolutePath||item?.path||'');if(!path)return;
+        try{const sdk=getFooSdk(),art=await sdk.artwork.getForTrack(path,type);if(!art||art.success===false||!art.available||!art.dataUrl)throw Error(art?.error||'La pista no tiene ese tipo de artwork disponible.');
+            const data=String(art.dataUrl).replace(/&/g,'&amp;').replace(/"/g,'&quot;'),r=await sdk.clipboard.writeHTML('<img src="'+data+'" alt="CrayonShell artwork" />','Artwork '+type);
+            if(!r||r.success===false)throw Error(r?.error||'No se pudo copiar el artwork.');setActivityActionError('');
+        }catch(e){setActivityActionError('Copy Artwork: '+(e?.message||String(e)));}
+    };
+    const copyNewgroundsId=async(item)=>{const id=getNewgroundsId(item);if(!id)return;try{const r=await getFooSdk().clipboard.write(id);if(!r||r.success===false)throw Error(r?.error||'No se pudo copiar el ID.');setActivityActionError('');}catch(e){setActivityActionError('Newgrounds: '+(e?.message||String(e)));}};
+    const openNewgroundsPage=async(item)=>{const id=getNewgroundsId(item);if(!id)return;try{const r=await getFooSdk().shell.openExternal('https://www.newgrounds.com/audio/listen/'+id);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir Newgrounds.');}catch(e){setActivityActionError('Newgrounds: '+(e?.message||String(e)));}};
+    const searchPlaylistItem=async(item,t)=>{
+        const p=String(item?.absolutePath||item?.path||''),filename=(p.split(/[\\/]/).pop()||p).replace(/\.[^.]*$/,''),title=String(item?.title||filename),artist=String(item?.artist||'');
+        const base=t.startsWith('filename')?filename:[title,artist].filter(Boolean).join(' '),suffix=t.endsWith('lyrics')?' lyrics':t.endsWith('release')?' release date':'';
+        try{const r=await getFooSdk().shell.openExternal('https://www.google.com/search?q='+encodeURIComponent(base+suffix));if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir Google Search.');}
+        catch(e){setActivityActionError('Google Search: '+(e?.message||String(e)));}
+    };
+    const openNativeProperties=async(item)=>{
+        try{await selectItem(item.index);const sdk=getFooSdk(),menu=await sdk.menu.getContextMenu({mode:'selection'});
+            if(!menu||menu.success===false)throw Error(menu?.error||'No se pudo consultar el menú nativo.');
+            const commands=[],walk=(nodes)=>{for(const n of Array.isArray(nodes)?nodes:[]){if(n?.type==='command')commands.push(n);if(Array.isArray(n?.children))walk(n.children);}};
+            walk(menu.items);const found=commands.filter(n=>/^(properties|propiedades)$/i.test(String(n.displayLabel||n.label||'').trim()));
+            if(found.length!==1||!Number.isInteger(found[0].commandId))throw Error('El menú nativo no expuso un comando Properties inequívoco.');
+            if(!menu.targetKey||!found[0].path)throw Error('El menú nativo no entregó la identidad necesaria para ejecutar Properties de forma segura.');
+            const r=await sdk.menu.runContextCommandById(found[0].commandId,{mode:'selection',expectPath:found[0].path,expectTarget:menu.targetKey});
+            if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir Properties.');setActivityActionError('');
+        }catch(e){setActivityActionError('Properties: '+(e?.message||String(e)));}
+    };
+    const openRecycleBin=async()=>{const p=String(externalToolsConfig.recycleBinPath||'').trim();if(!p){setActivityActionError('Configura la ruta de Open Recycle Bin en Herramientas externas.');setExternalToolsSettingsOpen(true);return;}
+        try{const r=await getFooSdk().shell.showInExplorer(p);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la Papelera configurada.');setActivityActionError('');}catch(e){setActivityActionError('Open Recycle Bin: '+(e?.message||String(e)));}};
+    const updatePropertiesContextAction=(v)=>{const n=v==='panel'?'panel':'native';setPropertiesContextAction(n);try{window.localStorage.setItem(PROPERTIES_CONTEXT_STORAGE_KEY,n);}catch{/* session-only */}};
+
 
     const activateManagedPlaylist = useCallback(async (playlistGuid) => {
         const activated = await changePlaylist(playlistGuid);
@@ -804,6 +862,7 @@ function AppContent() {
             onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
             onExecuteAction={executeActivityBarAction}
             onOpenSpotlight={openSpotlight}
+            onOpenRecycleBin={openRecycleBin}
         />
     );
     const moveMenuActionsToTitlebar = menuPresentationMode === 'contextual' && standaloneHost;
@@ -872,7 +931,7 @@ function AppContent() {
                     onOpenBackgroundAutoPresetManager={openBackgroundAutoPresetManager}
                     backgroundPresentation={backgroundPresentation}
                     onBackgroundPresentationChange={updateBackgroundPresentation}
-                    openBackgroundLibraryRequest={backgroundLibraryOpenRequest}
+                    onOpenBackgroundLibrary={openBackgroundLibraryFromMenu}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenYearbook={() => selectSidebarView('yearbook')}
                     onOpenLibrary={() => {
@@ -882,6 +941,8 @@ function AppContent() {
                     onOpenSpectrumSettings={openSpectrumSettings}
                     onOpenMultimediaDiagnostics={openDiagnostics}
                     menuPresentationMode={menuPresentationMode}
+                    propertiesContextAction={propertiesContextAction}
+                    onPropertiesContextActionChange={updatePropertiesContextAction}
                     onMenuPresentationModeChange={(value) => {
                         try {
                             setMenuPresentationMode(writeMenuPresentationMode(value));
@@ -890,6 +951,8 @@ function AppContent() {
                         }
                     }}
                 />
+                <BackgroundLibraryDialog open={backgroundLibraryOpen} themes={themeSnapshot.themes || []} activeThemeId={themeSnapshot.activeThemeId || 'default'} onClose={() => setBackgroundLibraryOpen(false)} />
+                <AutoPresetAssignmentDialog open={Boolean(autoPresetAssignment)} type={autoPresetAssignment?.type} scope={autoPresetAssignment?.scope} path={autoPresetAssignment?.path} isDemoMode={isDemoMode} onClose={() => setAutoPresetAssignment(null)} />
                 <WindowsColorAutoPresetManagerHost
                     open={windowsColorAutoPresetManagerOpen}
                     onClose={closeWindowsColorAutoPresetManager}
@@ -972,6 +1035,8 @@ function AppContent() {
                     catalogRequested={spotlightOpen}
                     onDirectoryCatalogChange={handleDirectoryCatalogChange}
                     onReFacetsNavigationReady={handleReFacetsNavigationReady}
+                    onShareYear={shareYearFolder}
+                    onAssignFolderRule={(type, path) => setAutoPresetAssignment({ type, scope: 'folder', path })}
                 />
 
                 <div
@@ -1032,7 +1097,7 @@ function AppContent() {
                                     scrollRequest={scrollRequest}
                                     onSelect={selectItem}
                                     onPlay={playItem}
-                                    onContextMenu={openNativeContextMenu}
+                                    onContextMenu={(index, point) => { void selectItem(index); setPlaylistContextMenu({index,position:{left:Math.max(8,Math.min(point.x,window.innerWidth-292)),top:Math.max(8,Math.min(point.y,window.innerHeight-540))}}); }}
                                 />
                             </div>
                             <MediaPlaybackProbe
@@ -1067,6 +1132,10 @@ function AppContent() {
                     onDoubleClick={handlePropertiesResizerDoubleClick}
                 />
 
+                <PlaylistContextMenu item={contextMenuItem} position={playlistContextMenu?.position} newgroundsId={getNewgroundsId(contextMenuItem)} onClose={()=>setPlaylistContextMenu(null)} onPlay={item=>playItem(item.index)} onOpenFolder={openTrackContainingFolder} onCopy={copyPlaylistItemValue} onCopyArtwork={copyPlaylistArtwork}
+                    onSetTheme={item=>setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path})} onSetBackground={item=>setAutoPresetAssignment({type:'background',scope:'track',path:item.absolutePath||item.path})}
+                    onNewgroundsCopyId={copyNewgroundsId} onNewgroundsOpen={openNewgroundsPage} onGoogleSearch={searchPlaylistItem}
+                    onProperties={item=>{if(propertiesContextAction==='panel'){setPropertiesCollapsed(false);void selectItem(item.index);}else void openNativeProperties(item);}} />
                 <PropertiesPanel
                     selectedItem={selectedItem}
                     properties={trackProperties}
