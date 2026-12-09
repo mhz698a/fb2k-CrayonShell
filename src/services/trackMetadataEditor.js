@@ -51,6 +51,7 @@ export function normalizeTrackTagMetadata(source = {}) {
  * characters and are never treated as separators.
  */
 export function parseTrackTagEditorValue(value) {
+    if (Array.isArray(value)) return normalizeTrackTagValues(value);
     return String(value ?? '')
         .replace(/\r\n?/g, '\n')
         .split('\n')
