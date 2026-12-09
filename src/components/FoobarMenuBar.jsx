@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getFooSdk } from '../services/fooSdk.js';
 import {
@@ -26,11 +26,12 @@ function getSubmenuPosition(button) {
     const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
     const menuWidth = Math.min(SUBMENU_WIDTH, viewportWidth - 16);
+    const menuMaxHeight = Math.min(viewportHeight * 0.72, viewportHeight - 16);
     const opensRight = rect.right + menuWidth <= viewportWidth - 8;
 
     return {
         left: Math.max(8, opensRight ? rect.right - 3 : rect.left - menuWidth + 3),
-        top: Math.max(8, Math.min(rect.top, viewportHeight - 90))
+        top: Math.max(8, Math.min(rect.top, viewportHeight - menuMaxHeight - 8))
     };
 }
 
@@ -118,6 +119,166 @@ function MenuEntries({
             </button>
         );
     });
+}
+
+/**
+ * Context menus use the exact same menu entry renderer, classes, flyout portals
+ * and keyboard navigation as the foobar2000 menu bar. Only the root anchor differs.
+ */
+export function FoobarMenuPopup({
+    nodes = [],
+    position,
+    ariaLabel = 'Menú contextual',
+    onRunCommand,
+    onClose
+}) {
+    const rootMenuRef = useRef(null);
+    const [resolvedPosition, setResolvedPosition] = useState(null);
+    const [openSubmenus, setOpenSubmenus] = useState([]);
+    const [submenuPositions, setSubmenuPositions] = useState({});
+
+    const closeMenus = useCallback(() => {
+        setOpenSubmenus([]);
+        setSubmenuPositions({});
+        onClose?.();
+    }, [onClose]);
+
+    useLayoutEffect(() => {
+        if (!position || !rootMenuRef.current) {
+            setResolvedPosition(null);
+            return;
+        }
+        const bounds = rootMenuRef.current.getBoundingClientRect();
+        const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+        const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+        setResolvedPosition({
+            left: Math.max(8, Math.min(position.left, viewportWidth - bounds.width - 8)),
+            top: Math.max(8, Math.min(position.top, viewportHeight - bounds.height - 8))
+        });
+    }, [position, nodes]);
+
+    useEffect(() => {
+        if (!resolvedPosition) return;
+        rootMenuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus();
+    }, [resolvedPosition]);
+
+    useEffect(() => {
+        if (!position) return undefined;
+        const handlePointerDown = (event) => {
+            if (event.target?.closest?.('[data-foobar-menu-popup="true"]')) return;
+            closeMenus();
+        };
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeMenus();
+            }
+        };
+        document.addEventListener('pointerdown', handlePointerDown);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', handlePointerDown);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [position, closeMenus]);
+
+    const openSubmenu = useCallback((path, button) => {
+        if (!button) return;
+        const nextPosition = getSubmenuPosition(button);
+        setOpenSubmenus((current) => [
+            ...current.filter((candidate) => path.startsWith(candidate + '/')),
+            path
+        ]);
+        setSubmenuPositions((current) => {
+            const next = {};
+            Object.entries(current).forEach(([candidate, value]) => {
+                if (path.startsWith(candidate + '/')) next[candidate] = value;
+            });
+            next[path] = nextPosition;
+            return next;
+        });
+    }, []);
+
+    const handleMenuKeyDown = useCallback((event) => {
+        const menu = event.currentTarget;
+        const enabledItems = Array.from(menu.querySelectorAll('[role="menuitem"]:not(:disabled)'));
+        const currentIndex = enabledItems.indexOf(document.activeElement);
+
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if (!enabledItems.length) return;
+            event.preventDefault();
+            const direction = event.key === 'ArrowDown' ? 1 : -1;
+            const nextIndex = currentIndex < 0
+                ? (direction > 0 ? 0 : enabledItems.length - 1)
+                : (currentIndex + direction + enabledItems.length) % enabledItems.length;
+            enabledItems[nextIndex].focus();
+        } else if (event.key === 'Home' || event.key === 'End') {
+            if (!enabledItems.length) return;
+            event.preventDefault();
+            enabledItems[event.key === 'Home' ? 0 : enabledItems.length - 1].focus();
+        } else if (event.key === 'ArrowRight') {
+            const submenuButton = event.target.closest?.('[data-menu-path][aria-haspopup="menu"]');
+            if (submenuButton && submenuButton.getAttribute('aria-expanded') !== 'true') {
+                event.preventDefault();
+                const path = submenuButton.getAttribute('data-menu-path');
+                openSubmenu(path, submenuButton);
+                window.requestAnimationFrame(() => {
+                    document.querySelector(
+                        '[data-foobar-menu-path="' + path + '"] [role="menuitem"]:not(:disabled)'
+                    )?.focus();
+                });
+            }
+        } else if (event.key === 'ArrowLeft') {
+            if (openSubmenus.length > 0) {
+                event.preventDefault();
+                const closingPath = openSubmenus[openSubmenus.length - 1];
+                setOpenSubmenus((current) => current.filter((path) => path !== closingPath));
+                setSubmenuPositions((current) => {
+                    const next = { ...current };
+                    delete next[closingPath];
+                    return next;
+                });
+                document.querySelector('[data-menu-path="' + closingPath + '"]')?.focus();
+            } else {
+                closeMenus();
+            }
+        }
+    }, [closeMenus, openSubmenu, openSubmenus]);
+
+    const runCommand = useCallback((node) => {
+        closeMenus();
+        onRunCommand?.(node);
+    }, [closeMenus, onRunCommand]);
+
+    if (!position || typeof document === 'undefined') return null;
+
+    return createPortal(
+        <div
+            ref={rootMenuRef}
+            className="foobar-menubar-dropdown"
+            role="menu"
+            aria-label={ariaLabel}
+            data-foobar-menu-popup="true"
+            style={{
+                left: resolvedPosition?.left ?? position.left,
+                top: resolvedPosition?.top ?? position.top,
+                visibility: resolvedPosition ? 'visible' : 'hidden'
+            }}
+            onKeyDown={handleMenuKeyDown}
+        >
+            <MenuEntries
+                nodes={nodes}
+                pathPrefix="contextual-popup"
+                openSubmenus={openSubmenus}
+                submenuPositions={submenuPositions}
+                onOpenSubmenu={openSubmenu}
+                onRunCommand={runCommand}
+                onMenuKeyDown={handleMenuKeyDown}
+                executing={false}
+            />
+        </div>,
+        document.body
+    );
 }
 
 export function FoobarMenuActions({
