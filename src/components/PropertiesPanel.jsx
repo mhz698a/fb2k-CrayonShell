@@ -697,9 +697,9 @@ export default function PropertiesPanel({
                                 const draftValue = tagDrafts[key] ?? [];
                                 const value = Array.isArray(draftValue) ? draftValue.join('\n') : String(draftValue);
                                 return (
-                                    <label className="properties-tag-field" key={key}>
-                                        <span className="properties-tag-label-row">
-                                            <span>{label}</span>
+                                    <div className="properties-tag-field" key={key}>
+                                        <div className="properties-tag-label-row">
+                                            <label htmlFor={getTagInputId(key)}>{label}</label>
                                             <button
                                                 type="button"
                                                 className="properties-tag-utility-trigger"
@@ -708,7 +708,7 @@ export default function PropertiesPanel({
                                                 disabled={tagMetadataLoading || tagSaving}
                                                 onClick={(event) => openTagUtilityMenu(event, key)}
                                             >⋯</button>
-                                        </span>
+                                        </div>
                                         <textarea
                                             id={getTagInputId(key)}
                                             rows={key === 'COMMENT' || value.includes('\n') ? 3 : 1}
@@ -720,7 +720,7 @@ export default function PropertiesPanel({
                                             }))}
                                             aria-label={label}
                                         />
-                                    </label>
+                                    </div>
                                 );
                             })}
                         </div>
