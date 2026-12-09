@@ -10,7 +10,6 @@ import { toBackgroundLibraryImageReference } from '../../features/theme/themePre
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
-import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
 import WindowsColorAutoPresetSettings from './WindowsColorAutoPresetSettings.jsx';
 import '../../styles/background-presentation-settings.css';
 
@@ -117,9 +116,11 @@ export default function SettingsCenterDialog({
     onOpenThemeAutoPresetManager,
     onOpenBackgroundAutoPresetManager,
     onOpenWindowsColorAutoPresetManager,
+    onOpenBackgroundLibrary,
+    propertiesContextAction = 'native',
+    onPropertiesContextActionChange,
     backgroundPresentation: backgroundPresentationInput = DEFAULT_BACKGROUND_PRESENTATION,
     onBackgroundPresentationChange,
-    openBackgroundLibraryRequest = 0,
     onOpenSettingsBackup,
     onOpenYearbook,
     onOpenLibrary,
@@ -131,7 +132,6 @@ export default function SettingsCenterDialog({
     // Normalize legacy or hot-reload-preserved state before rendering numeric controls.
     const backgroundPresentation = normalizeBackgroundPresentation(backgroundPresentationInput);
     const dialogRef = useRef(null);
-    const backgroundLibraryRequestRef = useRef(0);
     const [section, setSection] = useState(initialSection);
     const [settingsSnapshot, setSettingsSnapshot] = useState(() => settingsService.getSnapshot());
     const [diagnosticsSnapshot, setDiagnosticsSnapshot] = useState(null);
@@ -144,7 +144,6 @@ export default function SettingsCenterDialog({
     const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
-    const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
 
@@ -182,12 +181,6 @@ export default function SettingsCenterDialog({
 
 
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
-
-    useEffect(() => {
-        if (!open || openBackgroundLibraryRequest <= backgroundLibraryRequestRef.current) return;
-        backgroundLibraryRequestRef.current = openBackgroundLibraryRequest;
-        setBackgroundLibraryOpen(true);
-    }, [open, openBackgroundLibraryRequest]);
 
     useEffect(() => {
         if (open && section === 'appearance') {
@@ -569,6 +562,18 @@ export default function SettingsCenterDialog({
                                     </span>
                                 </label>
 
+                                <label className="settings-center-menu-presentation">
+                                    <span>
+                                        <strong>Acción Properties del menú de canciones</strong>
+                                        <small>El diálogo nativo de foobar2000 se conserva como opción predeterminada.</small>
+                                    </span>
+                                    <select value={propertiesContextAction}
+                                        onChange={(event) => onPropertiesContextActionChange?.(event.currentTarget.value)}>
+                                        <option value="native">Properties de foobar2000 (predeterminado)</option>
+                                        <option value="panel">Panel de propiedades de CrayonShell</option>
+                                    </select>
+                                </label>
+
                                 <section className="background-presentation-settings" aria-labelledby="BackgroundPresentationHeading">
                                     <div className="background-presentation-settings-heading">
                                         <div>
@@ -808,7 +813,7 @@ export default function SettingsCenterDialog({
                                     </div>
                                     <div className="settings-center-theme-file-actions">
                                         <button type="button" disabled={themeBusy}
-                                            onClick={() => setBackgroundLibraryOpen(true)}>
+                                            onClick={() => onOpenBackgroundLibrary?.()}>
                                             <FaIcon name="picture-o"/> Administrar imágenes
                                         </button>
                                     </div>
@@ -1054,14 +1059,6 @@ export default function SettingsCenterDialog({
             onConfirm={handleConfirmThemeAction}
         />
         </dialog>
-        <BackgroundLibraryDialog
-            open={backgroundLibraryOpen}
-            themes={themeSnapshot.themes}
-            activeThemeId={themeSnapshot.activeThemeId}
-            onClose={() => setBackgroundLibraryOpen(false)}
-        />
-
-
         </>
     );
 }
