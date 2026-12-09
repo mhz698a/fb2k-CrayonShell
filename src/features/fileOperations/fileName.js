@@ -66,6 +66,7 @@ export function buildRenameTarget(path, requestedBaseName) {
         targetPath,
         currentName: fileName,
         currentBaseName: baseName,
+        requestedBaseName: nextBaseName,
         extension,
         newName
     });
