@@ -1,6 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../services/fooSdk.js';
 import { TRACK_PROPERTY_GROUPS } from '../services/trackProperties.js';
+import {
+    TRACK_TAG_FIELDS,
+    buildTrackTagWritePayload,
+    normalizeTrackTagMetadata,
+    normalizeTrackTagValues,
+    parseTrackTagEditorValue,
+    writeTrackMetadataWithPreservedDates
+} from '../services/trackMetadataEditor.js';
+import {
+    readWindowsFileMetadata,
+    writeWindowsFileTimestamps
+} from '../services/windowsFileMetadata.js';
 import {
     formatFileSize,
     formatWindowsTimestamp
@@ -12,18 +24,7 @@ function displayValue(value) {
     return text && text !== '?' ? text : '';
 }
 
-const TAG_FIELDS = Object.freeze([
-    ['Title', 'TITLE'],
-    ['Artist', 'ARTIST'],
-    ['Album', 'ALBUM'],
-    ['Album Artist', 'ALBUM ARTIST'],
-    ['Date / Year', 'DATE'],
-    ['Track Number', 'TRACKNUMBER'],
-    ['Disc Number', 'DISCNUMBER'],
-    ['Genre', 'GENRE'],
-    ['Composer', 'COMPOSER'],
-    ['Comment', 'COMMENT']
-]);
+const TAG_FIELDS = TRACK_TAG_FIELDS;
 
 function PropertySection({ title, fields, values }) {
     const rows = fields
@@ -54,16 +55,25 @@ export default function PropertiesPanel({
     error,
     fileMetadata,
     fileMetadataLoading,
-    fileMetadataError
+    fileMetadataError,
+    playlistIndex
 }) {
     const values = properties?.formats || {};
     const path = properties?.path || selectedItem?.absolutePath || selectedItem?.path || '';
+    const metadataPath = properties?.handle || selectedItem?.handle || path;
+    const itemIndex = Number.isInteger(selectedItem?.index) ? selectedItem.index : -1;
+    const tagSelectionKey = String(selectedItem?.handle || path) + '|' + String(metadataPath);
+    const tagSelectionRef = useRef(tagSelectionKey);
+    tagSelectionRef.current = tagSelectionKey;
     const [artworkType, setArtworkType] = useState('front');
     const [artwork, setArtwork] = useState(null);
     const [artworkLoading, setArtworkLoading] = useState(false);
     const [tagMetadata, setTagMetadata] = useState({});
+    const [tagDrafts, setTagDrafts] = useState({});
     const [tagMetadataLoading, setTagMetadataLoading] = useState(false);
+    const [tagSaving, setTagSaving] = useState(false);
     const [tagMetadataError, setTagMetadataError] = useState('');
+    const [tagMetadataStatus, setTagMetadataStatus] = useState('');
 
     useEffect(() => {
         let active = true;
@@ -75,7 +85,7 @@ export default function PropertiesPanel({
         setArtwork(null);
         setArtworkLoading(true);
         Promise.resolve()
-            .then(() => getFooSdk().artwork.getForTrack(path, artworkType))
+            .then(() => getFooSdk().artwork.getForTrack(metadataPath, artworkType))
             .then((result) => {
                 if (!active) return;
                 if (!result || result.success === false) {
@@ -93,44 +103,136 @@ export default function PropertiesPanel({
                 if (active) setArtworkLoading(false);
             });
         return () => { active = false; };
-    }, [selectedItem?.handle, path, artworkType]);
+    }, [selectedItem?.handle, metadataPath, artworkType]);
     useEffect(() => {
         let active = true;
-        if (!selectedItem || !path) {
+        const requestKey = tagSelectionKey;
+        if (!selectedItem || !metadataPath) {
             setTagMetadata({});
+            setTagDrafts({});
             setTagMetadataLoading(false);
+            setTagSaving(false);
             setTagMetadataError('');
+            setTagMetadataStatus('');
             return () => { active = false; };
         }
+
         setTagMetadata({});
+        setTagDrafts({});
         setTagMetadataLoading(true);
+        setTagSaving(false);
         setTagMetadataError('');
+        setTagMetadataStatus('');
+
         Promise.resolve()
-            .then(() => getFooSdk().metadata.read(path))
+            .then(() => getFooSdk().metadata.read(metadataPath))
             .then((result) => {
-                if (!active) return;
+                if (!active || tagSelectionRef.current !== requestKey) return;
                 if (!result || result.success === false) {
                     throw new Error(result?.error || 'No se pudieron leer las etiquetas.');
                 }
-                const source = result.tags && typeof result.tags === 'object' ? result.tags : {};
-                const normalized = {};
-                TAG_FIELDS.forEach(([, key]) => {
-                    const entry = Object.entries(source).find(([name]) => String(name).toUpperCase() === key);
-                    const raw = entry ? entry[1] : [];
-                    normalized[key] = (Array.isArray(raw) ? raw : [raw])
-                        .filter(value => value !== null && value !== undefined && String(value).trim() !== '')
-                        .map(value => String(value));
-                });
+                const normalized = normalizeTrackTagMetadata(result.tags);
                 setTagMetadata(normalized);
+                setTagDrafts(normalized);
             })
             .catch((failure) => {
-                if (active) setTagMetadataError(failure?.message || String(failure));
+                if (active && tagSelectionRef.current === requestKey) {
+                    setTagMetadataError(failure?.message || String(failure));
+                }
             })
             .finally(() => {
-                if (active) setTagMetadataLoading(false);
+                if (active && tagSelectionRef.current === requestKey) {
+                    setTagMetadataLoading(false);
+                }
             });
+
         return () => { active = false; };
-    }, [selectedItem?.handle, path]);
+    }, [selectedItem?.handle, metadataPath, tagSelectionKey]);
+
+    const tagUpdates = buildTrackTagWritePayload(tagDrafts, tagMetadata);
+    const hasTagChanges = Object.keys(tagUpdates).length > 0;
+
+    function restoreTagDrafts() {
+        setTagDrafts(Object.fromEntries(
+            TAG_FIELDS.map(([, key]) => [key, (tagMetadata[key] || []).slice()])
+        ));
+        setTagMetadataError('');
+        setTagMetadataStatus('');
+    }
+
+    async function reloadTagsAfterWrite(requestKey, fallbackUpdates = {}) {
+        let nextTags;
+        try {
+            const result = await getFooSdk().metadata.readRaw(metadataPath);
+            if (!result || result.success === false) {
+                throw new Error(result?.error || 'No se pudieron volver a leer las etiquetas.');
+            }
+            nextTags = normalizeTrackTagMetadata(result.tags);
+        } catch {
+            nextTags = Object.fromEntries(TAG_FIELDS.map(([, key]) => {
+                if (Object.hasOwn(fallbackUpdates, key)) {
+                    const value = fallbackUpdates[key];
+                    return [key, value === null ? [] : normalizeTrackTagValues(value)];
+                }
+                return [key, (tagMetadata[key] || []).slice()];
+            }));
+        }
+
+        if (tagSelectionRef.current !== requestKey) return;
+        setTagMetadata(nextTags);
+        setTagDrafts(nextTags);
+    }
+
+    async function applyTagChanges() {
+        if (!hasTagChanges || tagSaving || tagMetadataLoading) return;
+        if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
+            setTagMetadataError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
+            return;
+        }
+
+        const requestKey = tagSelectionKey;
+        const updates = tagUpdates;
+        setTagSaving(true);
+        setTagMetadataError('');
+        setTagMetadataStatus('Guardando etiquetas y preservando las fechas de Windows…');
+
+        try {
+            const result = await writeTrackMetadataWithPreservedDates({
+                sdk: getFooSdk(),
+                path: metadataPath,
+                tags: updates,
+                playlistIndex,
+                itemIndex,
+                subsong: selectedItem?.subsong ?? properties?.subsong ?? 0,
+                readTimestamps: readWindowsFileMetadata,
+                restoreTimestamps: writeWindowsFileTimestamps
+            });
+
+            if (tagSelectionRef.current !== requestKey) return;
+            if (result.tagsApplied) {
+                await reloadTagsAfterWrite(requestKey, updates);
+            }
+            setTagMetadataStatus(result.unchanged
+                ? 'No había cambios que guardar.'
+                : 'Etiquetas guardadas. Fechas de Windows restauradas y verificadas.');
+        } catch (failure) {
+            if (failure?.tagsApplied) {
+                await reloadTagsAfterWrite(requestKey, updates);
+                if (tagSelectionRef.current === requestKey) {
+                    setTagMetadataError(
+                        'Las etiquetas sí se guardaron, pero la restauración de fechas de Windows falló: '
+                        + (failure?.message || String(failure))
+                    );
+                    setTagMetadataStatus('');
+                }
+            } else if (tagSelectionRef.current === requestKey) {
+                setTagMetadataError(failure?.message || 'No se pudieron guardar las etiquetas.');
+                setTagMetadataStatus('');
+            }
+        } finally {
+            if (tagSelectionRef.current === requestKey) setTagSaving(false);
+        }
+    }
 
     const title = displayValue(values.title)
         || displayValue(selectedItem?.title)
@@ -193,27 +295,52 @@ export default function PropertiesPanel({
                         <div className="properties-tags-heading">
                             <div>
                                 <h3>Etiquetas</h3>
-                                <span>Valores actuales del archivo · solo lectura</span>
+                                <span>Una línea por valor. Comas y punto y coma se conservan literalmente.</span>
                             </div>
                         </div>
                         {tagMetadataLoading && <div className="properties-loading">Leyendo etiquetas…</div>}
-                        {tagMetadataError && <div className="properties-error" role="status">{tagMetadataError}</div>}
+                        {tagSaving && <div className="properties-loading" role="status">{tagMetadataStatus}</div>}
+                        {tagMetadataError && <div className="properties-error" role="alert">{tagMetadataError}</div>}
+                        {!tagSaving && tagMetadataStatus && (
+                            <div className="properties-tags-status" role="status">{tagMetadataStatus}</div>
+                        )}
                         <div className="properties-tags-grid">
                             {TAG_FIELDS.map(([label, key]) => {
-                                const value = (tagMetadata[key] || []).join('\n');
+                                const value = (tagDrafts[key] || []).join('\n');
                                 return (
                                     <label className="properties-tag-field" key={key}>
                                         <span>{label}</span>
-                                        <textarea readOnly rows={value.includes('\n') ? 2 : 1} value={value} />
+                                        <textarea
+                                            rows={value.includes('\n') ? 3 : 1}
+                                            value={value}
+                                            disabled={tagMetadataLoading || tagSaving}
+                                            onChange={(event) => setTagDrafts((current) => ({
+                                                ...current,
+                                                [key]: parseTrackTagEditorValue(event.currentTarget.value)
+                                            }))}
+                                            aria-label={label}
+                                        />
                                     </label>
                                 );
                             })}
                         </div>
                         <div className="properties-tag-actions">
-                            <button type="button" disabled>Aplicar</button>
-                            <button type="button" disabled>Restaurar</button>
+                            <button
+                                type="button"
+                                className="spectrum-primary-button"
+                                disabled={!hasTagChanges || tagSaving || tagMetadataLoading}
+                                onClick={() => void applyTagChanges()}
+                            >
+                                {tagSaving ? 'Guardando…' : 'Aplicar'}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={tagSaving || tagMetadataLoading || !hasTagChanges}
+                                onClick={restoreTagDrafts}
+                            >
+                                Restaurar
+                            </button>
                         </div>
-                        <p className="properties-pending-note">La edición de etiquetas aún no está habilitada.</p>
                     </section>
 
                     <section className="properties-section">
