@@ -246,12 +246,18 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 ### Etapa 3 — Etiquetas individuales
 
-1. Integrar la enumeración definida en Etapa 0.
-2. Habilitar edición de Title, Artist, Album, Year, Date, Track, Disc, Genre y Comment.
-3. Incorporar utilidades de texto y Newgrounds.
-4. Habilitar escritura de metadatos y artwork en formatos compatibles.
-5. Restaurar CreationTime, LastAccessTime y LastWriteTime; mostrar ChangeTime como solo lectura.
-6. Actualizar metadatos de foobar2000 mediante APIs soportadas.
+**Estado:** en implementación. El primer bloque del editor individual de etiquetas está incorporado a la PR #27; la validación de CI y la prueba dentro de foobar2000/WebView2 siguen pendientes.
+
+1. [ ] Integrar la enumeración definida en Etapa 0.
+2. [x] Habilitar edición de Title, Artist, Album, Album Artist, Date/Year, Track, Disc, Genre, Composer y Comment en Properties.
+3. [ ] Incorporar utilidades de texto y Newgrounds.
+4. [ ] Habilitar edición de artwork. [x parcial] La escritura individual de etiquetas ya usa `metadata.write`; la edición de artwork aún está pendiente.
+5. [x parcial] Antes de escribir etiquetas se capturan CreationTime, LastAccessTime y LastWriteTime. Después de la confirmación final de foobar2000, se restauran mediante el Bridge y se espera el estado `succeeded` verificado. ChangeTime permanece de solo lectura.
+6. [x] Actualizar metadatos mediante el SDK nativo. La interfaz espera `metadata:writeComplete`; la respuesta de despacho no se considera confirmación de escritura.
+
+**Comportamiento del editor:** se usa una línea por valor de etiqueta. Comas y punto y coma se conservan como texto literal y no dividen valores múltiples. Aplicar escribe únicamente los campos modificados. Restaurar descarta solo los cambios todavía no aplicados; no deshace escrituras anteriores. Si el archivo no admite una escritura o no se pueden restaurar/verificar las fechas originales, Properties muestra el error y no informa un éxito completo.
+
+**Pendiente de validación:** compatibilidad real por formato, especialmente MKV y WAV con texto no ASCII; confirmar el resultado de escritura y restauración en el host instalado. La capacidad de reproducción de un formato no demuestra que su contenedor permita editar etiquetas o artwork.
 
 ### Etapa 4 — Diseño de operaciones masivas
 
