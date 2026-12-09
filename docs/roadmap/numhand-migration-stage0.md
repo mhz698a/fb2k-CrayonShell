@@ -27,7 +27,7 @@ Resultados buscados:
 | Repositorio | Responsabilidad |
 |---|---|
 | mhz698a/fb2k-CrayonShell | Interfaz, coordinación, playlist, propiedades y Auto Presets. |
-| mhz698a/foo_crayonshell_bridge | Servicio nativo existente para tamaño y fechas; posible ampliación acotada para consultar identidad de volumen. |
+| mhz698a/foo_crayonshell_bridge | Servicio nativo para tamaño, fechas e identidad física del volumen (API añadida en la versión 0.1.3, PR #2). |
 | mhz698a/foo_crayonshell_windows_bridge | Integración de Windows Color y Taskbar Tint. Mantener independiente de la administración multimedia. |
 | mhz698a/NumHand | Referencia funcional para enumeración, movimiento, metadatos, utilidades de texto, Newgrounds y SMB. |
 
@@ -51,7 +51,7 @@ Las operaciones de metadata son asíncronas. El despacho inicial no significa qu
 
 file.moveAsync puede copiar y eliminar el origen cuando el destino está en otro volumen. Esto contradice la regla de no permitir movimientos entre unidades. CrayonShell debe validar la identidad física de ambos volúmenes antes de despachar el movimiento y rechazarlo cuando sean distintos o no se pueda comprobar la identidad.
 
-file.getInfo en SDK 2.2.0 no proporciona un identificador de volumen. La Etapa 0 debe definir una consulta nativa Windows, de solo lectura, que identifique el volumen real de origen y destino. No bastará comparar letras de unidad porque existen puntos de montaje. No se habilitarán movimientos hasta que la comprobación sea fiable.
+file.getInfo en SDK 2.2.0 no proporciona un identificador de volumen. Para cubrir esa carencia, foo_crayonshell_bridge 0.1.3 añade una consulta nativa Windows, de solo lectura, que obtiene el GUID de volumen de una pista resuelta por foobar2000. La comparación no depende de letras de unidad y contempla puntos de montaje. Cut/Paste permanece bloqueado si no se pueden obtener ambos GUIDs.
 
 ### 2.2 Responsabilidad del Bridge de archivos
 
@@ -124,8 +124,8 @@ Antes de operar sobre la pista activa, guardar:
 Reglas:
 
 1. Si la pista activa no forma parte de la operación, no interrumpir la reproducción.
-2. Si la operación modifica la pista activa, detenerla cuando sea necesario liberar el archivo.
-3. Al finalizar, localizarla por handle/ruta y restaurar su posición.
+2. Si la operación modifica la pista activa, detenerla cuando sea necesario liberar el archivo y esperar a que foobar2000 confirme el estado detenido.
+3. Al finalizar, localizarla por handle/ruta y restaurar su posición. Si Library Viewer Selection ya no contiene la fila original, reanudar con la ruta nueva del archivo.
 4. Reanudar solo si originalmente estaba reproduciéndose. Mantener pausada si estaba pausada y detenida si estaba detenida.
 5. Restaurar selección y foco por identidad estable; el índice será el último recurso.
 6. Ante un error, no dejar a foobar2000 intentando reproducir una ruta inexistente.
@@ -230,12 +230,12 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 ### Etapa 2 — Administración individual de archivos
 
-**Estado de implementación:** código incorporado a la PR #27; pruebas unitarias y compilación de producción aprobadas. Validación interactiva en foobar2000/WebView2 pendiente.
+**Estado de implementación:** código incorporado a la PR #27. El commit `b5d8b1971162c26131540df2e399ffe12c907279` pasó CI: 485 pruebas unitarias aprobadas y compilación de producción correcta. Validación interactiva en foobar2000/WebView2 pendiente.
 
-1. [x] Activar Rename File con validación y preservación de reproducción.
+1. [x] Activar Rename File con validación y preservación de reproducción. El plan conserva explícitamente el nombre nuevo escrito en el diálogo; el manejador valida ese valor y no vuelve a validar accidentalmente el nombre anterior.
 2. [x] Activar Cut/Paste con marca visual persistente al navegar entre facetas.
 3. [x] Implementar movimiento dentro de Media Library con verificación de GUID de volumen.
-4. [x] Actualizar playlist, Media Library, selección y foco; conservar/reanudar reproducción cuando la pista activa se modifica.
+4. [x] Actualizar playlist, Media Library, selección y foco; conservar/reanudar reproducción cuando la pista activa se modifica. La operación consulta el estado y la pista actuales del SDK, espera la liberación del archivo y puede reanudar desde la ruta nueva cuando ya no está disponible la fila temporal original de Library Viewer Selection.
 5. [x] Retirar Google Searcher Song y Abrir Origen en Newgrounds de ActivityBar; quedan integrados al menú contextual de playlist.
 6. [x] Retirar del menú NumHand extras las acciones sustituidas Open Recycle Bin, Connect Current Year to SMB y Explore Folder of current song.
 7. [x] Incorporar etiquetas en Properties en modo lectura; Aplicar/Restaurar siguen deshabilitados hasta Etapa 3.
