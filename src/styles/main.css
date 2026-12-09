@@ -7446,3 +7446,196 @@ button.play-btn {
 .auto-preset-compact-select-option > i {
     flex: 0 0 auto;
 }
+
+
+/* NumHand migration · Stage 2 */
+#PlaylistTable tbody tr.is-cut-pending > td {
+    border-top: 1px dashed var(--cs-accent);
+    border-bottom: 1px dashed var(--cs-accent);
+    background-image: linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--cs-accent) 8%, transparent),
+        transparent 40%
+    );
+}
+#PlaylistTable tbody tr.is-cut-pending > td:first-child {
+    border-left: 1px dashed var(--cs-accent);
+}
+#PlaylistTable tbody tr.is-cut-pending > td:last-child {
+    border-right: 1px dashed var(--cs-accent);
+}
+#PlaylistTable tbody tr.is-cut-pending {
+    opacity: .78;
+}
+
+.rename-file-dialog {
+    width: min(460px, calc(100vw - 28px));
+    max-width: 460px;
+    padding: 0;
+    overflow: visible;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+}
+.rename-file-dialog::backdrop {
+    background: rgba(0, 0, 0, .58);
+}
+.rename-file-dialog > form {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+.rename-file-dialog header,
+.rename-file-dialog footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+}
+.rename-file-dialog header {
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+.rename-file-dialog header > div,
+.rename-file-dialog-content > label,
+.rename-file-extension,
+.rename-file-preview {
+    display: grid;
+    gap: 5px;
+}
+.rename-file-dialog header strong {
+    font-size: var(--cs-font-size-md);
+}
+.rename-file-dialog header span,
+.rename-file-dialog-content label > span,
+.rename-file-extension > span,
+.rename-file-preview > span {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+.rename-file-dialog header > button {
+    width: 30px;
+    height: 30px;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: 0;
+    font-size: 22px;
+    cursor: pointer;
+}
+.rename-file-dialog-content {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+}
+.rename-file-dialog-content > label > input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 9px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+}
+.rename-file-dialog-content > label > input:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: 1px;
+}
+.rename-file-extension code,
+.rename-file-preview code {
+    display: block;
+    min-width: 0;
+    padding: 7px 9px;
+    overflow-wrap: anywhere;
+    color: var(--cs-text-primary);
+    background: var(--cs-surface-background);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-sm);
+}
+.rename-file-error {
+    margin: 0;
+    color: var(--cs-danger-text);
+    font-size: var(--cs-font-size-xs);
+}
+.rename-file-dialog footer {
+    justify-content: flex-end;
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+.rename-file-dialog footer button,
+.properties-tag-actions button {
+    min-height: 32px;
+    padding: 6px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+}
+.rename-file-dialog footer button:not(:disabled) {
+    cursor: pointer;
+}
+.rename-file-dialog footer button.is-primary {
+    background: var(--cs-accent);
+    border-color: var(--cs-accent-strong);
+}
+.rename-file-dialog button:disabled,
+.properties-tag-actions button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
+.properties-tags-section {
+    display: grid;
+    gap: 10px;
+}
+.properties-tags-heading > div {
+    display: grid;
+    gap: 3px;
+}
+.properties-tags-heading h3 {
+    margin: 0;
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+.properties-tags-heading span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+.properties-tags-grid {
+    display: grid;
+    gap: 8px;
+}
+.properties-tag-field {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+.properties-tag-field > span {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xxs);
+}
+.properties-tag-field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 30px;
+    max-height: 72px;
+    resize: vertical;
+    padding: 6px 8px;
+    overflow: auto;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+.properties-tag-field textarea:read-only {
+    opacity: .9;
+}
+.properties-tag-actions {
+    display: flex;
+    gap: 7px;
+}
