@@ -12,8 +12,8 @@ export const PLAYLIST_FORMATS = {
         "$mod(%length_seconds%,60)," +
         "0$mod(%length_seconds%,60))",
     details:
-        "$if(%length%,$substr(%path%,14,17). ,00. )" +
-        "$if(%length%,%filename% ,$if(%Artist%,%Artist% - )%Title%)" +
+        "$ifgreater($len(%path%),17,$substr(%path%,14,17). ,00. )" +
+        "$if(%path%,%filename% ,$if(%Artist%,%Artist% - )%Title%)" +
         "$if($strstr($lower(%filename_ext%),.mp4),$ascii('[')Video$ascii(']') ,)" +
         "$if($strstr($lower(%filename_ext%),.mkv),$ascii('[')Video$ascii(']') ,)" +
         "$if($strstr($lower(%filename_ext%),.webm),$ascii('[')Video$ascii(']') ,)" +
