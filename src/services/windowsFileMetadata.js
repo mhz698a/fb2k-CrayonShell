@@ -256,6 +256,242 @@ async function requestFileVolumeIdentity(playlistIndex, itemIndex, retryUnauthor
     };
 }
 
+
+
+const WRITABLE_TIMESTAMP_FIELDS = Object.freeze([
+    'creationTime',
+    'lastAccessTime',
+    'lastWriteTime'
+]);
+
+function delay(milliseconds) {
+    return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+function validateTimestampWritePayload(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new TypeError('Las fechas de Windows deben enviarse como un objeto.');
+    }
+
+    const payload = {};
+    WRITABLE_TIMESTAMP_FIELDS.forEach((field) => {
+        if (!Object.hasOwn(value, field)) return;
+        const timestamp = value[field];
+        if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
+            throw new TypeError('La fecha ' + field + ' no es un timestamp Unix válido.');
+        }
+        payload[field] = timestamp;
+    });
+
+    if (Object.keys(payload).length === 0) {
+        throw new TypeError('No hay fechas de Windows modificables para restaurar.');
+    }
+    if (Object.hasOwn(value, 'changeTime')) {
+        const error = new TypeError('ChangeTime de Windows es de solo lectura y no se puede restaurar.');
+        error.code = 'TIMESTAMP_FIELD_NOT_WRITABLE';
+        throw error;
+    }
+
+    return payload;
+}
+
+async function readTimestampJob(current, jobId, retryUnauthorized) {
+    const url = current.baseUrl + '/api/v1/jobs/' + encodeURIComponent(jobId);
+    let response;
+    try {
+        response = await fetch(url, {
+            method: 'GET',
+            headers: { Authorization: 'Bearer ' + current.token },
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
+            targetAddressSpace: 'loopback'
+        });
+    } catch (failure) {
+        const error = new Error(
+            'No se pudo consultar el estado de restauración de fechas en el servicio local. '
+            + (failure?.message || '')
+        );
+        error.code = 'LOCAL_HTTP_FETCH_FAILED';
+        error.cause = failure;
+        throw error;
+    }
+
+    if (response.status === 401 && retryUnauthorized) {
+        connection = null;
+        const refreshed = await getConnection(true);
+        return readTimestampJob(refreshed, jobId, false);
+    }
+
+    let payload;
+    try {
+        payload = await response.json();
+    } catch {
+        throw new Error('El servicio local devolvió un estado de trabajo JSON no válido.');
+    }
+
+    if (!response.ok || payload?.success !== true || !payload.data) {
+        const error = new Error(
+            payload?.error?.message
+            || 'No se pudo consultar el trabajo de restauración de fechas.'
+        );
+        error.code = payload?.error?.code || 'HTTP_' + response.status;
+        error.status = response.status;
+        throw error;
+    }
+
+    return payload.data;
+}
+
+/**
+ * Restores the three writable Windows timestamps through the Bridge PATCH job API.
+ * The function returns only after the Bridge reports a verified terminal success.
+ */
+export async function writeWindowsFileTimestamps(
+    playlistIndex,
+    itemIndex,
+    timestampValues,
+    options = {}
+) {
+    if (!Number.isInteger(playlistIndex) || playlistIndex < 0
+        || !Number.isInteger(itemIndex) || itemIndex < 0) {
+        throw new TypeError('Los índices de playlist y pista deben ser enteros no negativos.');
+    }
+
+    const timestamps = validateTimestampWritePayload(timestampValues);
+    const timeoutMs = Number.isFinite(options.timeoutMs)
+        ? Math.max(1000, Number(options.timeoutMs))
+        : 20_000;
+    const pollIntervalMs = Number.isFinite(options.pollIntervalMs)
+        ? Math.max(25, Number(options.pollIntervalMs))
+        : 150;
+    const wait = typeof options.wait === 'function' ? options.wait : delay;
+
+    let current = await getConnection();
+    const url = current.baseUrl
+        + '/api/v1/playlists/' + playlistIndex
+        + '/items/' + itemIndex
+        + '/timestamps';
+
+    let response;
+    try {
+        response = await fetch(url, {
+            method: 'PATCH',
+            headers: {
+                Authorization: 'Bearer ' + current.token,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(timestamps),
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
+            targetAddressSpace: 'loopback'
+        });
+    } catch (failure) {
+        const error = new Error(
+            'No se pudo enviar la restauración de fechas al servicio local. '
+            + (failure?.message || '')
+        );
+        error.code = 'LOCAL_HTTP_FETCH_FAILED';
+        error.cause = failure;
+        throw error;
+    }
+
+    if (response.status === 401) {
+        connection = null;
+        current = await getConnection(true);
+        response = await fetch(
+            current.baseUrl
+                + '/api/v1/playlists/' + playlistIndex
+                + '/items/' + itemIndex
+                + '/timestamps',
+            {
+                method: 'PATCH',
+                headers: {
+                    Authorization: 'Bearer ' + current.token,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(timestamps),
+                cache: 'no-store',
+                credentials: 'omit',
+                redirect: 'error',
+                targetAddressSpace: 'loopback'
+            }
+        );
+    }
+
+    let receipt;
+    try {
+        receipt = await response.json();
+    } catch {
+        throw new Error('El servicio local devolvió una respuesta de restauración no válida.');
+    }
+
+    if (!response.ok || receipt?.success !== true || !receipt.data) {
+        const error = new Error(formatWindowsFileMetadataError(receipt, response.status));
+        error.code = receipt?.error?.code || 'HTTP_' + response.status;
+        error.status = response.status;
+        throw error;
+    }
+
+    const jobId = String(receipt.data.jobId || '').trim();
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(jobId)) {
+        const error = new Error('El servicio local no devolvió un identificador de restauración válido.');
+        error.code = 'INVALID_TIMESTAMP_JOB';
+        throw error;
+    }
+
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const job = await readTimestampJob(current, jobId, true);
+        const status = String(job.status || '').toLowerCase();
+
+        if (status === 'succeeded') {
+            return Object.freeze({
+                ...job,
+                jobId,
+                timestamps
+            });
+        }
+
+        if (status === 'completed_unverified') {
+            const error = new Error(
+                'Windows aplicó las fechas, pero el Bridge no pudo verificar los valores restaurados.'
+            );
+            error.code = 'TIMESTAMP_RESTORE_UNVERIFIED';
+            error.job = job;
+            throw error;
+        }
+
+        if (status === 'failed' || status === 'cancelled') {
+            const error = new Error(
+                job.error?.message
+                || job.message
+                || 'Windows no pudo restaurar las fechas originales del archivo.'
+            );
+            error.code = job.error?.code || 'TIMESTAMP_RESTORE_FAILED';
+            error.job = job;
+            throw error;
+        }
+
+        if (status !== 'queued' && status !== 'running') {
+            const error = new Error('El Bridge devolvió un estado de restauración desconocido: ' + status);
+            error.code = 'UNKNOWN_TIMESTAMP_JOB_STATUS';
+            error.job = job;
+            throw error;
+        }
+
+        await wait(pollIntervalMs);
+    }
+
+    const timeoutError = new Error(
+        'Se agotó el tiempo de espera para verificar la restauración de las fechas de Windows.'
+    );
+    timeoutError.code = 'TIMESTAMP_RESTORE_TIMEOUT';
+    timeoutError.jobId = jobId;
+    throw timeoutError;
+}
+
 export async function readWindowsVolumeIdentity(playlistIndex, itemIndex) {
     if (!Number.isInteger(playlistIndex) || playlistIndex < 0
         || !Number.isInteger(itemIndex) || itemIndex < 0) {
