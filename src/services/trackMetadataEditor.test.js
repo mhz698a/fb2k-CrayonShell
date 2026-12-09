@@ -287,3 +287,14 @@ test('returns without waiting when the SDK reports no tag changes', async () => 
     assert.equal(result.unchanged, true);
     assert.equal(restoreCalled, false);
 });
+
+
+test('preserves multiline Comment text as one tag value', () => {
+    const comment = 'Title: A song\nArtist: An artist\nID: 12345';
+    const updates = buildTrackTagWritePayload({
+        COMMENT: comment
+    }, {
+        COMMENT: ['Existing comment']
+    });
+    assert.deepEqual(updates, { COMMENT: [comment] });
+});
