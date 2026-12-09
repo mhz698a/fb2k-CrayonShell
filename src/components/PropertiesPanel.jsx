@@ -373,10 +373,8 @@ export default function PropertiesPanel({
         });
     }
 
-    async function applyArtworkFile(event) {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        if (!file || artworkSaving) return;
+    async function writeArtworkBytes(bytes, sourceLabel = 'imagen') {
+        if (!bytes || !bytes.length || artworkSaving) return;
         if (!selectedItem || !metadataPath) return;
         if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
             setArtworkError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
@@ -386,11 +384,9 @@ export default function PropertiesPanel({
         const requestKey = tagSelectionKey;
         setArtworkSaving(true);
         setArtworkError('');
-        setArtworkStatus('Guardando artwork…');
+        setArtworkStatus('Guardando artwork desde ' + sourceLabel + '…');
 
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            if (!bytes.length) throw new Error('El archivo de imagen está vacío.');
             const target = artworkTarget === 'both'
                 ? ['embedded', 'file']
                 : [artworkTarget];
@@ -452,6 +448,111 @@ export default function PropertiesPanel({
         }
     }
 
+    async function applyArtworkFile(event) {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+        if (file.type && !file.type.toLowerCase().startsWith('image/')) {
+            setArtworkError('El archivo seleccionado no es una imagen.');
+            setArtworkStatus('');
+            return;
+        }
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await writeArtworkBytes(bytes, file.name || 'archivo');
+        } catch (failure) {
+            setArtworkError(failure?.message || 'No se pudo leer el archivo de imagen.');
+            setArtworkStatus('');
+        }
+    }
+
+    async function copyArtworkToClipboard() {
+        if (!artwork?.available || !artwork.dataUrl || artworkSaving) return;
+        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+            setArtworkError('Este WebView2 no expone escritura de imágenes en el portapapeles.');
+            setArtworkStatus('');
+            return;
+        }
+
+        try {
+            const image = new Image();
+            image.src = artwork.dataUrl;
+            if (typeof image.decode === 'function') {
+                await image.decode();
+            } else {
+                await new Promise((resolve, reject) => {
+                    image.onload = resolve;
+                    image.onerror = () => reject(new Error('No se pudo preparar la imagen para el portapapeles.'));
+                });
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = image.naturalWidth || image.width;
+            canvas.height = image.naturalHeight || image.height;
+            if (!canvas.width || !canvas.height) throw new Error('La imagen no tiene dimensiones válidas.');
+
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('No se pudo crear el contexto de imagen.');
+            context.drawImage(image, 0, 0);
+
+            const pngBlob = await new Promise((resolve, reject) => {
+                canvas.toBlob((blob) => {
+                    if (blob) resolve(blob);
+                    else reject(new Error('No se pudo convertir la imagen a PNG.'));
+                }, 'image/png');
+            });
+
+            await navigator.clipboard.write([
+                new ClipboardItem({ 'image/png': pngBlob })
+            ]);
+            setArtworkError('');
+            setArtworkStatus('Imagen copiada al portapapeles.');
+        } catch (failure) {
+            setArtworkError(
+                'No se pudo copiar la imagen al portapapeles. '
+                + (failure?.message || String(failure))
+            );
+            setArtworkStatus('');
+        }
+    }
+
+    async function pasteArtworkFromClipboard() {
+        if (artworkSaving || !selectedItem) return;
+        if (!navigator.clipboard?.read) {
+            setArtworkError('Este WebView2 no permite leer imágenes del portapapeles.');
+            setArtworkStatus('');
+            return;
+        }
+
+        try {
+            const items = await navigator.clipboard.read();
+            let selectedImage = null;
+            let selectedType = '';
+
+            for (const item of items) {
+                const imageType = item.types.find((type) => type.toLowerCase().startsWith('image/'));
+                if (!imageType) continue;
+                selectedImage = item;
+                selectedType = imageType;
+                break;
+            }
+
+            if (!selectedImage || !selectedType) {
+                throw new Error('El portapapeles no contiene una imagen.');
+            }
+
+            const blob = await selectedImage.getType(selectedType);
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            await writeArtworkBytes(bytes, 'portapapeles');
+        } catch (failure) {
+            setArtworkError(
+                'No se pudo pegar la imagen del portapapeles. '
+                + (failure?.message || String(failure))
+            );
+            setArtworkStatus('');
+        }
+    }
+
     async function removeEmbeddedArtwork() {
         if (!selectedItem || !metadataPath || artworkSaving) return;
         if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
@@ -472,7 +573,9 @@ export default function PropertiesPanel({
                 operation: () => getFooSdk().metadata.removeEmbeddedArt(
                     metadataPath,
                     { type: artworkType }
-                )
+                ),
+                shouldRestore: (result) => Array.isArray(result?.removedTypes)
+                    && result.removedTypes.length > 0
             });
             if (tagSelectionRef.current !== requestKey) return;
             await refreshArtworkForCurrentTrack(requestKey);
@@ -648,6 +751,12 @@ export default function PropertiesPanel({
                                 />
                                 <button type="button" disabled={artworkSaving || !selectedItem} onClick={() => artworkInputRef.current?.click()}>
                                     {artworkSaving ? 'Procesando…' : 'Importar imagen'}
+                                </button>
+                                <button type="button" disabled={artworkSaving || !artwork?.available} onClick={() => void copyArtworkToClipboard()}>
+                                    Copiar imagen
+                                </button>
+                                <button type="button" disabled={artworkSaving || !selectedItem} onClick={() => void pasteArtworkFromClipboard()}>
+                                    Pegar imagen
                                 </button>
                                 <button type="button" disabled={artworkSaving || !artwork?.available} onClick={removeEmbeddedArtwork}>
                                     Quitar incrustado
