@@ -183,8 +183,8 @@ test('waits for native write completion before restoring all three Windows times
         'read-timestamps',
         'subscribe',
         'write',
-        'restore-timestamps',
-        'unsubscribe'
+        'unsubscribe',
+        'restore-timestamps'
     ]);
     assert.deepEqual(calls.find((call) => call[0] === 'restore-timestamps'), [
         'restore-timestamps',
