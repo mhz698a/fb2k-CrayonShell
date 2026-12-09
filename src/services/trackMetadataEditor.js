@@ -64,8 +64,20 @@ export function buildTrackTagWritePayload(drafts, original) {
     const updates = {};
 
     TRACK_TAG_FIELDS.forEach(([, key]) => {
-        const nextValues = parseTrackTagEditorValue(nextDrafts[key] || []);
-        const previousValues = normalizeTrackTagValues(previous[key]);
+        const nextValues = key === 'COMMENT'
+            ? (() => {
+                const raw = Array.isArray(nextDrafts[key])
+                    ? nextDrafts[key].join('\n')
+                    : String(nextDrafts[key] ?? '');
+                return raw.trim() ? [raw] : [];
+            })()
+            : parseTrackTagEditorValue(nextDrafts[key] || []);
+        const previousValues = key === 'COMMENT'
+            ? (() => {
+                const values = normalizeTrackTagValues(previous[key]);
+                return values.length ? [values.join('\n')] : [];
+            })()
+            : normalizeTrackTagValues(previous[key]);
 
         if (arraysEqual(nextValues, previousValues)) return;
         updates[key] = nextValues.length > 0 ? nextValues : null;
