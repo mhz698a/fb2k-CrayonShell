@@ -1,3 +1,5 @@
+import { normalizeMediaPath } from './fileName.js';
+
 function defaultWait(milliseconds) {
     return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
@@ -84,6 +86,69 @@ export async function stopPlaybackAndWaitForRelease(sdk, options = {}) {
     }
 
     throw new Error('foobar2000 no confirmó que la pista se detuviera; no se modificó el archivo.');
+}
+
+export async function waitForSeekablePlaybackTrack(sdk, targetPath, subsong = 0, options = {}) {
+    if (typeof sdk?.player?.getState !== 'function'
+        || typeof sdk?.player?.getPosition !== 'function') {
+        throw new Error('foo-webview-sdk no permite verificar que la pista renombrada esté lista para seek.');
+    }
+
+    const expectedPath = normalizeMediaPath(targetPath);
+    if (!expectedPath) throw new TypeError('La ruta de destino para restaurar seek está vacía.');
+
+    const expectedSubsong = Number.isInteger(Number(subsong)) ? Number(subsong) : 0;
+    const attempts = Number.isInteger(options.attempts) && options.attempts > 0
+        ? options.attempts
+        : 80;
+    const intervalMs = Number.isFinite(options.intervalMs) ? Math.max(0, options.intervalMs) : 100;
+    const wait = typeof options.wait === 'function' ? options.wait : defaultWait;
+    let lastState = null;
+    let lastPosition = null;
+
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const [stateResponse, positionResponse] = await Promise.all([
+            sdk.player.getState(),
+            sdk.player.getPosition()
+        ]);
+
+        if (!stateResponse || stateResponse.success === false) {
+            throw toOperationError(stateResponse, 'No se pudo consultar si la pista renombrada admite seek.');
+        }
+        if (!positionResponse || positionResponse.success === false) {
+            throw toOperationError(positionResponse, 'No se pudo consultar la pista activa después del renombrado.');
+        }
+
+        lastState = stateResponse;
+        lastPosition = positionResponse;
+        const actualPath = normalizeMediaPath(positionResponse.path);
+        const actualSubsong = Number.isInteger(Number(positionResponse.subsong))
+            ? Number(positionResponse.subsong)
+            : 0;
+
+        if (stateResponse.state !== 'stopped'
+            && stateResponse.canSeek === true
+            && actualPath === expectedPath
+            && actualSubsong === expectedSubsong) {
+            return Object.freeze({
+                state: stateResponse.state,
+                path: positionResponse.path,
+                subsong: actualSubsong,
+                position: Number(positionResponse.position) || 0
+            });
+        }
+
+        if (attempt < attempts - 1) await wait(intervalMs);
+    }
+
+    const error = new Error(
+        'foobar2000 no terminó de cargar la pista renombrada o todavía no permite seek. '
+        + 'Estado: ' + String(lastState?.state || 'desconocido')
+        + '; pista activa: ' + String(lastPosition?.path || 'ninguna')
+        + '; destino esperado: ' + String(targetPath) + '.'
+    );
+    error.code = lastState?.canSeek === false ? 'TRACK_NOT_SEEKABLE' : 'PLAYBACK_TRACK_NOT_READY';
+    throw error;
 }
 
 export function buildPlaybackPath(path, subsong = 0) {
