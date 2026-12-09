@@ -36,6 +36,12 @@ import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { getFooSdk } from './services/fooSdk.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
+import {
+    buildPlaybackPath,
+    formatFileOperationError,
+    readFileOperationPlaybackSnapshot,
+    stopPlaybackAndWaitForRelease
+} from './features/fileOperations/fileOperationPlayback.js';
 import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
@@ -789,7 +795,7 @@ function AppContent() {
         let sourcePlaylistRowInserted=false;
         let transactionCommitted=false;
         let wasPlaying=false;
-        let previousPlaybackState=playbackController.playbackState;
+        let previousPlaybackState='stopped';
         let previousPosition=0;
         let sourcePlaylistRowIndex=-1;
         const sourcePlaylistIndex=getPlaylistIndex(source.playlistGuid);
@@ -823,17 +829,15 @@ function AppContent() {
                 throw new Error('Ya existe un archivo con ese nombre en la carpeta de destino.');
             }
 
+            const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
+            previousPlaybackState=playbackSnapshot.state;
             wasPlaying=previousPlaybackState!=='stopped'
-                && normalizeMediaPath(playbackController.currentTrackPath)===normalizeMediaPath(source.path);
-            if(wasPlaying&&sourcePlaylistRowIndex<0){
-                throw new Error('La pista sigue reproduciéndose, pero la fila original ya no está disponible para restaurar su reproducción de forma segura.');
-            }
+                && normalizeMediaPath(playbackSnapshot.currentTrackPath)===normalizeMediaPath(source.path);
             if(wasPlaying){
                 const position=await sdk.player.getPosition();
                 if(position?.success===false)throw new Error(position.error||'No se pudo leer la posición de reproducción.');
                 previousPosition=Number.isFinite(Number(position?.position))?Math.max(0,Number(position.position)):0;
-                const stopResult=await sdk.player.stop();
-                if(!stopResult||stopResult.success===false)throw new Error(stopResult?.error||'No se pudo detener temporalmente la pista.');
+                await stopPlaybackAndWaitForRelease(sdk);
             }
 
             // Use the synchronous rename-style move only after comparing the
@@ -880,8 +884,10 @@ function AppContent() {
             }
 
             if(wasPlaying){
-                const resume=await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex);
-                if(!resume||resume.success===false)throw new Error(resume?.error||'El archivo se movió, pero no se pudo reanudar la reproducción.');
+                const resume=sourcePlaylistRowIndex>=0
+                    ? await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex)
+                    : await sdk.player.playPath(buildPlaybackPath(destinationPath,source.subsong));
+                if(!resume||resume.success===false)throw new Error(resume?.error||'El archivo se movió, pero no se pudo reanudar la reproducción desde la nueva ruta.');
                 if(previousPosition>0){
                     const seek=await sdk.player.seek(previousPosition);
                     if(seek?.success===false)throw new Error(seek.error||'No se pudo restaurar la posición.');
@@ -923,14 +929,16 @@ function AppContent() {
             }
             if(wasPlaying){
                 try{
-                    const restore=await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex);
+                    const restore=sourcePlaylistRowIndex>=0
+                        ? await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex)
+                        : await sdk.player.playPath(buildPlaybackPath(source.path,source.subsong));
                     if(restore?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
                     if(previousPlaybackState==='paused')await sdk.player.pause();
                 }catch(restoreError){
                     console.warn('[Cut/Paste] Playback could not be restored after a failed move.',restoreError);
                 }
             }
-            setActivityActionError(error?.message||String(error));
+            setActivityActionError(formatFileOperationError(error,'No se pudo mover el archivo.'));
         }
     };
 
@@ -1013,27 +1021,26 @@ function AppContent() {
         setRenameFileBusy(true);
         setRenameFileError('');
         try{
-            const validated=buildRenameTarget(sourcePath,plan?.currentBaseName||'');
+            const requestedBaseName=String(plan?.requestedBaseName??'');
+            if(!requestedBaseName)throw new Error('No se recibió el nombre nuevo desde el diálogo. Cierra Rename File y vuelve a abrirlo.');
+            const validated=buildRenameTarget(sourcePath,requestedBaseName);
             if(validated.newName!==plan?.newName||normalizeMediaPath(validated.targetPath)!==normalizeMediaPath(plan?.targetPath)){
                 throw new Error('El destino cambió mientras se preparaba el renombrado. Vuelve a intentarlo.');
             }
             const targetInfo=await sdk.file.getInfo(validated.targetPath);
             if(!targetInfo||targetInfo.success===false)throw new Error(targetInfo?.error||'No se pudo comprobar el destino.');
             if(targetInfo.exists)throw new Error('Ya existe un archivo con ese nombre en la carpeta.');
-            const currentPlaybackPath=playbackController.currentTrackPath
-                || playbackController.currentTrack?.absolutePath
-                || playbackController.currentTrack?.path
-                || '';
-            previousPlaybackState=playbackController.playbackState||'stopped';
+            const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
+            const currentPlaybackPath=playbackSnapshot.currentTrackPath;
+            previousPlaybackState=playbackSnapshot.state;
             const targetIsPlaying=previousPlaybackState!=='stopped'
                 && (normalizeMediaPath(currentPlaybackPath)===normalizeMediaPath(sourcePath)
-                    || (playingItemIndex===item.index&&activeGuid));
+                    || (playingItemIndex===item.index&&Boolean(activeGuid)));
             if(targetIsPlaying){
                 const position=await sdk.player.getPosition();
                 if(position?.success===false)throw new Error(position.error||'No se pudo consultar la posición de reproducción.');
                 previousPosition=Number.isFinite(Number(position?.position))?Math.max(0,Number(position.position)):0;
-                const stopped=await sdk.player.stop();
-                if(!stopped||stopped.success===false)throw new Error(stopped?.error||'No se pudo detener temporalmente la reproducción.');
+                await stopPlaybackAndWaitForRelease(sdk);
                 pausedForRename=true;
             }
 
@@ -1085,7 +1092,7 @@ function AppContent() {
         }catch(error){
             if(renamed&&transactionCommitted){
                 setRenameFileItem(null);
-                setActivityActionError('El archivo se renombró y la playlist se actualizó, pero no se pudo restaurar la reproducción: '+(error?.message||String(error)));
+                setActivityActionError('El archivo se renombró y la playlist se actualizó, pero no se pudo restaurar la reproducción: '+formatFileOperationError(error));
                 return;
             }
             if(renamed){
@@ -1105,20 +1112,20 @@ function AppContent() {
                     }
                     await refreshPlaylist();
                 }catch(rollbackError){
-                    setRenameFileError('El renombrado requirió recuperación manual: '+(rollbackError?.message||String(rollbackError)));
+                    setRenameFileError('El renombrado requirió recuperación manual: '+formatFileOperationError(rollbackError));
                     return;
                 }
             }
             if(pausedForRename&&(!renamed||renameRollbackSucceeded)){
                 try{
-                    const restored=await sdk.playlist.playTrack(activeGuid,item.index);
+                    const restored=await sdk.playlist.playTrack(activePlaylistIndex,item.index);
                     if(restored?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
                     if(previousPlaybackState==='paused')await sdk.player.pause();
                 }catch(resumeError){
                     console.warn('[Rename File] Playback could not be restored after failure.',resumeError);
                 }
             }
-            setRenameFileError(error?.message||String(error));
+            setRenameFileError(formatFileOperationError(error,'No se pudo renombrar el archivo.'));
         }finally{
             setRenameFileBusy(false);
         }
