@@ -33,9 +33,9 @@ export function getNativeFileNameParts(path) {
 
 export function buildRenameTarget(path, requestedBaseName) {
     const { nativePath, fileName, extension, baseName } = getNativeFileNameParts(path);
-    const nextBaseName = String(requestedBaseName ?? '').trim();
+    const nextBaseName = String(requestedBaseName ?? '');
 
-    if (!nextBaseName) {
+    if (!nextBaseName.trim()) {
         throw new TypeError('Escribe un nombre para el archivo.');
     }
     if (/[<>:"/\\|?*\u0000-\u001f]/.test(nextBaseName)) {
@@ -47,11 +47,10 @@ export function buildRenameTarget(path, requestedBaseName) {
     if (RESERVED_WINDOWS_NAMES.test(nextBaseName)) {
         throw new TypeError('Ese nombre está reservado por Windows.');
     }
-    if (nextBaseName.length > 255) {
+    const newName = nextBaseName + extension;
+    if (newName.length > 255) {
         throw new RangeError('El nombre supera el límite de 255 caracteres.');
     }
-
-    const newName = nextBaseName + extension;
     const parent = nativePath.slice(0, Math.max(nativePath.lastIndexOf('\\'), nativePath.lastIndexOf('/')) + 1);
     const targetPath = parent + newName;
     if (targetPath.length > 259) {
