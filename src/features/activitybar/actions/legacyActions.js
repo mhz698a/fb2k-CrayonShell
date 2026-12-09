@@ -184,11 +184,7 @@ async function showNumHandExtrasMenu(context, sdk) {
     const items = [
         { id: 'copy-names', label: 'Copy Names' },
         { id: 'copy-paths', label: 'Copy Paths' },
-        { id: 'numhand', label: 'Open NumHand For This Folder' },
-        { id: 'smb-year', label: 'Connect current year to SMB' },
-        { id: 'explore-directory', label: 'Explore folder of current song' },
-        { type: 'separator' },
-        { id: 'recycle-bin', label: 'Open Recycle Bin' }
+        { id: 'numhand', label: 'Open NumHand For This Folder' }
     ];
     const selectedId = await sdk.menu.popup(items, undefined, {
         windowModel: 'contentSized'
@@ -212,22 +208,6 @@ async function showNumHandExtrasMenu(context, sdk) {
         case 'numhand': {
             const trackPath = await getExactlyOneSelectedTrackPath(context, sdk);
             return spawnConfiguredPythonTool(context, sdk, 'numHandScript', [trackPath]);
-        }
-        case 'smb-year': {
-            const trackPath = await getExactlyOneSelectedTrackPath(context, sdk);
-            return spawnConfiguredPythonTool(context, sdk, 'smbYearScript', [trackPath]);
-        }
-        case 'explore-directory':
-            return runContextCommand(sdk, 'Run service/Explore Directory');
-        case 'recycle-bin': {
-            const recycleBinPath = String(getExternalToolSettings(context).recycleBinPath || '').trim();
-            if (!recycleBinPath) {
-                throw new Error('Configura la carpeta de reciclaje en "Configurar herramientas externas".');
-            }
-            return requireSuccessfulResult(
-                await sdk.shell.showInExplorer(recycleBinPath),
-                'shell.showInExplorer'
-            );
         }
         default:
             return { cancelled: true };
@@ -393,28 +373,10 @@ export function createLegacyActivityActions({
             execute: (context) => context.selectSidebarView('yearbook')
         },
         {
-            id: 'legacy.googleSearcherSongs',
-            label: 'Google Song Searcher',
-            category: 'Búsqueda web',
-            description: 'Abre un menú para buscar la pista seleccionada por nombre, título, artista, lyrics o fecha.',
-            defaultIcon: 'google',
-            isAvailable: selectionAvailability,
-            execute: (context) => openGoogleSearcher(context, getSdk())
-        },
-        {
-            id: 'legacy.newgrounds.openPage',
-            label: 'Abrir página de Newgrounds',
-            category: 'Búsqueda web',
-            description: 'Abre Newgrounds cuando el archivo termina en (η) y el título contiene un ID válido.',
-            defaultIcon: 'external-link',
-            isAvailable: selectionAvailability,
-            execute: (context) => openNewgroundsPage(context, getSdk())
-        },
-        {
             id: 'legacy.numhand.extrasMenu',
             label: 'NumHand: herramientas de selección',
             category: 'Archivos y selección',
-            description: 'Menú para copiar nombres/rutas, iniciar NumHand o SMB con un archivo, explorar la carpeta y abrir el reciclaje.',
+            description: 'Menú para copiar nombres y rutas o iniciar NumHand con el archivo seleccionado.',
             defaultIcon: 'files-o',
             isAvailable: nativeAvailability,
             execute: (context) => showNumHandExtrasMenu(context, getSdk())
