@@ -292,6 +292,13 @@ function validateTimestampWritePayload(value) {
         throw error;
     }
 
+    const unknownFields = Object.keys(value).filter(
+        (field) => !WRITABLE_TIMESTAMP_FIELDS.includes(field)
+    );
+    if (unknownFields.length > 0) {
+        throw new TypeError('La solicitud contiene campos de fecha desconocidos: ' + unknownFields.join(', '));
+    }
+
     return payload;
 }
 
@@ -400,24 +407,34 @@ export async function writeWindowsFileTimestamps(
     if (response.status === 401) {
         connection = null;
         current = await getConnection(true);
-        response = await fetch(
-            current.baseUrl
-                + '/api/v1/playlists/' + playlistIndex
-                + '/items/' + itemIndex
-                + '/timestamps',
-            {
-                method: 'PATCH',
-                headers: {
-                    Authorization: 'Bearer ' + current.token,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(timestamps),
-                cache: 'no-store',
-                credentials: 'omit',
-                redirect: 'error',
-                targetAddressSpace: 'loopback'
-            }
-        );
+        try {
+            response = await fetch(
+                current.baseUrl
+                    + '/api/v1/playlists/' + playlistIndex
+                    + '/items/' + itemIndex
+                    + '/timestamps',
+                {
+                    method: 'PATCH',
+                    headers: {
+                        Authorization: 'Bearer ' + current.token,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(timestamps),
+                    cache: 'no-store',
+                    credentials: 'omit',
+                    redirect: 'error',
+                    targetAddressSpace: 'loopback'
+                }
+            );
+        } catch (failure) {
+            const error = new Error(
+                'No se pudo reintentar la restauración de fechas en el servicio local. '
+                + (failure?.message || '')
+            );
+            error.code = 'LOCAL_HTTP_FETCH_FAILED';
+            error.cause = failure;
+            throw error;
+        }
     }
 
     let receipt;
@@ -443,6 +460,7 @@ export async function writeWindowsFileTimestamps(
 
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+        current = await getConnection();
         const job = await readTimestampJob(current, jobId, true);
         const status = String(job.status || '').toLowerCase();
 
