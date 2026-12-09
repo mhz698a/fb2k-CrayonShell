@@ -6,7 +6,6 @@ import {
     buildTrackTagWritePayload,
     normalizeTrackTagMetadata,
     normalizeTrackTagValues,
-    parseTrackTagEditorValue,
     writeTrackMetadataWithPreservedDates
 } from '../services/trackMetadataEditor.js';
 import {
@@ -316,7 +315,7 @@ export default function PropertiesPanel({
                                             disabled={tagMetadataLoading || tagSaving}
                                             onChange={(event) => setTagDrafts((current) => ({
                                                 ...current,
-                                                [key]: parseTrackTagEditorValue(event.currentTarget.value)
+                                                [key]: event.currentTarget.value
                                             }))}
                                             aria-label={label}
                                         />
