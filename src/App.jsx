@@ -748,6 +748,8 @@ function AppContent() {
         const sdk=getFooSdk();
         let renamed=false;
         let rowRemoved=false;
+        let rowInserted=false;
+        let transactionCommitted=false;
         let pausedForRename=false;
         let previousPlaybackState='stopped';
         let previousPosition=0;
@@ -793,6 +795,7 @@ function AppContent() {
                 [{path:validated.targetPath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]
             );
             if(!insertResponse||insertResponse.success===false)throw new Error(insertResponse?.error||'El archivo se renombró, pero no se pudo volver a insertar en la playlist.');
+            rowInserted=true;
 
             try{await sdk.library.refresh();}catch(error){console.warn('[Rename File] Media Library refresh failed after successful rename.',error);}
             const refreshedItems=await refreshPlaylist();
@@ -805,6 +808,7 @@ function AppContent() {
             if(selectionResponse?.success===false)throw new Error(selectionResponse.error||'No se pudo restaurar la selección.');
             const focusResponse=await sdk.playlist.setFocused(activeGuid,nextIndex);
             if(focusResponse?.success===false)throw new Error(focusResponse.error||'No se pudo restaurar el foco.');
+            transactionCommitted=true;
 
             if(pausedForRename){
                 const playResponse=await sdk.playlist.playTrack(activeGuid,nextIndex);
@@ -822,27 +826,35 @@ function AppContent() {
             setRenameFileItem(null);
             setActivityActionError('');
         }catch(error){
+            if(renamed&&transactionCommitted){
+                setRenameFileItem(null);
+                setActivityActionError('El archivo se renombró y la playlist se actualizó, pero no se pudo restaurar la reproducción: '+(error?.message||String(error)));
+                return;
+            }
             if(renamed){
                 try{
+                    if(rowInserted&&activeGuid){
+                        const removeNew=await sdk.playlist.removeTracks(activeGuid,[item.index]);
+                        if(removeNew?.success===false)throw new Error(removeNew.error||'No se pudo retirar la referencia de la nueva ruta.');
+                        rowInserted=false;
+                    }
                     const sourceName=sourcePath.split(/[\\/]/).pop()||'';
                     const rollback=await sdk.file.rename(plan.targetPath,sourceName);
-                    renameRollbackSucceeded=Boolean(rollback&&!rollback.success===false);
-                    if(rollback?.success===false)throw new Error(rollback.error||'No se pudo revertir el nombre del archivo.');
+                    if(!rollback||rollback.success===false)throw new Error(rollback?.error||'No se pudo revertir el nombre del archivo.');
+                    renameRollbackSucceeded=true;
                     if(rowRemoved&&activeGuid){
                         const restore=await sdk.playlist.insertTracks(activeGuid,item.index,[{path:sourcePath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]);
-                        if(restore?.success===false)throw new Error(restore.error||'No se pudo restaurar la fila anterior.');
+                        if(!restore||restore.success===false)throw new Error(restore?.error||'No se pudo restaurar la fila anterior.');
                     }
                     await refreshPlaylist();
                 }catch(rollbackError){
                     setRenameFileError('El renombrado requirió recuperación manual: '+(rollbackError?.message||String(rollbackError)));
-                    setRenameFileBusy(false);
                     return;
                 }
             }
             if(pausedForRename&&(!renamed||renameRollbackSucceeded)){
                 try{
-                    const resumeIndex=item.index;
-                    const restored=await sdk.playlist.playTrack(activeGuid,resumeIndex);
+                    const restored=await sdk.playlist.playTrack(activeGuid,item.index);
                     if(restored?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
                     if(previousPlaybackState==='paused')await sdk.player.pause();
                 }catch(resumeError){
