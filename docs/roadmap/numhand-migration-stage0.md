@@ -1,11 +1,11 @@
 # Migración de NumHand a CrayonShell
 
-## Roadmap de implementación y especificación de la Etapa 0
+## Roadmap de implementación de NumHand — Etapas 0 a 6
 
 **Proyecto:** fb2k-CrayonShell  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Propuesta técnica para revisión  
-**Alcance de esta PR:** documentación y contratos de diseño; sin cambios funcionales.
+**Estado:** Etapas 1 y 2 implementadas en la PR #27; pruebas de CI aprobadas. Validación funcional dentro de foobar2000/WebView2 pendiente.  
+**Alcance inicial:** documentación y contratos de diseño; la implementación se está realizando incrementalmente en la misma PR #27.
 
 ---
 
@@ -40,7 +40,8 @@ CrayonShell fija foo-webview-sdk 2.2.0. Esa versión ya dispone de:
 | Necesidad | API del SDK | Uso |
 |---|---|---|
 | Renombrado | file.rename | Renombrado dentro de la carpeta. |
-| Movimiento asíncrono | file.moveAsync | Operaciones con eventos de progreso y resultado. |
+| Movimiento en el mismo volumen | file.move | Solo después de comparar los GUID de volumen de origen y destino mediante el Windows Bridge. |
+| Movimiento asíncrono por lotes | file.moveAsync | No usar para esta operación: el SDK puede copiar y eliminar el origen entre volúmenes. |
 | Lectura de tags | metadata.read / metadata.readBatch | Panel de propiedades. |
 | Escritura de tags | metadata.write / metadata.writeBatch | Escritura individual y masiva mediante foobar2000. |
 | Artwork incrustado | metadata.embedArtwork | Escritura cuando el formato y el componente lo permitan. |
@@ -54,7 +55,7 @@ file.getInfo en SDK 2.2.0 no proporciona un identificador de volumen. La Etapa 0
 
 ### 2.2 Responsabilidad del Bridge de archivos
 
-foo_crayonshell_bridge ya implementa un servicio local autenticado y de loopback para consultar tamaño y fechas, y escribir CreationTime, LastAccessTime y LastWriteTime. ChangeTime se puede leer, pero no escribir. El servicio resuelve la pista mediante el gestor de playlists de foobar2000 y no acepta rutas arbitrarias suministradas por JavaScript.
+foo_crayonshell_bridge implementa un servicio local autenticado y de loopback para consultar tamaño y fechas, escribir CreationTime, LastAccessTime y LastWriteTime y, desde la versión 0.1.3 en la PR #2, consultar el GUID de volumen de una pista existente. ChangeTime se puede leer, pero no escribir. Las consultas resuelven la pista mediante el gestor de playlists de foobar2000 y no aceptan rutas arbitrarias suministradas por JavaScript.
 
 No se duplicarán en el Bridge operaciones que ya estén cubiertas por el SDK. Solo se añadirá capacidad nativa cuando exista una necesidad real no cubierta, como la consulta de identidad de volumen.
 
@@ -62,7 +63,7 @@ No se duplicarán en el Bridge operaciones que ya estén cubiertas por el SDK. S
 
 - El origen se resolverá mediante handles/rutas obtenidos de foobar2000.
 - El destino de Paste deberá corresponder a una carpeta de Media Library.
-- El servicio que ejecute la operación validará las rutas finales.
+- El SDK comprobará existencia y escritura de las rutas finales. El Bridge resuelve las identidades de volumen desde filas de playlist, sin aceptar rutas arbitrarias.
 - No se concatenarán rutas dentro de comandos de shell.
 - Los tokens del Bridge permanecerán en memoria y nunca se escribirán en logs.
 - No se editarán directamente bases de datos internas de foobar2000.
@@ -106,7 +107,7 @@ Reglas:
 - Paste sobre una canción usa su carpeta contenedora como destino.
 - Solo se permiten destinos dentro de Media Library; no se permite pegar en la carpeta de origen.
 - Solo se permiten movimientos dentro del mismo volumen físico. Si no se puede comprobar, se rechaza la operación.
-- La ejecución usará file.moveAsync después de validar el volumen.
+- La ejecución usa file.move únicamente después de validar que los GUID de volumen de origen y destino sean iguales. No se usa file.moveAsync porque su fallback entre volúmenes copia y elimina el origen.
 - El plan de renumeración de origen y destino se calculará antes de mover y usará nombres temporales.
 - Se informarán resultados por archivo; un lote parcial no se mostrará como éxito total.
 
@@ -229,13 +230,17 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 ### Etapa 2 — Administración individual de archivos
 
-1. Activar Rename File con validación y preservación de reproducción.
-2. Activar Cut/Paste con marca visual persistente al navegar entre facetas.
-3. Implementar movimiento entre carpetas de Media Library y validación del mismo volumen.
-4. Actualizar playlist, Media Library, caption, selección y foco.
-5. Retirar Google Searcher Song y Abrir Origen en Newgrounds de ActivityBar cuando sus sustitutos estén disponibles.
-6. Retirar del menú NumHand Open Recycle Bin, Connect Current Year to SMB y Explore Folder of current song.
-7. Incorporar campos de etiquetas en Properties en modo lectura y añadir Aplicar/Restaurar todavía sin lógica.
+**Estado de implementación:** código incorporado a la PR #27; pruebas unitarias y compilación de producción aprobadas. Validación interactiva en foobar2000/WebView2 pendiente.
+
+1. [x] Activar Rename File con validación y preservación de reproducción.
+2. [x] Activar Cut/Paste con marca visual persistente al navegar entre facetas.
+3. [x] Implementar movimiento dentro de Media Library con verificación de GUID de volumen.
+4. [x] Actualizar playlist, Media Library, selección y foco; conservar/reanudar reproducción cuando la pista activa se modifica.
+5. [x] Retirar Google Searcher Song y Abrir Origen en Newgrounds de ActivityBar; quedan integrados al menú contextual de playlist.
+6. [x] Retirar del menú NumHand extras las acciones sustituidas Open Recycle Bin, Connect Current Year to SMB y Explore Folder of current song.
+7. [x] Incorporar etiquetas en Properties en modo lectura; Aplicar/Restaurar siguen deshabilitados hasta Etapa 3.
+
+**Dependencia:** Cut/Paste requiere instalar foo_crayonshell_bridge 0.1.3 o posterior con la API de volumen de la PR #2. La operación bloquea el movimiento cuando no se puede confirmar que ambos GUIDs coinciden.
 
 ### Etapa 3 — Etiquetas individuales
 
