@@ -35,7 +35,8 @@ import WaveformSeekbar from './components/WaveformSeekbar.jsx';
 import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { getFooSdk } from './services/fooSdk.js';
-import { buildRenameTarget, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
+import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
+import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
 import { useWindowsFileMetadata } from './hooks/useWindowsFileMetadata.js';
@@ -620,10 +621,20 @@ function AppContent() {
             {type:'separator'},
             createContextCommand('playlist.cut',isCutSource?'Cancel Cut':'Cut',localFile,
                 localFile?'':'Cut requires a local Windows file.'),
-            createContextCommand('playlist.paste','Paste',false,
-                cutItem
-                    ? 'Paste is waiting for native physical-volume identity support in the Windows Bridge.'
-                    : 'Cut a track first.'),
+            createContextCommand(
+                'playlist.paste',
+                'Paste',
+                Boolean(cutItem?.volumeIdentity && localFile && !isCutSource),
+                !cutItem
+                    ? 'Cut a track first.'
+                    : !cutItem.volumeIdentity
+                        ? 'Windows could not verify the source volume. Paste remains disabled for safety.'
+                        : !localFile
+                            ? 'Paste requires a target folder on a local Windows volume.'
+                            : isCutSource
+                                ? 'Choose a different destination folder.'
+                                : ''
+            ),
             ...(cutItem ? [createContextCommand('playlist.cancel-cut','Cancel Cut')] : []),
             {type:'separator'},
             createContextCommand('playlist.set-theme','Set Theme'),
@@ -674,6 +685,220 @@ function AppContent() {
         setContextPopup(null);
     };
 
+    const getPlaylistIndex=(guid)=>{
+        const playlist=playlists.find(entry=>entry.guid===guid);
+        const index=Number(playlist?.index);
+        return Number.isInteger(index)&&index>=0?index:-1;
+    };
+    const getParentDirectory=(path)=>{
+        const value=stripSubsongSuffix(path);
+        const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
+        return index<0?'':value.slice(0,index+1);
+    };
+    const handleCutTrack=async(item)=>{
+        if(isSameTrackIdentity(cutItem,item)){
+            setCutItem(null);
+            return;
+        }
+        const playlistIndex=getPlaylistIndex(activePlaylistGuid);
+        const sourcePath=stripSubsongSuffix(item.absolutePath||item.path||'');
+        if(playlistIndex<0||!sourcePath){
+            setActivityActionError('Cut: no se pudo identificar la playlist y la ruta local de origen.');
+            return;
+        }
+        const nextCutItem={
+            handle:item.handle||'',
+            path:sourcePath,
+            absolutePath:sourcePath,
+            title:item.title||'',
+            subsong:Number.isInteger(item.subsong)?item.subsong:0,
+            playlistGuid:activePlaylistGuid,
+            playlistIndex,
+            itemIndex:item.index,
+            volumeIdentity:''
+        };
+        setCutItem(nextCutItem);
+        setActivityActionError('');
+        try{
+            const identity=await readWindowsVolumeIdentity(playlistIndex,item.index);
+            setCutItem(current=>current&&isSameTrackIdentity(current,nextCutItem)
+                ? {...current,volumeIdentity:identity.volumeIdentity}
+                : current);
+        }catch(error){
+            setCutItem(current=>current&&isSameTrackIdentity(current,nextCutItem)
+                ? {...current,volumeError:error?.message||String(error)}
+                : current);
+            setActivityActionError('Cut está marcado, pero Windows no pudo verificar el volumen de origen. Paste permanecerá deshabilitado. '+(error?.message||String(error)));
+        }
+    };
+
+    const pasteCutFileIntoFolder=async(targetItem)=>{
+        const source=cutItem;
+        if(!source||!source.volumeIdentity){
+            setActivityActionError(source?.volumeError||'Paste requiere una identidad de volumen de origen verificada.');
+            return;
+        }
+        const targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
+        const targetPath=stripSubsongSuffix(targetItem?.absolutePath||targetItem?.path||'');
+        if(targetPlaylistIndex<0||!targetPath){
+            setActivityActionError('Paste: no se pudo determinar la playlist o la carpeta de destino.');
+            return;
+        }
+
+        const sourceParent=getParentDirectory(source.path);
+        const targetParent=getParentDirectory(targetPath);
+        if(!sourceParent||!targetParent){
+            setActivityActionError('Paste requiere rutas locales completas para origen y destino.');
+            return;
+        }
+        if(normalizeMediaPath(sourceParent)===normalizeMediaPath(targetParent)){
+            setActivityActionError('El archivo ya está en esa carpeta.');
+            return;
+        }
+
+        let targetIdentity;
+        try{
+            targetIdentity=await readWindowsVolumeIdentity(targetPlaylistIndex,targetItem.index);
+        }catch(error){
+            setActivityActionError('Paste cancelado: Windows no pudo verificar el volumen de destino. '+(error?.message||String(error)));
+            return;
+        }
+        if(targetIdentity.volumeIdentity!==source.volumeIdentity){
+            setActivityActionError('Paste bloqueado: origen y destino pertenecen a volúmenes diferentes. No se movió ningún archivo.');
+            return;
+        }
+
+        let fileName;
+        try{fileName=getNativeFileNameParts(source.path).fileName;}
+        catch(error){setActivityActionError(error?.message||String(error));return;}
+        const destinationPath=targetParent+fileName;
+        const sdk=getFooSdk();
+        let moved=false;
+        let sourcePlaylistRowRemoved=false;
+        let sourcePlaylistRowInserted=false;
+        let transactionCommitted=false;
+        let wasPlaying=false;
+        let previousPlaybackState=playbackController.playbackState;
+        let previousPosition=0;
+        try{
+            const sourceInfo=await sdk.file.getInfo(source.path);
+            if(!sourceInfo||sourceInfo.success===false||!sourceInfo.exists||!sourceInfo.isFile){
+                throw new Error(sourceInfo?.error||'El archivo marcado para Cut ya no existe.');
+            }
+            const destinationInfo=await sdk.file.getInfo(destinationPath);
+            if(!destinationInfo||destinationInfo.success===false){
+                throw new Error(destinationInfo?.error||'No se pudo verificar la carpeta de destino.');
+            }
+            if(destinationInfo.exists){
+                throw new Error('Ya existe un archivo con ese nombre en la carpeta de destino.');
+            }
+
+            wasPlaying=previousPlaybackState!=='stopped'
+                && normalizeMediaPath(playbackController.currentTrackPath)===normalizeMediaPath(source.path);
+            if(wasPlaying){
+                const position=await sdk.player.getPosition();
+                if(position?.success===false)throw new Error(position.error||'No se pudo leer la posición de reproducción.');
+                previousPosition=Number.isFinite(Number(position?.position))?Math.max(0,Number(position.position)):0;
+                const stopResult=await sdk.player.stop();
+                if(!stopResult||stopResult.success===false)throw new Error(stopResult?.error||'No se pudo detener temporalmente la pista.');
+            }
+
+            // Use the synchronous rename-style move only after comparing the
+            // Windows volume GUIDs. Never use moveAsync's cross-volume fallback.
+            const moveResult=await sdk.file.move(source.path,destinationPath);
+            if(!moveResult||moveResult.success===false)throw new Error(moveResult?.error||'Windows no pudo mover el archivo.');
+            moved=true;
+
+            const removeResult=await sdk.playlist.removeTracks(source.playlistGuid,[source.itemIndex]);
+            if(!removeResult||removeResult.success===false)throw new Error(removeResult?.error||'No se pudo retirar la referencia antigua de la playlist.');
+            sourcePlaylistRowRemoved=true;
+
+            const insertResult=await sdk.playlist.insertTracks(
+                source.playlistGuid,
+                source.itemIndex,
+                [{path:destinationPath,subsong:source.subsong||0}]
+            );
+            if(!insertResult||insertResult.success===false)throw new Error(insertResult?.error||'No se pudo actualizar la playlist con la nueva ruta.');
+            sourcePlaylistRowInserted=true;
+            transactionCommitted=true;
+
+            try{
+                const refreshResult=await sdk.library.refresh();
+                if(refreshResult?.success===false)throw new Error(refreshResult.error||'No se pudo actualizar la Media Library.');
+            }catch(error){
+                console.warn('[Cut/Paste] Media Library refresh did not complete after the file move.',error);
+            }
+
+            const refreshedItems=await refreshPlaylist();
+            if(source.playlistGuid===activePlaylistGuid){
+                const movedRow=refreshedItems.find(row=>normalizeMediaPath(row.absolutePath||row.path)===normalizeMediaPath(destinationPath));
+                if(movedRow){
+                    await sdk.playlist.setSelection(source.playlistGuid,[movedRow.index],true);
+                    await sdk.playlist.setFocused(source.playlistGuid,movedRow.index);
+                }
+            }else{
+                const targetRow=refreshedItems.find(row=>isSameTrackIdentity(row,targetItem));
+                if(targetRow){
+                    await sdk.playlist.setSelection(activePlaylistGuid,[targetRow.index],true);
+                    await sdk.playlist.setFocused(activePlaylistGuid,targetRow.index);
+                }
+            }
+
+            if(wasPlaying){
+                const resume=await sdk.playlist.playTrack(source.playlistGuid,source.itemIndex);
+                if(!resume||resume.success===false)throw new Error(resume?.error||'El archivo se movió, pero no se pudo reanudar la reproducción.');
+                if(previousPosition>0){
+                    const seek=await sdk.player.seek(previousPosition);
+                    if(seek?.success===false)throw new Error(seek.error||'No se pudo restaurar la posición.');
+                }
+                if(previousPlaybackState==='paused'){
+                    const pause=await sdk.player.pause();
+                    if(pause?.success===false)throw new Error(pause.error||'No se pudo restaurar el estado pausado.');
+                }
+            }
+
+            setCutItem(null);
+            setActivityActionError('');
+        }catch(error){
+            if(moved&&!transactionCommitted){
+                try{
+                    if(sourcePlaylistRowInserted){
+                        const removeNew=await sdk.playlist.removeTracks(source.playlistGuid,[source.itemIndex]);
+                        if(!removeNew||removeNew.success===false)throw new Error(removeNew?.error||'No se pudo retirar la ruta nueva para revertir el movimiento.');
+                    }
+                    const rollback=await sdk.file.move(destinationPath,source.path);
+                    if(!rollback||rollback.success===false)throw new Error(rollback?.error||'No se pudo revertir el movimiento del archivo.');
+                    if(sourcePlaylistRowRemoved){
+                        const restore=await sdk.playlist.insertTracks(
+                            source.playlistGuid,
+                            source.itemIndex,
+                            [{path:source.path,subsong:source.subsong||0}]
+                        );
+                        if(!restore||restore.success===false)throw new Error(restore?.error||'No se pudo restaurar la fila original.');
+                    }
+                    await refreshPlaylist();
+                }catch(rollbackError){
+                    setActivityActionError('El movimiento requirió recuperación manual: '+(rollbackError?.message||String(rollbackError)));
+                    return;
+                }
+            }else if(moved&&transactionCommitted){
+                setCutItem(null);
+                setActivityActionError('El archivo se movió y la playlist se actualizó, pero una operación posterior no terminó: '+(error?.message||String(error)));
+                return;
+            }
+            if(wasPlaying){
+                try{
+                    const restore=await sdk.playlist.playTrack(source.playlistGuid,source.itemIndex);
+                    if(restore?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
+                    if(previousPlaybackState==='paused')await sdk.player.pause();
+                }catch(restoreError){
+                    console.warn('[Cut/Paste] Playback could not be restored after a failed move.',restoreError);
+                }
+            }
+            setActivityActionError(error?.message||String(error));
+        }
+    };
+
     const runContextPopupCommand=async(node)=>{
         const popup=contextPopup;
         if(!popup||!node?.actionId)return;
@@ -700,16 +925,11 @@ function AppContent() {
                 case 'playlist.copy-artwork-icon': await copyPlaylistArtwork(item,'icon'); break;
                 case 'playlist.copy-artwork-artist': await copyPlaylistArtwork(item,'artist'); break;
                 case 'playlist.cut':
-                    setCutItem(current=>isSameTrackIdentity(current,item)?null:{
-                        handle:item.handle||'',
-                        path:stripSubsongSuffix(item.absolutePath||item.path||''),
-                        absolutePath:stripSubsongSuffix(item.absolutePath||item.path||''),
-                        title:item.title||''
-                    });
+                    await handleCutTrack(item);
                     break;
                 case 'playlist.cancel-cut': setCutItem(null); break;
                 case 'playlist.paste':
-                    setActivityActionError('Paste permanece protegido hasta que el Windows Bridge pueda comprobar la identidad física del volumen de origen y destino.');
+                    await pasteCutFileIntoFolder(item);
                     break;
                 case 'playlist.rename-file':
                     setRenameFileError('');
