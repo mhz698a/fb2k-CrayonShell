@@ -258,7 +258,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 **Comportamiento del editor:** se usa una línea por valor en los campos multivalor; comas y punto y coma se conservan literalmente. Comment admite saltos de línea como un solo valor para mantener el bloque Newgrounds. Aplicar escribe únicamente campos modificados. Restaurar descarta solo cambios no aplicados.
 
-**Validación automática:** GitHub Actions [Build CrayonShell #882](https://github.com/mhz698a/fb2k-CrayonShell/actions/runs/48237362551) aprobó 522 pruebas, 0 fallidas, y compilación de producción correcta.
+**Validación automática:** la revisión `fbbddfc4c59a4928c5c5fe806853c9e2de64d5dc` pasó GitHub Actions [Build CrayonShell #884](https://github.com/mhz698a/fb2k-CrayonShell/actions/runs/48237567245): 522 pruebas aprobadas, 0 fallidas, y compilación de producción correcta.
 
 **Pendiente de validación en el host:** probar escritura y lectura real con foobar2000/WebView2, confirmar el comportamiento de copia/pegado de imágenes según los permisos de Clipboard API y validar compatibilidad por formato, incluidos MKV y WAV con texto no ASCII. La capacidad de reproducción de un formato no demuestra que su contenedor permita editar etiquetas o artwork.
 
