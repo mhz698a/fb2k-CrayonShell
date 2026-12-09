@@ -79,8 +79,8 @@ test('waits until the renamed track is active and seekable before restoring posi
         { state: 'playing', canSeek: true }
     ];
     const positions = [
-        { path: 'E:\\\\Music\\\\Old Name.flac', subsong: 0, position: 0 },
-        { path: 'E:\\\\Music\\\\New Name.flac', subsong: 0, position: 0 }
+        { path: 'E:\\Music\\Old Name.flac', subsong: 0, position: 0 },
+        { path: 'E:\\Music\\New Name.flac', subsong: 0, position: 0 }
     ];
     const waits = [];
     const result = await waitForSeekablePlaybackTrack({
@@ -88,13 +88,13 @@ test('waits until the renamed track is active and seekable before restoring posi
             getState: async () => ({ success: true, ...states.shift() }),
             getPosition: async () => ({ success: true, ...positions.shift() })
         }
-    }, 'E:\\\\Music\\\\New Name.flac', 0, {
+    }, 'E:\\Music\\New Name.flac', 0, {
         intervalMs: 75,
         wait: async (duration) => waits.push(duration)
     });
 
     assert.equal(result.state, 'playing');
-    assert.equal(result.path, 'E:\\\\Music\\\\New Name.flac');
+    assert.equal(result.path, 'E:\\Music\\New Name.flac');
     assert.deepEqual(waits, [75]);
 });
 
@@ -109,12 +109,12 @@ test('waits for the requested CUE subsong, not just the shared file path', async
             },
             getPosition: async () => ({
                 success: true,
-                path: 'E:\\\\Music\\\\Disc.cue',
+                path: 'E:\\Music\\Disc.cue',
                 subsong: stateReads === 1 ? 1 : 3,
                 position: 0
             })
         }
-    }, 'E:\\\\Music\\\\Disc.cue', 3, {
+    }, 'E:\\Music\\Disc.cue', 3, {
         intervalMs: 20,
         wait: async (duration) => waits.push(duration)
     });
@@ -130,12 +130,12 @@ test('reports when the renamed track never becomes seekable', async () => {
                 getState: async () => ({ success: true, state: 'playing', canSeek: false }),
                 getPosition: async () => ({
                     success: true,
-                    path: 'E:\\\\Music\\\\New Name.flac',
+                    path: 'E:\\Music\\New Name.flac',
                     subsong: 0,
                     position: 0
                 })
             }
-        }, 'E:\\\\Music\\\\New Name.flac', 0, {
+        }, 'E:\\Music\\New Name.flac', 0, {
             attempts: 2,
             intervalMs: 0,
             wait: async () => {}
