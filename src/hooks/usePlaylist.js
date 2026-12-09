@@ -5,7 +5,7 @@ import {
     invoke,
     subscribe
 } from '../services/foobarApi.js';
-import { PLAYLIST_FORMATS } from '../services/playlistFormats.js';
+import { addPlaylistYearToDetails, PLAYLIST_FORMATS } from '../services/playlistFormats.js';
 import { resolvePlaylistTrackIndex } from '../features/spotlightGlobal/spotlightNavigationService.js';
 import { resolveCurrentTrackIndex, resolvePlayingTrackIndex } from '../utils/trackIdentity.js';
 import {
@@ -50,20 +50,26 @@ const PLAYBACK_EVENTS = [
     'playback:dynamicInfoTrack'
 ];
 
-function normalizePlaylistTrack(track) {
+function normalizePlaylistTrack(track, internalBasePath = '') {
     const formats = track.formats || {};
+    const path = track.path ? String(track.path) : '';
+    const absolutePath = track.absolutePath ? String(track.absolutePath) : '';
     return {
         index: Number(track.index),
         handle: track.handle ? String(track.handle) : '',
-        path: track.path ? String(track.path) : '',
-        absolutePath: track.absolutePath ? String(track.absolutePath) : '',
+        path,
+        absolutePath,
         subsong: track.subsong === null || track.subsong === undefined
             ? null
             : Number(track.subsong),
         duration: formats.duration ? String(formats.duration) : '',
         title: formats.title ? String(formats.title) : '',
         artist: formats.artist ? String(formats.artist) : '',
-        details: formats.details ? String(formats.details) : ''
+        details: addPlaylistYearToDetails(
+            formats.details,
+            absolutePath || path,
+            internalBasePath
+        )
     };
 }
 
@@ -79,7 +85,7 @@ function mapPlaylistList(playlists, activeGuid) {
     }));
 }
 
-export function usePlaylist() {
+export function usePlaylist({ internalBasePath = '' } = {}) {
     const [playlists, setPlaylists] = useState([]);
     const [activePlaylistGuid, setActivePlaylistGuid] = useState('');
     const [items, setItems] = useState([]);
@@ -134,6 +140,8 @@ export function usePlaylist() {
     const scrollRequestVersionRef = useRef(0);
     const selectionQueueRef = useRef(Promise.resolve());
     const sessionSnapshotRef = useRef(null);
+    const internalBasePathRef = useRef(internalBasePath);
+    internalBasePathRef.current = typeof internalBasePath === 'string' ? internalBasePath : '';
 
     const setStatusMessage = useCallback((message, error) => {
         const detail = error ? (error.message || String(error)) : '';
@@ -196,7 +204,7 @@ export function usePlaylist() {
             }
 
             const tracks = Array.isArray(page.tracks) ? page.tracks : [];
-            tracks.forEach((track) => nextItems.push(normalizePlaylistTrack(track)));
+            tracks.forEach((track) => nextItems.push(normalizePlaylistTrack(track, internalBasePathRef.current)));
 
             if (tracks.length === 0) break;
             start += tracks.length;
@@ -288,7 +296,7 @@ export function usePlaylist() {
                 throw error;
             }
 
-            tracks.forEach((track) => hydratedItems.push(normalizePlaylistTrack(track)));
+            tracks.forEach((track) => hydratedItems.push(normalizePlaylistTrack(track, internalBasePathRef.current)));
         }
 
         return hydratedItems;
