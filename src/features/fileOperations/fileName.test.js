@@ -12,6 +12,9 @@ test('preserves the file extension and parent directory', () => {
     assert.equal(result.newName, 'New Track.flac');
     assert.equal(result.targetPath, 'E:\\Music\\New Track.flac');
     assert.equal(result.currentBaseName, 'Track');
+    assert.equal(result.requestedBaseName, 'New Track');
+    const verified = buildRenameTarget('E:\\Music\\Track.flac', result.requestedBaseName);
+    assert.equal(verified.targetPath, result.targetPath);
 });
 
 test('removes the subsong suffix for filesystem operations', () => {
