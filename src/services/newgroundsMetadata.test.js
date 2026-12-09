@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    buildNewgroundsAudioUrl,
+    fetchNewgroundsAudioMetadata,
+    normalizeNewgroundsId,
+    parseNewgroundsAudioPage
+} from './newgroundsMetadata.js';
+
+const HTML = '<!doctype html><html><head><title>Song &amp; Artist | Newgrounds</title></head>'
+    + '<body><div class="authorlinks"><h4><a href="/audio/artist/example">Artist &amp; Co</a></h4></div></body></html>';
+
+test('accepts only numeric Newgrounds audio IDs', () => {
+    assert.equal(normalizeNewgroundsId(' 12345 '), '12345');
+    assert.equal(normalizeNewgroundsId('12345abc'), '');
+    assert.equal(normalizeNewgroundsId(''), '');
+    assert.equal(buildNewgroundsAudioUrl('12345'), 'https://www.newgrounds.com/audio/listen/12345');
+    assert.throws(() => buildNewgroundsAudioUrl('abc'), /solo números/);
+});
+
+test('parses title, artist and canonical audio URL from Newgrounds HTML', () => {
+    assert.deepEqual(parseNewgroundsAudioPage(HTML, '12345'), {
+        id: '12345',
+        title: 'Song & Artist | Newgrounds',
+        artist: 'Artist & Co',
+        url: 'https://www.newgrounds.com/audio/listen/12345'
+    });
+});
+
+test('reports a deleted or missing Newgrounds audio page', () => {
+    assert.throws(
+        () => parseNewgroundsAudioPage('<div id="pageerror">not found</div>', '12345'),
+        (error) => error.code === 'NEWGROUNDS_NOT_FOUND'
+    );
+});
+
+test('fetches Newgrounds metadata through the SDK HTTP namespace, without browser CORS', async () => {
+    const calls = [];
+    const result = await fetchNewgroundsAudioMetadata({
+        http: {
+            request: async (url, options) => {
+                calls.push([url, options]);
+                return { success: true, status: 200, body: HTML };
+            }
+        }
+    }, '12345');
+
+    assert.equal(result.title, 'Song & Artist | Newgrounds');
+    assert.equal(result.artist, 'Artist & Co');
+    assert.deepEqual(calls, [[
+        'https://www.newgrounds.com/audio/listen/12345',
+        { timeout: 20_000, redirect: 'follow', responseType: 'text' }
+    ]]);
+});
+
+test('rejects non-200 pages and SDK transport failures', async () => {
+    await assert.rejects(
+        fetchNewgroundsAudioMetadata({
+            http: { request: async () => ({ success: true, status: 404, body: '' }) }
+        }, '12345'),
+        (error) => error.code === 'NEWGROUNDS_HTTP_ERROR'
+    );
+    await assert.rejects(
+        fetchNewgroundsAudioMetadata({
+            http: { request: async () => { throw new Error('offline'); } }
+        }, '12345'),
+        /offline/
+    );
+});
