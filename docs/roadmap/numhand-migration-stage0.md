@@ -246,18 +246,21 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 ### Etapa 3 — Etiquetas individuales
 
-**Estado:** en implementación. El primer bloque del editor individual de etiquetas está incorporado a la PR #27; la validación de CI y la prueba dentro de foobar2000/WebView2 siguen pendientes.
+**Estado:** en implementación. La edición de etiquetas, las utilidades de texto, Newgrounds y las operaciones de artwork ya están incorporadas a la PR #27. La enumeración de archivos queda expresamente aplazada y fuera de este bloque hasta acordar su comportamiento.
 
-1. [ ] Integrar la enumeración definida en Etapa 0.
+1. [ ] **Enumeración de archivos — aplazada:** no se implementa ni se modifica su diseño en esta entrega. Se retomará después de acordar reglas y comportamiento.
 2. [x] Habilitar edición de Title, Artist, Album, Album Artist, Date/Year, Track, Disc, Genre, Composer y Comment en Properties.
-3. [ ] Incorporar utilidades de texto y Newgrounds.
-4. [ ] Habilitar edición de artwork. [x parcial] La escritura individual de etiquetas ya usa `metadata.write`; la edición de artwork aún está pendiente.
-5. [x parcial] Antes de escribir etiquetas se capturan CreationTime, LastAccessTime y LastWriteTime. Después de la confirmación final de foobar2000, se restauran mediante el Bridge y se espera el estado `succeeded` verificado. ChangeTime permanece de solo lectura.
-6. [x] Actualizar metadatos mediante el SDK nativo. La interfaz espera `metadata:writeComplete`; la respuesta de despacho no se considera confirmación de escritura.
+3. [x] Incorporar utilidades de texto de NumHand: limpiar guiones y guiones bajos, formato oración, minúsculas, mayúsculas, Title Case, sufijo `(η)`, enviar selección a otros campos, añadir ID a Title y convertir fecha.
+4. [x] Incorporar Newgrounds: abrir la página de un ID numérico y obtener Title/Artist para añadir el bloque original de metadatos a Comment. Los datos se añaden al borrador; el usuario debe pulsar Aplicar para escribirlos.
+5. [x parcial] Artwork: importar desde archivo o portapapeles, exportar, copiar al portapapeles, incrustar, guardar como imagen externa o ambos, y eliminar imagen incrustada. La eliminación no borra imágenes externas de la carpeta.
+6. [x parcial] Antes de modificar artwork incrustado se capturan CreationTime, LastAccessTime y LastWriteTime; después se restauran mediante el Bridge y se espera verificación. Guardar solo una imagen externa no cambia las fechas del archivo de audio. ChangeTime permanece de solo lectura.
+7. [x] La escritura de etiquetas utiliza `metadata.write` y espera `metadata:writeComplete`; la aceptación de la solicitud no se trata como confirmación de escritura. La escritura de artwork usa las APIs de metadata del SDK 2.2.0.
 
-**Comportamiento del editor:** se usa una línea por valor de etiqueta. Comas y punto y coma se conservan como texto literal y no dividen valores múltiples. Aplicar escribe únicamente los campos modificados. Restaurar descarta solo los cambios todavía no aplicados; no deshace escrituras anteriores. Si el archivo no admite una escritura o no se pueden restaurar/verificar las fechas originales, Properties muestra el error y no informa un éxito completo.
+**Comportamiento del editor:** se usa una línea por valor en los campos multivalor; comas y punto y coma se conservan literalmente. Comment admite saltos de línea como un solo valor para mantener el bloque Newgrounds. Aplicar escribe únicamente campos modificados. Restaurar descarta solo cambios no aplicados.
 
-**Pendiente de validación:** compatibilidad real por formato, especialmente MKV y WAV con texto no ASCII; confirmar el resultado de escritura y restauración en el host instalado. La capacidad de reproducción de un formato no demuestra que su contenedor permita editar etiquetas o artwork.
+**Validación automática:** GitHub Actions [Build CrayonShell #882](https://github.com/mhz698a/fb2k-CrayonShell/actions/runs/48237362551) aprobó 522 pruebas, 0 fallidas, y compilación de producción correcta.
+
+**Pendiente de validación en el host:** probar escritura y lectura real con foobar2000/WebView2, confirmar el comportamiento de copia/pegado de imágenes según los permisos de Clipboard API y validar compatibilidad por formato, incluidos MKV y WAV con texto no ASCII. La capacidad de reproducción de un formato no demuestra que su contenedor permita editar etiquetas o artwork.
 
 ### Etapa 4 — Diseño de operaciones masivas
 
