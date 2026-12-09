@@ -1,0 +1,319 @@
+# Migración de NumHand a CrayonShell
+
+## Roadmap de implementación y especificación de la Etapa 0
+
+**Proyecto:** fb2k-CrayonShell  
+**Fecha:** 8 de diciembre de 2026  
+**Estado:** Propuesta técnica para revisión  
+**Alcance de esta PR:** documentación y contratos de diseño; sin cambios funcionales.
+
+---
+
+## 1. Objetivo
+
+Consolidar en CrayonShell las herramientas de administración de archivos y metadatos que actualmente resuelve NumHand. La migración trasladará la lógica funcional útil, no la interfaz ni la arquitectura PyQt6 de NumHand. Las operaciones deberán integrarse con React, foo-webview-sdk, foobar2000 y los servicios nativos existentes.
+
+Resultados buscados:
+
+- Renombrar y mover archivos desde la playlist y la Media Library.
+- Conservar reproducción, posición, selección y foco cuando una operación afecte a la pista activa.
+- Administrar metadatos y artwork desde el panel de propiedades.
+- Incorporar herramientas contextuales por año, subcarpeta y canción.
+- Reutilizar las mismas reglas para operaciones individuales y masivas.
+- Marcar NumHand como obsoleto al completar la migración, manteniéndolo como referencia histórica.
+
+## 2. Arquitectura y repositorios
+
+| Repositorio | Responsabilidad |
+|---|---|
+| mhz698a/fb2k-CrayonShell | Interfaz, coordinación, playlist, propiedades y Auto Presets. |
+| mhz698a/foo_crayonshell_bridge | Servicio nativo existente para tamaño y fechas; posible ampliación acotada para consultar identidad de volumen. |
+| mhz698a/foo_crayonshell_windows_bridge | Integración de Windows Color y Taskbar Tint. Mantener independiente de la administración multimedia. |
+| mhz698a/NumHand | Referencia funcional para enumeración, movimiento, metadatos, utilidades de texto, Newgrounds y SMB. |
+
+No se necesita crear otro repositorio.
+
+### 2.1 Reutilización del SDK
+
+CrayonShell fija foo-webview-sdk 2.2.0. Esa versión ya dispone de:
+
+| Necesidad | API del SDK | Uso |
+|---|---|---|
+| Renombrado | file.rename | Renombrado dentro de la carpeta. |
+| Movimiento asíncrono | file.moveAsync | Operaciones con eventos de progreso y resultado. |
+| Lectura de tags | metadata.read / metadata.readBatch | Panel de propiedades. |
+| Escritura de tags | metadata.write / metadata.writeBatch | Escritura individual y masiva mediante foobar2000. |
+| Artwork incrustado | metadata.embedArtwork | Escritura cuando el formato y el componente lo permitan. |
+| Consulta de artwork | artwork.getAvailableTypes y APIs de lectura | Front Cover, Back Cover, Disc, Icon y Artist. |
+
+Las operaciones de metadata son asíncronas. El despacho inicial no significa que el archivo ya se haya escrito. El resultado final debe obtenerse mediante metadata:writeComplete y asociarse con cada archivo.
+
+file.moveAsync puede copiar y eliminar el origen cuando el destino está en otro volumen. Esto contradice la regla de no permitir movimientos entre unidades. CrayonShell debe validar la identidad física de ambos volúmenes antes de despachar el movimiento y rechazarlo cuando sean distintos o no se pueda comprobar la identidad.
+
+file.getInfo en SDK 2.2.0 no proporciona un identificador de volumen. La Etapa 0 debe definir una consulta nativa Windows, de solo lectura, que identifique el volumen real de origen y destino. No bastará comparar letras de unidad porque existen puntos de montaje. No se habilitarán movimientos hasta que la comprobación sea fiable.
+
+### 2.2 Responsabilidad del Bridge de archivos
+
+foo_crayonshell_bridge ya implementa un servicio local autenticado y de loopback para consultar tamaño y fechas, y escribir CreationTime, LastAccessTime y LastWriteTime. ChangeTime se puede leer, pero no escribir. El servicio resuelve la pista mediante el gestor de playlists de foobar2000 y no acepta rutas arbitrarias suministradas por JavaScript.
+
+No se duplicarán en el Bridge operaciones que ya estén cubiertas por el SDK. Solo se añadirá capacidad nativa cuando exista una necesidad real no cubierta, como la consulta de identidad de volumen.
+
+### 2.3 Seguridad de rutas y operaciones
+
+- El origen se resolverá mediante handles/rutas obtenidos de foobar2000.
+- El destino de Paste deberá corresponder a una carpeta de Media Library.
+- El servicio que ejecute la operación validará las rutas finales.
+- No se concatenarán rutas dentro de comandos de shell.
+- Los tokens del Bridge permanecerán en memoria y nunca se escribirán en logs.
+- No se editarán directamente bases de datos internas de foobar2000.
+
+## 3. Especificación de la Etapa 0
+
+### 3.1 Enumeración de archivos
+
+**Decisión propuesta: algoritmo dinámico, sin memoria persistente por archivo.** El contenido real de la carpeta será la fuente de verdad.
+
+Reglas:
+
+1. Reconocer prefijos de dos o más dígitos seguidos de punto y espacio: 01. , 001. , 0001. , etc.
+2. Eliminar como máximo un prefijo reconocido al construir un nombre base; no modificar el resto.
+3. Ordenar naturalmente, sin distinguir mayúsculas. Usar el número de prefijo si todos los elementos administrados están enumerados; en otros casos, usar el nombre natural.
+4. Si la carpeta ya está enumerada de forma consistente, conservar su ancho mientras tenga capacidad. Si se supera, ampliarlo para toda la secuencia.
+5. Para carpetas sin enumerar o con numeración mixta, proponer el ancho mínimo de dos dígitos que permita representar el total: dos para 1–99, tres para 100–999, cuatro para 1,000–9,999 y ampliar si fuera necesario.
+6. Afectar únicamente archivos multimedia incluidos en la operación. No renumerar carátulas externas, subtítulos, auxiliares, documentos ni carpetas.
+7. No renumerar implícitamente carpetas por una operación ajena. Mostrar el plan de origen y destino antes de aceptar una reorganización.
+8. Comprobar colisiones, límites del sistema de archivos y archivos bloqueados antes de ejecutar.
+
+**Renombrado individual:** si el archivo ya tiene prefijo válido, el diálogo conservará ese prefijo y permitirá editar el nombre base. Renombrar una pista no renumerará el resto de la carpeta.
+
+**Movimiento:** el archivo se incorporará a la secuencia consistente de destino. La carpeta origen solo se reorganizará cuando el plan lo indique expresamente y sea necesario mantener una secuencia continua.
+
+**Colisiones y recuperación:** los cambios de secuencia se harán en dos fases: primero nombres temporales únicos en la misma carpeta y después nombres finales. Se registrarán los pasos completados para revertir errores recuperables.
+
+### 3.2 Renombrado
+
+- Conservar automáticamente la extensión original.
+- Rechazar nombres vacíos, caracteres no permitidos, rutas, puntos finales y destinos duplicados.
+- Renombrar dentro de la carpeta actual; Rename File no será una operación de movimiento.
+- Recuperar la fila mediante identidad estable de la pista.
+- Actualizar foobar2000 y la playlist mediante APIs/eventos soportados.
+- Actualizar el caption desde la fuente existente de Now Playing, no construirlo manualmente.
+
+### 3.3 Movimiento y Cut/Paste
+
+- Cut mantiene la canción visible y marca su fila con borde discontinuo.
+- El estado vive a nivel de aplicación/sesión para sobrevivir a la navegación entre Years y Subfolders. Se limpia al completar, cancelar o invalidar la operación. En la primera versión no persistirá entre reinicios.
+- Paste sobre una canción usa su carpeta contenedora como destino.
+- Solo se permiten destinos dentro de Media Library; no se permite pegar en la carpeta de origen.
+- Solo se permiten movimientos dentro del mismo volumen físico. Si no se puede comprobar, se rechaza la operación.
+- La ejecución usará file.moveAsync después de validar el volumen.
+- El plan de renumeración de origen y destino se calculará antes de mover y usará nombres temporales.
+- Se informarán resultados por archivo; un lote parcial no se mostrará como éxito total.
+
+### 3.4 Estado de reproducción y continuidad
+
+Antes de operar sobre la pista activa, guardar:
+
+- Estado real: reproduciendo, pausada o detenida.
+- Identidad estable de pista: handle y ruta.
+- Playlist GUID e índice como respaldo.
+- Posición temporal.
+- Selección y foco.
+
+Reglas:
+
+1. Si la pista activa no forma parte de la operación, no interrumpir la reproducción.
+2. Si la operación modifica la pista activa, detenerla cuando sea necesario liberar el archivo.
+3. Al finalizar, localizarla por handle/ruta y restaurar su posición.
+4. Reanudar solo si originalmente estaba reproduciéndose. Mantener pausada si estaba pausada y detenida si estaba detenida.
+5. Restaurar selección y foco por identidad estable; el índice será el último recurso.
+6. Ante un error, no dejar a foobar2000 intentando reproducir una ruta inexistente.
+
+### 3.5 Etiquetas y metadatos
+
+Campos normalizados de NumHand: Title, Artist, Album, Year, Date, Track, Disc, Genre y Comment.
+
+| Campo de interfaz | Tag canónico propuesto |
+|---|---|
+| Title | TITLE |
+| Artist | ARTIST |
+| Album | ALBUM |
+| Year / Date | DATE; Date no vacío prevalece sobre Year |
+| Track | TRACKNUMBER |
+| Disc | DISCNUMBER |
+| Genre | GENRE |
+| Comment | COMMENT |
+
+Conservar valores múltiples cuando el formato los soporte. No dividir automáticamente por coma o punto y coma. El marcador visual de valores múltiples nunca se escribirá en el archivo.
+
+**Backend preferido:** metadata.write y metadata.writeBatch de foo-webview-sdk 2.2.0. El resultado final llega mediante metadata:writeComplete. Se aprovechará el escritor del componente de entrada de foobar2000, sin introducir Mutagen ni una segunda implementación paralela.
+
+**Restaurar** significa descartar los cambios aún no aplicados y volver a mostrar los valores leídos del archivo. No deshace modificaciones ya aplicadas.
+
+### 3.6 Compatibilidad de formatos
+
+NumHand declara soporte para MP3, MP4, M4A y M4V. No incluye MKV en su lista de extensiones admitidas.
+
+CrayonShell necesita contemplar MP3, MP4, M4A y MKV. Se utilizará el escritor nativo de foobar2000 mediante el SDK, validando capacidades reales del componente de entrada por formato y campo. MKV no se considerará compatible con escritura solo por poder reproducirse. Los campos no soportados aparecerán como no disponibles y no se forzará una escritura que pueda eliminar tags no relacionados.
+
+El panel distinguirá campo vacío, campo no soportado, error de lectura y valor no uniforme en selección múltiple.
+
+### 3.7 Artwork
+
+Se contemplan Front Cover, Back Cover, Disc, Icon y Artist.
+
+- Reutilizar las APIs existentes para consultar tipos y leer imágenes.
+- Utilizar metadata.embedArtwork y APIs correspondientes para escribir o retirar artwork cuando el formato lo soporte.
+- Distinguir imágenes externas de artwork incrustado.
+- Copy Artwork requiere comprobar cómo copiar bytes de imagen al portapapeles en el WebView2 integrado; copiar una ruta o URL no equivale a copiar la imagen.
+
+### 3.8 Fechas
+
+Utilizar nombres inequívocos de Windows:
+
+| Nombre | Significado | Restaurable |
+|---|---|---|
+| creationTime | Windows CreationTime | Sí |
+| lastAccessTime | Windows LastAccessTime | Sí |
+| lastWriteTime | Windows LastWriteTime (mtime) | Sí |
+| changeTime | Windows ChangeTime / cambio NTFS | No |
+
+SetFileTime permite establecer CreationTime, LastAccessTime y LastWriteTime; no ofrece un parámetro para establecer ChangeTime. La preservación garantizada se limitará a esas tres marcas.
+
+Antes de escribir tags o artwork, guardar las tres marcas; después, restaurarlas mediante el Bridge y verificar los valores leídos de vuelta. La restauración de LastAccessTime puede depender de la semántica y resolución del sistema de archivos.
+
+### 3.9 Newgrounds y utilidades de texto
+
+Se migrará la consulta de información por ID: título, artista, ID y URL original. No se migrará el descargador de audio de NumHand.
+
+- Ejecutar HTTP fuera del hilo de UI, con timeout, cancelación y manejo de errores.
+- Permitir complementar Comment con un bloque identificable que contenga título, artista, ID y URL, sin duplicarlo.
+- Open Original Webpage abre el enlace del ID.
+- Google Search compone las variantes solicitadas con codificación URL.
+- Implementar como transformaciones reutilizables la limpieza de guion bajo/guion, mayúsculas/minúsculas, tipo oración, nombre propio, sufijo (η), envío de selección a otros campos, fecha y metadatos Newgrounds.
+- Conservar Cut/Copy/Paste del control y agregar las utilidades sin sustituir el menú nativo.
+
+### 3.10 SMB
+
+NumHand contiene smb_year_dialog.pyw, basado en WindowsShareManager, con comprobación de estado, acceso de lectura, acceso total y desconexión.
+
+Years deberá abrir la herramienta existente para la carpeta del año, sin duplicar innecesariamente el motor SMB. La Etapa 0 identificará la herramienta heredada de la ActivityBar CUI, su ruta/configuración y contrato de argumentos.
+
+La compartición no será silenciosa. El diálogo mostrará recurso y permisos efectivos, exigirá confirmación para modificarlos y distinguirá lectura de acceso total. No se asignará Everyone con acceso total por defecto. Se documentarán requisitos de permisos y fallos por privilegios insuficientes.
+
+## 4. Ruta completa de implementación
+
+### Etapa 0 — Preparación y diseño técnico
+
+- Cerrar reglas de enumeración, nombres temporales, colisiones y recuperación.
+- Definir contratos de Rename, Cut/Paste y movimiento.
+- Resolver una comprobación fiable del volumen físico.
+- Definir el coordinador de reproducción, posición, selección y foco.
+- Mapear campos normalizados a tags de foobar2000.
+- Confirmar metadatos y artwork por formato, especialmente MKV.
+- Definir preservación de CreationTime, LastAccessTime y LastWriteTime; ChangeTime solo lectura.
+- Identificar herramienta SMB heredada y su configuración.
+- Definir consulta Newgrounds y transformaciones de texto.
+
+**Entregable:** especificación técnica aprobada para iniciar Etapa 1 sin decisiones estructurales pendientes.
+
+### Etapa 1 — Interfaz y herramientas contextuales
+
+1. Mostrar el tema actual en Windows Color Auto-Presets.
+2. Abrir Background Library desde el menú contextual de ajustes.
+3. Añadir al panel de propiedades visor de Artwork y selector Front Cover, Back Cover, Disc, Icon y Artist.
+4. Añadir Compartir con SMB al menú de Years.
+5. Añadir Asignar Tema, Asignar Fondo y Asignar DSP al menú de Subfolders.
+6. Crear el menú contextual de canciones: Play, Open Containing Folder, Copy, Copy Artwork, Cut, Paste, Set Theme, Set Background, Rename File, Newgrounds, Google Search y Properties.
+7. Añadir Open Recycle Bin a crayonshell-titlebar-menu-actions.
+
+### Etapa 2 — Administración individual de archivos
+
+1. Activar Rename File con validación y preservación de reproducción.
+2. Activar Cut/Paste con marca visual persistente al navegar entre facetas.
+3. Implementar movimiento entre carpetas de Media Library y validación del mismo volumen.
+4. Actualizar playlist, Media Library, caption, selección y foco.
+5. Retirar Google Searcher Song y Abrir Origen en Newgrounds de ActivityBar cuando sus sustitutos estén disponibles.
+6. Retirar del menú NumHand Open Recycle Bin, Connect Current Year to SMB y Explore Folder of current song.
+7. Incorporar campos de etiquetas en Properties en modo lectura y añadir Aplicar/Restaurar todavía sin lógica.
+
+### Etapa 3 — Etiquetas individuales
+
+1. Integrar la enumeración definida en Etapa 0.
+2. Habilitar edición de Title, Artist, Album, Year, Date, Track, Disc, Genre y Comment.
+3. Incorporar utilidades de texto y Newgrounds.
+4. Habilitar escritura de metadatos y artwork en formatos compatibles.
+5. Restaurar CreationTime, LastAccessTime y LastWriteTime; mostrar ChangeTime como solo lectura.
+6. Actualizar metadatos de foobar2000 mediante APIs soportadas.
+
+### Etapa 4 — Diseño de operaciones masivas
+
+1. Definir edición de metadatos para varias canciones, campos mixtos, limpieza y restauración.
+2. Definir movimiento masivo, enumeración de origen/destino, colisiones y recuperación.
+3. Definir tratamiento de la canción activa y reproducción durante lotes.
+4. Añadir selección múltiple: clic, Ctrl+clic y Shift+clic, sin perder selección al abrir el menú contextual.
+5. Añadir menú múltiple: Copy Paths, Copy Filenames, Copy Filenames with Enumeration y Cut Selection.
+
+### Etapa 5 — Operaciones masivas
+
+1. Implementar metadatos masivos reutilizando el motor individual.
+2. Implementar movimiento masivo reutilizando validación, enumeración y recuperación.
+3. Informar resultado por archivo: éxito, omisión o error.
+4. Mantener responsive la UI y foobar2000, con progreso y cancelación cuando sea posible.
+5. Restaurar reproducción, posición, selección y foco.
+
+### Etapa 6 — Retiro de NumHand
+
+1. Completar inventario de funciones migradas y excepciones deliberadas.
+2. Actualizar documentación técnica y de usuario de CrayonShell.
+3. Añadir aviso de obsolescencia al README de NumHand.
+4. Publicar una última versión identificada como legado.
+5. Mantener NumHand como referencia histórica; no archivarlo hasta confirmar que no quedan dependencias operativas.
+
+## 5. Contratos comunes
+
+- **Fuente de verdad única:** foobar2000/Media Library y estado real del sistema de archivos.
+- **Identidad estable:** handle/ruta primero; índice solo como respaldo.
+- **No bloquear UI:** I/O de archivos y red fuera del hilo de interfaz.
+- **Resultados explícitos:** no mostrar éxito antes de la confirmación final; admitir resultados parciales en lotes.
+- **Recuperación:** cambios de nombre por fases temporales y registro de pasos reversibles.
+- **Rutas confiables:** origen desde playlist/handles y destino desde Media Library.
+- **No cruzar volúmenes:** rechazar si difieren o no se pueden verificar.
+- **Reproducción intacta:** no reiniciar pistas previamente pausadas o detenidas.
+- **Sin edición de bases internas:** usar interfaces soportadas de foobar2000.
+- **Compatibilidad explícita:** no habilitar campos o artwork no soportados.
+
+## 6. Entregables de la Etapa 0
+
+1. Este documento como referencia maestra.
+2. Matriz de correspondencia NumHand → CrayonShell.
+3. Contrato de enumeración y movimiento.
+4. Contrato de continuidad de reproducción y restauración de foco.
+5. Mapa de tags y matriz de capacidades por formato.
+6. Decisión sobre identidad de volumen y APIs SDK/Bridge.
+7. Contrato de integración SMB y Newgrounds.
+8. Lista de límites y decisiones bloqueadas hasta disponer de evidencia técnica.
+
+No se resolverán por suposición estos puntos: escritura MKV, movimiento entre volúmenes, restauración de ChangeTime, éxito final de escrituras masivas por su mero despacho, sustitución de artwork externo al editar artwork incrustado ni acceso SMB total para Everyone por defecto.
+
+## 7. Alcance de la PR inicial
+
+Esta PR incorpora documentación y fija la ruta del trabajo. No incluye cambios en la interfaz, nuevas rutas HTTP, escritura de archivos, modificación de metadatos ni cambios en Windows Bridge.
+
+- **Base:** main de mhz698a/fb2k-CrayonShell.
+- **Rama:** docs/numhand-migration-stage0-roadmap.
+- **Archivo:** docs/roadmap/numhand-migration-stage0.md.
+- **Tipo:** documentación/diseño, sin cambios funcionales.
+
+La implementación posterior podrá continuar en esta misma PR mientras siga siendo el trabajo activo de Etapa 0. No se crearán PRs adicionales por iniciativa propia.
+
+## 8. Referencias
+
+- [CrayonShell](https://github.com/mhz698a/fb2k-CrayonShell)
+- [NumHand](https://github.com/mhz698a/NumHand)
+- [foo_crayonshell_bridge](https://github.com/mhz698a/foo_crayonshell_bridge)
+- [foo-webview-sdk 2.2.0 — changelog](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/CHANGELOG.md)
+- [foo-webview-sdk 2.2.0 — file namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/file.ts)
+- [foo-webview-sdk 2.2.0 — metadata namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/metadata.ts)
+- [foo_crayonshell_bridge — API HTTP v1](https://github.com/mhz698a/foo_crayonshell_bridge/blob/main/docs/http-api-v1.md)
+- [Microsoft — SetFileTime](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfiletime)
