@@ -624,16 +624,19 @@ function AppContent() {
             createContextCommand(
                 'playlist.paste',
                 'Paste',
-                Boolean(cutItem?.volumeIdentity && localFile && !isCutSource),
+                Boolean(cutItem?.volumeIdentity && localFile && !isCutSource
+                    && isMediaLibrarySelectionPlaylist(activePlaylistGuid)),
                 !cutItem
                     ? 'Cut a track first.'
-                    : !cutItem.volumeIdentity
-                        ? 'Windows could not verify the source volume. Paste remains disabled for safety.'
-                        : !localFile
-                            ? 'Paste requires a target folder on a local Windows volume.'
-                            : isCutSource
-                                ? 'Choose a different destination folder.'
-                                : ''
+                    : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
+                        ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
+                        : !cutItem.volumeIdentity
+                            ? 'Windows could not verify the source volume. Paste remains disabled for safety.'
+                            : !localFile
+                                ? 'Paste requires a target folder on a local Windows volume.'
+                                : isCutSource
+                                    ? 'Choose a different destination folder.'
+                                    : ''
             ),
             ...(cutItem ? [createContextCommand('playlist.cancel-cut','Cancel Cut')] : []),
             {type:'separator'},
@@ -690,6 +693,9 @@ function AppContent() {
         const index=Number(playlist?.index);
         return Number.isInteger(index)&&index>=0?index:-1;
     };
+    const isMediaLibrarySelectionPlaylist=(guid)=>(
+        playlists.find(entry=>entry.guid===guid)?.name===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME
+    );
     const getParentDirectory=(path)=>{
         const value=stripSubsongSuffix(path);
         const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
@@ -737,6 +743,10 @@ function AppContent() {
         const source=cutItem;
         if(!source||!source.volumeIdentity){
             setActivityActionError(source?.volumeError||'Paste requiere una identidad de volumen de origen verificada.');
+            return;
+        }
+        if(!isMediaLibrarySelectionPlaylist(activePlaylistGuid)){
+            setActivityActionError('Paste solo está disponible sobre una carpeta representada por Library Viewer Selection de la Media Library.');
             return;
         }
         const targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
