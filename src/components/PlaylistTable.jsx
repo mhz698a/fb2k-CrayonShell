@@ -156,7 +156,7 @@ export default function PlaylistTable({
         keyboardFocusRef.current = index;
         window.clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
-        onContextMenu(index);
+        onContextMenu(index, { x: event.clientX, y: event.clientY });
     }
 
     const emptyMessage = totalItems === 0
