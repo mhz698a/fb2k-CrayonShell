@@ -4,7 +4,8 @@ import {
     buildPlaybackPath,
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
-    stopPlaybackAndWaitForRelease
+    stopPlaybackAndWaitForRelease,
+    waitForSeekablePlaybackTrack
 } from './fileOperationPlayback.js';
 
 test('reads live playback state and track path from the SDK', async () => {
@@ -69,6 +70,78 @@ test('does not continue when playback never confirms stopped', async () => {
             wait: async () => {}
         }),
         /no confirmó que la pista se detuviera/
+    );
+});
+
+test('waits until the renamed track is active and seekable before restoring position', async () => {
+    const states = [
+        { state: 'playing', canSeek: false },
+        { state: 'playing', canSeek: true }
+    ];
+    const positions = [
+        { path: 'E:\\\\Music\\\\Old Name.flac', subsong: 0, position: 0 },
+        { path: 'E:\\\\Music\\\\New Name.flac', subsong: 0, position: 0 }
+    ];
+    const waits = [];
+    const result = await waitForSeekablePlaybackTrack({
+        player: {
+            getState: async () => ({ success: true, ...states.shift() }),
+            getPosition: async () => ({ success: true, ...positions.shift() })
+        }
+    }, 'E:\\\\Music\\\\New Name.flac', 0, {
+        intervalMs: 75,
+        wait: async (duration) => waits.push(duration)
+    });
+
+    assert.equal(result.state, 'playing');
+    assert.equal(result.path, 'E:\\\\Music\\\\New Name.flac');
+    assert.deepEqual(waits, [75]);
+});
+
+test('waits for the requested CUE subsong, not just the shared file path', async () => {
+    let stateReads = 0;
+    const waits = [];
+    const result = await waitForSeekablePlaybackTrack({
+        player: {
+            getState: async () => {
+                stateReads += 1;
+                return { success: true, state: 'playing', canSeek: true };
+            },
+            getPosition: async () => ({
+                success: true,
+                path: 'E:\\\\Music\\\\Disc.cue',
+                subsong: stateReads === 1 ? 1 : 3,
+                position: 0
+            })
+        }
+    }, 'E:\\\\Music\\\\Disc.cue', 3, {
+        intervalMs: 20,
+        wait: async (duration) => waits.push(duration)
+    });
+
+    assert.equal(result.subsong, 3);
+    assert.deepEqual(waits, [20]);
+});
+
+test('reports when the renamed track never becomes seekable', async () => {
+    await assert.rejects(
+        waitForSeekablePlaybackTrack({
+            player: {
+                getState: async () => ({ success: true, state: 'playing', canSeek: false }),
+                getPosition: async () => ({
+                    success: true,
+                    path: 'E:\\\\Music\\\\New Name.flac',
+                    subsong: 0,
+                    position: 0
+                })
+            }
+        }, 'E:\\\\Music\\\\New Name.flac', 0, {
+            attempts: 2,
+            intervalMs: 0,
+            wait: async () => {}
+        }),
+        (error) => error.code === 'TRACK_NOT_SEEKABLE'
+            && /todavía no permite seek/.test(error.message)
     );
 });
 
