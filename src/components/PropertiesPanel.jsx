@@ -84,7 +84,7 @@ export default function PropertiesPanel({
         setArtwork(null);
         setArtworkLoading(true);
         Promise.resolve()
-            .then(() => getFooSdk().artwork.getForTrack(metadataPath, artworkType))
+            .then(() => getFooSdk().artwork.getForTrack(path, artworkType))
             .then((result) => {
                 if (!active) return;
                 if (!result || result.success === false) {
@@ -102,7 +102,7 @@ export default function PropertiesPanel({
                 if (active) setArtworkLoading(false);
             });
         return () => { active = false; };
-    }, [selectedItem?.handle, metadataPath, artworkType]);
+    }, [selectedItem?.handle, path, artworkType]);
     useEffect(() => {
         let active = true;
         const requestKey = tagSelectionKey;
@@ -305,7 +305,8 @@ export default function PropertiesPanel({
                         )}
                         <div className="properties-tags-grid">
                             {TAG_FIELDS.map(([label, key]) => {
-                                const value = (tagDrafts[key] || []).join('\n');
+                                const draftValue = tagDrafts[key] ?? [];
+                                const value = Array.isArray(draftValue) ? draftValue.join('\n') : String(draftValue);
                                 return (
                                     <label className="properties-tag-field" key={key}>
                                         <span>{label}</span>
