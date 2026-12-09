@@ -40,7 +40,8 @@ import {
     buildPlaybackPath,
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
-    stopPlaybackAndWaitForRelease
+    stopPlaybackAndWaitForRelease,
+    waitForSeekablePlaybackTrack
 } from './features/fileOperations/fileOperationPlayback.js';
 import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
@@ -1077,6 +1078,13 @@ function AppContent() {
             if(pausedForRename){
                 const playResponse=await sdk.playlist.playTrack(activePlaylistIndex,nextIndex);
                 if(!playResponse||playResponse.success===false)throw new Error(playResponse?.error||'El archivo se renombró, pero no se pudo reanudar la reproducción.');
+                // playTrack() acknowledges the command before the decoder is always seekable.
+                // Wait for the destination path/subsong to become the active seekable track.
+                await waitForSeekablePlaybackTrack(
+                    sdk,
+                    validated.targetPath,
+                    Number.isInteger(item.subsong)?item.subsong:0
+                );
                 if(previousPosition>0){
                     const seekResponse=await sdk.player.seek(previousPosition);
                     if(seekResponse?.success===false)throw new Error(seekResponse.error||'No se pudo restaurar la posición de reproducción.');
