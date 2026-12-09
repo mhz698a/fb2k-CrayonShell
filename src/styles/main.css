@@ -7644,3 +7644,192 @@ button.play-btn {
     display: flex;
     gap: 7px;
 }
+
+
+
+/* Properties: original NumHand text utilities and artwork editing controls. */
+.properties-tag-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+
+.properties-tag-label-row label {
+    min-width: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.properties-tag-utility-trigger {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 20px;
+    padding: 0;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: var(--cs-border-width) solid transparent;
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.properties-tag-utility-trigger:hover,
+.properties-tag-utility-trigger:focus-visible {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border);
+    outline: none;
+}
+
+.properties-tag-utility-trigger:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
+
+.properties-tag-utility-menu {
+    position: fixed;
+    z-index: 1200;
+    display: grid;
+    gap: 2px;
+    box-sizing: border-box;
+    width: min(280px, calc(100vw - 16px));
+    max-height: min(440px, calc(100vh - 16px));
+    padding: 8px;
+    overflow: auto;
+    color: var(--cs-text-secondary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg, 0 8px 24px rgb(0 0 0 / 35%));
+}
+
+.properties-tag-utility-menu > strong {
+    padding: 4px 7px 7px;
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-semibold);
+}
+
+.properties-tag-utility-menu > button {
+    width: 100%;
+    min-height: 28px;
+    padding: 5px 8px;
+    overflow: hidden;
+    color: var(--cs-text-secondary);
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: transparent;
+    border: var(--cs-border-width) solid transparent;
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    cursor: pointer;
+}
+
+.properties-tag-utility-menu > button:hover:not(:disabled),
+.properties-tag-utility-menu > button:focus-visible:not(:disabled) {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+    outline: none;
+}
+
+.properties-tag-utility-menu > button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.properties-tag-utility-separator {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--cs-border-subtle);
+}
+
+.properties-tag-utility-date {
+    display: grid;
+    gap: 4px;
+    padding: 5px 7px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.properties-tag-utility-date input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 7px;
+    color: var(--cs-text-primary);
+    color-scheme: dark;
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+}
+
+.properties-artwork-editor {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+
+.properties-artwork-editor > label {
+    display: grid;
+    gap: 4px;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.properties-artwork-editor select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 5px 7px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+
+.properties-artwork-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.properties-artwork-actions button {
+    min-height: 28px;
+    padding: 5px 8px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xxs);
+    cursor: pointer;
+}
+
+.properties-artwork-actions button:hover:not(:disabled) {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+}
+
+.properties-artwork-actions button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
+
+.properties-artwork-editor p {
+    margin: 0;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    line-height: 1.4;
+}
+
