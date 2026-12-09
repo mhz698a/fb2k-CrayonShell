@@ -264,10 +264,6 @@ const WRITABLE_TIMESTAMP_FIELDS = Object.freeze([
     'lastWriteTime'
 ]);
 
-function delay(milliseconds) {
-    return new Promise(resolve => setTimeout(resolve, milliseconds));
-}
-
 function validateTimestampWritePayload(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new TypeError('Las fechas de Windows deben enviarse como un objeto.');
