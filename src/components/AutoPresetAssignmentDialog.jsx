@@ -5,6 +5,101 @@ import { createThemeAutoPresetRule, normalizeThemeAutoPresetPath, readThemeAutoP
 import { backgroundAutoPresetService, backgroundImageService, createBackgroundSongRule, createBackgroundSubfolderRule, normalizeBackgroundRulePath } from '../features/backgrounds/index.js';
 import { createDspAutoPresetRule, normalizeDspRulePath, readDspAutoPresetSettings, writeDspAutoPresetSettings } from '../features/dspAutoPreset/dspAutoPresetSettings.js';
 const LABELS = { theme: 'Tema', background: 'Fondo', dsp: 'DSP' };
+
+function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange }) {
+    const rootRef = useRef(null);
+    const triggerRef = useRef(null);
+    const [open, setOpen] = useState(false);
+    const [activeIndex, setActiveIndex] = useState(-1);
+    const selectedIndex = options.findIndex(option => option.value === value);
+    const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const dismiss = event => {
+            if (!rootRef.current?.contains(event.target)) setOpen(false);
+        };
+        document.addEventListener('pointerdown', dismiss);
+        return () => document.removeEventListener('pointerdown', dismiss);
+    }, [open]);
+
+    function openOptions() {
+        if (disabled || !options.length) return;
+        setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+        setOpen(true);
+    }
+
+    function choose(option) {
+        onChange?.(option.value);
+        setOpen(false);
+        triggerRef.current?.focus();
+    }
+
+    function handleKeyDown(event) {
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (!open) {
+                openOptions();
+                return;
+            }
+            setActiveIndex(index => Math.min(options.length - 1, Math.max(0, index + 1)));
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (!open) {
+                openOptions();
+                return;
+            }
+            setActiveIndex(index => Math.max(0, index - 1));
+        } else if (event.key === 'Enter' || event.key === ' ') {
+            if (!open) {
+                event.preventDefault();
+                openOptions();
+            } else if (options[activeIndex]) {
+                event.preventDefault();
+                choose(options[activeIndex]);
+            }
+        } else if (event.key === 'Escape' && open) {
+            event.preventDefault();
+            setOpen(false);
+        }
+    }
+
+    return <div className="auto-preset-compact-select" ref={rootRef}>
+        <button
+            ref={triggerRef}
+            type="button"
+            className="auto-preset-compact-select-trigger"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls="AutoPresetCompactOptions"
+            aria-activedescendant={open && activeIndex >= 0 ? 'AutoPresetCompactOption-' + activeIndex : undefined}
+            disabled={disabled || options.length === 0}
+            onClick={() => open ? setOpen(false) : openOptions()}
+            onKeyDown={handleKeyDown}
+        >
+            <span>{selectedOption?.label || placeholder}</span>
+            <i className="fa fa-angle-down" aria-hidden="true" />
+        </button>
+        {open && <div id="AutoPresetCompactOptions" className="auto-preset-compact-select-list" role="listbox">
+            {options.map((option, index) => <button
+                id={'AutoPresetCompactOption-' + index}
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                className={'auto-preset-compact-select-option'
+                    + (index === activeIndex ? ' is-active' : '')
+                    + (option.value === value ? ' is-selected' : '')}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => choose(option)}
+            >
+                <span>{option.label}</span>
+                {option.value === value && <i className="fa fa-check" aria-hidden="true" />}
+            </button>)}
+        </div>}
+    </div>;
+}
 function check(result, operation) { if (!result || result.success === false) throw new Error(result?.error || ('No se pudo completar ' + operation + '.')); return result; }
 export default function AutoPresetAssignmentDialog({ open = false, type = 'theme', scope = 'folder', path = '', isDemoMode = false, onClose }) {
     const dialogRef = useRef(null), [options,setOptions] = useState([]), [selectedValue,setSelectedValue] = useState('');
@@ -66,9 +161,14 @@ export default function AutoPresetAssignmentDialog({ open = false, type = 'theme
             <button type="button" aria-label="Cerrar" onClick={onClose} disabled={saving}>×</button></header>
         <div className="auto-preset-quick-content">
             <label><span>{type==='theme'?'Tema':type==='background'?'Imagen de fondo':'DSP Preset'}</span>
-                <select value={selectedValue} onChange={e=>setSelectedValue(e.currentTarget.value)} disabled={loading||saving||options.length===0}>
-                    <option value="">Selecciona…</option>{options.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}
-                </select></label>
+                <CompactSelect
+                    options={options}
+                    value={selectedValue}
+                    disabled={loading||saving||options.length===0}
+                    placeholder="Selecciona…"
+                    onChange={setSelectedValue}
+                />
+            </label>
             <div className="auto-preset-quick-path"><span>Ruta</span><code title={path}>{path||'Ruta no disponible'}</code></div>
             {loading&&<p role="status">Cargando opciones…</p>}
             {!loading&&options.length===0&&!error&&<p role="status">{type==='background'?'No hay imágenes disponibles en la Biblioteca de fondos.':type==='dsp'?'foobar2000 no tiene DSP Presets disponibles.':'No hay temas disponibles.'}</p>}
