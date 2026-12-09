@@ -175,3 +175,84 @@ export async function readWindowsFileMetadata(playlistIndex, itemIndex, signal) 
 
     return requestFileMetadata(playlistIndex, itemIndex, signal, true);
 }
+
+
+async function requestFileVolumeIdentity(playlistIndex, itemIndex, retryUnauthorized) {
+    const current = await getConnection();
+    const url = current.baseUrl
+        + '/api/v1/playlists/' + playlistIndex
+        + '/items/' + itemIndex
+        + '/volume';
+
+    let response;
+    try {
+        response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                Authorization: 'Bearer ' + current.token
+            },
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
+            targetAddressSpace: 'loopback'
+        });
+    } catch (failure) {
+        if (retryUnauthorized) {
+            connection = null;
+            await getConnection(true);
+            return requestFileVolumeIdentity(playlistIndex, itemIndex, false);
+        }
+        const error = new Error(
+            'No se pudo consultar la identidad del volumen en Windows. '
+            + (failure?.message ? 'Detalle: ' + failure.message : '')
+        );
+        error.code = 'LOCAL_HTTP_FETCH_FAILED';
+        error.cause = failure;
+        throw error;
+    }
+
+    if (response.status === 401 && retryUnauthorized) {
+        connection = null;
+        await getConnection(true);
+        return requestFileVolumeIdentity(playlistIndex, itemIndex, false);
+    }
+
+    let payload;
+    try {
+        payload = await response.json();
+    } catch {
+        throw new Error('El servicio local devolvió una respuesta de volumen no válida.');
+    }
+
+    if (!response.ok || payload?.success !== true || !payload.data) {
+        const message = payload?.error?.message
+            || payload?.error?.code
+            || 'No se pudo determinar el volumen del archivo.';
+        const error = new Error(message);
+        error.code = payload?.error?.code || 'HTTP_' + response.status;
+        error.status = response.status;
+        throw error;
+    }
+
+    const volumeIdentity = String(payload.data.volumeIdentity || '').trim().toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(volumeIdentity)) {
+        const error = new Error('Windows no devolvió un GUID de volumen válido.');
+        error.code = 'VOLUME_IDENTITY_UNAVAILABLE';
+        throw error;
+    }
+
+    return {
+        playlistIndex,
+        itemIndex,
+        volumeIdentity
+    };
+}
+
+export async function readWindowsVolumeIdentity(playlistIndex, itemIndex) {
+    if (!Number.isInteger(playlistIndex) || playlistIndex < 0
+        || !Number.isInteger(itemIndex) || itemIndex < 0) {
+        throw new TypeError('Los índices de playlist y pista deben ser enteros no negativos.');
+    }
+
+    return requestFileVolumeIdentity(playlistIndex, itemIndex, true);
+}
