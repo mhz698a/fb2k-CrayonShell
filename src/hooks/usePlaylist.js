@@ -472,7 +472,8 @@ export function usePlaylist() {
         if (control.running) {
             control.queued = true;
             control.pendingInitial = control.pendingInitial || initial;
-            return new Promise((resolve) => control.waiters.push(resolve));
+            await new Promise((resolve) => control.waiters.push(resolve));
+            return itemsRef.current;
         }
 
         control.running = true;
@@ -495,8 +496,9 @@ export function usePlaylist() {
         } finally {
             control.running = false;
             const waiters = control.waiters.splice(0);
-            waiters.forEach((resolve) => resolve());
+            waiters.forEach((resolve) => resolve(itemsRef.current));
         }
+        return itemsRef.current;
     }, [refreshPlaylistOnce, setStatusMessage]);
 
     const loadActivatedPlaylist = useCallback((playlistGuid, { force = false, source = 'internal' } = {}) => {
