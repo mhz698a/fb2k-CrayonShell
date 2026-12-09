@@ -211,7 +211,13 @@ export default function ReFacetsPanel({
     }
 
     async function shareYear() {
-        const path = getFacetDirectoryPath('year', menu?.value);
+        // SMB Share receives one path argument. Its get_important_path()
+        // takes the first four path components, e.g. E:\\_Internal\\2026\\23. music.
+        // Keep the source directory intact; truncating it to the year changes the share name to "2026".
+        const sourceDirectory = directories.find((entry) => (
+            entry.yearValue === menu?.value && entry.absolutePath
+        ));
+        const path = sourceDirectory?.absolutePath ? String(sourceDirectory.absolutePath) : '';
         if (!path) {
             addDiagnostic('error', 'No se pudo resolver la ruta del año seleccionado.');
             setMenu(null);
