@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { getFooSdk } from '../services/fooSdk.js';
 import { TRACK_PROPERTY_GROUPS } from '../services/trackProperties.js';
 import {
     formatFileSize,
@@ -42,7 +44,40 @@ export default function PropertiesPanel({
     fileMetadataError
 }) {
     const values = properties?.formats || {};
-    const path = properties?.path || selectedItem?.path || '';
+    const path = properties?.path || selectedItem?.absolutePath || selectedItem?.path || '';
+    const [artworkType, setArtworkType] = useState('front');
+    const [artwork, setArtwork] = useState(null);
+    const [artworkLoading, setArtworkLoading] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        if (!selectedItem || !path) {
+            setArtwork(null);
+            setArtworkLoading(false);
+            return () => { active = false; };
+        }
+        setArtwork(null);
+        setArtworkLoading(true);
+        Promise.resolve()
+            .then(() => getFooSdk().artwork.getForTrack(path, artworkType))
+            .then((result) => {
+                if (!active) return;
+                if (!result || result.success === false) {
+                    throw new Error(result?.error || 'No se pudo consultar el artwork.');
+                }
+                setArtwork({
+                    available: Boolean(result.available && result.dataUrl),
+                    dataUrl: result.dataUrl || ''
+                });
+            })
+            .catch((failure) => {
+                if (active) setArtwork({ available: false, error: failure?.message || String(failure) });
+            })
+            .finally(() => {
+                if (active) setArtworkLoading(false);
+            });
+        return () => { active = false; };
+    }, [selectedItem?.handle, path, artworkType]);
     const title = displayValue(values.title)
         || displayValue(selectedItem?.title)
         || (path ? path.split(/[\\/]/).pop() : 'Pista seleccionada');
@@ -64,6 +99,25 @@ export default function PropertiesPanel({
 
             {selectedItem && (
                 <div className="properties-panel-content">
+                    <section className="properties-artwork-section" aria-label="Carátula de la canción">
+                        <div className="properties-artwork-toolbar">
+                            <strong>Artwork</strong>
+                            <select value={artworkType}
+                                onChange={(event) => setArtworkType(event.currentTarget.value)}
+                                aria-label="Tipo de carátula">
+                                <option value="front">Front Cover</option>
+                                <option value="back">Back Cover</option>
+                                <option value="disc">Disc</option>
+                                <option value="icon">Icon</option>
+                                <option value="artist">Artist</option>
+                            </select>
+                        </div>
+                        <div className="properties-artwork-preview" aria-live="polite">
+                            {artworkLoading ? <span>Leyendo artwork…</span>
+                                : artwork?.available ? <img src={artwork.dataUrl} alt={artworkType + ' artwork'} />
+                                    : <span>{artwork?.error || 'No hay artwork disponible para este tipo.'}</span>}
+                        </div>
+                    </section>
                     <div className="properties-track-heading">
                         <strong title={title}>{title}</strong>
                         <span>{displayValue(values.artist) || displayValue(selectedItem.artist) || 'Artista desconocido'}</span>
