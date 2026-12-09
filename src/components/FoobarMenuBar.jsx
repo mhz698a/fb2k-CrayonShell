@@ -21,17 +21,18 @@ function getRootMenuPosition(button) {
     };
 }
 
-function getSubmenuPosition(button) {
+function getSubmenuPosition(button, childCount = 1) {
     const rect = button.getBoundingClientRect();
     const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
     const menuWidth = Math.min(SUBMENU_WIDTH, viewportWidth - 16);
     const menuMaxHeight = Math.min(viewportHeight * 0.72, viewportHeight - 16);
+    const estimatedHeight = Math.min(menuMaxHeight, Math.max(36, childCount * 31 + 12));
     const opensRight = rect.right + menuWidth <= viewportWidth - 8;
 
     return {
         left: Math.max(8, opensRight ? rect.right - 3 : rect.left - menuWidth + 3),
-        top: Math.max(8, Math.min(rect.top, viewportHeight - menuMaxHeight - 8))
+        top: Math.max(8, Math.min(rect.top, viewportHeight - estimatedHeight - 8))
     };
 }
 
@@ -71,8 +72,8 @@ function MenuEntries({
                         role="menuitem" aria-haspopup="menu" aria-expanded={expanded}
                         data-menu-path={path}
                         disabled={executing || node.enabled === false || node.available === false}
-                        onMouseEnter={(event) => onOpenSubmenu(path, event.currentTarget)}
-                        onClick={(event) => onOpenSubmenu(path, event.currentTarget)}>
+                        onMouseEnter={(event) => onOpenSubmenu(path, event.currentTarget, children.length)}
+                        onClick={(event) => onOpenSubmenu(path, event.currentTarget, children.length)}>
                         <span className="foobar-menubar-check" />
                         <span className="foobar-menubar-label">{label}</span>
                         <i className="fa fa-angle-right foobar-menubar-submenu-arrow" aria-hidden="true" />
@@ -133,6 +134,7 @@ export function FoobarMenuPopup({
     onClose
 }) {
     const rootMenuRef = useRef(null);
+    const hasFocusedRef = useRef(false);
     const [resolvedPosition, setResolvedPosition] = useState(null);
     const [openSubmenus, setOpenSubmenus] = useState([]);
     const [submenuPositions, setSubmenuPositions] = useState({});
@@ -158,8 +160,9 @@ export function FoobarMenuPopup({
     }, [position, nodes]);
 
     useEffect(() => {
-        if (!resolvedPosition) return;
+        if (!resolvedPosition || hasFocusedRef.current) return;
         rootMenuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus();
+        hasFocusedRef.current = true;
     }, [resolvedPosition]);
 
     useEffect(() => {
@@ -182,9 +185,9 @@ export function FoobarMenuPopup({
         };
     }, [position, closeMenus]);
 
-    const openSubmenu = useCallback((path, button) => {
+    const openSubmenu = useCallback((path, button, childCount) => {
         if (!button) return;
-        const nextPosition = getSubmenuPosition(button);
+        const nextPosition = getSubmenuPosition(button, childCount);
         setOpenSubmenus((current) => [
             ...current.filter((candidate) => path.startsWith(candidate + '/')),
             path
@@ -479,9 +482,9 @@ export default function FoobarMenuBar({
         };
     }, [activeRoot, compactMenuOpen, closeMenus]);
 
-    const openSubmenu = useCallback((path, button) => {
+    const openSubmenu = useCallback((path, button, childCount) => {
         if (!button) return;
-        const position = getSubmenuPosition(button);
+        const position = getSubmenuPosition(button, childCount);
         setOpenSubmenus((current) => [
             ...current.filter((candidate) => path.startsWith(candidate + '/')),
             path
