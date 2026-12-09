@@ -28,12 +28,14 @@ import PlaybackBar from './components/PlaybackBar.jsx';
 import FoobarMenuBar, { FoobarMenuActions, FoobarMenuPopup } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
+import RenameFileDialog from './components/RenameFileDialog.jsx';
 import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
 import AutoPresetAssignmentDialog from './components/AutoPresetAssignmentDialog.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
 import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { getFooSdk } from './services/fooSdk.js';
+import { buildRenameTarget, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
 import { useWindowsFileMetadata } from './hooks/useWindowsFileMetadata.js';
@@ -168,6 +170,10 @@ function AppContent() {
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
     const [contextPopup, setContextPopup] = useState(null);
+    const [cutItem, setCutItem] = useState(null);
+    const [renameFileItem, setRenameFileItem] = useState(null);
+    const [renameFileBusy, setRenameFileBusy] = useState(false);
+    const [renameFileError, setRenameFileError] = useState('');
     const contextMenuRequestRef = useRef(0);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
@@ -570,12 +576,13 @@ function AppContent() {
         try{const r=await getFooSdk().shell.showInExplorer(p);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la Papelera configurada.');setActivityActionError('');}catch(e){setActivityActionError('Open Recycle Bin: '+(e?.message||String(e)));}};
     const updatePropertiesContextAction=(v)=>{const n=v==='panel'?'panel':'native';setPropertiesContextAction(n);try{window.localStorage.setItem(PROPERTIES_CONTEXT_STORAGE_KEY,n);}catch{/* session-only */}};
 
-    const createContextCommand=(actionId,label,enabled=true)=>({
+    const createContextCommand=(actionId,label,enabled=true,reason='')=>({
         type:'command',
         source:'crayonshell',
         actionId,
         label,
-        enabled
+        enabled,
+        ...(reason ? {unaddressableReason:reason} : {})
     });
     const createContextSubmenu=(label,children)=>({
         type:'submenu',
@@ -583,44 +590,62 @@ function AppContent() {
         enabled:true,
         children
     });
-    const buildPlaylistContextItems=(newgroundsId='')=>[
-        createContextCommand('playlist.play','Play'),
-        createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
-        {type:'separator'},
-        createContextSubmenu('Copy',[
-            createContextCommand('playlist.copy-filename','Filename'),
-            createContextCommand('playlist.copy-title-artist','Title + Artist'),
-            createContextCommand('playlist.copy-path','Path')
-        ]),
-        createContextSubmenu('Copy Artwork',[
-            createContextCommand('playlist.copy-artwork-front','Front Cover (Main)'),
-            createContextCommand('playlist.copy-artwork-back','Back Cover'),
-            createContextCommand('playlist.copy-artwork-disc','Disc'),
-            createContextCommand('playlist.copy-artwork-icon','Icon'),
-            createContextCommand('playlist.copy-artwork-artist','Artist')
-        ]),
-        {type:'separator'},
-        createContextCommand('playlist.cut','Cut',false),
-        createContextCommand('playlist.paste','Paste',false),
-        {type:'separator'},
-        createContextCommand('playlist.set-theme','Set Theme'),
-        createContextCommand('playlist.set-background','Set Background'),
-        createContextCommand('playlist.rename-file','Rename File',false),
-        ...(newgroundsId ? [createContextSubmenu('Newgrounds',[
-            createContextCommand('playlist.newgrounds-copy-id','Copy ID'),
-            createContextCommand('playlist.newgrounds-open','Open Original Webpage')
-        ])] : []),
-        createContextSubmenu('Google Search',[
-            createContextCommand('playlist.google-filename','By Filename'),
-            createContextCommand('playlist.google-filename-lyrics','By Filename + Lyrics'),
-            createContextCommand('playlist.google-filename-release','By Filename + Release Date'),
-            createContextCommand('playlist.google-title-artist','By Title + Artist'),
-            createContextCommand('playlist.google-title-artist-lyrics','By Title + Artist + Lyrics'),
-            createContextCommand('playlist.google-title-artist-release','By Title + Artist + Release Date')
-        ]),
-        {type:'separator'},
-        createContextCommand('playlist.properties','Properties')
-    ];
+    const isSameTrackIdentity=(left,right)=>{
+        if(!left||!right)return false;
+        if(left.handle&&right.handle&&String(left.handle)===String(right.handle))return true;
+        const leftPath=normalizeMediaPath(left.absolutePath||left.path||'');
+        const rightPath=normalizeMediaPath(right.absolutePath||right.path||'');
+        return Boolean(leftPath&&rightPath&&leftPath===rightPath);
+    };
+    const buildPlaylistContextItems=(item,newgroundsId='')=>{
+        const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
+        const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
+        const isCutSource=isSameTrackIdentity(cutItem,item);
+        return [
+            createContextCommand('playlist.play','Play'),
+            createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
+            {type:'separator'},
+            createContextSubmenu('Copy',[
+                createContextCommand('playlist.copy-filename','Filename'),
+                createContextCommand('playlist.copy-title-artist','Title + Artist'),
+                createContextCommand('playlist.copy-path','Path')
+            ]),
+            createContextSubmenu('Copy Artwork',[
+                createContextCommand('playlist.copy-artwork-front','Front Cover (Main)'),
+                createContextCommand('playlist.copy-artwork-back','Back Cover'),
+                createContextCommand('playlist.copy-artwork-disc','Disc'),
+                createContextCommand('playlist.copy-artwork-icon','Icon'),
+                createContextCommand('playlist.copy-artwork-artist','Artist')
+            ]),
+            {type:'separator'},
+            createContextCommand('playlist.cut',isCutSource?'Cancel Cut':'Cut',localFile,
+                localFile?'':'Cut requires a local Windows file.'),
+            createContextCommand('playlist.paste','Paste',false,
+                cutItem
+                    ? 'Paste is waiting for native physical-volume identity support in the Windows Bridge.'
+                    : 'Cut a track first.'),
+            ...(cutItem ? [createContextCommand('playlist.cancel-cut','Cancel Cut')] : []),
+            {type:'separator'},
+            createContextCommand('playlist.set-theme','Set Theme'),
+            createContextCommand('playlist.set-background','Set Background'),
+            createContextCommand('playlist.rename-file','Rename File',localFile,
+                localFile?'':'Rename File requires a local Windows file.'),
+            ...(newgroundsId ? [createContextSubmenu('Newgrounds',[
+                createContextCommand('playlist.newgrounds-copy-id','Copy ID'),
+                createContextCommand('playlist.newgrounds-open','Open Original Webpage')
+            ])] : []),
+            createContextSubmenu('Google Search',[
+                createContextCommand('playlist.google-filename','By Filename'),
+                createContextCommand('playlist.google-filename-lyrics','By Filename + Lyrics'),
+                createContextCommand('playlist.google-filename-release','By Filename + Release Date'),
+                createContextCommand('playlist.google-title-artist','By Title + Artist'),
+                createContextCommand('playlist.google-title-artist-lyrics','By Title + Artist + Lyrics'),
+                createContextCommand('playlist.google-title-artist-release','By Title + Artist + Release Date')
+            ]),
+            {type:'separator'},
+            createContextCommand('playlist.properties','Properties')
+        ];
+    };
 
     // Display immediately. Newgrounds metadata is resolved in the background and
     // added only after the menu is already usable.
@@ -633,13 +658,13 @@ function AppContent() {
             requestId,
             kind:'playlist',
             item,
-            nodes:buildPlaylistContextItems(),
+            nodes:buildPlaylistContextItems(item),
             position:{left:Number(point?.x)||0,top:Number(point?.y)||0}
         });
         void resolveNewgroundsId(item).then((newgroundsId)=>{
             if(!newgroundsId||contextMenuRequestRef.current!==requestId)return;
             setContextPopup(current=>current?.requestId===requestId
-                ? {...current,nodes:buildPlaylistContextItems(newgroundsId),newgroundsId}
+                ? {...current,nodes:buildPlaylistContextItems(item,newgroundsId),newgroundsId}
                 : current);
         });
     };
@@ -674,6 +699,22 @@ function AppContent() {
                 case 'playlist.copy-artwork-disc': await copyPlaylistArtwork(item,'disc'); break;
                 case 'playlist.copy-artwork-icon': await copyPlaylistArtwork(item,'icon'); break;
                 case 'playlist.copy-artwork-artist': await copyPlaylistArtwork(item,'artist'); break;
+                case 'playlist.cut':
+                    setCutItem(current=>isSameTrackIdentity(current,item)?null:{
+                        handle:item.handle||'',
+                        path:stripSubsongSuffix(item.absolutePath||item.path||''),
+                        absolutePath:stripSubsongSuffix(item.absolutePath||item.path||''),
+                        title:item.title||''
+                    });
+                    break;
+                case 'playlist.cancel-cut': setCutItem(null); break;
+                case 'playlist.paste':
+                    setActivityActionError('Paste permanece protegido hasta que el Windows Bridge pueda comprobar la identidad física del volumen de origen y destino.');
+                    break;
+                case 'playlist.rename-file':
+                    setRenameFileError('');
+                    setRenameFileItem(item);
+                    break;
                 case 'playlist.set-theme': setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path}); break;
                 case 'playlist.set-background': setAutoPresetAssignment({type:'background',scope:'track',path:item.absolutePath||item.path}); break;
                 case 'playlist.newgrounds-copy-id': await copyNewgroundsId(item,newgroundsId); break;
@@ -696,6 +737,121 @@ function AppContent() {
             }
         }catch(error){
             setActivityActionError('Menú contextual: '+(error?.message||String(error)));
+        }
+    };
+
+    const handleRenameFileSubmit=async(plan)=>{
+        if(!renameFileItem||renameFileBusy)return;
+        const item=renameFileItem;
+        const sourcePath=stripSubsongSuffix(item.absolutePath||item.path||'');
+        const activeGuid=activePlaylistGuid;
+        const sdk=getFooSdk();
+        let renamed=false;
+        let rowRemoved=false;
+        let pausedForRename=false;
+        let previousPlaybackState='stopped';
+        let previousPosition=0;
+        let renameRollbackSucceeded=false;
+        setRenameFileBusy(true);
+        setRenameFileError('');
+        try{
+            const validated=buildRenameTarget(sourcePath,plan?.currentBaseName||'');
+            if(validated.newName!==plan?.newName||normalizeMediaPath(validated.targetPath)!==normalizeMediaPath(plan?.targetPath)){
+                throw new Error('El destino cambió mientras se preparaba el renombrado. Vuelve a intentarlo.');
+            }
+            const targetInfo=await sdk.file.getInfo(validated.targetPath);
+            if(!targetInfo||targetInfo.success===false)throw new Error(targetInfo?.error||'No se pudo comprobar el destino.');
+            if(targetInfo.exists)throw new Error('Ya existe un archivo con ese nombre en la carpeta.');
+            const currentPlaybackPath=playbackController.currentTrackPath
+                || playbackController.currentTrack?.absolutePath
+                || playbackController.currentTrack?.path
+                || '';
+            previousPlaybackState=playbackController.playbackState||'stopped';
+            const targetIsPlaying=previousPlaybackState!=='stopped'
+                && (normalizeMediaPath(currentPlaybackPath)===normalizeMediaPath(sourcePath)
+                    || (playingItemIndex===item.index&&activeGuid));
+            if(targetIsPlaying){
+                const position=await sdk.player.getPosition();
+                previousPosition=Number.isFinite(Number(position?.position))?Math.max(0,Number(position.position)):0;
+                const stopped=await sdk.player.stop();
+                if(!stopped||stopped.success===false)throw new Error(stopped?.error||'No se pudo detener temporalmente la reproducción.');
+                pausedForRename=true;
+            }
+
+            const renameResponse=await sdk.file.rename(sourcePath,validated.newName);
+            if(!renameResponse||renameResponse.success===false)throw new Error(renameResponse?.error||'foobar2000 no pudo renombrar el archivo.');
+            renamed=true;
+
+            // Rebuild this playlist row from the new path instead of retaining the old metadb handle.
+            if(!activeGuid)throw new Error('No hay una playlist activa para actualizar la pista renombrada.');
+            const removeResponse=await sdk.playlist.removeTracks(activeGuid,[item.index]);
+            if(!removeResponse||removeResponse.success===false)throw new Error(removeResponse?.error||'El archivo se renombró, pero no se pudo retirar la referencia anterior de la playlist.');
+            rowRemoved=true;
+            const insertResponse=await sdk.playlist.insertTracks(
+                activeGuid,
+                item.index,
+                [{path:validated.targetPath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]
+            );
+            if(!insertResponse||insertResponse.success===false)throw new Error(insertResponse?.error||'El archivo se renombró, pero no se pudo volver a insertar en la playlist.');
+
+            try{await sdk.library.refresh();}catch(error){console.warn('[Rename File] Media Library refresh failed after successful rename.',error);}
+            const refreshedItems=await refreshPlaylist();
+            const renamedTrack=refreshedItems.find(row=>normalizeMediaPath(row.absolutePath||row.path)===normalizeMediaPath(validated.targetPath))
+                || refreshedItems.find(row=>row.index===item.index);
+            if(!renamedTrack)throw new Error('El archivo se renombró y se insertó, pero CrayonShell no pudo localizar la nueva fila.');
+            const nextIndex=renamedTrack.index;
+            const nextSelection=selectedIndices.includes(item.index)?selectedIndices:[nextIndex];
+            const selectionResponse=await sdk.playlist.setSelection(activeGuid,nextSelection,true);
+            if(selectionResponse?.success===false)throw new Error(selectionResponse.error||'No se pudo restaurar la selección.');
+            const focusResponse=await sdk.playlist.setFocused(activeGuid,nextIndex);
+            if(focusResponse?.success===false)throw new Error(focusResponse.error||'No se pudo restaurar el foco.');
+
+            if(pausedForRename){
+                const playResponse=await sdk.playlist.playTrack(activeGuid,nextIndex);
+                if(!playResponse||playResponse.success===false)throw new Error(playResponse?.error||'El archivo se renombró, pero no se pudo reanudar la reproducción.');
+                if(previousPosition>0){
+                    const seekResponse=await sdk.player.seek(previousPosition);
+                    if(seekResponse?.success===false)throw new Error(seekResponse.error||'No se pudo restaurar la posición de reproducción.');
+                }
+                if(previousPlaybackState==='paused'){
+                    const pauseResponse=await sdk.player.pause();
+                    if(pauseResponse?.success===false)throw new Error(pauseResponse.error||'No se pudo restaurar el estado pausado.');
+                }
+            }
+            setCutItem(current=>isSameTrackIdentity(current,item)?null:current);
+            setRenameFileItem(null);
+            setActivityActionError('');
+        }catch(error){
+            if(renamed){
+                try{
+                    const sourceName=sourcePath.split(/[\\/]/).pop()||'';
+                    const rollback=await sdk.file.rename(plan.targetPath,sourceName);
+                    renameRollbackSucceeded=Boolean(rollback&&!rollback.success===false);
+                    if(rollback?.success===false)throw new Error(rollback.error||'No se pudo revertir el nombre del archivo.');
+                    if(rowRemoved&&activeGuid){
+                        const restore=await sdk.playlist.insertTracks(activeGuid,item.index,[{path:sourcePath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]);
+                        if(restore?.success===false)throw new Error(restore.error||'No se pudo restaurar la fila anterior.');
+                    }
+                    await refreshPlaylist();
+                }catch(rollbackError){
+                    setRenameFileError('El renombrado requirió recuperación manual: '+(rollbackError?.message||String(rollbackError)));
+                    setRenameFileBusy(false);
+                    return;
+                }
+            }
+            if(pausedForRename&&(!renamed||renameRollbackSucceeded)){
+                try{
+                    const resumeIndex=item.index;
+                    const restored=await sdk.playlist.playTrack(activeGuid,resumeIndex);
+                    if(restored?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
+                    if(previousPlaybackState==='paused')await sdk.player.pause();
+                }catch(resumeError){
+                    console.warn('[Rename File] Playback could not be restored after failure.',resumeError);
+                }
+            }
+            setRenameFileError(error?.message||String(error));
+        }finally{
+            setRenameFileBusy(false);
         }
     };
 
@@ -1293,6 +1449,7 @@ function AppContent() {
                                     playbackState={playbackState}
                                     playlistGuid={activePlaylistGuid}
                                     scrollRequest={scrollRequest}
+                                    cutItem={cutItem}
                                     onSelect={selectItem}
                                     onPlay={playItem}
                                     onContextMenu={(index, point) => {
@@ -1353,6 +1510,14 @@ function AppContent() {
                         onClose={closeContextPopup}
                     />
                 )}
+                <RenameFileDialog
+                    open={Boolean(renameFileItem)}
+                    item={renameFileItem}
+                    busy={renameFileBusy}
+                    error={renameFileError}
+                    onClose={() => { if (!renameFileBusy) { setRenameFileItem(null); setRenameFileError(''); } }}
+                    onSubmit={handleRenameFileSubmit}
+                />
             </div>
             <WaveformSeekbar
                 onCacheControllerChange={handleWaveformCacheActionsChange}
