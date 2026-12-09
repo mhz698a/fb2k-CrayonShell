@@ -126,6 +126,13 @@ export function FoobarMenuActions({
     onToggleProperties,
     onExecuteAction,
     onOpenSpotlight
+export function FoobarMenuActions({
+    contentView = 'playlist',
+    propertiesVisible = false,
+    onToggleProperties,
+    onExecuteAction,
+    onOpenSpotlight,
+    onOpenRecycleBin
 }) {
     return (
         <div className="foobar-menubar-actions" role="toolbar" aria-label="Acciones de CrayonShell">
@@ -165,6 +172,13 @@ export function FoobarMenuActions({
                 title="Abrir diagnóstico multimedia"
                 onClick={() => onExecuteAction?.('diagnostics.open')}>
                 <i className="fa fa-stethoscope" aria-hidden="true" />
+            </button>
+            <button id="OpenRecycleBin" type="button"
+                className="foobar-menubar-action"
+                aria-label="Open Recycle Bin"
+                title="Open Recycle Bin"
+                onClick={onOpenRecycleBin}>
+                <i className="fa fa-trash-o" aria-hidden="true" />
             </button>
         </div>
     );
