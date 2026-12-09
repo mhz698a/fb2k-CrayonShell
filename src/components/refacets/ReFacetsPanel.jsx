@@ -20,7 +20,9 @@ export default function ReFacetsPanel({
     visible = true,
     catalogRequested = false,
     onDirectoryCatalogChange,
-    onNavigationReady
+    onNavigationReady,
+    onShareYear,
+    onAssignFolderRule
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -173,13 +175,54 @@ export default function ReFacetsPanel({
     function openColumnMenu(event, column, value) {
         event.preventDefault();
         const width = 245;
-        const height = 410;
+        const height = 480;
         setMenu({
             column,
             value,
             left: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)),
             top: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))
         });
+    }
+
+
+    function getFacetDirectoryPath(column, value) {
+        const directory = directories.find((entry) => (
+            column === 'year' ? entry.yearValue === value : entry.subfolderValue === value
+        ));
+        if (!directory?.absolutePath) return '';
+        let path = String(directory.absolutePath);
+        if (column === 'year') {
+            const parts = path.replace(/\\/g, '/').split('/').filter(Boolean);
+            const yearIndex = parts.length - 3;
+            if (yearIndex >= 0) path = parts.slice(0, yearIndex + 1).join('\\');
+        }
+        return path;
+    }
+
+    function assignFolderRule(type) {
+        const path = getFacetDirectoryPath(menu?.column, menu?.value);
+        if (!path) {
+            addDiagnostic('error', 'No se pudo resolver la ruta de la carpeta seleccionada.');
+            setMenu(null);
+            return;
+        }
+        onAssignFolderRule?.(type, path);
+        setMenu(null);
+    }
+
+    async function shareYear() {
+        const path = getFacetDirectoryPath('year', menu?.value);
+        if (!path) {
+            addDiagnostic('error', 'No se pudo resolver la ruta del año seleccionado.');
+            setMenu(null);
+            return;
+        }
+        try {
+            await onShareYear?.(path, menu?.value);
+        } catch (error) {
+            addDiagnostic('error', 'No se pudo iniciar Compartir con SMB', error?.message || String(error));
+        }
+        setMenu(null);
     }
 
     function updatePref(key, value) {
@@ -342,6 +385,20 @@ export default function ReFacetsPanel({
                     <button type="button" role="menuitem" disabled={!menu.value} onClick={revealFolder}>
                         Open Folder in Explorer
                     </button>
+                    {menu.column === 'year' && (
+                        <button type="button" role="menuitem" disabled={!menu.value || !onShareYear} onClick={() => void shareYear()}>
+                            Compartir con SMB
+                        </button>
+                    )}
+                    {menu.column === 'subfolder' && (
+                        <>
+                            <div className="refacets-menu-separator" />
+                            <div className="refacets-menu-heading">Asignar Auto Preset</div>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('theme')}>Asignar Tema</button>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('background')}>Asignar Fondo</button>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('dsp')}>Asignar DSP</button>
+                        </>
+                    )}
                     <button type="button" role="menuitem" onClick={clearColumnSelection}>
                         Limpiar selección de {menu.column === 'year' ? 'Years' : 'Subfolders'}
                     </button>
