@@ -1345,6 +1345,7 @@ function AppContent() {
 
                 {contextPopup && (
                     <FoobarMenuPopup
+                        key={contextPopup.requestId}
                         nodes={contextPopup.nodes}
                         position={contextPopup.position}
                         ariaLabel={contextPopup.kind==='playlist' ? 'Acciones de la canción' : 'Acciones del artwork'}
