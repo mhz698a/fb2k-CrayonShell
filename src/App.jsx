@@ -1020,6 +1020,7 @@ function AppContent() {
                     || (playingItemIndex===item.index&&activeGuid));
             if(targetIsPlaying){
                 const position=await sdk.player.getPosition();
+                if(position?.success===false)throw new Error(position.error||'No se pudo consultar la posición de reproducción.');
                 previousPosition=Number.isFinite(Number(position?.position))?Math.max(0,Number(position.position)):0;
                 const stopped=await sdk.player.stop();
                 if(!stopped||stopped.success===false)throw new Error(stopped?.error||'No se pudo detener temporalmente la reproducción.');
