@@ -874,7 +874,7 @@ export default function MediaPlaybackProbe({ viewMode = 'playlist', diagnosticsO
                         onContextMenu={(event) => {
                             event.preventDefault();
                             onArtworkContextMenu?.(
-                                { x: event.screenX, y: event.screenY },
+                                { x: event.clientX, y: event.clientY },
                                 trackArtwork
                             );
                         }}
