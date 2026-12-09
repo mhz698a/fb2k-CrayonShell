@@ -197,14 +197,22 @@ async function requestFileVolumeIdentity(playlistIndex, itemIndex, retryUnauthor
             targetAddressSpace: 'loopback'
         });
     } catch (failure) {
-        if (retryUnauthorized) {
-            connection = null;
-            await getConnection(true);
-            return requestFileVolumeIdentity(playlistIndex, itemIndex, false);
-        }
+        const permissionState = await getLocalNetworkAccessState();
+        const origin = getCurrentOrigin();
+        const detail = failure?.message
+            ? ' Detalle del navegador: ' + failure.message
+            : '';
+        const lnaHint = permissionState === 'denied'
+            ? ' El runtime tiene denegado el permiso de acceso a la red local para este origen.'
+            : permissionState === 'prompt'
+                ? ' El runtime indica que el permiso de acceso a la red local requiere autorización.'
+                : '';
         const error = new Error(
-            'No se pudo consultar la identidad del volumen en Windows. '
-            + (failure?.message ? 'Detalle: ' + failure.message : '')
+            'No se pudo completar la consulta de identidad de volumen en el servicio local. '
+            + 'Origen actual: ' + origin + '. '
+            + 'Permiso de red local: ' + permissionState + '.'
+            + lnaHint
+            + detail
         );
         error.code = 'LOCAL_HTTP_FETCH_FAILED';
         error.cause = failure;
