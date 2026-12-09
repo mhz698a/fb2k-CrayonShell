@@ -835,7 +835,7 @@ function AppContent() {
                 try{
                     if(rowInserted&&activeGuid){
                         const removeNew=await sdk.playlist.removeTracks(activeGuid,[item.index]);
-                        if(removeNew?.success===false)throw new Error(removeNew.error||'No se pudo retirar la referencia de la nueva ruta.');
+                        if(!removeNew||removeNew.success===false)throw new Error(removeNew?.error||'No se pudo retirar la referencia de la nueva ruta.');
                         rowInserted=false;
                     }
                     const sourceName=sourcePath.split(/[\\/]/).pop()||'';
