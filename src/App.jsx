@@ -89,7 +89,16 @@ if (!diagnosticsRegistry.has('structure.source')) {
 
 const PROPERTIES_CONTEXT_STORAGE_KEY='crayonshell.playlist.properties-context-action.v1';
 function readPropertiesContextAction(){try{return window.localStorage.getItem(PROPERTIES_CONTEXT_STORAGE_KEY)==='panel'?'panel':'native';}catch{return'native';}}
-function getNewgroundsId(item){if(!item)return'';const text=[item.path,item.absolutePath,item.title,item.details].filter(Boolean).join(' ');const m=text.match(/newgrounds(?:\.com)?\/audio\/listen\/(\d+)/i)||text.match(/\bID\s*[:#]\s*(\d{4,})/i);return m?.[1]||'';}
+function getNewgroundsId(item, extraText = '') {
+    if (!item) return '';
+    const path = String(item.absolutePath || item.path || '');
+    const filename = (path.split(/[\\/]/).pop() || '').replace(/\.[^.]*$/, '');
+    const text = [path, item.title, item.details, extraText].filter(Boolean).join('\n');
+    const urlMatch = text.match(/newgrounds(?:\.com)?\/audio\/listen\/(\d+)/i);
+    if (urlMatch) return urlMatch[1];
+    if (!/\s\(η\)$/i.test(filename)) return '';
+    return text.match(/\bID\s*[:#]\s*(\d{4,})/i)?.[1] || '';
+}
 
 function clampSidebarWidth(width, containerWidth) {
     const availableMaximum = Math.max(
@@ -160,6 +169,8 @@ function AppContent() {
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
     const [playlistContextMenu, setPlaylistContextMenu] = useState(null);
+    const [contextNewgroundsId, setContextNewgroundsId] = useState('');
+    const contextMenuRequestRef = useRef(0);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
     const [windowsColorAutoPresetManagerOpen, setWindowsColorAutoPresetManagerOpen] = useState(false);
@@ -491,8 +502,47 @@ function AppContent() {
             if(!r||r.success===false)throw Error(r?.error||'No se pudo copiar el artwork.');setActivityActionError('');
         }catch(e){setActivityActionError('Copy Artwork: '+(e?.message||String(e)));}
     };
-    const copyNewgroundsId=async(item)=>{const id=getNewgroundsId(item);if(!id)return;try{const r=await getFooSdk().clipboard.write(id);if(!r||r.success===false)throw Error(r?.error||'No se pudo copiar el ID.');setActivityActionError('');}catch(e){setActivityActionError('Newgrounds: '+(e?.message||String(e)));}};
-    const openNewgroundsPage=async(item)=>{const id=getNewgroundsId(item);if(!id)return;try{const r=await getFooSdk().shell.openExternal('https://www.newgrounds.com/audio/listen/'+id);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir Newgrounds.');}catch(e){setActivityActionError('Newgrounds: '+(e?.message||String(e)));}};
+    const resolveNewgroundsId = async (item) => {
+        const directId = getNewgroundsId(item);
+        if (directId) return directId;
+        const path = String(item?.absolutePath || item?.path || '');
+        const filename = (path.split(/[\\/]/).pop() || '').replace(/\.[^.]*$/, '');
+        if (!path || !/\s\(η\)$/i.test(filename)) return '';
+        try {
+            const result = await getFooSdk().metadata.read(path);
+            if (!result || result.success === false) return '';
+            const tags = result.tags && typeof result.tags === 'object' ? result.tags : {};
+            const comments = Object.entries(tags)
+                .filter(([name]) => name.toUpperCase() === 'COMMENT')
+                .flatMap(([, value]) => Array.isArray(value) ? value : [value])
+                .filter((value) => typeof value === 'string');
+            return getNewgroundsId(item, comments.join('\n'));
+        } catch {
+            return '';
+        }
+    };
+
+    const copyNewgroundsId = async (item) => {
+        const id = contextNewgroundsId || getNewgroundsId(item);
+        if (!id) return;
+        try {
+            const result = await getFooSdk().clipboard.write(id);
+            if (!result || result.success === false) throw new Error(result?.error || 'No se pudo copiar el ID.');
+            setActivityActionError('');
+        } catch (error) {
+            setActivityActionError('Newgrounds: ' + (error?.message || String(error)));
+        }
+    };
+    const openNewgroundsPage = async (item) => {
+        const id = contextNewgroundsId || getNewgroundsId(item);
+        if (!id) return;
+        try {
+            const result = await getFooSdk().shell.openExternal('https://www.newgrounds.com/audio/listen/' + id);
+            if (!result || result.success === false) throw new Error(result?.error || 'No se pudo abrir Newgrounds.');
+        } catch (error) {
+            setActivityActionError('Newgrounds: ' + (error?.message || String(error)));
+        }
+    };
     const searchPlaylistItem=async(item,t)=>{
         const p=String(item?.absolutePath||item?.path||''),filename=(p.split(/[\\/]/).pop()||p).replace(/\.[^.]*$/,''),title=String(item?.title||filename),artist=String(item?.artist||'');
         const base=t.startsWith('filename')?filename:[title,artist].filter(Boolean).join(' '),suffix=t.endsWith('lyrics')?' lyrics':t.endsWith('release')?' release date':'';
@@ -1097,7 +1147,22 @@ function AppContent() {
                                     scrollRequest={scrollRequest}
                                     onSelect={selectItem}
                                     onPlay={playItem}
-                                    onContextMenu={(index, point) => { void selectItem(index); setPlaylistContextMenu({index,position:{left:Math.max(8,Math.min(point.x,window.innerWidth-292)),top:Math.max(8,Math.min(point.y,window.innerHeight-540))}}); }}
+                                    onContextMenu={(index, point) => {
+                                        void selectItem(index);
+                                        const requestId = ++contextMenuRequestRef.current;
+                                        const targetItem = items.find((entry) => entry.index === index);
+                                        setContextNewgroundsId('');
+                                        setPlaylistContextMenu({
+                                            index,
+                                            position: {
+                                                left: Math.max(8, Math.min(point.x, window.innerWidth - 292)),
+                                                top: Math.max(8, Math.min(point.y, window.innerHeight - 540))
+                                            }
+                                        });
+                                        void resolveNewgroundsId(targetItem).then((id) => {
+                                            if (contextMenuRequestRef.current === requestId) setContextNewgroundsId(id);
+                                        });
+                                    }}
                                 />
                             </div>
                             <MediaPlaybackProbe
@@ -1132,7 +1197,7 @@ function AppContent() {
                     onDoubleClick={handlePropertiesResizerDoubleClick}
                 />
 
-                <PlaylistContextMenu item={contextMenuItem} position={playlistContextMenu?.position} newgroundsId={getNewgroundsId(contextMenuItem)} onClose={()=>setPlaylistContextMenu(null)} onPlay={item=>playItem(item.index)} onOpenFolder={openTrackContainingFolder} onCopy={copyPlaylistItemValue} onCopyArtwork={copyPlaylistArtwork}
+                <PlaylistContextMenu item={contextMenuItem} position={playlistContextMenu?.position} newgroundsId={contextNewgroundsId} onClose={()=>{contextMenuRequestRef.current += 1; setPlaylistContextMenu(null); setContextNewgroundsId('');}} onPlay={item=>playItem(item.index)} onOpenFolder={openTrackContainingFolder} onCopy={copyPlaylistItemValue} onCopyArtwork={copyPlaylistArtwork}
                     onSetTheme={item=>setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path})} onSetBackground={item=>setAutoPresetAssignment({type:'background',scope:'track',path:item.absolutePath||item.path})}
                     onNewgroundsCopyId={copyNewgroundsId} onNewgroundsOpen={openNewgroundsPage} onGoogleSearch={searchPlaylistItem}
                     onProperties={item=>{if(propertiesContextAction==='panel'){setPropertiesCollapsed(false);void selectItem(item.index);}else void openNativeProperties(item);}} />
