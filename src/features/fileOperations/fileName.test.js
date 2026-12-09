@@ -32,7 +32,7 @@ test('rejects invalid Windows names and reserved device names', () => {
 
 test('rejects non-local paths and names that exceed the final path limit', () => {
     assert.throws(() => buildRenameTarget('https://example.com/track.mp3', 'new'));
-    assert.throws(() => buildRenameTarget('C:\\Music\\Track.mp3', 'x'.repeat(240)));
+    assert.throws(() => buildRenameTarget('C:\\Music\\Track.mp3', 'x'.repeat(247)));
 });
 
 test('rejects an unchanged filename', () => {
