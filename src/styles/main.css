@@ -7323,3 +7323,123 @@ button.play-btn {
 .auto-preset-quick-content>p{margin:0;color:var(--cs-text-secondary,#aaa);font-size:12px}
 .auto-preset-quick-error{margin:0;color:var(--cs-error,#e27a7a);font-size:12px}
 .auto-preset-quick-dialog>footer{justify-content:flex-end;border-top:1px solid var(--cs-border,rgba(255,255,255,.12))}
+
+
+/* NumHand migration · contextual popup follow-up */
+.settings-center-menu-presentation select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 34px 7px 10px;
+    color: var(--cs-text-primary);
+    background-color: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    cursor: pointer;
+}
+.settings-center-menu-presentation select:hover:not(:disabled) {
+    border-color: var(--cs-accent);
+}
+.settings-center-menu-presentation select:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: 2px;
+}
+.settings-center-menu-presentation select:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+.auto-preset-compact-select {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+.auto-preset-compact-select-trigger {
+    display: flex;
+    width: 100%;
+    min-height: 36px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+.auto-preset-compact-select-trigger:hover:not(:disabled),
+.auto-preset-compact-select-trigger[aria-expanded="true"] {
+    border-color: var(--cs-accent);
+}
+.auto-preset-compact-select-trigger:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: 2px;
+}
+.auto-preset-compact-select-trigger > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.auto-preset-compact-select-trigger > i {
+    flex: 0 0 auto;
+    color: var(--cs-text-secondary);
+}
+.auto-preset-compact-select-trigger:disabled {
+    opacity: .55;
+    cursor: default;
+}
+.auto-preset-compact-select-list {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 4px);
+    right: 0;
+    left: 0;
+    max-height: 170px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 4px;
+    background: var(--cs-panel-raised, var(--cs-panel-background));
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .36);
+}
+.auto-preset-compact-select-option {
+    display: flex;
+    width: 100%;
+    min-height: 32px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    color: var(--cs-text-primary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+.auto-preset-compact-select-option:hover,
+.auto-preset-compact-select-option.is-active {
+    background: var(--cs-hover-background);
+}
+.auto-preset-compact-select-option.is-selected {
+    color: var(--cs-accent);
+}
+.auto-preset-compact-select-option > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.auto-preset-compact-select-option > i {
+    flex: 0 0 auto;
+}
