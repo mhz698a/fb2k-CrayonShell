@@ -71,9 +71,27 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
     if (updates.length === 0) {
         throw new Error('No se encontraron filas de playlist asociadas a los archivos que se renombraron.');
     }
+    const alreadyUpdatedIndices = new Set(
+        Array.isArray(options.alreadyUpdatedIndices)
+            ? options.alreadyUpdatedIndices.map(Number)
+            : []
+    );
 
     for (let index = 0; index < updates.length; index += 1) {
         const update = updates[index];
+        if (alreadyUpdatedIndices.has(update.index)) {
+            update.removed = true;
+            update.inserted = true;
+            update.contentVersion = contentVersion;
+            notify(options.onProgress, {
+                phase: 'updating-playlist',
+                completed: index + 1,
+                total: updates.length,
+                currentFile: update.targetPath,
+                message: 'foobar2000 ya actualizó esta referencia'
+            });
+            continue;
+        }
         notify(options.onProgress, {
             phase: 'updating-playlist',
             completed: index,
@@ -124,6 +142,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
         });
     }
 
+    updates.contentVersion = contentVersion;
     return updates;
 }
 
