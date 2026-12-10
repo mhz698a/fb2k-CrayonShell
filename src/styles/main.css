@@ -7462,11 +7462,16 @@ button.play-btn {
     border-bottom: 1px dashed var(--cs-accent);
 }
 
-#PlaylistTable tbody tr.is-drop-target > td {
+#PlaylistTable tbody tr.is-drop-before > td {
     border-top: 2px solid var(--cs-accent);
 }
 
-#PlaylistTable tbody tr.is-drop-target {
+#PlaylistTable tbody tr.is-drop-after > td {
+    border-bottom: 2px solid var(--cs-accent);
+}
+
+#PlaylistTable tbody tr.is-drop-before,
+#PlaylistTable tbody tr.is-drop-after {
     background: var(--cs-hover-background);
 }
 
