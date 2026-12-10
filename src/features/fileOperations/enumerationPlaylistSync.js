@@ -70,8 +70,25 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
             const expected = expectedGroup.slice().sort((left, right) => Number(left.index) - Number(right.index));
             const useOriginalIndices = hasOriginalPlaylistTrackCount
                 && tracks.length === originalPlaylistTrackCount;
-            const matched = useOriginalIndices
-                ? expected.map((originalRow) => {
+            const candidates = tracks
+                .map((track) => {
+                    const index = Number(track?.index);
+                    const currentPath = normalizeMediaPath(track?.absolutePath || track?.path || '');
+                    const currentSubsong = Number.isInteger(Number(track?.subsong)) ? Number(track.subsong) : 0;
+                    return { track, index, currentPath, subsong: currentSubsong };
+                })
+                .filter((row) => Number.isInteger(row.index)
+                    && row.index >= 0
+                    && row.subsong === subsong
+                    && (row.currentPath === normalizedSource || row.currentPath === normalizedTarget))
+                .sort((left, right) => left.index - right.index);
+
+            let matched;
+            if (useOriginalIndices) {
+                // Prefer the original position (essential for source/target swaps),
+                // but do not declare a row missing merely because foobar2000 moved
+                // that reference to another live index during the rename.
+                matched = expected.map((originalRow) => {
                     const originalIndex = Number(originalRow?.index);
                     const track = tracks.find((candidate) => Number(candidate?.index) === originalIndex);
                     if (!track) return null;
@@ -82,19 +99,23 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
                         return null;
                     }
                     return { track, index: originalIndex, currentPath, subsong: currentSubsong };
-                }).filter(Boolean)
-                : tracks
-                    .map((track) => {
-                        const index = Number(track?.index);
-                        const currentPath = normalizeMediaPath(track?.absolutePath || track?.path || '');
-                        const currentSubsong = Number.isInteger(Number(track?.subsong)) ? Number(track.subsong) : 0;
-                        return { track, index, currentPath, subsong: currentSubsong };
-                    })
-                    .filter((row) => Number.isInteger(row.index)
-                        && row.index >= 0
-                        && row.subsong === subsong
-                        && (row.currentPath === normalizedSource || row.currentPath === normalizedTarget))
-                    .sort((left, right) => left.index - right.index);
+                });
+
+                const reservedIndices = new Set(matched.filter(Boolean).map((row) => row.index));
+                for (let index = 0; index < matched.length; index += 1) {
+                    if (matched[index]) continue;
+                    const fallback = candidates.find((candidate) => (
+                        !reservedIndices.has(candidate.index)
+                        && !claimedIndices.has(candidate.index)
+                    ));
+                    if (!fallback) continue;
+                    matched[index] = fallback;
+                    reservedIndices.add(fallback.index);
+                }
+            } else {
+                matched = candidates.filter((row) => !claimedIndices.has(row.index));
+            }
+
 
             if (matched.length > expected.length) {
                 throw new Error(
