@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import '../styles/enumeration-preview-confirmation.css';
 
 const ACTION_DESCRIPTIONS = {
     create: 'Asigna numeración nueva en el orden actual de la playlist.',
@@ -37,6 +38,7 @@ export default function EnumerationPreviewDialog({
     onExecute
 }) {
     const dialogRef = useRef(null);
+    const [confirmOpen, setConfirmOpen] = useState(false);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -44,6 +46,10 @@ export default function EnumerationPreviewDialog({
         if (open && !dialog.open) dialog.showModal();
         else if (!open && dialog.open) dialog.close();
     }, [open]);
+
+    useEffect(() => {
+        if (!open || busy) setConfirmOpen(false);
+    }, [open, busy]);
 
     if (!preview) return null;
 
@@ -60,10 +66,17 @@ export default function EnumerationPreviewDialog({
             aria-labelledby="EnumerationPreviewDialogTitle"
             onCancel={(event) => {
                 event.preventDefault();
-                if (!busy) onClose?.();
+                if (busy) return;
+                if (confirmOpen) setConfirmOpen(false);
+                else onClose?.();
             }}
             onClick={(event) => {
-                if (!busy && event.target === dialogRef.current) onClose?.();
+                if (busy) return;
+                if (confirmOpen) {
+                    if (event.target === event.currentTarget) setConfirmOpen(false);
+                } else if (event.target === dialogRef.current) {
+                    onClose?.();
+                }
             }}
         >
             <div className="enumeration-preview-dialog-layout" aria-busy={busy}>
@@ -174,13 +187,60 @@ export default function EnumerationPreviewDialog({
                             type="button"
                             className="is-primary"
                             disabled={busy || !canExecute}
-                            onClick={onExecute}
+                            onClick={() => setConfirmOpen(true)}
                         >
                             {busy ? 'Procesando…' : 'Renombrar archivos'}
                         </button>
                     </div>
                 </footer>
             </div>
+
+            {confirmOpen && (
+                <div
+                    className="enumeration-confirmation-backdrop"
+                    onClick={(event) => {
+                        if (event.target === event.currentTarget) setConfirmOpen(false);
+                    }}
+                >
+                    <section
+                        className="enumeration-confirmation-dialog"
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="EnumerationConfirmationTitle"
+                        aria-describedby="EnumerationConfirmationDescription"
+                    >
+                        <header>
+                            <strong id="EnumerationConfirmationTitle">Confirmar renombrado</strong>
+                        </header>
+                        <div className="enumeration-confirmation-content">
+                            <p id="EnumerationConfirmationDescription">
+                                Se van a renombrar <strong>{preview.count}</strong> archivo(s) de esta carpeta.
+                                CrayonShell guardará un manifiesto y podrá revertir los cambios si falla el proceso.
+                            </p>
+                            <code>{preview.folderPath}</code>
+                        </div>
+                        <footer>
+                            <button
+                                type="button"
+                                onClick={() => setConfirmOpen(false)}
+                                autoFocus
+                            >
+                                No, volver a la vista previa
+                            </button>
+                            <button
+                                type="button"
+                                className="is-primary"
+                                onClick={() => {
+                                    setConfirmOpen(false);
+                                    onExecute?.();
+                                }}
+                            >
+                                Sí, renombrar archivos
+                            </button>
+                        </footer>
+                    </section>
+                </div>
+            )}
         </dialog>
     );
 }
