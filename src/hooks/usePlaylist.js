@@ -7,6 +7,7 @@ import {
 } from '../services/foobarApi.js';
 import { addPlaylistYearToDetails, PLAYLIST_FORMATS } from '../services/playlistFormats.js';
 import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
+import { getPlaylistOrderIdentity } from '../features/playlist/playlistOrderTracking.js';
 import { resolvePlaylistTrackIndex } from '../features/spotlightGlobal/spotlightNavigationService.js';
 import { resolveCurrentTrackIndex, resolvePlayingTrackIndex } from '../utils/trackIdentity.js';
 import {
@@ -90,13 +91,6 @@ function getPlaylistFolderPath(item) {
     const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
     const separator = path.lastIndexOf('\\');
     return separator > 0 ? path.slice(0, separator) : '';
-}
-
-function getPlaylistOrderIdentity(item) {
-    const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
-    const handle = String(item?.handle || '');
-    const subsong = Number.isInteger(Number(item?.subsong)) ? Number(item.subsong) : 0;
-    return [handle, path, subsong].join('|');
 }
 
 function buildPlaylistOrderBaseline(playlistGuid, sourceItems) {
