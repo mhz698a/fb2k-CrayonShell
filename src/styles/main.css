@@ -7476,6 +7476,9 @@ button.play-btn {
 }
 
 .playlist-order-pending {
+    position: sticky;
+    top: 0;
+    z-index: 2;
     flex: 0 0 auto;
     padding: 7px 10px;
     color: var(--cs-text-primary);
