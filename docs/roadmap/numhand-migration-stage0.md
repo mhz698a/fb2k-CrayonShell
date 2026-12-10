@@ -80,7 +80,7 @@ Reglas:
 2. Se agrupan rutas físicas repetidas para no renombrar dos veces el mismo archivo. Si una ruta representa subsongs o una entrada CUE, se excluye; si la carpeta queda incompleta por esa causa, se bloquean las acciones hasta definir la actualización segura de sus referencias.
 3. **Crear enumeración** solo está disponible si todos los archivos candidatos carecen de prefijos numéricos reconocibles o malformados. Asigna números en el orden actual de la playlist y calcula ancho de uno, dos o tres dígitos según la cantidad.
 4. **Aplicar enumeración** solo está disponible cuando el usuario modificó el orden de los archivos de esa misma carpeta, todos los archivos ya tienen un prefijo válido con el mismo ancho y el orden actual difiere del orden original registrado para esa carpeta. Asigna la secuencia según el orden manual actual y conserva ese ancho. Reordenar archivos de otra carpeta no habilita esta acción.
-5. **Regenerar enumeración** está disponible cuando los archivos numerados comparten formato/ancho, no tienen duplicados y la secuencia contiene saltos o hay archivos sin prefijo al final de la playlist. Primero compacta los saltos entre los archivos que ya tienen número; después asigna números consecutivos a los archivos finales sin numeración. Los archivos sin prefijo intercalados entre numerados siguen bloqueando la acción. Conserva el ancho existente.
+5. **Regenerar enumeración** está disponible cuando los archivos numerados comparten formato/ancho, no tienen duplicados y se cumple al menos una condición: (a) la secuencia tiene saltos, aunque no haya archivos nuevos sin numeración; o (b) hay archivos nuevos sin prefijo al final de la playlist, aunque la secuencia numerada no tenga saltos. Si se cumplen ambas, primero compacta los saltos entre los archivos que ya tienen número y después asigna números consecutivos a los archivos finales sin numeración. Los archivos sin prefijo intercalados entre numerados siguen bloqueando la acción. Conserva el ancho existente.
 6. **Quitar enumeración** solo está disponible cuando todos los archivos tienen el prefijo válido y el mismo ancho. Elimina únicamente ese prefijo inicial; no altera el resto del nombre.
 7. Los archivos auxiliares, carátulas, subtítulos y documentos no se incorporan por compartir el mismo nombre base. La extensión original siempre se conserva.
 8. Los cuatro comandos utilizarán un único motor transaccional de renombrado. No habrá cuatro rutas independientes para renombrar.
@@ -91,13 +91,13 @@ Reglas:
 **Edición manual del orden de playlist:**
 - El cursor permanece normal al pasar sobre una fila; al mantener el botón presionado muestra el cursor de arrastre y cambia a estado de arrastre durante el movimiento.
 - Cada cambio de posición resalta las filas cuya posición difiere de la línea base con un fondo de acento translúcido.
-- Si la pista desplazada tiene un prefijo numérico reconocido, se consulta si se conserva la numeración o se abre la vista previa para quitarla de toda la carpeta. La opción de quitar se deshabilita cuando el conjunto no cumple las reglas de seguridad.
+- Cambiar la posición de una canción dentro de la playlist no muestra el diálogo de numeración.
 - **Revertir Cambios** restaura el orden exacto de la playlist guardado antes del primer movimiento manual; no revierte nombres de archivo.
 - La línea base se actualiza después de confirmar una operación de enumeración o descartar los cambios al navegar.
 
 **Renombrado individual:** si el archivo ya tiene un prefijo válido, el diálogo conservará ese prefijo y permitirá editar el nombre base. Renombrar una pista no renumerará el resto de la carpeta.
 
-**Movimiento:** el archivo se incorporará a la secuencia consistente de destino. La carpeta origen solo se reorganizará cuando el plan lo indique expresamente y sea necesario mantener una secuencia continua.
+**Movimiento entre subcarpetas (Cut/Paste):** antes de mover un archivo que tenga un prefijo numérico reconocido, se pregunta si se conserva el prefijo o se quita. Conservar mantiene el nombre; quitar elimina el prefijo únicamente del archivo trasladado y no renumera el resto de la carpeta origen ni la de destino. El destino se valida antes de ejecutar el movimiento.
 
 **Colisiones y recuperación:** los cambios de secuencia se harán en dos fases: primero nombres temporales únicos en la misma carpeta y después nombres finales. Se registrarán los pasos completados para revertir errores recuperables.
 
