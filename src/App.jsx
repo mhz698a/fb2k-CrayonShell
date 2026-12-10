@@ -1890,6 +1890,7 @@ function AppContent() {
                                 || row.currentPath === normalizeMediaPath(file.targetPath))
                             .map((row) => ({
                                 index: row.missing ? row.index : row.currentIndex,
+                                originalIndex: row.index,
                                 sourcePath: file.sourcePath,
                                 targetPath: file.targetPath,
                                 subsong: row.subsong,
@@ -1904,6 +1905,8 @@ function AppContent() {
                             pendingPathRestores,
                             {
                                 contentVersion: rollbackSnapshot.contentVersion,
+                                originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount,
+                                readPlaylistSnapshot: readCurrentPlaylistSnapshot,
                                 onProgress: reportProgress
                             }
                         );
@@ -2129,6 +2132,7 @@ function AppContent() {
                         || row.currentPath === normalizeMediaPath(file.targetPath))
                     .map((row) => ({
                         index: row.missing ? row.index : row.currentIndex,
+                        originalIndex: row.index,
                         sourcePath: file.sourcePath,
                         targetPath: file.targetPath,
                         subsong: row.subsong,
@@ -2144,6 +2148,8 @@ function AppContent() {
                     confirmedRowsToRestore,
                     {
                         contentVersion: freshRecoverySnapshot.contentVersion,
+                        originalPlaylistTrackCount: recoveryOriginalPlaylistTrackCount,
+                        readPlaylistSnapshot: readRecoveryPlaylistSnapshot,
                         onProgress: setEnumerationRecoveryProgress
                     }
                 );
