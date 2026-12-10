@@ -88,7 +88,7 @@ function mapPlaylistList(playlists, activeGuid) {
 
 function getPlaylistFolderPath(item) {
     const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
-    const separator = path.lastIndexOf('\\\\');
+    const separator = path.lastIndexOf('\\');
     return separator > 0 ? path.slice(0, separator) : '';
 }
 
