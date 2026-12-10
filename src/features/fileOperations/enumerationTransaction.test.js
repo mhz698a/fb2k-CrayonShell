@@ -8,6 +8,7 @@ const ORIGINAL_TWO = 'C:\\Music\\002. Album.mp3';
 
 function makeMemorySdk(initialFiles = {}, options = {}) {
     const files = new Map(Object.entries(initialFiles));
+    const directories = new Set();
     const events = [];
     let renameCount = 0;
     const sdk = {
@@ -19,11 +20,23 @@ function makeMemorySdk(initialFiles = {}, options = {}) {
         file: {
             async mkdir(path) {
                 events.push({ type: 'mkdir', path });
+                directories.add(path);
                 return { success: true, created: true };
             },
+            async list(path, listOptions = {}) {
+                const prefix = String(path).replace(/[\\/]+$/, '') + '\\';
+                const extension = String(listOptions.pattern || '*').startsWith('*.')
+                    ? String(listOptions.pattern).slice(1).toLowerCase()
+                    : '';
+                const names = Array.from(files.keys())
+                    .filter((filePath) => filePath.toLowerCase().startsWith(prefix.toLowerCase()))
+                    .map((filePath) => filePath.slice(prefix.length))
+                    .filter((name) => !name.includes('\\') && (!extension || name.toLowerCase().endsWith(extension)));
+                return { success: true, files: names, directories: [] };
+            },
             async getInfo(path) {
-                const exists = files.has(path);
-                return { success: true, exists, isFile: exists };
+                const exists = files.has(path) || directories.has(path);
+                return { success: true, exists, isFile: files.has(path) };
             },
             async write(path, value, writeOptions) {
                 assert.equal(writeOptions?.atomic, true);
@@ -180,5 +193,133 @@ test('transaction blocks preview entries with validation errors before creating 
         /contiene nombres inválidos/
     );
     assert.equal(memory.events.some((event) => event.type === 'write'), false);
+    assert.equal(memory.events.some((event) => event.type === 'rename'), false);
+});
+
+test('recovery listing exposes unfinished manifests and ignores completed transactions', async () => {
+    const { listEnumerationRecoveryTransactions } = await import('./enumerationTransaction.js');
+    const memory = makeMemorySdk();
+    const root = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions';
+    await memory.sdk.file.mkdir(root);
+    const pendingPath = root + '\\pending.json';
+    const completedPath = root + '\\completed.json';
+    const invalidPath = root + '\\invalid.json';
+    await memory.sdk.file.write(pendingPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'pending',
+        state: 'recovery-required',
+        phase: 'finalizing',
+        action: 'apply',
+        items: [{ originalName: 'Alpha.mp3' }]
+    }), { atomic: true });
+    await memory.sdk.file.write(completedPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'completed',
+        state: 'completed',
+        action: 'create',
+        items: []
+    }), { atomic: true });
+    await memory.sdk.file.write(invalidPath, '{invalid json', { atomic: true });
+
+    const found = await listEnumerationRecoveryTransactions(memory.sdk);
+    assert.equal(found.length, 2);
+    assert.ok(found.some((entry) => entry.transactionId === 'pending' && entry.state === 'recovery-required'));
+    assert.ok(found.some((entry) => entry.transactionId === 'invalid' && entry.state === 'invalid-manifest'));
+});
+
+test('recovery restores a file left in a temporary name after a process interruption', async () => {
+    const { recoverEnumerationTransaction } = await import('./enumerationTransaction.js');
+    const source = 'C:\\Music\\Alpha.mp3';
+    const temporary = 'C:\\Music\\_csrecover0.mp3';
+    const manifestPath = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions\\recover-temp.json';
+    const memory = makeMemorySdk({ [temporary]: 'audio' });
+    await memory.sdk.file.mkdir(PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions');
+    const manifest = {
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'recover-temp',
+        action: 'create',
+        state: 'running',
+        phase: 'staging',
+        manifestPath,
+        items: [{
+            sourcePath: source,
+            originalName: 'Alpha.mp3',
+            targetPath: 'C:\\Music\\1. Alpha.mp3',
+            targetName: '1. Alpha.mp3',
+            temporaryPath: temporary,
+            temporaryName: '_csrecover0.mp3',
+            status: 'temporary',
+            currentLocation: 'temporary',
+            rows: []
+        }]
+    };
+    await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
+
+    const result = await recoverEnumerationTransaction(memory.sdk, manifestPath);
+    assert.equal(result.state, 'rolled-back');
+    assert.equal(memory.files.get(source), 'audio');
+    assert.equal(memory.files.has(temporary), false);
+});
+
+test('recovery detects a final rename completed before its manifest update', async () => {
+    const { recoverEnumerationTransaction } = await import('./enumerationTransaction.js');
+    const source = 'C:\\Music\\Alpha.mp3';
+    const target = 'C:\\Music\\1. Alpha.mp3';
+    const temporary = 'C:\\Music\\_csrecover0.mp3';
+    const manifestPath = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions\\recover-final.json';
+    const memory = makeMemorySdk({ [target]: 'audio' });
+    await memory.sdk.file.mkdir(PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions');
+    const manifest = {
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'recover-final',
+        action: 'create',
+        state: 'running',
+        phase: 'finalizing',
+        manifestPath,
+        items: [{
+            sourcePath: source,
+            originalName: 'Alpha.mp3',
+            targetPath: target,
+            targetName: '1. Alpha.mp3',
+            temporaryPath: temporary,
+            temporaryName: '_csrecover0.mp3',
+            status: 'finalizing',
+            currentLocation: 'temporary',
+            rows: []
+        }]
+    };
+    await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
+
+    const result = await recoverEnumerationTransaction(memory.sdk, manifestPath);
+    assert.equal(result.state, 'rolled-back');
+    assert.equal(memory.files.get(source), 'audio');
+    assert.equal(memory.files.has(target), false);
+    assert.equal(memory.files.has(temporary), false);
+});
+
+test('transaction rejects a source outside the selected folder before writing a manifest', async () => {
+    const source = 'C:\\Other\\Alpha.mp3';
+    const memory = makeMemorySdk({ [source]: 'audio' });
+    const preview = {
+        action: 'create',
+        actionLabel: 'Crear enumeración',
+        folderPath: 'C:\\Music',
+        errors: [],
+        changes: [{
+            path: source,
+            oldName: 'Alpha.mp3',
+            newName: '1. Alpha.mp3',
+            targetPath: 'C:\\Other\\1. Alpha.mp3',
+            changed: true
+        }]
+    };
+    await assert.rejects(
+        executeEnumerationTransaction(memory.sdk, preview, { transactionId: 'wrong-folder' }),
+        /fuera de la carpeta seleccionada/
+    );
     assert.equal(memory.events.some((event) => event.type === 'rename'), false);
 });
