@@ -16,9 +16,16 @@ export default function ConfirmationDialog({
     confirmHandlerRef.current = onConfirm;
 
     useEffect(() => {
-        if (!request) return undefined;
+        const dialog = dialogRef.current;
+        if (!dialog) return undefined;
+
+        if (!request) {
+            if (dialog.open) dialog.close();
+            return undefined;
+        }
 
         const previousFocus = document.activeElement;
+        if (!dialog.open) dialog.showModal();
         cancelButtonRef.current?.focus();
 
         function handleKeyDown(event) {
@@ -53,6 +60,9 @@ export default function ConfirmationDialog({
         document.addEventListener('keydown', handleKeyDown);
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
+            if (dialog.open) dialog.close();
+            // Restore focus to the control that opened the confirmation, which
+            // may belong to another still-open CrayonShell modal.
             if (previousFocus?.isConnected) previousFocus.focus();
         };
     }, [request]);
@@ -62,60 +72,58 @@ export default function ConfirmationDialog({
     const busy = request.busy === true;
 
     return (
-        <div
-            className="confirmation-dialog-backdrop"
-            role="presentation"
-            onMouseDown={(event) => {
-                if (event.target === event.currentTarget && !busy) {
+        <dialog
+            ref={dialogRef}
+            className="confirmation-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={messageId}
+            onCancel={(event) => {
+                event.preventDefault();
+                if (!busy) cancelHandlerRef.current?.();
+            }}
+            onClick={(event) => {
+                if (event.target === dialogRef.current && !busy) {
                     cancelHandlerRef.current?.();
                 }
             }}
         >
-            <section
-                ref={dialogRef}
-                className="confirmation-dialog"
-                role="alertdialog"
-                aria-modal="true"
-                aria-labelledby={titleId}
-                aria-describedby={messageId}
-                tabIndex={-1}
-            >
-                <header className="confirmation-dialog-heading">
-                    <strong id={titleId}>{request.title || 'Confirmar acción'}</strong>
-                    <button
-                        type="button"
-                        aria-label="Cerrar"
-                        disabled={busy}
-                        onClick={() => cancelHandlerRef.current?.()}
-                    >
-                        ×
-                    </button>
-                </header>
+            <header className="confirmation-dialog-heading">
+                <strong id={titleId}>{request.title || 'Confirmar acción'}</strong>
+                <button
+                    type="button"
+                    aria-label="Cerrar"
+                    disabled={busy}
+                    onClick={() => cancelHandlerRef.current?.()}
+                >
+                    ×
+                </button>
+            </header>
 
-                <div className="confirmation-dialog-body">
-                    <p id={messageId}>{request.message || '¿Deseas continuar?'}</p>
-                    {request.details && <code>{request.details}</code>}
-                </div>
+            <div className="confirmation-dialog-body">
+                <p id={messageId}>{request.message || '¿Deseas continuar?'}</p>
+                {request.details && <code>{request.details}</code>}
+            </div>
 
-                <footer className="confirmation-dialog-footer">
-                    <button
-                        ref={cancelButtonRef}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => cancelHandlerRef.current?.()}
-                    >
-                        {request.cancelLabel || 'Cancelar'}
-                    </button>
-                    <button
-                        type="button"
-                        className={request.danger === true ? 'is-danger' : 'is-primary'}
-                        disabled={busy}
-                        onClick={() => confirmHandlerRef.current?.()}
-                    >
-                        {busy ? 'Procesando…' : (request.confirmLabel || 'Confirmar')}
-                    </button>
-                </footer>
-            </section>
-        </div>
+            <footer className="confirmation-dialog-footer">
+                <button
+                    ref={cancelButtonRef}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => cancelHandlerRef.current?.()}
+                >
+                    {request.cancelLabel || 'Cancelar'}
+                </button>
+                <button
+                    type="button"
+                    className={request.danger === true ? 'is-danger' : 'is-primary'}
+                    disabled={busy}
+                    onClick={() => confirmHandlerRef.current?.()}
+                >
+                    {busy ? 'Procesando…' : (request.confirmLabel || 'Confirmar')}
+                </button>
+            </footer>
+        </dialog>
     );
 }
