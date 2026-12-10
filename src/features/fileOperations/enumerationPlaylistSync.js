@@ -1,3 +1,5 @@
+import { normalizeMediaPath } from './fileName.js';
+
 function assertResponse(response, fallback) {
     if (!response || response.success === false) {
         const detail = response?.error?.message || response?.error || response?.message || '';
@@ -16,6 +18,87 @@ function notify(onProgress, payload) {
     } catch {
         // Progress rendering must not interrupt playlist synchronization.
     }
+}
+
+
+/**
+ * Reconciles the manifest's pre-rename playlist indices with the live playlist.
+ * foobar2000 may update or reindex playlist handles while files are renamed, so
+ * numeric indices from the preview must never be trusted after the filesystem
+ * transaction. Only rows whose live path is the source or target are eligible.
+ */
+export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks) {
+    const tracks = Array.isArray(playlistTracks) ? playlistTracks : [];
+    const resolvedItems = [];
+    const alreadyUpdatedIndices = [];
+    const claimedIndices = new Set();
+
+    for (const file of (Array.isArray(manifestItems) ? manifestItems : [])) {
+        const sourcePath = String(file?.sourcePath || '');
+        const targetPath = String(file?.targetPath || '');
+        const normalizedSource = normalizeMediaPath(sourcePath);
+        const normalizedTarget = normalizeMediaPath(targetPath);
+        const expectedRows = Array.isArray(file?.rows) ? file.rows : [];
+
+        if (!normalizedSource || !normalizedTarget || expectedRows.length === 0) {
+            throw new Error('El manifiesto no conserva una identidad de playlist válida para "' + String(file?.originalName || sourcePath) + '".');
+        }
+
+        const expectedBySubsong = new Map();
+        for (const row of expectedRows) {
+            const subsong = Number.isInteger(Number(row?.subsong)) ? Number(row.subsong) : 0;
+            expectedBySubsong.set(subsong, (expectedBySubsong.get(subsong) || 0) + 1);
+        }
+
+        const matched = [];
+        for (const track of tracks) {
+            const index = Number(track?.index);
+            const currentPath = normalizeMediaPath(track?.absolutePath || track?.path || '');
+            const subsong = Number.isInteger(Number(track?.subsong)) ? Number(track.subsong) : 0;
+            if (!Number.isInteger(index) || index < 0
+                || !expectedBySubsong.has(subsong)
+                || (currentPath !== normalizedSource && currentPath !== normalizedTarget)) {
+                continue;
+            }
+
+            if (claimedIndices.has(index)) {
+                throw new Error('La fila actual ' + (index + 1) + ' coincide con más de un archivo de la transacción.');
+            }
+            claimedIndices.add(index);
+            matched.push({
+                index,
+                subsong,
+                handle: String(track?.handle || ''),
+                currentPath
+            });
+        }
+
+        for (const [subsong, expectedCount] of expectedBySubsong) {
+            const actualCount = matched.filter((row) => row.subsong === subsong).length;
+            if (actualCount !== expectedCount) {
+                throw new Error(
+                    'No se pudieron reconciliar las referencias de "' + String(file?.originalName || sourcePath) + '". '
+                    + 'Se esperaban ' + expectedCount + ' fila(s) con subsong ' + subsong
+                    + ' y se encontraron ' + actualCount + '. No se modificará ninguna fila ajena.'
+                );
+            }
+        }
+
+        matched.sort((left, right) => left.index - right.index);
+        matched.forEach((row) => {
+            if (row.currentPath === normalizedTarget) alreadyUpdatedIndices.push(row.index);
+        });
+
+        resolvedItems.push({
+            ...file,
+            rows: matched.map(({ index, subsong, handle }) => ({ index, subsong, handle }))
+        });
+    }
+
+    return {
+        manifestItems: resolvedItems,
+        alreadyUpdatedIndices: alreadyUpdatedIndices.sort((left, right) => left - right)
+    };
 }
 
 function collectRowUpdates(manifestItems) {
