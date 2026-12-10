@@ -44,6 +44,7 @@ import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.js
 import {
     executeEnumerationTransaction,
     listEnumerationRecoveryTransactions,
+    markEnumerationRecoveryCommitted,
     markEnumerationTransactionCommitted,
     recoverEnumerationTransaction,
     rollbackCompletedEnumerationTransaction
@@ -1611,6 +1612,7 @@ function AppContent() {
                     }
                     await refreshPlaylist();
                     await restorePlaylistViewState();
+                    await markEnumerationRecoveryCommitted(sdk, transactionResult.manifestPath);
                     safeToResumeOriginal = true;
                 } catch (rollbackError) {
                     error = new Error(
@@ -1760,7 +1762,7 @@ function AppContent() {
             const recovered = await recoverEnumerationTransaction(sdk, entry.manifestPath, {
                 onProgress: setEnumerationRecoveryProgress
             });
-            if (!['rolled-back', 'completed'].includes(recovered.state)) {
+            if (!['files-rolled-back', 'rolled-back', 'completed'].includes(recovered.state)) {
                 throw new Error('La recuperación no confirmó la restauración de los nombres originales.');
             }
 
@@ -1791,6 +1793,10 @@ function AppContent() {
                 if (verifyTracks.get(identity.index) !== normalizeMediaPath(identity.sourcePath)) {
                     throw new Error('La fila ' + identity.index + ' todavía no apunta al archivo original.');
                 }
+            }
+
+            if (recovered.state === 'files-rolled-back') {
+                await markEnumerationRecoveryCommitted(sdk, entry.manifestPath);
             }
 
             if (activePlaylistGuid === playlistGuid) {
