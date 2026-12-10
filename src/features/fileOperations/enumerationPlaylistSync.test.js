@@ -528,6 +528,66 @@ test('rejects missing rows when playlist size changed for an unrelated reason', 
     );
 });
 
+test('reconciles STALE_TARGET during rollback using a fresh playlist snapshot', async () => {
+    const sourceA = 'C:\\\\Music\\\\01. A.mp3';
+    const targetA = 'C:\\\\Music\\\\02. A.mp3';
+    const sourceB = 'C:\\\\Music\\\\02. B.mp3';
+    const targetB = 'C:\\\\Music\\\\01. B.mp3';
+    const playlist = createPlaylistSdk([
+        { path: targetA, subsong: 0, handle: 'a' },
+        { path: targetB, subsong: 0, handle: 'b' },
+        { path: 'C:\\\\Music\\\\Unrelated.mp3', subsong: 0, handle: 'other' }
+    ], {
+        beforeInsert: ({ insertCount, tracks }) => {
+            if (insertCount !== 1) return;
+            tracks[0].path = sourceA;
+            return { bumpVersion: true };
+        }
+    });
+
+    const restored = await restoreEnumerationPlaylistRows(
+        playlist.sdk,
+        0,
+        [
+            {
+                index: 0,
+                originalIndex: 0,
+                sourcePath: sourceA,
+                targetPath: targetA,
+                subsong: 0,
+                handle: 'a',
+                removed: true,
+                inserted: true
+            },
+            {
+                index: 1,
+                originalIndex: 1,
+                sourcePath: sourceB,
+                targetPath: targetB,
+                subsong: 0,
+                handle: 'b',
+                removed: true,
+                inserted: true
+            }
+        ],
+        {
+            contentVersion: 'v0',
+            originalPlaylistTrackCount: 3,
+            readPlaylistSnapshot: async () => ({
+                tracks: playlist.tracks.map((track, index) => ({ ...track, index })),
+                contentVersion: 'v2'
+            })
+        }
+    );
+
+    assert.equal(restored.restoredRows, 2);
+    assert.deepEqual(playlist.tracks.map((track) => track.path), [
+        sourceA,
+        sourceB,
+        'C:\\\\Music\\\\Unrelated.mp3'
+    ]);
+});
+
 test('restores missing references in ascending original-index order', async () => {
     const playlist = createPlaylistSdk([
         { path: 'C:\\\\Music\\\\Before.mp3', subsong: 0 },
