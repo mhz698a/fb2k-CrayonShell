@@ -1850,10 +1850,10 @@ function AppContent() {
                     ));
                     current = current.cause;
                 }
-                return tracebacks.join('\\nCaused by:\\n');
+                return tracebacks.join('\nCaused by:\n');
             };
             let failureReport = formatFileOperationError(error, 'No se pudo aplicar la enumeración.')
-                + '\\n\\nTraceback:\\n' + getEnumerationTraceback(error);
+                + '\n\nTraceback:\n' + getEnumerationTraceback(error);
             // Publish the original failure as soon as rollback starts, so the
             // diagnostic is visible during name restoration, not only afterward.
             setEnumerationError(failureReport);
@@ -1952,8 +1952,8 @@ function AppContent() {
                     );
                     error.code = 'ENUMERATION_RECOVERY_REQUIRED';
                     failureReport = formatFileOperationError(error)
-                        + '\\n\\nTraceback original:\\n' + originalTraceback
-                        + '\\n\\nTraceback de rollback:\\n' + rollbackTraceback;
+                        + '\n\nTraceback original:\n' + originalTraceback
+                        + '\n\nTraceback de rollback:\n' + rollbackTraceback;
                     setEnumerationError(failureReport);
                 }
             } else if (error?.code === 'ENUMERATION_ROLLED_BACK') {
@@ -1978,8 +1978,8 @@ function AppContent() {
                         + formatFileOperationError(resumeError)
                     );
                     failureReport = formatFileOperationError(error)
-                        + '\\n\\nTraceback:\\n' + getEnumerationTraceback(error)
-                        + '\\n\\nTraceback de reanudación:\\n' + getEnumerationTraceback(resumeError);
+                        + '\n\nTraceback:\n' + getEnumerationTraceback(error)
+                        + '\n\nTraceback de reanudación:\n' + getEnumerationTraceback(resumeError);
                 }
             }
 
