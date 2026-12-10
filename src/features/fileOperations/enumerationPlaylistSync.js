@@ -38,9 +38,12 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
         || options.originalPlaylistTrackCount === ''
         ? Number.NaN
         : Number(options.originalPlaylistTrackCount);
+    const hasOriginalPlaylistTrackCount = Number.isInteger(originalPlaylistTrackCount)
+        && originalPlaylistTrackCount >= 0;
     const allowMissing = options.allowMissing === true;
-    if (allowMissing && (!Number.isInteger(originalPlaylistTrackCount) || originalPlaylistTrackCount < 0)) {
-        throw new Error('No se pueden reconstruir filas ausentes sin conocer el tamaño original de la playlist.');
+    if (allowMissing && !hasOriginalPlaylistTrackCount
+        && options.inferOriginalPlaylistTrackCount !== true) {
+        throw new Error('No se pueden reconstruir filas ausentes sin conocer o inferir el tamaño original de la playlist.');
     }
 
     for (const file of (Array.isArray(manifestItems) ? manifestItems : [])) {
@@ -147,8 +150,11 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
         });
     }
 
-    if (Number.isInteger(originalPlaylistTrackCount) && originalPlaylistTrackCount >= 0) {
-        const expectedLiveCount = originalPlaylistTrackCount - missingRows.length;
+    const effectiveOriginalPlaylistTrackCount = hasOriginalPlaylistTrackCount
+        ? originalPlaylistTrackCount
+        : tracks.length + missingRows.length;
+    if (allowMissing) {
+        const expectedLiveCount = effectiveOriginalPlaylistTrackCount - missingRows.length;
         if (expectedLiveCount < 0 || tracks.length !== expectedLiveCount) {
             throw new Error(
                 'La cantidad de filas de la playlist cambió de forma no explicada por los archivos renombrados. '
@@ -178,7 +184,9 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
     return {
         manifestItems: resolvedItems,
         alreadyUpdatedIndices: alreadyUpdatedIndices.sort((left, right) => left - right),
-        missingRows: missingRows.sort((left, right) => left.index - right.index)
+        missingRows: missingRows.sort((left, right) => left.index - right.index),
+        originalPlaylistTrackCount: effectiveOriginalPlaylistTrackCount,
+        playlistTrackCountInferred: !hasOriginalPlaylistTrackCount
     };
 }
 
