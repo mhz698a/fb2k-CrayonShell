@@ -45,6 +45,9 @@ export function buildRenameTarget(path, requestedBaseName) {
     if (RESERVED_WINDOWS_NAMES.test(reservedCandidate)) {
         throw new TypeError('Ese nombre está reservado por Windows.');
     }
+    if (/[.]$/.test(nextBaseName) || (!extension && / $/.test(nextBaseName))) {
+        throw new TypeError('El nombre no puede terminar en punto o espacio.');
+    }
     const newName = nextBaseName + extension;
     if (/[. ]$/.test(newName)) {
         throw new TypeError('El nombre no puede terminar en punto o espacio.');
