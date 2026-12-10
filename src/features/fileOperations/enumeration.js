@@ -1,4 +1,4 @@
-import { getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './fileName.js';
+import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './fileName.js';
 
 const NUMBERED_PREFIX = /^(\d{1,3})\. (.+)$/;
 const NUMBERED_LIKE_PREFIX = /^(?:\d+\s*[.)-]\s*|\[\d+\]\s*)/;
@@ -23,8 +23,8 @@ function classifyFileName(fileName) {
     const match = fileName.match(NUMBERED_PREFIX);
     if (match) {
         const number = Number(match[1]);
-        const baseName = match[2].trim();
-        if (number > 0 && baseName) {
+        const baseName = match[2];
+        if (number > 0 && baseName.trim()) {
             return {
                 kind: 'numbered',
                 number,
@@ -151,6 +151,7 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
     const state = getEnumerationState(files);
     const orderModified = options.orderModified === true;
     const uniformNumbering = state.status === 'numbered' || state.status === 'numbered-with-gaps';
+    const orderMismatch = uniformNumbering && state.parsed.some((file, index) => file.prefix.number !== index + 1);
     const hasUnsupportedFiles = skipped.length > 0;
     const invalidTarget = !folderPath;
     const status = invalidTarget
@@ -172,7 +173,9 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
             ? 'Primero modifica el orden de la playlist con Drag and Drop.'
             : !uniformNumbering
                 ? 'Aplicar requiere que todos los archivos tengan una enumeración uniforme.'
-                : ''),
+                : !orderMismatch
+                    ? 'El orden de esta carpeta ya coincide con su numeración.'
+                    : ''),
         regenerate: blockedReason || (!uniformNumbering
             ? 'Regenerar requiere que todos los archivos tengan el mismo formato y ancho de enumeración.'
             : !state.hasGaps
@@ -189,13 +192,122 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
         width: state.width,
         hasGaps: state.hasGaps,
         orderModified,
+        orderMismatch,
         files: state.parsed || [],
         skipped,
         actions: Object.freeze({
             create: Object.freeze({ enabled: !hasUnsupportedFiles && state.status === 'unnumbered', reason: reasons.create }),
-            apply: Object.freeze({ enabled: !hasUnsupportedFiles && orderModified && uniformNumbering, reason: reasons.apply }),
+            apply: Object.freeze({ enabled: !hasUnsupportedFiles && orderModified && uniformNumbering && orderMismatch, reason: reasons.apply }),
             regenerate: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering && state.hasGaps, reason: reasons.regenerate }),
             remove: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering, reason: reasons.remove })
         })
+    });
+}
+
+
+const ENUMERATION_ACTION_LABELS = Object.freeze({
+    create: 'Crear enumeración',
+    apply: 'Aplicar enumeración',
+    regenerate: 'Regenerar enumeración',
+    remove: 'Quitar enumeración'
+});
+
+/**
+ * Builds a read-only rename preview. This function never touches the filesystem.
+ * The transaction engine must revalidate every source and destination immediately
+ * before performing any rename.
+ */
+export function buildEnumerationPreview(analysis, action) {
+    const availability = analysis?.actions?.[action];
+    if (!availability) {
+        throw new TypeError('La operación de enumeración solicitada no es válida.');
+    }
+    if (!availability.enabled) {
+        throw new Error(availability.reason || 'La operación no está disponible para esta carpeta.');
+    }
+
+    const files = Array.isArray(analysis.files) ? analysis.files : [];
+    if (files.length === 0) {
+        throw new Error('No hay archivos elegibles para previsualizar.');
+    }
+
+    if (action === 'create' && files.length > 999) {
+        throw new RangeError('Crear enumeración admite hasta 999 archivos por carpeta en esta versión.');
+    }
+
+    const width = action === 'create'
+        ? Math.max(1, String(files.length).length)
+        : Number(analysis.width) || 0;
+    const entries = files.map((file, index) => {
+        let nextBaseName = file.prefix?.baseName || file.baseName || '';
+
+        if (action === 'create' || action === 'apply' || action === 'regenerate') {
+            nextBaseName = String(index + 1).padStart(width, '0') + '. ' + nextBaseName;
+        } else if (action === 'remove') {
+            nextBaseName = file.prefix?.baseName || '';
+        }
+
+        const proposedName = nextBaseName + (file.extension || '');
+        let targetPath = file.path;
+        let newName = file.fileName;
+        let validationError = '';
+
+        if (proposedName.toLocaleLowerCase('en-US') !== String(file.fileName).toLocaleLowerCase('en-US')) {
+            try {
+                const target = buildRenameTarget(file.path, nextBaseName);
+                targetPath = target.targetPath;
+                newName = target.newName;
+            } catch (error) {
+                validationError = error?.message || String(error);
+            }
+        }
+
+        return {
+            path: file.path,
+            normalizedPath: file.normalizedPath,
+            oldName: file.fileName,
+            newName,
+            targetPath,
+            changed: newName !== file.fileName,
+            validationError
+        };
+    });
+
+    const destinationGroups = new Map();
+    entries.filter((entry) => entry.changed && !entry.validationError).forEach((entry) => {
+        const key = normalizeMediaPath(entry.targetPath);
+        const group = destinationGroups.get(key) || [];
+        group.push(entry);
+        destinationGroups.set(key, group);
+    });
+
+    for (const group of destinationGroups.values()) {
+        if (group.length < 2) continue;
+        group.forEach((entry) => {
+            entry.validationError = 'Dos archivos generarían el mismo nombre de destino.';
+        });
+    }
+
+    const changes = entries.filter((entry) => entry.changed);
+    const errors = entries
+        .filter((entry) => entry.validationError)
+        .map((entry) => ({ path: entry.path, name: entry.oldName, reason: entry.validationError }));
+
+    return Object.freeze({
+        action,
+        actionLabel: ENUMERATION_ACTION_LABELS[action],
+        folderPath: analysis.folderPath,
+        width,
+        entries,
+        changes,
+        errors,
+        count: changes.length,
+        unchangedCount: entries.length - changes.length,
+        canExecute: false,
+        warnings: [
+            'Esta vista previa no cambia los nombres de archivo.',
+            'Antes de renombrar se volverán a comprobar la identidad de los archivos, las colisiones y los permisos.',
+            'La ejecución se habilitará cuando esté conectado el motor transaccional con respaldo y rollback.'
+        ]
     });
 }
