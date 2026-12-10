@@ -954,7 +954,10 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
         if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return;
 
-        if (!pendingOrderBaselineResetRef.current) {
+        if (pendingOrderBaselineResetRef.current) {
+            resetPlaylistOrderBaseline(playlistGuid, nextItems);
+            pendingOrderBaselineResetRef.current = false;
+        } else {
             const nextIdentities = nextItems.map(getPlaylistOrderIdentity);
             const baseline = playlistOrderBaselineRef.current;
             if (baseline.playlistGuid !== playlistGuid
