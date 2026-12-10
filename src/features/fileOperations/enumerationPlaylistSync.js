@@ -117,14 +117,15 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
             }
 
 
-            if (matched.length > expected.length) {
+            const matchedCount = matched.filter(Boolean).length;
+            if (matchedCount > expected.length) {
                 throw new Error(
                     'Se encontraron más referencias de playlist de las previstas para "' + String(file?.originalName || sourcePath)
                     + '". No se modificará ninguna fila ajena.'
                 );
             }
-            if (matched.length !== expected.length
-                && (!allowMissing || matched.length > 0)) {
+            if (matchedCount !== expected.length
+                && (!allowMissing || matchedCount > 0)) {
                 throw new Error(
                     'No se pudieron reconciliar las referencias de "' + String(file?.originalName || sourcePath) + '". '
                     + 'Se esperaban ' + expected.length + ' fila(s) con subsong ' + subsong
