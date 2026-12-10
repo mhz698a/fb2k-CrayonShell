@@ -18,7 +18,7 @@ function analyze(fileNames, options = {}) {
 }
 
 test('analyzes the contextual playlist row only once when it is already in the playlist snapshot', () => {
-    const item = track('C:\\Music\\Alpha.mp3', { index: 0, handle: 'track-1' });
+    const item = track('Alpha.mp3', 'C:\\Music', { index: 0, handle: 'track-1' });
     const result = analyzeFolderEnumeration(item, [item]);
     assert.equal(result.files.length, 1);
     assert.equal(result.files[0].rows.length, 1);
