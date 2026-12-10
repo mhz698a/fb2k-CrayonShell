@@ -1704,10 +1704,28 @@ function AppContent() {
                     : 'La reproducción no necesita detenerse'
             });
 
+            const playlistBaselineSnapshot = await readCurrentPlaylistSnapshot();
+            if (playlistBaselineSnapshot.tracks.length !== items.length) {
+                throw new Error('La playlist cambió de tamaño antes del renombrado. Vuelve a generar la vista previa.');
+            }
+            const baselineRowsByIndex = new Map(playlistBaselineSnapshot.tracks.map((row) => [Number(row.index), row]));
+            for (const entry of freshPreview.changes) {
+                for (const identity of entry.rows) {
+                    const baselineRow = baselineRowsByIndex.get(Number(identity.index));
+                    if (!baselineRow
+                        || normalizeMediaPath(baselineRow.absolutePath || baselineRow.path) !== normalizeMediaPath(entry.path)
+                        || (identity.handle && String(baselineRow.handle || '') !== identity.handle)
+                        || (Number(baselineRow.subsong) || 0) !== identity.subsong) {
+                        throw new Error('La playlist cambió antes de guardar la secuencia original. No se renombrará ningún archivo.');
+                    }
+                }
+            }
+
             transactionResult = await executeEnumerationTransaction(sdk, freshPreview, {
                 playlistGuid: activeGuid,
                 playlistIndex: activePlaylistIndex,
                 playlistName: playlists.find((playlist) => playlist.guid === activeGuid)?.name || '',
+                playlistTrackCount: playlistBaselineSnapshot.tracks.length,
                 onProgress: reportProgress
             });
             if (transactionResult.state !== 'files-renamed') {
@@ -1719,7 +1737,11 @@ function AppContent() {
             const playlistSnapshot = await readCurrentPlaylistSnapshot();
             const resolvedPlaylistRows = resolveEnumerationPlaylistRows(
                 transactionResult.manifest.items,
-                playlistSnapshot.tracks
+                playlistSnapshot.tracks,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                }
             );
             playlistSyncContentVersion = playlistSnapshot.contentVersion;
             playlistUpdates = await replaceEnumerationPlaylistRows(
@@ -1747,13 +1769,18 @@ function AppContent() {
             const refreshedItems = await refreshPlaylist();
             const refreshedResolvedRows = resolveEnumerationPlaylistRows(
                 transactionResult.manifest.items,
-                refreshedItems
+                refreshedItems,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                }
             );
             const expectedUpdatedRows = transactionResult.manifest.items.reduce(
                 (total, file) => total + (Array.isArray(file.rows) ? file.rows.length : 0),
                 0
             );
-            if (refreshedResolvedRows.alreadyUpdatedIndices.length !== expectedUpdatedRows) {
+            if (refreshedResolvedRows.missingRows.length > 0
+                || refreshedResolvedRows.alreadyUpdatedIndices.length !== expectedUpdatedRows) {
                 throw new Error('La playlist no refleja el destino en todas las filas afectadas después de actualizar las referencias.');
             }
             if (playbackWasStopped && playbackChange) {
@@ -1831,39 +1858,29 @@ function AppContent() {
                         transactionResult.manifestPath,
                         { onProgress: reportProgress }
                     );
-                    if (playlistUpdates.some((entry) => entry.removed)) {
-                        await restoreEnumerationPlaylistRows(
-                            sdk,
-                            activeGuid,
-                            playlistUpdates,
-                            {
-                                contentVersion: error.enumerationPlaylistContentVersion
-                                    || playlistUpdates.contentVersion
-                                    || playlistSyncContentVersion,
-                                onProgress: reportProgress
-                            }
-                        );
-                    }
-
-                    // File rollback can also cause foobar2000 to rewrite playlist
-                    // references. Re-scan by path and repair only rows still pointing
-                    // to a transaction destination; unrelated rows are never touched.
+                    // The file rollback may cause foobar2000 to remove or rewrite
+                    // playlist references. Re-read the whole playlist and calculate
+                    // each surviving row's current index before restoring anything.
                     const rollbackSnapshot = await readCurrentPlaylistSnapshot();
                     const rollbackRows = resolveEnumerationPlaylistRows(
                         transactionResult.manifest.items,
-                        rollbackSnapshot.tracks
+                        rollbackSnapshot.tracks,
+                        {
+                            allowMissing: true,
+                            originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                        }
                     );
-                    const destinationIndices = new Set(rollbackRows.alreadyUpdatedIndices);
                     const pendingPathRestores = rollbackRows.manifestItems.flatMap((file) =>
                         file.rows
-                            .filter((row) => destinationIndices.has(row.index))
+                            .filter((row) => row.missing
+                                || row.currentPath === normalizeMediaPath(file.targetPath))
                             .map((row) => ({
-                                index: row.index,
+                                index: row.missing ? row.index : row.currentIndex,
                                 sourcePath: file.sourcePath,
                                 targetPath: file.targetPath,
                                 subsong: row.subsong,
                                 removed: true,
-                                inserted: true
+                                inserted: !row.missing
                             }))
                     );
                     if (pendingPathRestores.length > 0) {
@@ -1876,14 +1893,19 @@ function AppContent() {
                                 onProgress: reportProgress
                             }
                         );
-                        const verifiedRollbackSnapshot = await readCurrentPlaylistSnapshot();
-                        const verifiedRollbackRows = resolveEnumerationPlaylistRows(
-                            transactionResult.manifest.items,
-                            verifiedRollbackSnapshot.tracks
-                        );
-                        if (verifiedRollbackRows.alreadyUpdatedIndices.length > 0) {
-                            throw new Error('La playlist todavía contiene referencias a destinos de la enumeración después del rollback.');
+                    }
+                    const verifiedRollbackSnapshot = await readCurrentPlaylistSnapshot();
+                    const verifiedRollbackRows = resolveEnumerationPlaylistRows(
+                        transactionResult.manifest.items,
+                        verifiedRollbackSnapshot.tracks,
+                        {
+                            allowMissing: true,
+                            originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
                         }
+                    );
+                    if (verifiedRollbackRows.missingRows.length > 0
+                        || verifiedRollbackRows.alreadyUpdatedIndices.length > 0) {
+                        throw new Error('La playlist todavía no contiene todas las referencias originales después del rollback.');
                     }
 
                     const libraryRestore = await sdk.library.refresh();
@@ -1996,50 +2018,57 @@ function AppContent() {
                 throw new Error('No se encontró la playlist original de esta transacción.');
             }
 
-            const rowIdentities = manifest.items.flatMap((file) =>
-                (Array.isArray(file.rows) ? file.rows : []).map((row) => ({
-                    index: Number(row.index),
-                    subsong: Number.isInteger(Number(row.subsong)) ? Number(row.subsong) : 0,
-                    sourcePath: String(file.sourcePath || ''),
-                    targetPath: String(file.targetPath || ''),
-                    handle: String(row.handle || '')
-                }))
-            );
-            const rowIndices = [...new Set(rowIdentities.map((row) => row.index))]
-                .filter((index) => Number.isInteger(index) && index >= 0)
-                .sort((left, right) => left - right);
-            if (rowIndices.length === 0) {
-                throw new Error('El manifiesto no conserva índices de playlist para verificar las referencias.');
-            }
+            const readRecoveryPlaylistSnapshot = async () => {
+                const tracks = [];
+                let start = 0;
+                let total = 0;
+                let contentVersion = '';
+                do {
+                    const page = await invoke('playlist.getTracks', {
+                        playlistGuid,
+                        start,
+                        count: 200,
+                        formats: PLAYLIST_FORMATS
+                    });
+                    if (page.playlistGuid !== playlistGuid
+                        || !Array.isArray(page.tracks)
+                        || typeof page.contentVersion !== 'string'
+                        || !page.contentVersion) {
+                        throw new Error('No se pudo obtener una instantánea verificable de la playlist original.');
+                    }
+                    if (contentVersion && contentVersion !== page.contentVersion) {
+                        throw new Error('La playlist cambió durante la lectura de recuperación.');
+                    }
+                    contentVersion = page.contentVersion;
+                    total = Math.max(0, Number(page.total) || 0);
+                    tracks.push(...page.tracks);
+                    if (page.tracks.length === 0) break;
+                    start += page.tracks.length;
+                } while (start < total);
+                if (tracks.length !== total) {
+                    throw new Error('La lectura de la playlist quedó incompleta; no se usarán índices desactualizados.');
+                }
+                return { tracks, contentVersion };
+            };
 
-            const page = await invoke('playlist.getTracksAt', {
-                playlistGuid,
-                rows: rowIndices,
-                formats: PLAYLIST_FORMATS
-            });
-            if (page.playlistGuid !== playlistGuid || !Array.isArray(page.tracks)) {
-                throw new Error('No se pudo obtener una instantánea verificable de la playlist original.');
-            }
-            const tracksByIndex = new Map(page.tracks.map((track) => [Number(track.index), track]));
-            for (const identity of rowIdentities) {
-                const track = tracksByIndex.get(identity.index);
-                if (!track) {
-                    throw new Error('La fila ' + identity.index + ' ya no existe en la playlist original.');
+            const initialRecoverySnapshot = await readRecoveryPlaylistSnapshot();
+            const initialRecoveryRows = resolveEnumerationPlaylistRows(
+                manifest.items,
+                initialRecoverySnapshot.tracks,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: manifest.playlistTrackCount
                 }
-                const currentPath = normalizeMediaPath(track.absolutePath || track.path);
-                const sourcePath = normalizeMediaPath(identity.sourcePath);
-                const targetPath = normalizeMediaPath(identity.targetPath);
-                const currentHandle = String(track.handle || '');
-                const currentSubsong = Number.isInteger(Number(track.subsong)) ? Number(track.subsong) : 0;
-                if ((currentPath === sourcePath && identity.handle && currentHandle !== identity.handle)
-                    || currentSubsong !== identity.subsong) {
-                    throw new Error('La identidad de la fila ' + identity.index + ' ya no coincide con el manifiesto.');
-                }
-                if (currentPath !== targetPath && currentPath !== sourcePath) {
-                    throw new Error(
-                        'La fila ' + identity.index + ' cambió desde la transacción. '
-                        + 'No se modificará para evitar reemplazar una pista diferente.'
-                    );
+            );
+            for (const file of initialRecoveryRows.manifestItems) {
+                for (const row of file.rows) {
+                    if (!row.missing
+                        && row.currentPath === normalizeMediaPath(file.sourcePath)
+                        && row.handle
+                        && row.currentHandle
+                        && row.handle !== row.currentHandle) {
+                        throw new Error('La identidad de la fila ' + row.index + ' ya no coincide con el manifiesto.');
+                    }
                 }
             }
 
@@ -2060,38 +2089,28 @@ function AppContent() {
                 throw new Error('La recuperación no confirmó la restauración de los nombres originales.');
             }
 
-            const freshPage = await invoke('playlist.getTracksAt', {
-                playlistGuid,
-                rows: rowIndices,
-                formats: PLAYLIST_FORMATS
-            });
-            if (freshPage.playlistGuid !== playlistGuid || !Array.isArray(freshPage.tracks)) {
-                throw new Error('La playlist cambió y no se pudo volver a verificar antes de restaurar sus referencias.');
-            }
-            const freshTracks = new Map(freshPage.tracks.map((track) => [Number(track.index), track]));
-            const confirmedRowsToRestore = [];
-            for (const identity of rowIdentities) {
-                const track = freshTracks.get(identity.index);
-                const currentPath = normalizeMediaPath(track?.absolutePath || track?.path);
-                if (!track
-                    || (currentPath === normalizeMediaPath(identity.sourcePath)
-                        && identity.handle && String(track.handle || '') !== identity.handle)
-                    || (Number(track.subsong) || 0) !== identity.subsong) {
-                    throw new Error('La fila ' + identity.index + ' cambió antes de restaurar la playlist.');
+            const freshRecoverySnapshot = await readRecoveryPlaylistSnapshot();
+            const freshRecoveryRows = resolveEnumerationPlaylistRows(
+                manifest.items,
+                freshRecoverySnapshot.tracks,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: manifest.playlistTrackCount
                 }
-                if (currentPath === normalizeMediaPath(identity.targetPath)) {
-                    confirmedRowsToRestore.push({
-                        index: identity.index,
-                        sourcePath: identity.sourcePath,
-                        targetPath: identity.targetPath,
-                        subsong: identity.subsong,
+            );
+            const confirmedRowsToRestore = freshRecoveryRows.manifestItems.flatMap((file) =>
+                file.rows
+                    .filter((row) => row.missing
+                        || row.currentPath === normalizeMediaPath(file.targetPath))
+                    .map((row) => ({
+                        index: row.missing ? row.index : row.currentIndex,
+                        sourcePath: file.sourcePath,
+                        targetPath: file.targetPath,
+                        subsong: row.subsong,
                         removed: true,
-                        inserted: true
-                    });
-                } else if (currentPath !== normalizeMediaPath(identity.sourcePath)) {
-                    throw new Error('La fila ' + identity.index + ' ya no apunta al origen ni al destino de la transacción.');
-                }
-            }
+                        inserted: !row.missing
+                    }))
+            );
 
             if (confirmedRowsToRestore.length > 0) {
                 await restoreEnumerationPlaylistRows(
@@ -2099,7 +2118,7 @@ function AppContent() {
                     playlistGuid,
                     confirmedRowsToRestore,
                     {
-                        contentVersion: freshPage.contentVersion,
+                        contentVersion: freshRecoverySnapshot.contentVersion,
                         onProgress: setEnumerationRecoveryProgress
                     }
                 );
@@ -2110,27 +2129,20 @@ function AppContent() {
                 throw new Error(libraryResponse?.error || 'Los archivos se restauraron, pero Media Library no pudo actualizarse.');
             }
 
-            const verifyPage = await invoke('playlist.getTracksAt', {
-                playlistGuid,
-                rows: rowIndices,
-                formats: PLAYLIST_FORMATS
-            });
-            const verifyTracks = new Map((verifyPage.tracks || []).map((track) => [
-                Number(track.index),
+            const verifyRecoverySnapshot = await readRecoveryPlaylistSnapshot();
+            const verifiedRecoveryRows = resolveEnumerationPlaylistRows(
+                manifest.items,
+                verifyRecoverySnapshot.tracks,
                 {
-                    path: normalizeMediaPath(track.absolutePath || track.path),
-                    handle: String(track.handle || ''),
-                    subsong: Number.isInteger(Number(track.subsong)) ? Number(track.subsong) : 0
+                    allowMissing: true,
+                    originalPlaylistTrackCount: manifest.playlistTrackCount
                 }
-            ]));
-            for (const identity of rowIdentities) {
-                const track = verifyTracks.get(identity.index);
-                if (!track
-                    || track.path !== normalizeMediaPath(identity.sourcePath)
-                    || (identity.handle && track.handle !== identity.handle)
-                    || track.subsong !== identity.subsong) {
-                    throw new Error('La fila ' + identity.index + ' todavía no coincide con la identidad original del manifiesto.');
-                }
+            );
+            if (verifiedRecoveryRows.missingRows.length > 0
+                || verifiedRecoveryRows.alreadyUpdatedIndices.length > 0
+                || verifiedRecoveryRows.manifestItems.some((file) =>
+                    file.rows.some((row) => row.currentPath !== normalizeMediaPath(file.sourcePath)))) {
+                throw new Error('La playlist todavía no coincide con todas las referencias originales del manifiesto.');
             }
 
             if (recovered.state === 'files-rolled-back') {
