@@ -219,6 +219,37 @@ test('resolves renamed enumeration rows by live paths instead of stale playlist 
     );
 });
 
+test('reconciles renamed rows that foobar2000 moved to new live indices without treating them as missing', () => {
+    const resolved = resolveEnumerationPlaylistRows([
+        {
+            originalName: '01. A.mp3',
+            sourcePath: 'C:\\\\Music\\\\01. A.mp3',
+            targetPath: 'C:\\\\Music\\\\02. A.mp3',
+            rows: [{ index: 0, subsong: 0, handle: 'a' }]
+        },
+        {
+            originalName: '02. B.mp3',
+            sourcePath: 'C:\\\\Music\\\\02. B.mp3',
+            targetPath: 'C:\\\\Music\\\\01. B.mp3',
+            rows: [{ index: 2, subsong: 0, handle: 'b' }]
+        }
+    ], [
+        { index: 0, path: 'C:\\\\Music\\\\Unrelated.mp3', subsong: 0, handle: 'u0' },
+        { index: 1, path: 'C:\\\\Music\\\\02. A.mp3', subsong: 0, handle: 'a-live' },
+        { index: 2, path: 'C:\\\\Music\\\\01. B.mp3', subsong: 0, handle: 'b-live' }
+    ], {
+        allowMissing: true,
+        originalPlaylistTrackCount: 3
+    });
+
+    assert.deepEqual(resolved.missingRows, []);
+    assert.deepEqual(resolved.alreadyUpdatedIndices, [1, 2]);
+    assert.deepEqual(
+        resolved.manifestItems.map((file) => file.rows[0].currentIndex),
+        [1, 2]
+    );
+});
+
 test('disambiguates swapped source and target paths by original playlist positions', () => {
     const resolved = resolveEnumerationPlaylistRows([
         {
