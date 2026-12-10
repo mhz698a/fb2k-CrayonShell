@@ -86,11 +86,29 @@ function mapPlaylistList(playlists, activeGuid) {
     }));
 }
 
+function getPlaylistFolderPath(item) {
+    const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
+    const separator = path.lastIndexOf('\\\\');
+    return separator > 0 ? path.slice(0, separator) : '';
+}
+
 function getPlaylistOrderIdentity(item) {
     const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
     const handle = String(item?.handle || '');
     const subsong = Number.isInteger(Number(item?.subsong)) ? Number(item.subsong) : 0;
     return [handle, path, subsong].join('|');
+}
+
+function buildPlaylistOrderBaseline(playlistGuid, sourceItems) {
+    const entries = sourceItems.map((item) => ({
+        identity: getPlaylistOrderIdentity(item),
+        folderPath: getPlaylistFolderPath(item)
+    }));
+    return {
+        playlistGuid: String(playlistGuid || ''),
+        identities: entries.map((entry) => entry.identity),
+        folderEntries: entries
+    };
 }
 
 function samePlaylistOrder(left, right) {
@@ -127,7 +145,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const mountedRef = useRef(false);
     const playlistsRef = useRef(playlists);
     const itemsRef = useRef(items);
-    const playlistOrderBaselineRef = useRef({ playlistGuid: '', identities: [] });
+    const playlistOrderBaselineRef = useRef({ playlistGuid: '', identities: [], folderEntries: [] });
     const pendingOrderBaselineResetRef = useRef(false);
     const focusedItemRef = useRef(focusedItem);
     const selectedIndicesRef = useRef(selectedIndices);
@@ -181,21 +199,33 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         itemsRef.current = nextItems;
         setItems(nextItems);
         if (pendingOrderBaselineResetRef.current) {
-            playlistOrderBaselineRef.current = {
-                playlistGuid: activePlaylistGuidRef.current,
-                identities: nextItems.map(getPlaylistOrderIdentity)
-            };
+            playlistOrderBaselineRef.current = buildPlaylistOrderBaseline(
+                activePlaylistGuidRef.current,
+                nextItems
+            );
             pendingOrderBaselineResetRef.current = false;
             setPlaylistOrderModified(false);
         }
     }, []);
 
     const resetPlaylistOrderBaseline = useCallback((playlistGuid, sourceItems = []) => {
-        playlistOrderBaselineRef.current = {
-            playlistGuid: String(playlistGuid || ''),
-            identities: sourceItems.map(getPlaylistOrderIdentity)
-        };
+        playlistOrderBaselineRef.current = buildPlaylistOrderBaseline(playlistGuid, sourceItems);
         setPlaylistOrderModified(false);
+    }, []);
+
+    const isFolderPlaylistOrderModified = useCallback((clickedItem) => {
+        const baseline = playlistOrderBaselineRef.current;
+        const playlistGuid = activePlaylistGuidRef.current;
+        const folderPath = getPlaylistFolderPath(clickedItem);
+        if (!folderPath || baseline.playlistGuid !== playlistGuid) return false;
+
+        const baselineOrder = baseline.folderEntries
+            .filter((entry) => entry.folderPath === folderPath)
+            .map((entry) => entry.identity);
+        const currentOrder = itemsRef.current
+            .filter((item) => getPlaylistFolderPath(item) === folderPath)
+            .map(getPlaylistOrderIdentity);
+        return !samePlaylistOrder(baselineOrder, currentOrder);
     }, []);
 
     const updatePlaylistOrderModified = useCallback((playlistGuid, sourceItems = []) => {
@@ -1738,6 +1768,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         playlistOrderModified,
         reorderPlaylistItems,
         discardPlaylistOrderChanges,
+        isFolderPlaylistOrderModified,
         changePlaylist,
         focusPlayingTrack,
         selectItem,
