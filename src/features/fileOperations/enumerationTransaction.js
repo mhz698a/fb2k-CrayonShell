@@ -375,6 +375,9 @@ export async function listEnumerationRecoveryTransactions(sdk) {
             phase: manifest.phase || 'unknown',
             action: manifest.action,
             changedFiles: manifest.items.length,
+            playlistGuid: manifest.playlistGuid || '',
+            playlistIndex: Number.isInteger(Number(manifest.playlistIndex)) ? Number(manifest.playlistIndex) : -1,
+            playlistName: manifest.playlistName || '',
             createdAt: manifest.createdAt,
             updatedAt: manifest.updatedAt,
             error: manifest.error || '',
@@ -420,7 +423,10 @@ export async function recoverEnumerationTransaction(sdk, manifestPath, options =
         changedFiles: manifest.items.length,
         manifestPath,
         manifestPersisted: result.manifestPersisted,
-        persistenceError: result.persistenceError?.message || ''
+        persistenceError: result.persistenceError?.message || '',
+        playlistGuid: manifest.playlistGuid || '',
+        playlistIndex: Number.isInteger(Number(manifest.playlistIndex)) ? Number(manifest.playlistIndex) : -1,
+        items: manifest.items
     };
 }
 
@@ -572,6 +578,9 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
         action: preview.action,
         actionLabel: preview.actionLabel || preview.action,
         folderPath: preview.folderPath || rootPath,
+        playlistGuid: String(options.playlistGuid || ''),
+        playlistIndex: Number.isInteger(Number(options.playlistIndex)) ? Number(options.playlistIndex) : -1,
+        playlistName: String(options.playlistName || ''),
         state: 'prepared',
         phase: 'prepared',
         createdAt: now,
