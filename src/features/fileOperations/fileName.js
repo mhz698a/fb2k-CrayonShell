@@ -5,9 +5,25 @@ export function stripSubsongSuffix(value) {
 }
 
 export function normalizeMediaPath(value) {
-    return stripSubsongSuffix(value)
-        .trim()
-        .replace(/^file:\/\//i, '')
+    let path = stripSubsongSuffix(value).trim();
+    const isFileUrl = /^file:\/\//i.test(path);
+
+    if (isFileUrl) {
+        path = path.replace(/^file:\/\//i, '');
+
+        // foobar2000 may expose a drive URL as file://E:_Internal\...
+        // while playlist file paths use E:\_Internal\.... Treat the URL
+        // form as an absolute drive path, not a drive-relative Windows path.
+        path = path.replace(/^\/([a-z]:[\\/])/i, '$1');
+        if (/^[a-z]:(?![\\/])/i.test(path)) {
+            path = path.slice(0, 2) + '\\' + path.slice(2);
+        } else if (!/^[a-z]:[\\/]/i.test(path) && !/^\\\\/.test(path)) {
+            // file://server/share is the URI form of a UNC path.
+            path = '\\\\' + path.replace(/^[\\/]+/, '');
+        }
+    }
+
+    return path
         .replace(/\//g, '\\')
         .replace(/\\+/g, match => match.startsWith('\\\\') ? '\\\\' : '\\')
         .toLocaleLowerCase('en-US');
