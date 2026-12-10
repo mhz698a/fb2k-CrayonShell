@@ -6,6 +6,7 @@ import {
     subscribe
 } from '../services/foobarApi.js';
 import { addPlaylistYearToDetails, PLAYLIST_FORMATS } from '../services/playlistFormats.js';
+import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
 import { resolvePlaylistTrackIndex } from '../features/spotlightGlobal/spotlightNavigationService.js';
 import { resolveCurrentTrackIndex, resolvePlayingTrackIndex } from '../utils/trackIdentity.js';
 import {
@@ -85,6 +86,18 @@ function mapPlaylistList(playlists, activeGuid) {
     }));
 }
 
+function getPlaylistOrderIdentity(item) {
+    const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
+    const handle = String(item?.handle || '');
+    const subsong = Number.isInteger(Number(item?.subsong)) ? Number(item.subsong) : 0;
+    return [handle, path, subsong].join('|');
+}
+
+function samePlaylistOrder(left, right) {
+    return left.length === right.length
+        && left.every((identity, index) => identity === right[index]);
+}
+
 export function usePlaylist({ internalBasePath = '' } = {}) {
     const [playlists, setPlaylists] = useState([]);
     const [activePlaylistGuid, setActivePlaylistGuid] = useState('');
@@ -96,10 +109,12 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const [status, setStatus] = useState('Esperando WebView2…');
     const [scrollRequest, setScrollRequest] = useState({ version: 0, target: 'playing' });
     const [sessionReady, setSessionReady] = useState(false);
+    const [playlistOrderModified, setPlaylistOrderModified] = useState(false);
 
     const mountedRef = useRef(false);
     const playlistsRef = useRef(playlists);
     const itemsRef = useRef(items);
+    const playlistOrderBaselineRef = useRef({ playlistGuid: '', identities: [] });
     const focusedItemRef = useRef(focusedItem);
     const selectedIndicesRef = useRef(selectedIndices);
     const playingItemIndexRef = useRef(playingItemIndex);
@@ -152,6 +167,26 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         itemsRef.current = nextItems;
         setItems(nextItems);
     }, []);
+
+    const resetPlaylistOrderBaseline = useCallback((playlistGuid, sourceItems = []) => {
+        playlistOrderBaselineRef.current = {
+            playlistGuid: String(playlistGuid || ''),
+            identities: sourceItems.map(getPlaylistOrderIdentity)
+        };
+        setPlaylistOrderModified(false);
+    }, []);
+
+    const updatePlaylistOrderModified = useCallback((playlistGuid, sourceItems = []) => {
+        const baseline = playlistOrderBaselineRef.current;
+        if (baseline.playlistGuid !== String(playlistGuid || '')) {
+            resetPlaylistOrderBaseline(playlistGuid, sourceItems);
+            return false;
+        }
+        const currentIdentities = sourceItems.map(getPlaylistOrderIdentity);
+        const modified = !samePlaylistOrder(baseline.identities, currentIdentities);
+        setPlaylistOrderModified(modified);
+        return modified;
+    }, [resetPlaylistOrderBaseline]);
 
     const commitSelectedIndices = useCallback((indices, sourceItems = itemsRef.current) => {
         const validIndices = new Set(sourceItems.map((item) => Number(item.index)));
@@ -410,6 +445,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const refreshPlaylistOnce = useCallback(async ({ initial = false, generation = 0 } = {}) => {
         const result = await invoke('playlist.getAll');
         const nextPlaylists = Array.isArray(result.playlists) ? result.playlists : [];
+        const previousActivePlaylistGuid = activePlaylistGuidRef.current;
 
         if (!mountedRef.current || (initial && generation !== initializationGenerationRef.current)) return;
 
@@ -441,6 +477,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
         if (!active) {
             activePlaylistGuidRef.current = '';
+            resetPlaylistOrderBaseline('', []);
             setPlaylists(nextPlaylists);
             setActivePlaylistGuid('');
             commitItems([]);
@@ -466,6 +503,11 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         ]);
 
         if (!mountedRef.current || (initial && generation !== initializationGenerationRef.current)) return;
+
+        if (previousActivePlaylistGuid !== active.guid
+            || playlistOrderBaselineRef.current.playlistGuid !== active.guid) {
+            resetPlaylistOrderBaseline(active.guid, nextItems);
+        }
 
         const nextPlayingIndex = resolvePlayingTrackIndex({
             items: nextItems,
@@ -528,6 +570,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         commitSelectedIndices,
         commitPlayingItem,
         readPlaylistItems,
+        resetPlaylistOrderBaseline,
         setStatusMessage
     ]);
 
@@ -569,6 +612,72 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         }
         return itemsRef.current;
     }, [refreshPlaylistOnce, setStatusMessage]);
+
+    const reorderPlaylistItems = useCallback(async (orderedItems = []) => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        const currentItems = itemsRef.current;
+        const requestedItems = Array.isArray(orderedItems) ? orderedItems : [];
+
+        if (!playlistGuid || !hasBridge()) {
+            throw new Error('No hay una playlist activa disponible para reordenar.');
+        }
+        if (requestedItems.length !== currentItems.length || currentItems.length < 2) {
+            throw new Error('El orden solicitado no representa todas las pistas de la playlist.');
+        }
+
+        const currentByIndex = new Map(currentItems.map((item) => [Number(item.index), item]));
+        const newOrder = requestedItems.map((item) => Number(item?.index));
+        const uniqueIndices = new Set(newOrder);
+        if (uniqueIndices.size !== currentItems.length
+            || newOrder.some((index) => !Number.isInteger(index) || !currentByIndex.has(index))) {
+            throw new Error('El movimiento contiene filas duplicadas o ajenas a la playlist actual.');
+        }
+
+        for (const item of requestedItems) {
+            const currentItem = currentByIndex.get(Number(item.index));
+            if (!currentItem || currentItem.handle !== item.handle
+                || getPlaylistOrderIdentity(currentItem) !== getPlaylistOrderIdentity(item)) {
+                throw new Error('La playlist cambió mientras se preparaba el movimiento. Vuelve a intentarlo.');
+            }
+        }
+
+        const snapshot = await readPlaylistIdentityRows(playlistGuid);
+        if (activePlaylistGuidRef.current !== playlistGuid) {
+            throw new Error('La playlist activa cambió antes de aplicar el nuevo orden.');
+        }
+        if (snapshot.total !== currentItems.length) {
+            throw new Error('La cantidad de pistas cambió. No se aplicó el movimiento.');
+        }
+
+        const rowsByIndex = new Map(snapshot.rows.map((row) => [row.index, row]));
+        for (const item of currentItems) {
+            const row = rowsByIndex.get(Number(item.index));
+            if (!row || !row.handle || !item.handle || row.handle !== item.handle) {
+                throw new Error('La identidad de una o más pistas cambió desde la última lectura. No se aplicó el movimiento.');
+            }
+        }
+
+        await invoke('playlist.reorder', {
+            playlistGuid,
+            newOrder,
+            expectedVersion: snapshot.contentVersion
+        });
+
+        await refreshPlaylist();
+        if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return false;
+
+        const expectedIdentities = requestedItems.map(getPlaylistOrderIdentity);
+        const actualIdentities = itemsRef.current.map(getPlaylistOrderIdentity);
+        if (!samePlaylistOrder(expectedIdentities, actualIdentities)) {
+            throw new Error('foobar2000 aceptó el movimiento, pero la playlist no reflejó el orden esperado. Actualiza la playlist antes de continuar.');
+        }
+
+        const modified = updatePlaylistOrderModified(playlistGuid, itemsRef.current);
+        setStatusMessage(modified
+            ? 'Orden de playlist modificado; la enumeración de archivos está pendiente.'
+            : 'Playlist restaurada a su orden original.');
+        return true;
+    }, [readPlaylistIdentityRows, refreshPlaylist, setStatusMessage, updatePlaylistOrderModified]);
 
     const loadActivatedPlaylist = useCallback((playlistGuid, { force = false, source = 'internal' } = {}) => {
         console.info('[CrayonShell][playlist-activation] load requested', {
@@ -663,6 +772,10 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
                 const nextPlayingIndex = activation.playingItemIndex;
                 const nextFocusedIndex = activation.selectionIndex;
+                const playlistChanged = activePlaylistGuidRef.current !== playlistGuid;
+                if (playlistChanged || playlistOrderBaselineRef.current.playlistGuid !== playlistGuid) {
+                    resetPlaylistOrderBaseline(playlistGuid, nextItems);
+                }
                 const mappedPlaylists = mapPlaylistList(nextPlaylists, playlistGuid);
                 playlistsRef.current = mappedPlaylists;
                 activePlaylistGuidRef.current = playlistGuid;
@@ -762,6 +875,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         commitPlayingItem,
         readPlaylistItems,
         requestScroll,
+        resetPlaylistOrderBaseline,
         setStatusMessage
     ]);
 
@@ -1442,6 +1556,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
                 if (!playlistGuid && requestedIndex === -1) {
                     activePlaylistGuidRef.current = '';
+                    resetPlaylistOrderBaseline('', []);
                     setActivePlaylistGuid('');
                     playlistsRef.current = mapPlaylistList(playlistsRef.current, '');
                     setPlaylists((previous) => mapPlaylistList(previous, ''));
@@ -1545,6 +1660,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         scheduleContentReconciliation,
         schedulePlaybackSync,
         schedulePlaylistListRefresh,
+        resetPlaylistOrderBaseline,
         setStatusMessage
     ]);
 
@@ -1561,6 +1677,8 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         isDemoMode,
         refreshPlaylist,
         refreshPlaylistItem,
+        playlistOrderModified,
+        reorderPlaylistItems,
         changePlaylist,
         focusPlayingTrack,
         selectItem,
