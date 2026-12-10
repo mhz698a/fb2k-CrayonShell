@@ -124,6 +124,49 @@ test('restores original playlist rows after a partial insertion failure', async 
     ]);
 });
 
+
+test('does not replace rows that foobar2000 already redirected to their renamed paths', async () => {
+    const playlist = createPlaylistSdk([
+        { path: 'C:\\Music\\002. A.mp3', subsong: 0 },
+        { path: 'C:\\Music\\001. B.mp3', subsong: 0 }
+    ]);
+    const updates = await replaceEnumerationPlaylistRows(playlist.sdk, 'playlist-guid', [
+        {
+            sourcePath: 'C:\\Music\\001. A.mp3',
+            targetPath: 'C:\\Music\\002. A.mp3',
+            rows: [{ index: 0 }]
+        },
+        {
+            sourcePath: 'C:\\Music\\002. B.mp3',
+            targetPath: 'C:\\Music\\001. B.mp3',
+            rows: [{ index: 1 }]
+        }
+    ], {
+        contentVersion: 'v0',
+        alreadyUpdatedIndices: [0, 1]
+    });
+
+    assert.equal(playlist.tracks[0].path, 'C:\\Music\\002. A.mp3');
+    assert.equal(playlist.tracks[1].path, 'C:\\Music\\001. B.mp3');
+    assert.equal(updates.every((entry) => entry.removed && entry.inserted), true);
+    assert.equal(playlist.sdk.playlist.removeTracks.mock?.calls?.length || 0, 0);
+    assert.equal(updates.contentVersion, 'v0');
+});
+
+test('rejects playlist synchronization when no contentVersion snapshot was supplied', async () => {
+    const playlist = createPlaylistSdk([
+        { path: 'C:\\Music\\001. A.mp3', subsong: 0 }
+    ]);
+    await assert.rejects(
+        replaceEnumerationPlaylistRows(playlist.sdk, 0, [{
+            sourcePath: 'C:\\Music\\001. A.mp3',
+            targetPath: 'C:\\Music\\002. A.mp3',
+            rows: [{ index: 0 }]
+        }]),
+        /No se recibió contentVersion/
+    );
+});
+
 test('rejects duplicate playlist indices that point to different physical files', async () => {
     const playlist = createPlaylistSdk([]);
     await assert.rejects(
