@@ -514,6 +514,59 @@ export async function restoreEnumerationPlaylistRows(sdk, playlistRef, updates, 
         throw new Error('foo-webview-sdk no ofrece removeTracks e insertTracks para restaurar la playlist.');
     }
 
+    if (typeof options.readPlaylistSnapshot === 'function'
+        && Number.isInteger(Number(options.originalPlaylistTrackCount))) {
+        const grouped = new Map();
+        for (const entry of (Array.isArray(updates) ? updates : [])) {
+            if (!entry) continue;
+            const sourcePath = String(entry.sourcePath || '');
+            const targetPath = String(entry.targetPath || '');
+            const originalIndex = Number(entry.originalIndex ?? entry.index);
+            if (!sourcePath || !targetPath || !Number.isInteger(originalIndex) || originalIndex < 0) continue;
+            const key = normalizeMediaPath(sourcePath) + '|' + normalizeMediaPath(targetPath);
+            const group = grouped.get(key) || {
+                originalName: sourcePath,
+                sourcePath: targetPath,
+                targetPath: sourcePath,
+                rows: []
+            };
+            group.rows.push({
+                index: originalIndex,
+                subsong: Number.isInteger(Number(entry.subsong)) ? Number(entry.subsong) : 0,
+                handle: String(entry.handle || '')
+            });
+            grouped.set(key, group);
+        }
+
+        const inverseManifestItems = Array.from(grouped.values());
+        if (inverseManifestItems.length === 0) return { restoredRows: 0 };
+        const snapshot = await options.readPlaylistSnapshot();
+        if (!snapshot || !Array.isArray(snapshot.tracks) || !snapshot.contentVersion) {
+            throw new Error('No se pudo leer la playlist completa antes de restaurar las referencias.');
+        }
+        const resolved = resolveEnumerationPlaylistRows(
+            inverseManifestItems,
+            snapshot.tracks,
+            {
+                allowMissing: true,
+                originalPlaylistTrackCount: Number(options.originalPlaylistTrackCount)
+            }
+        );
+        const restored = await replaceEnumerationPlaylistRows(
+            sdk,
+            playlistRef,
+            resolved.manifestItems,
+            {
+                contentVersion: snapshot.contentVersion,
+                alreadyUpdatedIndices: resolved.alreadyUpdatedIndices,
+                originalPlaylistTrackCount: Number(options.originalPlaylistTrackCount),
+                readPlaylistSnapshot: options.readPlaylistSnapshot,
+                onProgress: options.onProgress
+            }
+        );
+        return { restoredRows: restored.length };
+    }
+
     const pending = (Array.isArray(updates) ? updates : [])
         .filter((entry) => entry && entry.removed === true);
     const missingRows = pending
