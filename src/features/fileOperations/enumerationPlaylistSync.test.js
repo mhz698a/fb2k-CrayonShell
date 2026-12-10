@@ -285,6 +285,56 @@ test('recalculates a surviving row index after an earlier affected row disappear
     ]);
 });
 
+test('rebuilds missing rows around a reference foobar2000 already updated', async () => {
+    const sourceA = 'C:\\\\Music\\\\25. A.mp3';
+    const targetA = 'C:\\\\Music\\\\01. A.mp3';
+    const sourceB = 'C:\\\\Music\\\\74. B.mp3';
+    const targetB = 'C:\\\\Music\\\\02. B.mp3';
+    const sourceC = 'C:\\\\Music\\\\75. C.mp3';
+    const targetC = 'C:\\\\Music\\\\03. C.mp3';
+    const playlist = createPlaylistSdk([
+        { index: 0, path: 'C:\\\\Music\\\\Before.mp3', subsong: 0 },
+        { index: 1, path: targetB, subsong: 0 },
+        { index: 2, path: 'C:\\\\Music\\\\Middle.mp3', subsong: 0 }
+    ]);
+    const resolved = resolveEnumerationPlaylistRows([
+        { sourcePath: sourceA, targetPath: targetA, rows: [{ index: 1, subsong: 0 }] },
+        { sourcePath: sourceB, targetPath: targetB, rows: [{ index: 2, subsong: 0 }] },
+        { sourcePath: sourceC, targetPath: targetC, rows: [{ index: 4, subsong: 0 }] }
+    ], playlist.tracks.map((track, index) => ({ ...track, index })), {
+        allowMissing: true,
+        originalPlaylistTrackCount: 5
+    });
+
+    assert.deepEqual(resolved.missingRows.map((row) => row.index), [1, 4]);
+    assert.deepEqual(resolved.alreadyUpdatedIndices, [1]);
+    await replaceEnumerationPlaylistRows(playlist.sdk, 0, resolved.manifestItems, {
+        contentVersion: 'v0',
+        alreadyUpdatedIndices: resolved.alreadyUpdatedIndices
+    });
+
+    assert.deepEqual(playlist.tracks.map((entry) => entry.path), [
+        'C:\\\\Music\\\\Before.mp3',
+        targetA,
+        targetB,
+        'C:\\\\Music\\\\Middle.mp3',
+        targetC
+    ]);
+});
+
+test('does not allow missing-row reconstruction with a legacy manifest lacking playlist size', () => {
+    assert.throws(
+        () => resolveEnumerationPlaylistRows([
+            {
+                sourcePath: 'C:\\\\Music\\\\25. A.mp3',
+                targetPath: 'C:\\\\Music\\\\01. A.mp3',
+                rows: [{ index: 1, subsong: 0 }]
+            }
+        ], [], { allowMissing: true }),
+        /sin conocer el tamaño original de la playlist/
+    );
+});
+
 test('rejects missing rows when playlist size changed for an unrelated reason', () => {
     assert.throws(
         () => resolveEnumerationPlaylistRows([
