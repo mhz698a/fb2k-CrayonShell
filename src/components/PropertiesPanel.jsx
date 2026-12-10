@@ -60,7 +60,8 @@ export default function PropertiesPanel({
     fileMetadata,
     fileMetadataLoading,
     fileMetadataError,
-    playlistIndex
+    playlistIndex,
+    onRefreshPlaylistItem
 }) {
     const values = properties?.formats || {};
     const path = properties?.path || selectedItem?.absolutePath || selectedItem?.path || '';
@@ -621,6 +622,22 @@ export default function PropertiesPanel({
         setTagDrafts(nextTags);
     }
 
+    async function refreshPlaylistRowAfterTagWrite() {
+        if (typeof onRefreshPlaylistItem !== 'function') return null;
+        try {
+            const refreshed = await onRefreshPlaylistItem({
+                index: itemIndex,
+                handle: selectedItem?.handle || ''
+            });
+            if (refreshed !== true) {
+                throw new Error('No se pudo localizar la fila original de la playlist.');
+            }
+            return null;
+        } catch (failure) {
+            return failure;
+        }
+    }
+
     async function applyTagChanges() {
         if (!hasTagChanges || tagSaving || tagMetadataLoading) return;
         if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
@@ -646,20 +663,36 @@ export default function PropertiesPanel({
                 restoreTimestamps: writeWindowsFileTimestamps
             });
 
-            if (tagSelectionRef.current !== requestKey) return;
+            let playlistRefreshFailure = null;
             if (result.tagsApplied) {
                 await reloadTagsAfterWrite(requestKey, updates);
+                playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
             }
-            setTagMetadataStatus(result.unchanged
-                ? 'No había cambios que guardar.'
-                : 'Etiquetas guardadas. Fechas de Windows restauradas y verificadas.');
+            if (tagSelectionRef.current !== requestKey) return;
+            if (playlistRefreshFailure) {
+                setTagMetadataError(
+                    'Las etiquetas se guardaron y las fechas de Windows se restauraron, '
+                    + 'pero no se pudo actualizar la segunda línea de la playlist: '
+                    + (playlistRefreshFailure?.message || String(playlistRefreshFailure))
+                );
+                setTagMetadataStatus('');
+            } else {
+                setTagMetadataStatus(result.unchanged
+                    ? 'No había cambios que guardar.'
+                    : 'Etiquetas guardadas. Playlist actualizada y fechas de Windows restauradas y verificadas.');
+            }
         } catch (failure) {
             if (failure?.tagsApplied) {
                 await reloadTagsAfterWrite(requestKey, updates);
+                const playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
                 if (tagSelectionRef.current === requestKey) {
                     setTagMetadataError(
                         'Las etiquetas sí se guardaron, pero la restauración de fechas de Windows falló: '
                         + (failure?.message || String(failure))
+                        + (playlistRefreshFailure
+                            ? ' Tampoco se pudo actualizar la fila de la playlist: '
+                                + (playlistRefreshFailure?.message || String(playlistRefreshFailure))
+                            : ' La fila de la playlist sí se actualizó.')
                     );
                     setTagMetadataStatus('');
                 }
