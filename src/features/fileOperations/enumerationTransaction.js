@@ -789,6 +789,9 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
         try {
             await inferUnrecordedMove(sdk, manifest, onProgress);
             var rollbackResult = await rollbackTransaction(sdk, manifest, manifestPath, onProgress);
+            if (rollbackResult.manifestPersisted) {
+                await markEnumerationRecoveryCommitted(sdk, manifestPath);
+            }
         } catch (rollbackError) {
             manifest.state = 'recovery-required';
             manifest.phase = 'recovery-required';
@@ -818,7 +821,9 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
             'La enumeración fue revertida. Ningún archivo quedó con el nombre nuevo. '
             + (error?.message || String(error))
         );
-        failure.code = 'ENUMERATION_ROLLED_BACK';
+        failure.code = rollbackResult?.manifestPersisted === false
+            ? 'ENUMERATION_RECOVERY_REQUIRED'
+            : 'ENUMERATION_ROLLED_BACK';
         failure.manifestPath = manifestPath;
         failure.manifestPersisted = rollbackResult?.manifestPersisted !== false;
         if (!failure.manifestPersisted) {
