@@ -58,10 +58,22 @@ function collectFolderFiles(clickedItem, playlistItems) {
     const folderPath = getParentPath(clickedPath);
     const normalizedFolder = normalizeMediaPath(folderPath);
     const sourceItems = Array.isArray(playlistItems) ? playlistItems : [];
+    const clickedRowIdentity = [
+        Number.isInteger(Number(clickedItem?.index)) ? Number(clickedItem.index) : '',
+        String(clickedItem?.handle || ''),
+        normalizeMediaPath(clickedPath),
+        getSubsong(clickedItem)
+    ].join('|');
+    const clickedAlreadyIncluded = sourceItems.some((item) => [
+        Number.isInteger(Number(item?.index)) ? Number(item.index) : '',
+        String(item?.handle || ''),
+        normalizeMediaPath(getLocalPath(item)),
+        getSubsong(item)
+    ].join('|') === clickedRowIdentity);
     const rowsByPath = new Map();
     const skipped = [];
 
-    [...sourceItems, clickedItem].forEach((item) => {
+    (clickedAlreadyIncluded ? sourceItems : [...sourceItems, clickedItem]).forEach((item) => {
         const path = getLocalPath(item);
         if (!path) return;
         if (normalizeMediaPath(getParentPath(path)) !== normalizedFolder) return;
