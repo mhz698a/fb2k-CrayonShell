@@ -62,6 +62,7 @@ import {
 } from './features/fileOperations/enumerationTransaction.js';
 import {
     replaceEnumerationPlaylistRows,
+    resolveEnumerationPlaylistRows,
     restoreEnumerationPlaylistRows
 } from './features/fileOperations/enumerationPlaylistSync.js';
 import {
@@ -1635,6 +1636,7 @@ function AppContent() {
                     sourcePath: affectedPlaybackEntry.path,
                     targetPath: affectedPlaybackEntry.targetPath,
                     rowIndex: Number(playbackItem.index),
+                    handle: String(playbackItem.handle || ''),
                     subsong: positionSubsong,
                     state: playbackSnapshot.state
                 };
@@ -1660,46 +1662,52 @@ function AppContent() {
                 throw new Error('El motor de renombrado no confirmó la actualización de los nombres.');
             }
 
-            const affectedRowIndices = [...new Set(freshPreview.changes.flatMap((entry) =>
-                entry.rows.map((row) => Number(row.index))
-            ))].sort((left, right) => left - right);
-            const playlistSnapshot = await invoke('playlist.getTracksAt', {
-                playlistGuid: activeGuid,
-                rows: affectedRowIndices,
-                formats: PLAYLIST_FORMATS
-            });
-            if (playlistSnapshot.playlistGuid !== activeGuid
-                || !Array.isArray(playlistSnapshot.tracks)
-                || typeof playlistSnapshot.contentVersion !== 'string'
-                || !playlistSnapshot.contentVersion) {
-                throw new Error('No se pudo obtener una versión verificable de la playlist antes de reemplazar las filas.');
-            }
-            playlistSyncContentVersion = playlistSnapshot.contentVersion;
-            const snapshotRows = new Map(playlistSnapshot.tracks.map((row) => [Number(row.index), row]));
-            const alreadyUpdatedIndices = [];
-            for (const entry of freshPreview.changes) {
-                for (const identity of entry.rows) {
-                    const row = snapshotRows.get(Number(identity.index));
-                    if (!row || (Number(row.subsong) || 0) !== identity.subsong) {
-                        throw new Error('La fila ' + identity.index + ' cambió antes de actualizar la playlist. Los nombres de archivo se revertirán.');
-                    }
-                    const rowPath = normalizeMediaPath(row.absolutePath || row.path);
-                    if (rowPath === normalizeMediaPath(entry.targetPath)) {
-                        alreadyUpdatedIndices.push(Number(identity.index));
-                    } else if (rowPath !== normalizeMediaPath(entry.path)
-                        || (identity.handle && String(row.handle || '') !== identity.handle)) {
-                        throw new Error('La fila ' + identity.index + ' ya no coincide con el origen ni el destino de la enumeración.');
-                    }
+            // Read a stable live snapshot after the filesystem rename. foobar2000
+            // may have reindexed rows while updating its metadb references, so
+            // pre-transaction numeric indices are not valid synchronization keys.
+            const playlistTracks = [];
+            let playlistStart = 0;
+            let playlistTotal = 0;
+            let playlistContentVersion = '';
+            do {
+                const page = await invoke('playlist.getTracks', {
+                    playlistGuid: activeGuid,
+                    start: playlistStart,
+                    count: 200,
+                    formats: PLAYLIST_FORMATS
+                });
+                if (page.playlistGuid !== activeGuid
+                    || !Array.isArray(page.tracks)
+                    || typeof page.contentVersion !== 'string'
+                    || !page.contentVersion) {
+                    throw new Error('No se pudo obtener una instantánea verificable de la playlist después del renombrado.');
                 }
+                if (playlistContentVersion && playlistContentVersion !== page.contentVersion) {
+                    throw new Error('La playlist cambió mientras se localizaban las referencias renombradas. Los archivos se revertirán.');
+                }
+                playlistContentVersion = page.contentVersion;
+                playlistTotal = Math.max(0, Number(page.total) || 0);
+                playlistTracks.push(...page.tracks);
+                if (page.tracks.length === 0) break;
+                playlistStart += page.tracks.length;
+            } while (playlistStart < playlistTotal);
+
+            if (playlistTracks.length !== playlistTotal) {
+                throw new Error('La lectura de la playlist quedó incompleta después del renombrado. Los archivos se revertirán.');
             }
 
+            const resolvedPlaylistRows = resolveEnumerationPlaylistRows(
+                transactionResult.manifest.items,
+                playlistTracks
+            );
+            playlistSyncContentVersion = playlistContentVersion;
             playlistUpdates = await replaceEnumerationPlaylistRows(
                 sdk,
                 activeGuid,
-                transactionResult.manifest.items,
+                resolvedPlaylistRows.manifestItems,
                 {
-                    contentVersion: playlistSnapshot.contentVersion,
-                    alreadyUpdatedIndices,
+                    contentVersion: playlistContentVersion,
+                    alreadyUpdatedIndices: resolvedPlaylistRows.alreadyUpdatedIndices,
                     onProgress: reportProgress
                 }
             );
@@ -1716,13 +1724,16 @@ function AppContent() {
             }
 
             const refreshedItems = await refreshPlaylist();
-            for (const update of playlistUpdates) {
-                const refreshedRow = refreshedItems.find((row) => Number(row.index) === update.index);
-                if (!refreshedRow
-                    || normalizeMediaPath(refreshedRow.absolutePath || refreshedRow.path)
-                        !== normalizeMediaPath(update.targetPath)) {
-                    throw new Error('La fila ' + update.index + ' no refleja la nueva ruta después de actualizar la playlist.');
-                }
+            const refreshedResolvedRows = resolveEnumerationPlaylistRows(
+                transactionResult.manifest.items,
+                refreshedItems
+            );
+            const expectedUpdatedRows = transactionResult.manifest.items.reduce(
+                (total, file) => total + (Array.isArray(file.rows) ? file.rows.length : 0),
+                0
+            );
+            if (refreshedResolvedRows.alreadyUpdatedIndices.length !== expectedUpdatedRows) {
+                throw new Error('La playlist no refleja el destino en todas las filas afectadas después de actualizar las referencias.');
             }
             if (playbackWasStopped && playbackChange) {
                 const refreshedPlaybackRow = findPlaybackPlaylistRow(
