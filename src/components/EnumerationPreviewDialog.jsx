@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import '../styles/enumeration-preview-confirmation.css';
+import { getFooSdk } from '../services/fooSdk.js';
 
 const ACTION_DESCRIPTIONS = {
     create: 'Asigna numeración nueva en el orden actual de la playlist.',
@@ -39,6 +40,23 @@ export default function EnumerationPreviewDialog({
 }) {
     const dialogRef = useRef(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [copyStatus, setCopyStatus] = useState('');
+
+    useEffect(() => {
+        setCopyStatus('');
+    }, [error, open]);
+
+    const copyErrorReport = async () => {
+        try {
+            const response = await getFooSdk().clipboard.write(String(error || ''));
+            if (!response || response.success === false) {
+                throw new Error(response?.error || 'No se pudo escribir en el portapapeles.');
+            }
+            setCopyStatus('Informe y traceback copiados.');
+        } catch (copyError) {
+            setCopyStatus('No se pudo copiar el informe: ' + (copyError?.message || String(copyError)));
+        }
+    };
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -117,6 +135,12 @@ export default function EnumerationPreviewDialog({
                         <div className="enumeration-preview-errors" role="alert">
                             <strong>No se pudo completar la enumeración</strong>
                             <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{error}</p>
+                            <div className="enumeration-preview-error-actions">
+                                <button type="button" onClick={copyErrorReport}>
+                                    Copiar informe y traceback
+                                </button>
+                                <span role="status" aria-live="polite">{copyStatus}</span>
+                            </div>
                         </div>
                     )}
 
