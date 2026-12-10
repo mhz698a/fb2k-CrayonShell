@@ -322,11 +322,11 @@ export function buildEnumerationPreview(analysis, action) {
         errors,
         count: changes.length,
         unchangedCount: entries.length - changes.length,
-        canExecute: false,
+        canExecute: changes.length > 0 && errors.length === 0,
         warnings: [
-            'Esta vista previa no cambia los nombres de archivo.',
-            'Antes de renombrar se volverán a comprobar la identidad de los archivos, las colisiones y los permisos.',
-            'La ejecución se habilitará cuando esté conectado el motor transaccional con respaldo y rollback.'
+            'Los archivos solo se renombrarán después de confirmar esta vista previa.',
+            'El motor volverá a comprobar los archivos de origen, los destinos y los nombres temporales.',
+            'Se guardará un manifiesto de recuperación antes del primer renombrado.'
         ]
     });
 }
