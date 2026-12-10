@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     buildPlaybackPath,
+    findPlaybackPlaylistRow,
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
     stopPlaybackAndWaitForRelease,
@@ -159,4 +160,31 @@ test('shows native error codes and reasons to the user', () => {
         }),
         'No se pudo mover el archivo. · Código: ACCESS_DENIED · Motivo: sharing-violation'
     );
+});
+
+
+test('resolves the active playback row by path and subsong instead of falling back to another row', () => {
+    const rows = [
+        { index: 22, path: 'E:\\\\Music\\\\25. Deathly Story.mp3', subsong: 0 },
+        { index: 23, path: 'E:\\\\Music\\\\26. Detective Descent.mp3', subsong: 0 }
+    ];
+
+    assert.equal(
+        findPlaybackPlaylistRow(rows, 'file://E:Music\\\\26. Detective Descent.mp3', 0, 23)?.index,
+        23
+    );
+    assert.equal(
+        findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\25. Deathly Story.mp3', 0, -1)?.index,
+        22
+    );
+});
+
+test('does not guess between duplicate playlist rows for the same playback file', () => {
+    const rows = [
+        { index: 4, path: 'E:\\\\Music\\\\Disc.cue', subsong: 2 },
+        { index: 9, path: 'E:\\\\Music\\\\Disc.cue', subsong: 2 }
+    ];
+
+    assert.equal(findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\Disc.cue', 2, -1), null);
+    assert.equal(findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\Disc.cue', 2, 9)?.index, 9);
 });
