@@ -1349,6 +1349,7 @@ function AppContent() {
         const sdk = getFooSdk();
         let transactionResult = null;
         let playlistUpdates = [];
+        let playlistSyncContentVersion = '';
         let playbackSnapshot = null;
         let playbackChange = null;
         let playbackPosition = 0;
@@ -1523,15 +1524,21 @@ function AppContent() {
                 || !playlistSnapshot.contentVersion) {
                 throw new Error('No se pudo obtener una versión verificable de la playlist antes de reemplazar las filas.');
             }
+            playlistSyncContentVersion = playlistSnapshot.contentVersion;
             const snapshotRows = new Map(playlistSnapshot.tracks.map((row) => [Number(row.index), row]));
+            const alreadyUpdatedIndices = [];
             for (const entry of freshPreview.changes) {
                 for (const identity of entry.rows) {
                     const row = snapshotRows.get(Number(identity.index));
-                    if (!row
-                        || normalizeMediaPath(row.absolutePath || row.path) !== normalizeMediaPath(entry.path)
-                        || (identity.handle && String(row.handle || '') !== identity.handle)
-                        || (Number(row.subsong) || 0) !== identity.subsong) {
+                    if (!row || (Number(row.subsong) || 0) !== identity.subsong) {
                         throw new Error('La fila ' + identity.index + ' cambió antes de actualizar la playlist. Los nombres de archivo se revertirán.');
+                    }
+                    const rowPath = normalizeMediaPath(row.absolutePath || row.path);
+                    if (rowPath === normalizeMediaPath(entry.targetPath)) {
+                        alreadyUpdatedIndices.push(Number(identity.index));
+                    } else if (rowPath !== normalizeMediaPath(entry.path)
+                        || (identity.handle && String(row.handle || '') !== identity.handle)) {
+                        throw new Error('La fila ' + identity.index + ' ya no coincide con el origen ni el destino de la enumeración.');
                     }
                 }
             }
@@ -1542,6 +1549,7 @@ function AppContent() {
                 transactionResult.manifest.items,
                 {
                     contentVersion: playlistSnapshot.contentVersion,
+                    alreadyUpdatedIndices,
                     onProgress: reportProgress
                 }
             );
@@ -1634,7 +1642,9 @@ function AppContent() {
                             activeGuid,
                             playlistUpdates,
                             {
-                                contentVersion: error.enumerationPlaylistContentVersion,
+                                contentVersion: error.enumerationPlaylistContentVersion
+                                    || playlistUpdates.contentVersion
+                                    || playlistSyncContentVersion,
                                 onProgress: reportProgress
                             }
                         );
@@ -1767,7 +1777,7 @@ function AppContent() {
                 const targetPath = normalizeMediaPath(identity.targetPath);
                 const currentHandle = String(track.handle || '');
                 const currentSubsong = Number.isInteger(Number(track.subsong)) ? Number(track.subsong) : 0;
-                if ((identity.handle && currentHandle !== identity.handle)
+                if ((currentPath === sourcePath && identity.handle && currentHandle !== identity.handle)
                     || currentSubsong !== identity.subsong) {
                     throw new Error('La identidad de la fila ' + identity.index + ' ya no coincide con el manifiesto.');
                 }
@@ -1808,12 +1818,13 @@ function AppContent() {
             const confirmedRowsToRestore = [];
             for (const identity of rowIdentities) {
                 const track = freshTracks.get(identity.index);
+                const currentPath = normalizeMediaPath(track?.absolutePath || track?.path);
                 if (!track
-                    || (identity.handle && String(track.handle || '') !== identity.handle)
+                    || (currentPath === normalizeMediaPath(identity.sourcePath)
+                        && identity.handle && String(track.handle || '') !== identity.handle)
                     || (Number(track.subsong) || 0) !== identity.subsong) {
                     throw new Error('La fila ' + identity.index + ' cambió antes de restaurar la playlist.');
                 }
-                const currentPath = normalizeMediaPath(track.absolutePath || track.path);
                 if (currentPath === normalizeMediaPath(identity.targetPath)) {
                     confirmedRowsToRestore.push({
                         index: identity.index,
