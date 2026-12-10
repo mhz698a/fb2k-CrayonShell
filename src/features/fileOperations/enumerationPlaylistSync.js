@@ -105,31 +105,39 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
                 const reservedIndices = new Set();
                 for (const originalRow of expected) {
                     const originalIndex = Number(originalRow?.index);
-                    const atOriginalIndex = tracks.find((candidate) => Number(candidate?.index) === originalIndex);
                     let selected = null;
-                    if (atOriginalIndex) {
-                        const currentPath = getManifestTrackPath(atOriginalIndex, normalizedSource, normalizedTarget);
-                        const currentSubsong = Number.isInteger(Number(atOriginalIndex?.subsong))
-                            ? Number(atOriginalIndex.subsong)
-                            : 0;
-                        const index = Number(atOriginalIndex.index);
-                        if (currentSubsong === subsong
-                            && (currentPath === normalizedSource || currentPath === normalizedTarget)
-                            && !claimedIndices.has(index)) {
-                            selected = { track: atOriginalIndex, index, currentPath, subsong };
-                        }
-                    }
-                    if (!selected && originalRow?.handle) {
+
+                    // A stable track handle is more reliable than an old numeric
+                    // position when foobar2000 reorders rows during a rename.
+                    if (originalRow?.handle) {
                         selected = candidates.find((candidate) => (
                             String(candidate.track?.handle || '') === String(originalRow.handle)
+                            && candidate.subsong === subsong
                             && !claimedIndices.has(candidate.index)
                             && !reservedIndices.has(candidate.index)
                         )) || null;
                     }
+
+                    if (!selected) {
+                        const atOriginalIndex = tracks.find((candidate) => Number(candidate?.index) === originalIndex);
+                        if (atOriginalIndex) {
+                            const currentPath = getManifestTrackPath(atOriginalIndex, normalizedSource, normalizedTarget);
+                            const currentSubsong = Number.isInteger(Number(atOriginalIndex?.subsong))
+                                ? Number(atOriginalIndex.subsong)
+                                : 0;
+                            const index = Number(atOriginalIndex.index);
+                            if (currentSubsong === subsong
+                                && (currentPath === normalizedSource || currentPath === normalizedTarget)
+                                && !claimedIndices.has(index)
+                                && !reservedIndices.has(index)) {
+                                selected = { track: atOriginalIndex, index, currentPath, subsong };
+                            }
+                        }
+                    }
+
                     matched.push(selected);
                     if (selected) reservedIndices.add(selected.index);
                 }
-
                 for (let index = 0; index < matched.length; index += 1) {
                     if (matched[index]) continue;
                     const fallback = candidates.find((candidate) => (
