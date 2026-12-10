@@ -77,6 +77,37 @@ test('Regenerate is enabled by numbering gaps alone, without requiring new unnum
     ]);
 });
 
+test('Regenerate detects real gaps even when the numbering also contains duplicates', () => {
+    const sourceNumbers = [
+        ...Array.from({ length: 23 }, (_, index) => index + 1),
+        ...Array.from({ length: 10 }, (_, index) => index + 25),
+        36,
+        36,
+        ...Array.from({ length: 20 }, (_, index) => index + 37),
+        58,
+        59,
+        ...Array.from({ length: 22 }, (_, index) => index + 63)
+    ];
+    const names = sourceNumbers.map((number, index) => (
+        String(number).padStart(2, '0') + '. Track ' + (index + 1) + '.mp3'
+    ));
+    const result = analyze(names);
+
+    assert.equal(result.files.length, 79);
+    assert.equal(result.status, 'numbered-with-gaps-and-duplicates');
+    assert.equal(result.hasGaps, true);
+    assert.equal(result.actions.regenerate.enabled, true);
+    assert.equal(result.actions.remove.enabled, false);
+
+    const preview = buildEnumerationPreview(result, 'regenerate');
+    assert.equal(preview.entries.length, 79);
+    assert.deepEqual(
+        preview.entries.map((entry) => entry.newName),
+        names.map((name, index) => String(index + 1).padStart(2, '0') + '. Track ' + (index + 1) + '.mp3')
+    );
+    assert.equal(preview.canExecute, true);
+});
+
 test('mixed widths, mixed names, duplicate numbers and malformed prefixes block destructive actions', () => {
     const cases = [
         ['01. Alpha.mp3', '002. Beta.mp3'],
