@@ -247,6 +247,13 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         return true;
     }, [resetPlaylistOrderBaseline]);
 
+    const commitPlaylistOrderChanges = useCallback(() => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        resetPlaylistOrderBaseline(playlistGuid, itemsRef.current);
+        pendingOrderBaselineResetRef.current = false;
+        return true;
+    }, [resetPlaylistOrderBaseline]);
+
     const commitSelectedIndices = useCallback((indices, sourceItems = itemsRef.current) => {
         const validIndices = new Set(sourceItems.map((item) => Number(item.index)));
         const nextIndices = Array.from(new Set(
@@ -1768,6 +1775,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         playlistOrderModified,
         reorderPlaylistItems,
         discardPlaylistOrderChanges,
+        commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
         changePlaylist,
         focusPlayingTrack,
