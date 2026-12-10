@@ -11,6 +11,15 @@ function assertResponse(response, fallback) {
     return response;
 }
 
+function getManifestTrackPath(track, normalizedSource, normalizedTarget) {
+    const paths = [track?.absolutePath, track?.path]
+        .map((value) => normalizeMediaPath(value || ''))
+        .filter(Boolean);
+    return paths.find((path) => path === normalizedSource || path === normalizedTarget)
+        || paths[0]
+        || '';
+}
+
 function notify(onProgress, payload) {
     if (typeof onProgress !== 'function') return;
     try {
@@ -73,7 +82,7 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
             const candidates = tracks
                 .map((track) => {
                     const index = Number(track?.index);
-                    const currentPath = normalizeMediaPath(track?.absolutePath || track?.path || '');
+                    const currentPath = getManifestTrackPath(track, normalizedSource, normalizedTarget);
                     const currentSubsong = Number.isInteger(Number(track?.subsong)) ? Number(track.subsong) : 0;
                     return { track, index, currentPath, subsong: currentSubsong };
                 })
@@ -85,23 +94,37 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
 
             let matched;
             if (useOriginalIndices) {
-                // Prefer the original position (essential for source/target swaps),
-                // but do not declare a row missing merely because foobar2000 moved
-                // that reference to another live index during the rename.
-                matched = expected.map((originalRow) => {
+                // Prefer original positions, then stable handles, and only then
+                // path/order matching. This keeps swaps and foobar reindexing distinct.
+                matched = [];
+                const reservedIndices = new Set();
+                for (const originalRow of expected) {
                     const originalIndex = Number(originalRow?.index);
-                    const track = tracks.find((candidate) => Number(candidate?.index) === originalIndex);
-                    if (!track) return null;
-                    const currentPath = normalizeMediaPath(track?.absolutePath || track?.path || '');
-                    const currentSubsong = Number.isInteger(Number(track?.subsong)) ? Number(track.subsong) : 0;
-                    if (currentSubsong !== subsong
-                        || (currentPath !== normalizedSource && currentPath !== normalizedTarget)) {
-                        return null;
+                    const atOriginalIndex = tracks.find((candidate) => Number(candidate?.index) === originalIndex);
+                    let selected = null;
+                    if (atOriginalIndex) {
+                        const currentPath = getManifestTrackPath(atOriginalIndex, normalizedSource, normalizedTarget);
+                        const currentSubsong = Number.isInteger(Number(atOriginalIndex?.subsong))
+                            ? Number(atOriginalIndex.subsong)
+                            : 0;
+                        const index = Number(atOriginalIndex.index);
+                        if (currentSubsong === subsong
+                            && (currentPath === normalizedSource || currentPath === normalizedTarget)
+                            && !claimedIndices.has(index)) {
+                            selected = { track: atOriginalIndex, index, currentPath, subsong };
+                        }
                     }
-                    return { track, index: originalIndex, currentPath, subsong: currentSubsong };
-                });
+                    if (!selected && originalRow?.handle) {
+                        selected = candidates.find((candidate) => (
+                            String(candidate.track?.handle || '') === String(originalRow.handle)
+                            && !claimedIndices.has(candidate.index)
+                            && !reservedIndices.has(candidate.index)
+                        )) || null;
+                    }
+                    matched.push(selected);
+                    if (selected) reservedIndices.add(selected.index);
+                }
 
-                const reservedIndices = new Set(matched.filter(Boolean).map((row) => row.index));
                 for (let index = 0; index < matched.length; index += 1) {
                     if (matched[index]) continue;
                     const fallback = candidates.find((candidate) => (
@@ -116,7 +139,6 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
                 matched = candidates.filter((row) => !claimedIndices.has(row.index));
             }
 
-
             const matchedCount = matched.filter(Boolean).length;
             if (matchedCount > expected.length) {
                 throw new Error(
@@ -124,12 +146,11 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
                     + '". No se modificará ninguna fila ajena.'
                 );
             }
-            if (matchedCount !== expected.length
-                && (!allowMissing || matchedCount > 0)) {
+            if (matchedCount !== expected.length && !allowMissing) {
                 throw new Error(
                     'No se pudieron reconciliar las referencias de "' + String(file?.originalName || sourcePath) + '". '
                     + 'Se esperaban ' + expected.length + ' fila(s) con subsong ' + subsong
-                    + ' y se encontraron ' + matched.length + '. No se modificará ninguna fila ajena.'
+                    + ' y se encontraron ' + matchedCount + '. No se modificará ninguna fila ajena.'
                 );
             }
 
