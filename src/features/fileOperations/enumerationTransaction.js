@@ -238,6 +238,9 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
             currentFile: item.originalName,
             message: 'Revirtiendo destino temporal'
         });
+        item.status = 'rollback-staging';
+        manifest.updatedAt = Date.now();
+        await persistManifest(sdk, manifestPath, manifest);
         await renameFile(sdk, item.targetPath, item.temporaryName);
         item.currentLocation = 'temporary';
         item.status = 'temporary';
@@ -256,6 +259,9 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
             currentFile: item.originalName,
             message: 'Restaurando nombre original'
         });
+        item.status = 'rollback-finalizing';
+        manifest.updatedAt = Date.now();
+        await persistManifest(sdk, manifestPath, manifest);
         await renameFile(sdk, item.temporaryPath, item.originalName);
         item.currentLocation = 'source';
         item.status = 'rolled-back';
@@ -271,15 +277,20 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
 }
 
 async function inferUnrecordedMove(sdk, manifest, onProgress) {
-    // A transport failure can happen after Windows completed a rename but
-    // before the SDK response reached WebView2. Inspect only the path involved
-    // in the active phase to avoid mistaking another source file for a target.
+    // Inspect only the path relevant to the persisted subphase. Temporary
+    // names are unique, so they disambiguate interrupted moves in name cycles.
     for (const item of manifest.items) {
         if (item.status === 'staging') {
             const temporary = await getInfo(sdk, item.temporaryPath, 'No se pudo comprobar un nombre temporal durante la recuperación.');
             if (temporary.exists === true && temporary.isFile === true) {
                 item.currentLocation = 'temporary';
                 item.status = 'temporary';
+            } else {
+                const source = await getInfo(sdk, item.sourcePath, 'No se pudo comprobar el origen durante la recuperación.');
+                if (source.exists !== true || source.isFile !== true) {
+                    throw new Error('No se pudo identificar el archivo durante la fase de preparación: ' + item.originalName);
+                }
+                item.currentLocation = 'source';
             }
         } else if (item.status === 'finalizing') {
             const [temporary, target] = await Promise.all([
@@ -289,6 +300,34 @@ async function inferUnrecordedMove(sdk, manifest, onProgress) {
             if (temporary.exists !== true && target.exists === true && target.isFile === true) {
                 item.currentLocation = 'target';
                 item.status = 'renamed';
+            } else if (temporary.exists === true && temporary.isFile === true) {
+                item.currentLocation = 'temporary';
+            }
+        } else if (item.status === 'rollback-staging') {
+            const temporary = await getInfo(sdk, item.temporaryPath, 'No se pudo comprobar el temporal durante la restauración.');
+            if (temporary.exists === true && temporary.isFile === true) {
+                item.currentLocation = 'temporary';
+                item.status = 'temporary';
+            } else {
+                const target = await getInfo(sdk, item.targetPath, 'No se pudo comprobar el destino durante la restauración.');
+                if (target.exists !== true || target.isFile !== true) {
+                    throw new Error('No se pudo identificar el archivo durante el rollback: ' + item.originalName);
+                }
+                item.currentLocation = 'target';
+                item.status = 'renamed';
+            }
+        } else if (item.status === 'rollback-finalizing') {
+            const temporary = await getInfo(sdk, item.temporaryPath, 'No se pudo comprobar el temporal durante la restauración final.');
+            if (temporary.exists === true && temporary.isFile === true) {
+                item.currentLocation = 'temporary';
+                item.status = 'temporary';
+            } else {
+                const source = await getInfo(sdk, item.sourcePath, 'No se pudo comprobar el origen durante la restauración final.');
+                if (source.exists !== true || source.isFile !== true) {
+                    throw new Error('No se pudo identificar el archivo restaurado: ' + item.originalName);
+                }
+                item.currentLocation = 'source';
+                item.status = 'rolled-back';
             }
         }
     }
