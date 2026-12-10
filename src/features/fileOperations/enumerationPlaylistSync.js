@@ -53,9 +53,14 @@ function collectRowUpdates(manifestItems) {
     return Array.from(byIndex.values()).sort((left, right) => right.index - left.index);
 }
 
-export async function replaceEnumerationPlaylistRows(sdk, playlistIndex, manifestItems, options = {}) {
-    if (!Number.isInteger(Number(playlistIndex)) || Number(playlistIndex) < 0) {
-        throw new TypeError('No hay una playlist activa válida para actualizar las filas renombradas.');
+export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestItems, options = {}) {
+    if (!(Number.isInteger(Number(playlistRef)) && Number(playlistRef) >= 0)
+        && !(typeof playlistRef === 'string' && playlistRef.trim())) {
+        throw new TypeError('No hay una playlist válida para actualizar las filas renombradas.');
+    }
+    let contentVersion = String(options.contentVersion || '');
+    if (!contentVersion) {
+        throw new Error('No se recibió contentVersion para proteger las filas de la playlist contra cambios simultáneos.');
     }
     if (typeof sdk?.playlist?.removeTracks !== 'function'
         || typeof sdk?.playlist?.insertTracks !== 'function') {
@@ -78,19 +83,35 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistIndex, manifes
         });
 
         try {
-            const removeResponse = await sdk.playlist.removeTracks(Number(playlistIndex), [update.index]);
-            assertResponse(removeResponse, 'No se pudo retirar la referencia anterior de la fila ' + update.index + '.');
-            update.removed = true;
-
-            const insertResponse = await sdk.playlist.insertTracks(
-                Number(playlistIndex),
-                update.index,
-                [{ path: update.targetPath, subsong: update.subsong }]
+            const removeResponse = assertResponse(
+                await sdk.playlist.removeTracks(playlistRef, [update.index], contentVersion),
+                'No se pudo retirar la referencia anterior de la fila ' + update.index + '.'
             );
-            assertResponse(insertResponse, 'No se pudo insertar la nueva ruta en la fila ' + update.index + '.');
+            if (typeof removeResponse.contentVersion !== 'string' || !removeResponse.contentVersion) {
+                throw new Error('El SDK no devolvió contentVersion después de retirar la fila ' + update.index + '.');
+            }
+            contentVersion = removeResponse.contentVersion;
+            update.removed = true;
+            update.contentVersion = contentVersion;
+
+            const insertResponse = assertResponse(
+                await sdk.playlist.insertTracks(
+                    playlistRef,
+                    update.index,
+                    [{ path: update.targetPath, subsong: update.subsong }],
+                    contentVersion
+                ),
+                'No se pudo insertar la nueva ruta en la fila ' + update.index + '.'
+            );
+            if (typeof insertResponse.contentVersion !== 'string' || !insertResponse.contentVersion) {
+                throw new Error('El SDK no devolvió contentVersion después de insertar la fila ' + update.index + '.');
+            }
+            contentVersion = insertResponse.contentVersion;
             update.inserted = true;
+            update.contentVersion = contentVersion;
         } catch (error) {
             error.enumerationPlaylistUpdates = updates;
+            error.enumerationPlaylistContentVersion = contentVersion;
             throw error;
         }
 
@@ -106,9 +127,14 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistIndex, manifes
     return updates;
 }
 
-export async function restoreEnumerationPlaylistRows(sdk, playlistIndex, updates, options = {}) {
-    if (!Number.isInteger(Number(playlistIndex)) || Number(playlistIndex) < 0) {
+export async function restoreEnumerationPlaylistRows(sdk, playlistRef, updates, options = {}) {
+    if (!(Number.isInteger(Number(playlistRef)) && Number(playlistRef) >= 0)
+        && !(typeof playlistRef === 'string' && playlistRef.trim())) {
         throw new TypeError('No hay una playlist válida para restaurar las filas.');
+    }
+    let contentVersion = String(options.contentVersion || '');
+    if (!contentVersion) {
+        throw new Error('No se recibió contentVersion para proteger la restauración de playlist.');
     }
     if (typeof sdk?.playlist?.removeTracks !== 'function'
         || typeof sdk?.playlist?.insertTracks !== 'function') {
@@ -125,20 +151,31 @@ export async function restoreEnumerationPlaylistRows(sdk, playlistIndex, updates
         const update = pending[index];
         try {
             if (update.inserted) {
-                assertResponse(
-                    await sdk.playlist.removeTracks(Number(playlistIndex), [update.index]),
+                const removeResponse = assertResponse(
+                    await sdk.playlist.removeTracks(playlistRef, [update.index], contentVersion),
                     'No se pudo retirar la nueva referencia de la fila ' + update.index + '.'
                 );
+                if (typeof removeResponse.contentVersion !== 'string' || !removeResponse.contentVersion) {
+                    throw new Error('El SDK no devolvió contentVersion durante la restauración de la fila ' + update.index + '.');
+                }
+                contentVersion = removeResponse.contentVersion;
+                update.contentVersion = contentVersion;
                 update.inserted = false;
             }
-            assertResponse(
+            const insertResponse = assertResponse(
                 await sdk.playlist.insertTracks(
-                    Number(playlistIndex),
+                    playlistRef,
                     update.index,
-                    [{ path: update.sourcePath, subsong: update.subsong }]
+                    [{ path: update.sourcePath, subsong: update.subsong }],
+                    contentVersion
                 ),
                 'No se pudo restaurar la ruta original de la fila ' + update.index + '.'
             );
+            if (typeof insertResponse.contentVersion !== 'string' || !insertResponse.contentVersion) {
+                throw new Error('El SDK no devolvió contentVersion al restaurar la fila ' + update.index + '.');
+            }
+            contentVersion = insertResponse.contentVersion;
+            update.contentVersion = contentVersion;
             update.removed = false;
         } catch (error) {
             errors.push({
