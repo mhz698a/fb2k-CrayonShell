@@ -151,39 +151,44 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
     const state = getEnumerationState(files);
     const orderModified = options.orderModified === true;
     const uniformNumbering = state.status === 'numbered' || state.status === 'numbered-with-gaps';
+    const hasUnsupportedFiles = skipped.length > 0;
+    const status = hasUnsupportedFiles ? 'contains-unsupported' : state.status;
+    const blockedReason = hasUnsupportedFiles
+        ? 'La carpeta contiene archivos CUE/subsong o rutas no compatibles. Se bloquea la enumeración para evitar renombrados incompletos.'
+        : '';
 
     const reasons = {
-        create: state.status === 'unnumbered'
+        create: blockedReason || (state.status === 'unnumbered'
             ? ''
-            : 'Crear solo está disponible cuando ningún archivo tiene una enumeración reconocible.',
-        apply: !orderModified
+            : 'Crear solo está disponible cuando ningún archivo tiene una enumeración reconocible.'),
+        apply: blockedReason || (!orderModified
             ? 'Primero modifica el orden de la playlist con Drag and Drop.'
             : !uniformNumbering
                 ? 'Aplicar requiere que todos los archivos tengan una enumeración uniforme.'
-                : '',
-        regenerate: !uniformNumbering
+                : ''),
+        regenerate: blockedReason || (!uniformNumbering
             ? 'Regenerar requiere que todos los archivos tengan el mismo formato y ancho de enumeración.'
             : !state.hasGaps
                 ? 'No se detectaron saltos en la secuencia.'
-                : '',
-        remove: uniformNumbering
+                : ''),
+        remove: blockedReason || (uniformNumbering
             ? ''
-            : 'Quitar requiere que todos los archivos tengan el mismo formato y ancho de enumeración.'
+            : 'Quitar requiere que todos los archivos tengan el mismo formato y ancho de enumeración.')
     };
 
     return Object.freeze({
         folderPath,
-        status: state.status,
+        status,
         width: state.width,
         hasGaps: state.hasGaps,
         orderModified,
         files: state.parsed || [],
         skipped,
         actions: Object.freeze({
-            create: Object.freeze({ enabled: state.status === 'unnumbered', reason: reasons.create }),
-            apply: Object.freeze({ enabled: orderModified && uniformNumbering, reason: reasons.apply }),
-            regenerate: Object.freeze({ enabled: uniformNumbering && state.hasGaps, reason: reasons.regenerate }),
-            remove: Object.freeze({ enabled: uniformNumbering, reason: reasons.remove })
+            create: Object.freeze({ enabled: !hasUnsupportedFiles && state.status === 'unnumbered', reason: reasons.create }),
+            apply: Object.freeze({ enabled: !hasUnsupportedFiles && orderModified && uniformNumbering, reason: reasons.apply }),
+            regenerate: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering && state.hasGaps, reason: reasons.regenerate }),
+            remove: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering, reason: reasons.remove })
         })
     });
 }
