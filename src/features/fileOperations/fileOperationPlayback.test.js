@@ -16,13 +16,14 @@ test('reads live playback state and track path from the SDK', async () => {
             getCurrentTrack: async () => ({
                 success: true,
                 found: true,
-                track: { path: 'E:\\Music\\Current.flac' }
+                track: { path: 'E:\\Music\\Current.flac', handle: 'current-handle' }
             })
         }
     });
     assert.deepEqual(snapshot, {
         state: 'playing',
-        currentTrackPath: 'E:\\Music\\Current.flac'
+        currentTrackPath: 'E:\\Music\\Current.flac',
+        currentTrackHandle: 'current-handle'
     });
 });
 
@@ -37,6 +38,7 @@ test('uses the controller snapshot only when the SDK track omits its path', asyn
     });
     assert.equal(snapshot.state, 'paused');
     assert.equal(snapshot.currentTrackPath, 'E:\\Music\\Fallback.flac');
+    assert.equal(snapshot.currentTrackHandle, '');
 });
 
 test('waits for foobar2000 to report stopped before releasing the file operation', async () => {
@@ -206,4 +208,18 @@ test('matches foobar file URLs with the rooted destination path before restoring
     });
 
     assert.equal(result.position, 34);
+});
+
+
+test('finds the original playback row by handle when its playlist index changed', () => {
+    const rows = [
+        { index: 23, path: 'E:\\\\Music\\\\Other.mp3', subsong: 0, handle: 'other' },
+        { index: 24, path: 'E:\\\\Music\\\\Current.mp3', subsong: 0, handle: 'current-handle' },
+        { index: 25, path: 'E:\\\\Music\\\\Current.mp3', subsong: 0, handle: 'duplicate-handle' }
+    ];
+
+    assert.equal(
+        findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\Current.mp3', 0, 23, 'current-handle')?.index,
+        24
+    );
 });
