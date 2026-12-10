@@ -589,10 +589,10 @@ function AppContent() {
         enabled,
         ...(reason ? {unaddressableReason:reason} : {})
     });
-    const createContextSubmenu=(label,children)=>({
+    const createContextSubmenu=(label,children,enabled=true)=>({
         type:'submenu',
         label,
-        enabled:true,
+        enabled,
         children
     });
     const isSameTrackIdentity=(left,right)=>{
@@ -631,7 +631,7 @@ function AppContent() {
                 artworkCommand('disc','playlist.copy-artwork-disc','Disc'),
                 artworkCommand('icon','playlist.copy-artwork-icon','Icon'),
                 artworkCommand('artist','playlist.copy-artwork-artist','Artist')
-            ]),
+            ],Boolean(artworkAvailability&&Object.values(artworkAvailability).some(Boolean))),
             {type:'separator'},
             createContextCommand('playlist.cut',isCutSource?'Cancel Cut':'Cut',localFile,
                 localFile?'':'Cut requires a local Windows file.'),
