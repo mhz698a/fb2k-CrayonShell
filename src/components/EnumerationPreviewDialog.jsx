@@ -7,7 +7,34 @@ const ACTION_DESCRIPTIONS = {
     remove: 'Retira el prefijo numérico reconocido de cada archivo.'
 };
 
-export default function EnumerationPreviewDialog({ open = false, preview = null, onClose }) {
+const PHASE_LABELS = {
+    validating: 'Validando archivos y destinos',
+    'preparing-playback': 'Guardando el estado de reproducción',
+    'staging': 'Preparando nombres temporales',
+    finalizing: 'Aplicando nombres definitivos',
+    'updating-playlist': 'Actualizando las filas de la playlist',
+    'refreshing-library': 'Actualizando Media Library',
+    'restoring-playback': 'Restaurando la reproducción',
+    rollback: 'Revirtiendo los cambios',
+    complete: 'Enumeración completada'
+};
+
+function getProgressPercent(progress) {
+    if (!progress || !Number.isFinite(Number(progress.total)) || Number(progress.total) <= 0) return 0;
+    return Math.max(0, Math.min(100, Math.round(
+        (Number(progress.completed) / Number(progress.total)) * 100
+    )));
+}
+
+export default function EnumerationPreviewDialog({
+    open = false,
+    preview = null,
+    busy = false,
+    progress = null,
+    error = '',
+    onClose,
+    onExecute
+}) {
     const dialogRef = useRef(null);
 
     useEffect(() => {
@@ -19,6 +46,12 @@ export default function EnumerationPreviewDialog({ open = false, preview = null,
 
     if (!preview) return null;
 
+    const progressPercent = getProgressPercent(progress);
+    const canExecute = preview.canExecute === true
+        && preview.count > 0
+        && (!preview.errors || preview.errors.length === 0)
+        && typeof onExecute === 'function';
+
     return (
         <dialog
             ref={dialogRef}
@@ -26,19 +59,19 @@ export default function EnumerationPreviewDialog({ open = false, preview = null,
             aria-labelledby="EnumerationPreviewDialogTitle"
             onCancel={(event) => {
                 event.preventDefault();
-                onClose?.();
+                if (!busy) onClose?.();
             }}
             onClick={(event) => {
-                if (event.target === dialogRef.current) onClose?.();
+                if (!busy && event.target === dialogRef.current) onClose?.();
             }}
         >
-            <div className="enumeration-preview-dialog-layout">
+            <div className="enumeration-preview-dialog-layout" aria-busy={busy}>
                 <header>
                     <div>
                         <strong id="EnumerationPreviewDialogTitle">Vista previa · {preview.actionLabel}</strong>
                         <span>{preview.folderPath}</span>
                     </div>
-                    <button type="button" aria-label="Cerrar" onClick={onClose}>×</button>
+                    <button type="button" aria-label="Cerrar" disabled={busy} onClick={onClose}>×</button>
                 </header>
 
                 <div className="enumeration-preview-content">
@@ -60,10 +93,37 @@ export default function EnumerationPreviewDialog({ open = false, preview = null,
                     {preview.errors?.length > 0 && (
                         <div className="enumeration-preview-errors" role="alert">
                             <strong>Hay nombres que requieren corrección</strong>
-                            {preview.errors.map((error) => (
-                                <p key={error.path}>{error.name}: {error.reason}</p>
+                            {preview.errors.map((entryError) => (
+                                <p key={entryError.path}>{entryError.name}: {entryError.reason}</p>
                             ))}
                         </div>
+                    )}
+
+                    {error && (
+                        <div className="enumeration-preview-errors" role="alert">
+                            <strong>No se pudo completar la enumeración</strong>
+                            <p>{error}</p>
+                        </div>
+                    )}
+
+                    {busy && (
+                        <section className="enumeration-progress" aria-live="polite">
+                            <div className="enumeration-progress-heading">
+                                <strong>{PHASE_LABELS[progress?.phase] || 'Procesando enumeración'}</strong>
+                                <span>{progressPercent}%</span>
+                            </div>
+                            <progress max="100" value={progressPercent} />
+                            <div className="enumeration-progress-detail">
+                                <span>{progress?.message || 'Preparando la operación…'}</span>
+                                {Number.isFinite(Number(progress?.total)) && Number(progress.total) > 0 && (
+                                    <span>{Number(progress.completed) || 0} / {Number(progress.total)}</span>
+                                )}
+                            </div>
+                            {progress?.currentFile && (
+                                <code className="enumeration-progress-file">{progress.currentFile}</code>
+                            )}
+                            <p>La ventana no se puede cerrar mientras se modifica el sistema de archivos. No cierres foobar2000.</p>
+                        </section>
                     )}
 
                     <div className="enumeration-preview-table-wrap">
@@ -104,8 +164,20 @@ export default function EnumerationPreviewDialog({ open = false, preview = null,
                 </div>
 
                 <footer>
-                    <span>Los archivos afectados están resaltados en la playlist.</span>
-                    <button type="button" className="is-primary" onClick={onClose}>Cerrar</button>
+                    <span>{busy
+                        ? 'No interrumpas foobar2000 durante esta operación.'
+                        : 'Los archivos resaltados cambiarán de nombre al confirmar.'}</span>
+                    <div className="enumeration-preview-actions">
+                        <button type="button" disabled={busy} onClick={onClose}>Cerrar</button>
+                        <button
+                            type="button"
+                            className="is-primary"
+                            disabled={busy || !canExecute}
+                            onClick={onExecute}
+                        >
+                            {busy ? 'Procesando…' : 'Renombrar archivos'}
+                        </button>
+                    </div>
                 </footer>
             </div>
         </dialog>
