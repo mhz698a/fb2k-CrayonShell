@@ -58,12 +58,17 @@ test('Apply requires a manual playlist order change and uniform numbering', () =
     assert.equal(changed.orderMismatch, true);
 });
 
-test('Regenerate is available only for a uniform sequence with gaps', () => {
+test('Regenerate is enabled by numbering gaps alone, without requiring new unnumbered files', () => {
     const result = analyze(['001. Alpha.mp3', '003. Gamma.mp3', '004. Delta.mp3']);
     assert.equal(result.status, 'numbered-with-gaps');
     assert.equal(result.hasGaps, true);
+    assert.equal(result.files.every((file) => file.prefix.kind === 'numbered'), true);
     assert.equal(result.actions.regenerate.enabled, true);
     assert.equal(result.actions.remove.enabled, true);
+    assert.deepEqual(
+        buildEnumerationPreview(result, 'regenerate').changes.map((entry) => entry.newName),
+        ['001. Alpha.mp3', '002. Gamma.mp3', '003. Delta.mp3']
+    );
 });
 
 test('mixed widths, mixed names, duplicate numbers and malformed prefixes block destructive actions', () => {
@@ -259,6 +264,23 @@ test('Regenerate rejects unnumbered files interleaved with numbered files', () =
     assert.equal(result.status, 'mixed-or-malformed');
     assert.equal(result.actions.regenerate.enabled, false);
     assert.match(result.actions.regenerate.reason, /al final de la playlist/);
+});
+
+test('moving a numbered file can derive a destination filename without its prefix', async () => {
+    const { getFileNameWithoutEnumerationPrefix } = await import('./enumeration.js');
+
+    assert.equal(
+        getFileNameWithoutEnumerationPrefix('C:\\Music\\01. Alpha.mp3'),
+        'Alpha.mp3'
+    );
+    assert.equal(
+        getFileNameWithoutEnumerationPrefix('C:\\Music\\001.  Alpha.flac'),
+        ' Alpha.flac'
+    );
+    assert.throws(
+        () => getFileNameWithoutEnumerationPrefix('C:\\Music\\Alpha.mp3'),
+        /prefijo de enumeración reconocido/
+    );
 });
 
 test('expected enumeration prefix detection accepts only the supported numeric prefix format', async () => {
