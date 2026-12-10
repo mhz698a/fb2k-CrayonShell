@@ -138,7 +138,11 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
         });
     }
 
-    const originalPlaylistTrackCount = Number(options.originalPlaylistTrackCount);
+    const originalPlaylistTrackCount = options.originalPlaylistTrackCount === null
+        || options.originalPlaylistTrackCount === undefined
+        || options.originalPlaylistTrackCount === ''
+        ? Number.NaN
+        : Number(options.originalPlaylistTrackCount);
     if (Number.isInteger(originalPlaylistTrackCount) && originalPlaylistTrackCount >= 0) {
         const expectedLiveCount = originalPlaylistTrackCount - missingRows.length;
         if (expectedLiveCount < 0 || tracks.length !== expectedLiveCount) {
