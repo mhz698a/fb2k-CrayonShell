@@ -98,6 +98,19 @@ function samePlaylistOrder(left, right) {
         && left.every((identity, index) => identity === right[index]);
 }
 
+function samePlaylistMembership(left, right) {
+    if (left.length !== right.length) return false;
+    const counts = new Map();
+    left.forEach((identity) => counts.set(identity, (counts.get(identity) || 0) + 1));
+    for (const identity of right) {
+        const count = counts.get(identity) || 0;
+        if (count === 0) return false;
+        if (count === 1) counts.delete(identity);
+        else counts.set(identity, count - 1);
+    }
+    return counts.size === 0;
+}
+
 export function usePlaylist({ internalBasePath = '' } = {}) {
     const [playlists, setPlaylists] = useState([]);
     const [activePlaylistGuid, setActivePlaylistGuid] = useState('');
@@ -941,6 +954,17 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
         if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return;
 
+        if (!pendingOrderBaselineResetRef.current) {
+            const nextIdentities = nextItems.map(getPlaylistOrderIdentity);
+            const baseline = playlistOrderBaselineRef.current;
+            if (baseline.playlistGuid !== playlistGuid
+                || !samePlaylistMembership(baseline.identities, nextIdentities)) {
+                resetPlaylistOrderBaseline(playlistGuid, nextItems);
+            } else {
+                updatePlaylistOrderModified(playlistGuid, nextItems);
+            }
+        }
+
         if (nextItems !== currentItems) commitItems(nextItems);
         setPlaylists((previous) => previous.map((playlist) => (
             playlist.guid === playlistGuid
@@ -1060,7 +1084,9 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         commitPlayingItem,
         readPlaylistIdentityRows,
         readPlaylistRowsAt,
-        requestScroll
+        requestScroll,
+        resetPlaylistOrderBaseline,
+        updatePlaylistOrderModified
     ]);
 
     const reconcileActivePlaylist = useCallback(async () => {
