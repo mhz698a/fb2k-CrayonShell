@@ -223,11 +223,13 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
                 : !orderMismatch
                     ? 'El orden de esta carpeta ya coincide con su numeración.'
                     : ''),
-        regenerate: blockedReason || (!regenerableNumbering
-            ? 'Regenerar requiere numeración uniforme y, cuando existan archivos sin prefijo, que estén al final de la playlist.'
-            : (!state.hasGaps && !state.hasTrailingUnnumbered)
-                ? 'No se detectaron saltos ni archivos finales sin numeración.'
-                : ''),
+        regenerate: blockedReason || (files.length > 999
+            ? 'Regenerar admite un máximo de 999 archivos por carpeta para conservar el formato de uno a tres dígitos.'
+            : !regenerableNumbering
+                ? 'Regenerar requiere numeración uniforme y, cuando existan archivos sin prefijo, que estén al final de la playlist.'
+                : (!state.hasGaps && !state.hasTrailingUnnumbered)
+                    ? 'No se detectaron saltos ni archivos finales sin numeración.'
+                    : ''),
         remove: blockedReason || (uniformNumbering
             ? ''
             : 'Quitar requiere que todos los archivos tengan el mismo formato y ancho de enumeración.')
@@ -247,6 +249,7 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
             apply: Object.freeze({ enabled: !hasUnsupportedFiles && orderModified && uniformNumbering && orderMismatch, reason: reasons.apply }),
             regenerate: Object.freeze({
                 enabled: !hasUnsupportedFiles
+                    && files.length <= 999
                     && regenerableNumbering
                     && (state.hasGaps || state.hasTrailingUnnumbered),
                 reason: reasons.regenerate
