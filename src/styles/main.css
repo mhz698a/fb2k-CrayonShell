@@ -8096,3 +8096,57 @@ button.play-btn {
         align-self: flex-end;
     }
 }
+
+
+/* Enumeration transaction progress state */
+.enumeration-preview-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.enumeration-progress {
+    display: grid;
+    gap: 8px;
+    padding: 11px 12px;
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+.enumeration-progress-heading,
+.enumeration-progress-detail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.enumeration-progress-heading strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+.enumeration-progress-heading span,
+.enumeration-progress-detail {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    font-variant-numeric: tabular-nums;
+}
+.enumeration-progress progress {
+    width: 100%;
+    height: 8px;
+    accent-color: var(--cs-accent);
+}
+.enumeration-progress-file {
+    overflow-wrap: anywhere;
+    color: var(--cs-text-secondary);
+    font-family: var(--cs-font-mono, Consolas, monospace);
+    font-size: var(--cs-font-size-xxs);
+}
+.enumeration-progress p {
+    margin: 0;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+.enumeration-preview-dialog button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
