@@ -24,6 +24,7 @@ export default function Sidebar({
     catalogRequested = false,
     onDirectoryCatalogChange,
     onReFacetsNavigationReady,
+    onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule
 }) {
@@ -115,6 +116,7 @@ export default function Sidebar({
                                 catalogRequested={catalogRequested}
                                 onDirectoryCatalogChange={onDirectoryCatalogChange}
                                 onNavigationReady={onReFacetsNavigationReady}
+                                onBeforeFacetChange={onBeforeFacetChange}
                                 onShareYear={onShareYear}
                                 onAssignFolderRule={onAssignFolderRule}
                             />
