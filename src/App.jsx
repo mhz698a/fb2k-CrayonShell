@@ -716,6 +716,8 @@ function AppContent() {
             'numbered-with-gaps':'Numeración uniforme con saltos',
             'numbered-with-trailing-unnumbered':'Numeración uniforme con pistas finales sin numerar',
             'numbered-with-gaps-and-unnumbered':'Numeración uniforme con saltos y pistas finales sin numerar',
+            'numbered-with-gaps-and-duplicates':'Numeración con saltos y números duplicados',
+            'numbered-with-gaps-and-duplicates-and-unnumbered':'Numeración con saltos, duplicados y pistas finales sin numerar',
             'mixed-width':'Anchos de numeración mezclados',
             'duplicate-numbers':'Números duplicados',
             'mixed-or-malformed':'Numeración mixta o malformada',
