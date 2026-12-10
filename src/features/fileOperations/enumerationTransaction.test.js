@@ -277,9 +277,12 @@ test('recovery restores a file left in a temporary name after a process interrup
     await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
 
     const result = await recoverEnumerationTransaction(memory.sdk, manifestPath);
-    assert.equal(result.state, 'rolled-back');
+    assert.equal(result.state, 'files-rolled-back');
     assert.equal(memory.files.get(source), 'audio');
     assert.equal(memory.files.has(temporary), false);
+    const { markEnumerationRecoveryCommitted } = await import('./enumerationTransaction.js');
+    const committed = await markEnumerationRecoveryCommitted(memory.sdk, manifestPath);
+    assert.equal(committed.state, 'rolled-back');
 });
 
 test('recovery detects a final rename completed before its manifest update', async () => {
@@ -313,10 +316,90 @@ test('recovery detects a final rename completed before its manifest update', asy
     await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
 
     const result = await recoverEnumerationTransaction(memory.sdk, manifestPath);
-    assert.equal(result.state, 'rolled-back');
+    assert.equal(result.state, 'files-rolled-back');
     assert.equal(memory.files.get(source), 'audio');
     assert.equal(memory.files.has(target), false);
     assert.equal(memory.files.has(temporary), false);
+    const { markEnumerationRecoveryCommitted } = await import('./enumerationTransaction.js');
+    const committed = await markEnumerationRecoveryCommitted(memory.sdk, manifestPath);
+    assert.equal(committed.state, 'rolled-back');
+});
+
+
+test('recovers an interruption after rollback target-to-temporary rename', async () => {
+    const { recoverEnumerationTransaction, markEnumerationRecoveryCommitted } = await import('./enumerationTransaction.js');
+    const source = 'C:\\Music\\Alpha.mp3';
+    const target = 'C:\\Music\\1. Alpha.mp3';
+    const temporary = 'C:\\Music\\_csrollback0.mp3';
+    const manifestPath = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions\\rollback-staging.json';
+    const memory = makeMemorySdk({ [temporary]: 'audio' });
+    await memory.sdk.file.mkdir(PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions');
+    const manifest = {
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'rollback-staging',
+        action: 'create',
+        state: 'rolling-back',
+        phase: 'rollback',
+        manifestPath,
+        items: [{
+            sourcePath: source,
+            originalName: 'Alpha.mp3',
+            targetPath: target,
+            targetName: '1. Alpha.mp3',
+            temporaryPath: temporary,
+            temporaryName: '_csrollback0.mp3',
+            status: 'rollback-staging',
+            currentLocation: 'target',
+            rows: []
+        }]
+    };
+    await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
+
+    const recovered = await recoverEnumerationTransaction(memory.sdk, manifestPath);
+    assert.equal(recovered.state, 'files-rolled-back');
+    assert.equal(memory.files.get(source), 'audio');
+    assert.equal(memory.files.has(temporary), false);
+    const committed = await markEnumerationRecoveryCommitted(memory.sdk, manifestPath);
+    assert.equal(committed.state, 'rolled-back');
+});
+
+test('recovers an interruption after rollback temporary-to-original rename', async () => {
+    const { recoverEnumerationTransaction, markEnumerationRecoveryCommitted } = await import('./enumerationTransaction.js');
+    const source = 'C:\\Music\\Alpha.mp3';
+    const target = 'C:\\Music\\1. Alpha.mp3';
+    const temporary = 'C:\\Music\\_csrollback0.mp3';
+    const manifestPath = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions\\rollback-finalizing.json';
+    const memory = makeMemorySdk({ [source]: 'audio' });
+    await memory.sdk.file.mkdir(PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions');
+    const manifest = {
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'rollback-finalizing',
+        action: 'create',
+        state: 'rolling-back',
+        phase: 'rollback',
+        manifestPath,
+        items: [{
+            sourcePath: source,
+            originalName: 'Alpha.mp3',
+            targetPath: target,
+            targetName: '1. Alpha.mp3',
+            temporaryPath: temporary,
+            temporaryName: '_csrollback0.mp3',
+            status: 'rollback-finalizing',
+            currentLocation: 'temporary',
+            rows: []
+        }]
+    };
+    await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
+
+    const recovered = await recoverEnumerationTransaction(memory.sdk, manifestPath);
+    assert.equal(recovered.state, 'files-rolled-back');
+    assert.equal(memory.files.get(source), 'audio');
+    assert.equal(memory.files.has(temporary), false);
+    const committed = await markEnumerationRecoveryCommitted(memory.sdk, manifestPath);
+    assert.equal(committed.state, 'rolled-back');
 });
 
 test('transaction rejects a source outside the selected folder before writing a manifest', async () => {
@@ -373,7 +456,7 @@ test('rolls back an already completed file transaction when playlist synchroniza
     await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
 
     const result = await rollbackCompletedEnumerationTransaction(memory.sdk, manifestPath);
-    assert.equal(result.state, 'rolled-back');
+    assert.equal(result.state, 'files-rolled-back');
     assert.equal(memory.files.get(source), 'audio');
     assert.equal(memory.files.has(target), false);
 });
