@@ -132,6 +132,9 @@ function prepareTransactionItems(changes, transactionId, expectedFolderPath) {
         }
         const sourceParent = getParentPath(sourcePath);
         const targetParent = getParentPath(entry.targetPath);
+        if (entry.targetPath.length > 259) {
+            throw new RangeError('La ruta de destino supera los 259 caracteres: "' + targetName + '".');
+        }
         if (normalizeFolderPath(sourceParent) !== expectedFolder
             || normalizeFolderPath(targetParent) !== expectedFolder) {
             throw new Error('La transacción contiene archivos fuera de la carpeta seleccionada.');
