@@ -235,7 +235,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 3. Añadir al panel de propiedades visor de Artwork y selector Front Cover, Back Cover, Disc, Icon y Artist.
 4. Añadir Compartir con SMB al menú de Years.
 5. Añadir Asignar Tema, Asignar Fondo y Asignar DSP al menú de Subfolders.
-6. Crear el menú contextual de canciones: Play, Open Containing Folder, Copy, Copy Artwork, Cut, Paste, Set Theme, Set Background, Rename File, Newgrounds, Google Search y Properties.
+6. Crear el menú contextual de canciones: Play, Open Containing Folder, Copy, Copy Artwork, Cut, Paste, Set Theme, Set Background, Rename File, Newgrounds, Google Search y Properties. En Copy, **Filename** copia el nombre sin extensión; **Copy All Filenames** y **Copy All Paths** copian todas las filas de la playlist activa, respetando exactamente su orden actual y conservando entradas repetidas. Cada fila se separa con un salto de línea. Estas opciones permiten inspeccionar la secuencia completa; el análisis de enumeración continúa delimitado por la carpeta del archivo contextual.
 7. Añadir Open Recycle Bin a crayonshell-titlebar-menu-actions.
 
 ### Etapa 2 — Administración individual de archivos
