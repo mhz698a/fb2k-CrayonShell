@@ -77,6 +77,50 @@ test('Regenerate is enabled by numbering gaps alone, without requiring new unnum
     ]);
 });
 
+test('duplicate enumeration groups identify every distinct file sharing a number', () => {
+    const result = analyze([
+        '01. Alpha.mp3',
+        '01. Beta.mp3',
+        '02. Gamma.mp3',
+        '03. Delta.mp3'
+    ]);
+
+    assert.equal(result.hasDuplicates, true);
+    assert.deepEqual(result.duplicateGroups, [{
+        number: 1,
+        files: [
+            {
+                fileName: '01. Alpha.mp3',
+                path: 'C:\\Music\\01. Alpha.mp3',
+                playlistRows: []
+            },
+            {
+                fileName: '01. Beta.mp3',
+                path: 'C:\\Music\\01. Beta.mp3',
+                playlistRows: []
+            }
+        ]
+    }]);
+});
+
+test('duplicate search remains available when duplicated numeric values use mixed widths', () => {
+    const first = track('01. Alpha.mp3', 'C:\\Music', { index: 0 });
+    const second = track('1. Beta.mp3', 'C:\\Music', { index: 1 });
+    const result = analyzeFolderEnumeration(first, [first, second]);
+
+    assert.equal(result.status, 'mixed-width');
+    assert.equal(result.hasDuplicates, true);
+    assert.equal(result.duplicateGroups[0].number, 1);
+    assert.deepEqual(result.duplicateGroups[0].files.map((file) => file.playlistRows), [[1], [2]]);
+});
+
+test('duplicate enumeration search is omitted when every numeric prefix is unique', () => {
+    const result = analyze(['01. Alpha.mp3', '02. Beta.mp3']);
+
+    assert.equal(result.hasDuplicates, false);
+    assert.deepEqual(result.duplicateGroups, []);
+});
+
 test('Regenerate detects real gaps even when the numbering also contains duplicates', () => {
     const sourceNumbers = [
         ...Array.from({ length: 23 }, (_, index) => index + 1),
