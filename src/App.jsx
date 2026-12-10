@@ -520,6 +520,35 @@ function AppContent() {
         focusPlayingTrack
     } = usePlaylist({ internalBasePath: externalToolsConfig.internalBasePath });
 
+    useEffect(() => {
+        if (!activePlaylistGuid || enumerationRecoveryLookupRef.current.has(activePlaylistGuid)) return undefined;
+        let current = true;
+        const scan = async () => {
+            try {
+                const sdk = getFooSdk();
+                const entries = await listEnumerationRecoveryTransactions(sdk);
+                if (!current) return;
+                enumerationRecoveryLookupRef.current.add(activePlaylistGuid);
+                if (entries.length > 0) {
+                    setEnumerationRecoveryEntries(entries);
+                    setEnumerationRecoveryOpen(true);
+                    setEnumerationRecoveryError('');
+                }
+            } catch (error) {
+                if (current) {
+                    setActivityActionError(
+                        'No se pudieron revisar los manifiestos de recuperación de enumeración: '
+                        + formatFileOperationError(error)
+                    );
+                }
+            }
+        };
+        void scan();
+        return () => {
+            current = false;
+        };
+    }, [activePlaylistGuid]);
+
     const enumerationHighlightPaths = useMemo(() => new Set(
         (enumerationPreview?.changes || []).map((entry) => normalizeMediaPath(entry.path))
     ), [enumerationPreview]);
@@ -1466,6 +1495,9 @@ function AppContent() {
             });
 
             transactionResult = await executeEnumerationTransaction(sdk, freshPreview, {
+                playlistGuid: activeGuid,
+                playlistIndex: activePlaylistIndex,
+                playlistName: playlists.find((playlist) => playlist.guid === activeGuid)?.name || '',
                 onProgress: reportProgress
             });
             if (transactionResult.state !== 'files-renamed') {
