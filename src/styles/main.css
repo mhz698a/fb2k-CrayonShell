@@ -7457,7 +7457,8 @@ button.play-btn {
     cursor: grab;
 }
 
-#PlaylistTable tbody tr.is-dragging {
+#PlaylistTable tbody tr.is-dragging,
+#PlaylistTable tbody tr[draggable="true"].is-dragging {
     opacity: .42;
     cursor: grabbing;
 }
