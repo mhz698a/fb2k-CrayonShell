@@ -36,6 +36,7 @@ import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { getFooSdk } from './services/fooSdk.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
+import { analyzeFolderEnumeration } from './features/fileOperations/enumeration.js';
 import {
     buildPlaybackPath,
     formatFileOperationError,
@@ -624,6 +625,28 @@ function AppContent() {
         const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
         const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
         const isCutSource=isSameTrackIdentity(cutItem,item);
+        const enumerationAnalysis=analyzeFolderEnumeration(item,items,{orderModified:playlistOrderModified});
+        const enumerationStatusLabels={
+            unnumbered:'Sin enumeración',
+            numbered:'Numeración uniforme',
+            'numbered-with-gaps':'Numeración uniforme con saltos',
+            'mixed-width':'Anchos de numeración mezclados',
+            'duplicate-numbers':'Números duplicados',
+            'mixed-or-malformed':'Numeración mixta o malformada',
+            'contains-unsupported':'Contiene CUE/subsong no compatible',
+            'unsupported-target':'La pista no es una ruta local',
+            empty:'No hay archivos candidatos'
+        };
+        const enumerationAction=(key,actionId,label)=>{
+            const availability=enumerationAnalysis.actions[key];
+            const title=availability.enabled
+                ? 'La condición se cumple; la ejecución se habilitará al conectar el motor transaccional de renombrado.'
+                : availability.reason;
+            return createContextCommand(actionId,label,false,title);
+        };
+        const enumerationDetails='Carpeta: '+(enumerationAnalysis.folderPath||'no disponible')
+            +' · Archivos: '+enumerationAnalysis.files.length
+            +(enumerationAnalysis.skipped.length?' · Excluidos: '+enumerationAnalysis.skipped.length:'');
         const artworkCommand=(type,actionId,label)=>{
             const known=Boolean(artworkAvailability&&typeof artworkAvailability[type]==='boolean');
             const enabled=known&&artworkAvailability[type]===true;
@@ -676,6 +699,19 @@ function AppContent() {
             createContextCommand('playlist.set-background','Set Background'),
             createContextCommand('playlist.rename-file','Rename File',localFile,
                 localFile?'':'Rename File requires a local Windows file.'),
+            createContextSubmenu('Enumeración',[
+                createContextCommand(
+                    'playlist.enumeration.status',
+                    'Estado: '+(enumerationStatusLabels[enumerationAnalysis.status]||enumerationAnalysis.status),
+                    false,
+                    enumerationDetails
+                ),
+                {type:'separator'},
+                enumerationAction('create','playlist.enumeration.create','Crear enumeración'),
+                enumerationAction('apply','playlist.enumeration.apply','Aplicar enumeración'),
+                enumerationAction('regenerate','playlist.enumeration.regenerate','Regenerar enumeración'),
+                enumerationAction('remove','playlist.enumeration.remove','Quitar enumeración')
+            ],localFile),
             ...(newgroundsId ? [createContextSubmenu('Newgrounds',[
                 createContextCommand('playlist.newgrounds-copy-id','Copy ID'),
                 createContextCommand('playlist.newgrounds-open','Open Original Webpage')
