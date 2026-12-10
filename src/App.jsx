@@ -39,6 +39,14 @@ import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSub
 import { analyzeFolderEnumeration, buildEnumerationPreview } from './features/fileOperations/enumeration.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
 import {
+    executeEnumerationTransaction,
+    rollbackCompletedEnumerationTransaction
+} from './features/fileOperations/enumerationTransaction.js';
+import {
+    replaceEnumerationPlaylistRows,
+    restoreEnumerationPlaylistRows
+} from './features/fileOperations/enumerationPlaylistSync.js';
+import {
     buildPlaybackPath,
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
@@ -186,6 +194,10 @@ function AppContent() {
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
     const [enumerationPreview, setEnumerationPreview] = useState(null);
+    const [enumerationBusy, setEnumerationBusy] = useState(false);
+    const [enumerationProgress, setEnumerationProgress] = useState(null);
+    const [enumerationError, setEnumerationError] = useState('');
+    const enumerationOperationRef = useRef(false);
     const contextMenuRequestRef = useRef(0);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
@@ -485,6 +497,7 @@ function AppContent() {
         refreshPlaylist,
         refreshPlaylistItem,
         playlistOrderModified,
+        commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
         reorderPlaylistItems,
         discardPlaylistOrderChanges,
@@ -1087,7 +1100,19 @@ function AppContent() {
                     const analysis = analyzeFolderEnumeration(item, items, {
                         orderModified: isFolderPlaylistOrderModified(item)
                     });
-                    setEnumerationPreview(buildEnumerationPreview(analysis, action));
+                    setEnumerationPreview({
+                        ...buildEnumerationPreview(analysis, action),
+                        contextItem: {
+                            index: Number(item.index),
+                            handle: String(item.handle || ''),
+                            path: String(item.path || ''),
+                            absolutePath: String(item.absolutePath || ''),
+                            subsong: Number.isInteger(Number(item.subsong)) ? Number(item.subsong) : 0
+                        },
+                        playlistGuid: activePlaylistGuid
+                    });
+                    setEnumerationProgress(null);
+                    setEnumerationError('');
                     break;
                 }
                 case 'playlist.set-theme': setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path}); break;
