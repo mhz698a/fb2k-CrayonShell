@@ -69,7 +69,6 @@ test('Regenerate is available only for a uniform sequence with gaps', () => {
 test('mixed widths, mixed names, duplicate numbers and malformed prefixes block destructive actions', () => {
     const cases = [
         ['01. Alpha.mp3', '002. Beta.mp3'],
-        ['01. Alpha.mp3', 'Beta.mp3'],
         ['01. Alpha.mp3', '01. Beta.mp3'],
         ['000. Alpha.mp3', '001. Beta.mp3'],
         ['01 - Alpha.mp3', '02 - Beta.mp3'],
@@ -210,13 +209,22 @@ test('Regenerate appends trailing unnumbered files after compacting existing gap
     assert.equal(result.actions.remove.enabled, false);
 
     const preview = buildEnumerationPreview(result, 'regenerate');
-    assert.deepEqual(preview.changes.map((entry) => entry.newName), [
+    assert.deepEqual(preview.entries.map((entry) => entry.newName), [
         '001. Alpha.mp3',
         '002. Gamma.mp3',
         '003. Delta.mp3',
         '004. Epsilon.mp3',
         '005. Zeta.mp3'
     ]);
+});
+
+test('Regenerate accepts a numbered sequence followed by one unnumbered file', () => {
+    const result = analyze(['01. Alpha.mp3', 'Beta.mp3']);
+
+    assert.equal(result.actions.create.enabled, false);
+    assert.equal(result.actions.apply.enabled, false);
+    assert.equal(result.actions.regenerate.enabled, true);
+    assert.equal(result.actions.remove.enabled, false);
 });
 
 test('Regenerate appends trailing unnumbered files even when the numbered prefix has no gaps', () => {
@@ -226,7 +234,7 @@ test('Regenerate appends trailing unnumbered files even when the numbered prefix
     assert.equal(result.hasGaps, false);
     assert.equal(result.actions.regenerate.enabled, true);
     assert.deepEqual(
-        buildEnumerationPreview(result, 'regenerate').changes.map((entry) => entry.newName),
+        buildEnumerationPreview(result, 'regenerate').entries.map((entry) => entry.newName),
         ['01. Alpha.mp3', '02. Beta.mp3', '03. Gamma.mp3']
     );
 });
