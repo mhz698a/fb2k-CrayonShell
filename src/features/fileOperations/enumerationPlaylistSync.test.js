@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     replaceEnumerationPlaylistRows,
-    restoreEnumerationPlaylistRows
+    restoreEnumerationPlaylistRows,
+    resolveEnumerationPlaylistRows
 } from './enumerationPlaylistSync.js';
 
 function createPlaylistSdk(initialTracks, options = {}) {
@@ -167,4 +168,69 @@ test('keeps playlist rows that foobar2000 already updated after file rename', as
     assert.equal(updates[0].removed, true);
     assert.equal(updates[0].inserted, true);
     assert.equal(updates.contentVersion, 'v0');
+});
+
+
+test('resolves renamed enumeration rows by live paths instead of stale playlist indices', () => {
+    const sourceA = 'E:\\\\Yearbook\\\\2026\\\\23. music\\\\01. A.mp3';
+    const targetA = 'E:\\\\Yearbook\\\\2026\\\\23. music\\\\02. A.mp3';
+    const sourceB = 'E:\\\\Yearbook\\\\2026\\\\23. music\\\\02. B.mp3';
+    const targetB = 'E:\\\\Yearbook\\\\2026\\\\23. music\\\\01. B.mp3';
+    const tracks = [
+        ...Array.from({ length: 23 }, (_, index) => ({
+            index,
+            path: 'E:\\\\Unrelated\\\\' + String(index + 1) + '.mp3',
+            subsong: 0,
+            handle: 'unrelated-' + index
+        })),
+        { index: 23, path: 'E:\\\\Unrelated\\\\Still Not Affected.mp3', subsong: 0, handle: 'untouched-23' },
+        { index: 24, path: targetA, subsong: 0, handle: 'new-a' },
+        { index: 25, path: sourceB, subsong: 0, handle: 'old-b' },
+        { index: 26, path: targetA, subsong: 0, handle: 'new-a-duplicate' }
+    ];
+
+    const resolved = resolveEnumerationPlaylistRows([
+        {
+            originalName: '01. A.mp3',
+            sourcePath: sourceA,
+            targetPath: targetA,
+            rows: [
+                { index: 23, subsong: 0, handle: 'old-a' },
+                { index: 24, subsong: 0, handle: 'old-a-duplicate' }
+            ]
+        },
+        {
+            originalName: '02. B.mp3',
+            sourcePath: sourceB,
+            targetPath: targetB,
+            rows: [{ index: 25, subsong: 0, handle: 'old-b' }]
+        }
+    ], tracks);
+
+    assert.deepEqual(
+        resolved.manifestItems.map((file) => file.rows.map((row) => row.index)),
+        [[24, 26], [25]]
+    );
+    assert.deepEqual(resolved.alreadyUpdatedIndices, [24, 26]);
+    assert.equal(
+        tracks[23].path,
+        'E:\\\\Unrelated\\\\Still Not Affected.mp3',
+        'the unrelated row at the stale index must remain untouched'
+    );
+});
+
+test('rejects enumeration reconciliation when a live reference is missing', () => {
+    assert.throws(
+        () => resolveEnumerationPlaylistRows([
+            {
+                originalName: '01. A.mp3',
+                sourcePath: 'E:\\\\Music\\\\01. A.mp3',
+                targetPath: 'E:\\\\Music\\\\02. A.mp3',
+                rows: [{ index: 23, subsong: 0 }]
+            }
+        ], [
+            { index: 23, path: 'E:\\\\Music\\\\Unrelated.mp3', subsong: 0 }
+        ]),
+        /No se pudieron reconciliar las referencias/
+    );
 });
