@@ -1,0 +1,462 @@
+import {
+    buildRenameTarget,
+    getNativeFileNameParts,
+    normalizeMediaPath,
+    stripSubsongSuffix
+} from './fileName.js';
+
+const MANIFEST_FORMAT = 'CrayonShellEnumerationTransaction';
+const MANIFEST_VERSION = 1;
+const TRANSACTION_DIRECTORY = 'CrayonShell\\EnumerationTransactions';
+
+function toError(response, fallback) {
+    const error = new Error(
+        response?.error?.message
+        || response?.error
+        || response?.message
+        || fallback
+    );
+    const code = response?.code || response?.error?.code || response?.details?.code;
+    if (code) error.code = code;
+    return error;
+}
+
+function assertResponse(response, fallback) {
+    if (!response || response.success === false) {
+        throw toError(response, fallback);
+    }
+    return response;
+}
+
+function joinWindowsPath(parent, child) {
+    const base = String(parent || '').replace(/[\\/]+$/, '');
+    if (!/^[a-z]:\\/i.test(base) && !/^\\\\[^\\]+\\[^\\]+/i.test(base)) {
+        throw new TypeError('El perfil de foobar2000 no devolvió una ruta absoluta de Windows.');
+    }
+    const result = base + '\\' + String(child || '').replace(/^[\\/]+/, '').replace(/[\\/]/g, '\\');
+    if (result.length > 259) {
+        throw new RangeError('La ruta del manifiesto supera el límite admitido por foobar2000.');
+    }
+    return result;
+}
+
+function getParentPath(path) {
+    const value = String(path || '');
+    const separator = Math.max(value.lastIndexOf('\\'), value.lastIndexOf('/'));
+    if (separator < 0) return '';
+    return value.slice(0, separator + 1);
+}
+
+function createTransactionId(value) {
+    const candidate = String(value || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
+    if (candidate) return candidate;
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+function createTemporaryName(transactionId, index, extension) {
+    return '_cs' + transactionId.slice(0, 6) + index.toString(36) + extension;
+}
+
+function notify(onProgress, payload) {
+    if (typeof onProgress !== 'function') return;
+    try {
+        onProgress(Object.freeze({ ...payload }));
+    } catch {
+        // A UI progress callback must never interrupt a file transaction.
+    }
+}
+
+async function getInfo(sdk, path, label) {
+    if (typeof sdk?.file?.getInfo !== 'function') {
+        throw new Error('foo-webview-sdk no ofrece file.getInfo para validar los archivos.');
+    }
+    return assertResponse(
+        await sdk.file.getInfo(path),
+        label || 'No se pudo consultar el archivo.'
+    );
+}
+
+async function renameFile(sdk, sourcePath, newName) {
+    if (typeof sdk?.file?.rename !== 'function') {
+        throw new Error('foo-webview-sdk no ofrece file.rename para ejecutar la transacción.');
+    }
+    return assertResponse(
+        await sdk.file.rename(sourcePath, newName),
+        'foobar2000 no pudo renombrar "' + sourcePath + '".'
+    );
+}
+
+function validatePreview(preview) {
+    if (!preview || !['create', 'apply', 'regenerate', 'remove'].includes(preview.action)) {
+        throw new TypeError('La vista previa no contiene una acción de enumeración válida.');
+    }
+    if (Array.isArray(preview.errors) && preview.errors.length > 0) {
+        throw new Error('La vista previa contiene nombres inválidos; corrige los errores antes de renombrar.');
+    }
+    const changes = Array.isArray(preview.changes) ? preview.changes : [];
+    if (changes.length === 0) {
+        throw new Error('La vista previa no contiene archivos que necesiten renombrarse.');
+    }
+    return changes;
+}
+
+function prepareTransactionItems(changes, transactionId) {
+    const sourcePaths = new Set();
+    const targetPaths = new Set();
+    const items = changes.map((entry, index) => {
+        const sourcePath = stripSubsongSuffix(entry.path || '');
+        const source = getNativeFileNameParts(sourcePath);
+        const targetName = String(entry.newName || '');
+        const requestedBaseName = source.extension
+            ? targetName.slice(0, targetName.toLowerCase().endsWith(source.extension.toLowerCase())
+                ? -source.extension.length
+                : 0)
+            : targetName;
+
+        if (source.extension && !targetName.toLowerCase().endsWith(source.extension.toLowerCase())) {
+            throw new Error('La extensión del archivo cambiaría durante la enumeración: ' + source.fileName);
+        }
+        const validated = buildRenameTarget(sourcePath, requestedBaseName);
+        if (validated.newName !== targetName
+            || normalizeMediaPath(validated.targetPath) !== normalizeMediaPath(entry.targetPath)) {
+            throw new Error('El destino de "' + source.fileName + '" ya no coincide con la vista previa.');
+        }
+        const sourceParent = getParentPath(sourcePath);
+        const targetParent = getParentPath(entry.targetPath);
+        if (normalizeMediaPath(sourceParent) !== normalizeMediaPath(targetParent)) {
+            throw new Error('La enumeración solo permite renombrar dentro de la carpeta de origen.');
+        }
+        if (normalizeMediaPath(sourcePath) === normalizeMediaPath(entry.targetPath)) {
+            throw new Error('La vista previa contiene un archivo cuyo nombre no cambia.');
+        }
+
+        const normalizedSource = normalizeMediaPath(sourcePath);
+        const normalizedTarget = normalizeMediaPath(entry.targetPath);
+        if (sourcePaths.has(normalizedSource)) {
+            throw new Error('La vista previa contiene dos filas para el mismo archivo físico.');
+        }
+        if (targetPaths.has(normalizedTarget)) {
+            throw new Error('Dos archivos generarían el mismo destino.');
+        }
+        sourcePaths.add(normalizedSource);
+        targetPaths.add(normalizedTarget);
+
+        const temporaryName = createTemporaryName(transactionId, index, source.extension);
+        const temporaryPath = sourceParent + temporaryName;
+        if (temporaryName.length > 255 || temporaryPath.length > 259) {
+            throw new RangeError('No se puede crear un nombre temporal válido para "' + source.fileName + '".');
+        }
+
+        return {
+            sourcePath,
+            originalName: source.fileName,
+            targetPath: entry.targetPath,
+            targetName,
+            temporaryPath,
+            temporaryName,
+            rows: Array.isArray(entry.rows)
+                ? entry.rows.map((row) => ({
+                    index: Number(row.index),
+                    subsong: Number.isInteger(Number(row.subsong)) ? Number(row.subsong) : 0,
+                    handle: String(row.handle || '')
+                })).filter((row) => Number.isInteger(row.index) && row.index >= 0)
+                : [],
+            status: 'pending',
+            currentLocation: 'source'
+        };
+    });
+
+    return { items, sourcePaths };
+}
+
+async function prepareManifestStorage(sdk, transactionId) {
+    if (typeof sdk?.misc?.getProfilePath !== 'function'
+        || typeof sdk?.file?.mkdir !== 'function'
+        || typeof sdk?.file?.write !== 'function') {
+        throw new Error('foo-webview-sdk no ofrece almacenamiento persistente para el manifiesto de recuperación.');
+    }
+    const profile = assertResponse(
+        await sdk.misc.getProfilePath(),
+        'No se pudo consultar la carpeta de perfil de foobar2000.'
+    );
+    const rootPath = joinWindowsPath(profile.path, TRANSACTION_DIRECTORY);
+    assertResponse(
+        await sdk.file.mkdir(rootPath),
+        'No se pudo crear la carpeta de manifiestos de enumeración.'
+    );
+    return {
+        rootPath,
+        manifestPath: joinWindowsPath(rootPath, transactionId + '.json')
+    };
+}
+
+async function persistManifest(sdk, manifestPath, manifest) {
+    assertResponse(
+        await sdk.file.write(manifestPath, JSON.stringify(manifest, null, 2), { atomic: true }),
+        'No se pudo guardar el manifiesto de recuperación.'
+    );
+}
+
+async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
+    manifest.state = 'rolling-back';
+    manifest.phase = 'rollback';
+    manifest.updatedAt = Date.now();
+    await persistManifest(sdk, manifestPath, manifest);
+
+    // Return finalized targets to their temporary names first. This recreates
+    // the all-temporary state and prevents cycles from colliding during restore.
+    for (let index = manifest.items.length - 1; index >= 0; index -= 1) {
+        const item = manifest.items[index];
+        if (item.currentLocation !== 'target') continue;
+        notify(onProgress, {
+            phase: 'rollback',
+            completed: manifest.items.length - index,
+            total: manifest.items.length * 2,
+            currentFile: item.originalName,
+            message: 'Revirtiendo destino temporal'
+        });
+        await renameFile(sdk, item.targetPath, item.temporaryName);
+        item.currentLocation = 'temporary';
+        item.status = 'temporary';
+        manifest.updatedAt = Date.now();
+        await persistManifest(sdk, manifestPath, manifest);
+    }
+
+    // Restore every staged file to its original name.
+    for (let index = manifest.items.length - 1; index >= 0; index -= 1) {
+        const item = manifest.items[index];
+        if (item.currentLocation !== 'temporary') continue;
+        notify(onProgress, {
+            phase: 'rollback',
+            completed: manifest.items.length + (manifest.items.length - index),
+            total: manifest.items.length * 2,
+            currentFile: item.originalName,
+            message: 'Restaurando nombre original'
+        });
+        await renameFile(sdk, item.temporaryPath, item.originalName);
+        item.currentLocation = 'source';
+        item.status = 'rolled-back';
+        manifest.updatedAt = Date.now();
+        await persistManifest(sdk, manifestPath, manifest);
+    }
+
+    manifest.state = 'rolled-back';
+    manifest.phase = 'complete';
+    manifest.updatedAt = Date.now();
+    await persistManifest(sdk, manifestPath, manifest);
+}
+
+async function inferUnrecordedMove(sdk, manifest, onProgress) {
+    // A transport failure can happen after Windows completed a rename but
+    // before the SDK response reached WebView2. Inspect only the path involved
+    // in the active phase to avoid mistaking another source file for a target.
+    for (const item of manifest.items) {
+        if (item.status === 'staging') {
+            const temporary = await getInfo(sdk, item.temporaryPath, 'No se pudo comprobar un nombre temporal durante la recuperación.');
+            if (temporary.exists === true && temporary.isFile === true) {
+                item.currentLocation = 'temporary';
+                item.status = 'temporary';
+            }
+        } else if (item.status === 'finalizing') {
+            const [temporary, target] = await Promise.all([
+                getInfo(sdk, item.temporaryPath, 'No se pudo consultar el nombre temporal durante la recuperación.'),
+                getInfo(sdk, item.targetPath, 'No se pudo consultar el destino durante la recuperación.')
+            ]);
+            if (temporary.exists !== true && target.exists === true && target.isFile === true) {
+                item.currentLocation = 'target';
+                item.status = 'renamed';
+            }
+        }
+    }
+    notify(onProgress, {
+        phase: 'rollback',
+        completed: 0,
+        total: manifest.items.length * 2,
+        message: 'Verificando el último movimiento'
+    });
+}
+
+export async function executeEnumerationTransaction(sdk, preview, options = {}) {
+    const changes = validatePreview(preview);
+    const transactionId = createTransactionId(options.transactionId);
+    const { items, sourcePaths } = prepareTransactionItems(changes, transactionId);
+    const onProgress = options.onProgress;
+    const { manifestPath, rootPath } = await prepareManifestStorage(sdk, transactionId);
+    const existingManifest = await getInfo(sdk, manifestPath, 'No se pudo consultar el manifiesto de transacción.');
+    if (existingManifest.exists === true) {
+        throw new Error('Ya existe un manifiesto para esta transacción. No se iniciaron cambios.');
+    }
+
+    notify(onProgress, {
+        phase: 'validating',
+        completed: 0,
+        total: items.length,
+        message: 'Validando archivos y destinos'
+    });
+
+    const temporaryPaths = new Set();
+    const targetPaths = new Set();
+    for (const item of items) {
+        const sourceInfo = await getInfo(sdk, item.sourcePath, 'No se pudo verificar el archivo de origen.');
+        if (sourceInfo.exists !== true || sourceInfo.isFile !== true) {
+            throw new Error('El archivo de origen ya no existe o no es un archivo: ' + item.sourcePath);
+        }
+
+        const targetKey = normalizeMediaPath(item.targetPath);
+        if (!targetPaths.has(targetKey)) targetPaths.add(targetKey);
+        const targetInfo = await getInfo(sdk, item.targetPath, 'No se pudo verificar el destino del archivo.');
+        if (targetInfo.exists === true && !sourcePaths.has(targetKey)) {
+            throw new Error('El destino ya existe y no forma parte de esta transacción: ' + item.targetPath);
+        }
+
+        const temporaryKey = normalizeMediaPath(item.temporaryPath);
+        if (temporaryPaths.has(temporaryKey)) {
+            throw new Error('La transacción generó nombres temporales duplicados.');
+        }
+        temporaryPaths.add(temporaryKey);
+        const temporaryInfo = await getInfo(sdk, item.temporaryPath, 'No se pudo verificar el nombre temporal.');
+        if (temporaryInfo.exists === true) {
+            throw new Error('El nombre temporal ya existe: ' + item.temporaryPath);
+        }
+    }
+
+    const now = Date.now();
+    const manifest = {
+        format: MANIFEST_FORMAT,
+        version: MANIFEST_VERSION,
+        transactionId,
+        action: preview.action,
+        actionLabel: preview.actionLabel || preview.action,
+        folderPath: preview.folderPath || rootPath,
+        state: 'prepared',
+        phase: 'prepared',
+        createdAt: now,
+        updatedAt: now,
+        manifestPath,
+        items
+    };
+
+    // The manifest is durable before the first rename. It retains original
+    // paths and names even after the files have moved to temporary names.
+    await persistManifest(sdk, manifestPath, manifest);
+
+    try {
+        manifest.state = 'running';
+        manifest.phase = 'staging';
+        manifest.updatedAt = Date.now();
+        await persistManifest(sdk, manifestPath, manifest);
+
+        for (let index = 0; index < manifest.items.length; index += 1) {
+            const item = manifest.items[index];
+            notify(onProgress, {
+                phase: 'staging',
+                completed: index,
+                total: manifest.items.length,
+                currentFile: item.originalName,
+                message: 'Preparando nombre temporal'
+            });
+            item.status = 'staging';
+            manifest.updatedAt = Date.now();
+            await persistManifest(sdk, manifestPath, manifest);
+            await renameFile(sdk, item.sourcePath, item.temporaryName);
+            item.currentLocation = 'temporary';
+            item.status = 'temporary';
+            manifest.updatedAt = Date.now();
+            await persistManifest(sdk, manifestPath, manifest);
+            notify(onProgress, {
+                phase: 'staging',
+                completed: index + 1,
+                total: manifest.items.length,
+                currentFile: item.originalName,
+                message: 'Archivo preparado'
+            });
+        }
+
+        manifest.phase = 'finalizing';
+        manifest.updatedAt = Date.now();
+        await persistManifest(sdk, manifestPath, manifest);
+
+        for (let index = 0; index < manifest.items.length; index += 1) {
+            const item = manifest.items[index];
+            notify(onProgress, {
+                phase: 'finalizing',
+                completed: index,
+                total: manifest.items.length,
+                currentFile: item.originalName,
+                message: 'Aplicando nombre definitivo'
+            });
+            item.status = 'finalizing';
+            manifest.updatedAt = Date.now();
+            await persistManifest(sdk, manifestPath, manifest);
+            await renameFile(sdk, item.temporaryPath, item.targetName);
+            item.currentLocation = 'target';
+            item.status = 'renamed';
+            manifest.updatedAt = Date.now();
+            await persistManifest(sdk, manifestPath, manifest);
+            notify(onProgress, {
+                phase: 'finalizing',
+                completed: index + 1,
+                total: manifest.items.length,
+                currentFile: item.targetName,
+                message: 'Nombre definitivo aplicado'
+            });
+        }
+
+        manifest.state = 'completed';
+        manifest.phase = 'complete';
+        manifest.updatedAt = Date.now();
+        await persistManifest(sdk, manifestPath, manifest);
+        notify(onProgress, {
+            phase: 'complete',
+            completed: manifest.items.length,
+            total: manifest.items.length,
+            message: 'Enumeración aplicada'
+        });
+
+        return Object.freeze({
+            transactionId,
+            manifestPath,
+            state: manifest.state,
+            action: manifest.action,
+            changedFiles: manifest.items.length,
+            manifest
+        });
+    } catch (error) {
+        try {
+            await inferUnrecordedMove(sdk, manifest, onProgress);
+            await rollbackTransaction(sdk, manifest, manifestPath, onProgress);
+        } catch (rollbackError) {
+            manifest.state = 'recovery-required';
+            manifest.phase = 'recovery-required';
+            manifest.error = error?.message || String(error);
+            manifest.rollbackError = rollbackError?.message || String(rollbackError);
+            manifest.updatedAt = Date.now();
+            try {
+                await persistManifest(sdk, manifestPath, manifest);
+            } catch {
+                // Keep the last successfully persisted manifest as the recovery source.
+            }
+            const failure = new Error(
+                'La enumeración falló y el rollback no pudo completarse. '
+                + 'Los nombres originales y el estado parcial quedaron registrados en '
+                + manifestPath + '. Error original: '
+                + (error?.message || String(error))
+                + '. Error de rollback: '
+                + (rollbackError?.message || String(rollbackError))
+            );
+            failure.code = 'ENUMERATION_RECOVERY_REQUIRED';
+            failure.manifestPath = manifestPath;
+            failure.cause = error;
+            throw failure;
+        }
+
+        const failure = new Error(
+            'La enumeración fue revertida. Ningún archivo quedó con el nombre nuevo. '
+            + (error?.message || String(error))
+        );
+        failure.code = 'ENUMERATION_ROLLED_BACK';
+        failure.manifestPath = manifestPath;
+        failure.cause = error;
+        throw failure;
+    }
+}
