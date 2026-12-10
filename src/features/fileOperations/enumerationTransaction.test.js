@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { executeEnumerationTransaction } from './enumerationTransaction.js';
 
-const PROFILE_PATH = 'C:\Users\Test\foobar2000-v2';
-const ORIGINAL_ONE = 'C:\Music\001. Album.mp3';
-const ORIGINAL_TWO = 'C:\Music\002. Album.mp3';
+const PROFILE_PATH = 'C:\\Users\\Test\\foobar2000-v2';
+const ORIGINAL_ONE = 'C:\\Music\\001. Album.mp3';
+const ORIGINAL_TWO = 'C:\\Music\\002. Album.mp3';
 
 function makeMemorySdk(initialFiles = {}, options = {}) {
     const files = new Map(Object.entries(initialFiles));
@@ -37,7 +37,7 @@ function makeMemorySdk(initialFiles = {}, options = {}) {
             },
             async rename(sourcePath, newName) {
                 renameCount += 1;
-                const separator = Math.max(sourcePath.lastIndexOf('\'), sourcePath.lastIndexOf('/'));
+                const separator = Math.max(sourcePath.lastIndexOf('\\'), sourcePath.lastIndexOf('/'));
                 const targetPath = sourcePath.slice(0, separator + 1) + newName;
                 events.push({ type: 'rename', sourcePath, targetPath, renameCount });
                 if (typeof options.failRename === 'function'
@@ -59,7 +59,7 @@ function makePreview() {
     return {
         action: 'apply',
         actionLabel: 'Aplicar enumeración',
-        folderPath: 'C:\Music',
+        folderPath: 'C:\\Music',
         errors: [],
         changes: [
             {
@@ -101,8 +101,8 @@ test('transaction writes its manifest before a two-phase rename and supports nam
     assert.equal(memory.events[1].type, 'write');
     const renames = memory.events.filter((event) => event.type === 'rename');
     assert.equal(renames.length, 4);
-    assert.ok(renames[0].targetPath.includes('_csswapte0.mp3'));
-    assert.ok(renames[1].targetPath.includes('_csswapte1.mp3'));
+    assert.ok(renames[0].targetPath.includes('_csswap-t0.mp3'));
+    assert.ok(renames[1].targetPath.includes('_csswap-t1.mp3'));
     assert.equal(renames[2].targetPath, ORIGINAL_ONE);
     assert.equal(renames[3].targetPath, ORIGINAL_TWO);
     const manifestResponse = await memory.sdk.file.read(result.manifestPath);
@@ -116,8 +116,8 @@ test('transaction writes its manifest before a two-phase rename and supports nam
 });
 
 test('transaction rejects a destination occupied by a file outside the rename set', async () => {
-    const source = 'C:\Music\Alpha.mp3';
-    const destination = 'C:\Music\1. Alpha.mp3';
+    const source = 'C:\\Music\\Alpha.mp3';
+    const destination = 'C:\\Music\\1. Alpha.mp3';
     const memory = makeMemorySdk({
         [source]: 'audio',
         [destination]: 'other-file'
@@ -125,7 +125,7 @@ test('transaction rejects a destination occupied by a file outside the rename se
     const preview = {
         action: 'create',
         actionLabel: 'Crear enumeración',
-        folderPath: 'C:\Music',
+        folderPath: 'C:\\Music',
         errors: [],
         changes: [{
             path: source,
