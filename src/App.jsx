@@ -38,8 +38,13 @@ import { getFooSdk } from './services/fooSdk.js';
 import { invoke } from './services/foobarApi.js';
 import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
-import { analyzeFolderEnumeration, buildEnumerationPreview } from './features/fileOperations/enumeration.js';
+import {
+    analyzeFolderEnumeration,
+    buildEnumerationPreview,
+    hasExpectedEnumerationPrefix
+} from './features/fileOperations/enumeration.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
+import EnumerationOrderDecisionDialog from './components/EnumerationOrderDecisionDialog.jsx';
 import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.jsx';
 import {
     executeEnumerationTransaction,
@@ -201,6 +206,7 @@ function AppContent() {
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
     const [enumerationPreview, setEnumerationPreview] = useState(null);
+    const [enumerationOrderPrompt, setEnumerationOrderPrompt] = useState(null);
     const [enumerationBusy, setEnumerationBusy] = useState(false);
     const [enumerationProgress, setEnumerationProgress] = useState(null);
     const [enumerationError, setEnumerationError] = useState('');
@@ -510,9 +516,11 @@ function AppContent() {
         refreshPlaylist,
         refreshPlaylistItem,
         playlistOrderModified,
+        playlistOrderChangedPaths,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
         reorderPlaylistItems,
+        revertPlaylistOrderChanges,
         discardPlaylistOrderChanges,
         changePlaylist,
         selectItem,
@@ -550,9 +558,27 @@ function AppContent() {
         };
     }, [activePlaylistGuid]);
 
-    const enumerationHighlightPaths = useMemo(() => new Set(
-        (enumerationPreview?.changes || []).map((entry) => normalizeMediaPath(entry.path))
-    ), [enumerationPreview]);
+    const enumerationHighlightPaths = useMemo(() => new Set([
+        ...(enumerationPreview?.changes || []).map((entry) => normalizeMediaPath(entry.path)),
+        ...Array.from(playlistOrderChangedPaths || [])
+    ]), [enumerationPreview, playlistOrderChangedPaths]);
+
+    const enumerationOrderPromptItem = enumerationOrderPrompt
+        ? items.find((row) => {
+            const promptPath = normalizeMediaPath(enumerationOrderPrompt.path);
+            const rowPath = normalizeMediaPath(row.absolutePath || row.path);
+            return rowPath === promptPath
+                && (!enumerationOrderPrompt.handle
+                    || !row.handle
+                    || String(row.handle) === enumerationOrderPrompt.handle)
+                && (Number(row.subsong) || 0) === enumerationOrderPrompt.subsong;
+        }) || null
+        : null;
+    const enumerationOrderPromptAnalysis = enumerationOrderPromptItem
+        ? analyzeFolderEnumeration(enumerationOrderPromptItem, items, {
+            orderModified: isFolderPlaylistOrderModified(enumerationOrderPromptItem)
+        })
+        : null;
 
     const confirmFacetNavigation = useCallback(() => {
         if (!playlistOrderModified) {
@@ -694,6 +720,8 @@ function AppContent() {
             unnumbered:'Sin enumeración',
             numbered:'Numeración uniforme',
             'numbered-with-gaps':'Numeración uniforme con saltos',
+            'numbered-with-trailing-unnumbered':'Numeración uniforme con pistas finales sin numerar',
+            'numbered-with-gaps-and-unnumbered':'Numeración uniforme con saltos y pistas finales sin numerar',
             'mixed-width':'Anchos de numeración mezclados',
             'duplicate-numbers':'Números duplicados',
             'mixed-or-malformed':'Numeración mixta o malformada',
@@ -764,6 +792,15 @@ function AppContent() {
             createContextCommand('playlist.rename-file','Rename File',localFile,
                 localFile?'':'Rename File requires a local Windows file.'),
             createContextSubmenu('Enumeración',[
+                createContextCommand(
+                    'playlist.enumeration.revert',
+                    'Revertir Cambios',
+                    playlistOrderModified,
+                    playlistOrderModified
+                        ? 'Restaura la playlist al orden exacto que tenía antes del primer movimiento manual.'
+                        : 'No hay cambios de orden manual pendientes.'
+                ),
+                {type:'separator'},
                 createContextCommand(
                     'playlist.enumeration.status',
                     'Estado: '+(enumerationStatusLabels[enumerationAnalysis.status]||enumerationAnalysis.status),
@@ -842,6 +879,59 @@ function AppContent() {
     const closeContextPopup=()=>{
         contextMenuRequestRef.current+=1;
         setContextPopup(null);
+    };
+
+    const openEnumerationPreviewForItem = (item, action) => {
+        const analysis = analyzeFolderEnumeration(item, items, {
+            orderModified: isFolderPlaylistOrderModified(item)
+        });
+        setEnumerationPreview({
+            ...buildEnumerationPreview(analysis, action),
+            contextItem: {
+                index: Number(item.index),
+                handle: String(item.handle || ''),
+                path: String(item.path || ''),
+                absolutePath: String(item.absolutePath || ''),
+                subsong: Number.isInteger(Number(item.subsong)) ? Number(item.subsong) : 0
+            },
+            playlistGuid: activePlaylistGuid
+        });
+        setEnumerationProgress(null);
+        setEnumerationError('');
+    };
+
+    const handleEnumerationOrderPromptKeep = () => {
+        setEnumerationOrderPrompt(null);
+    };
+
+    const handleEnumerationOrderPromptRemove = () => {
+        if (!enumerationOrderPromptItem) {
+            setActivityActionError('No se encontró la pista movida para revisar su enumeración.');
+            setEnumerationOrderPrompt(null);
+            return;
+        }
+        if (enumerationRecoveryEntries.length > 0) {
+            setEnumerationOrderPrompt(null);
+            setEnumerationRecoveryOpen(true);
+            return;
+        }
+        const availability = enumerationOrderPromptAnalysis?.actions?.remove;
+        if (!availability?.enabled) {
+            setActivityActionError(
+                availability?.reason || 'No se puede quitar la enumeración de esta carpeta de forma segura.'
+            );
+            setEnumerationOrderPrompt(null);
+            return;
+        }
+        try {
+            openEnumerationPreviewForItem(enumerationOrderPromptItem, 'remove');
+            setEnumerationOrderPrompt(null);
+        } catch (error) {
+            setActivityActionError(
+                'Quitar enumeración: ' + (error?.message || String(error))
+            );
+            setEnumerationOrderPrompt(null);
+        }
     };
 
     const getPlaylistIndex=(guid)=>{
@@ -1128,6 +1218,9 @@ function AppContent() {
                     setRenameFileError('');
                     setRenameFileItem(item);
                     break;
+                case 'playlist.enumeration.revert':
+                    await revertPlaylistOrderChanges();
+                    break;
                 case 'playlist.enumeration.create':
                 case 'playlist.enumeration.apply':
                 case 'playlist.enumeration.regenerate':
@@ -1142,23 +1235,7 @@ function AppContent() {
                         'playlist.enumeration.regenerate': 'regenerate',
                         'playlist.enumeration.remove': 'remove'
                     };
-                    const action = actionById[node.actionId];
-                    const analysis = analyzeFolderEnumeration(item, items, {
-                        orderModified: isFolderPlaylistOrderModified(item)
-                    });
-                    setEnumerationPreview({
-                        ...buildEnumerationPreview(analysis, action),
-                        contextItem: {
-                            index: Number(item.index),
-                            handle: String(item.handle || ''),
-                            path: String(item.path || ''),
-                            absolutePath: String(item.absolutePath || ''),
-                            subsong: Number.isInteger(Number(item.subsong)) ? Number(item.subsong) : 0
-                        },
-                        playlistGuid: activePlaylistGuid
-                    });
-                    setEnumerationProgress(null);
-                    setEnumerationError('');
+                    openEnumerationPreviewForItem(item, actionById[node.actionId]);
                     break;
                 }
                 case 'playlist.set-theme': setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path}); break;
@@ -2512,9 +2589,18 @@ function AppContent() {
                                     enumerationHighlightPaths={enumerationHighlightPaths}
                                     onSelect={selectItem}
                                     onPlay={playItem}
-                                    onReorder={async (nextItems) => {
+                                    onReorder={async (nextItems, movedItem) => {
                                         try {
-                                            await reorderPlaylistItems(nextItems);
+                                            const reordered = await reorderPlaylistItems(nextItems);
+                                            if (reordered && hasExpectedEnumerationPrefix(movedItem)) {
+                                                setEnumerationOrderPrompt({
+                                                    handle: String(movedItem.handle || ''),
+                                                    path: String(movedItem.absolutePath || movedItem.path || ''),
+                                                    subsong: Number.isInteger(Number(movedItem.subsong))
+                                                        ? Number(movedItem.subsong)
+                                                        : 0
+                                                });
+                                            }
                                             setActivityActionError('');
                                         } catch (error) {
                                             setActivityActionError('Drag and Drop: ' + (error?.message || String(error)));
@@ -2587,6 +2673,14 @@ function AppContent() {
                     error={renameFileError}
                     onClose={() => { if (!renameFileBusy) { setRenameFileItem(null); setRenameFileError(''); } }}
                     onSubmit={handleRenameFileSubmit}
+                />
+                <EnumerationOrderDecisionDialog
+                    open={Boolean(enumerationOrderPrompt)}
+                    fileName={String(enumerationOrderPrompt?.path || '').split(/[\\/]/).pop() || ''}
+                    canRemove={enumerationOrderPromptAnalysis?.actions?.remove?.enabled === true}
+                    removeReason={enumerationOrderPromptAnalysis?.actions?.remove?.reason || ''}
+                    onKeep={handleEnumerationOrderPromptKeep}
+                    onRemove={handleEnumerationOrderPromptRemove}
                 />
                 <EnumerationPreviewDialog
                     open={Boolean(enumerationPreview)}
