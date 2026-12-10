@@ -141,6 +141,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const [scrollRequest, setScrollRequest] = useState({ version: 0, target: 'playing' });
     const [sessionReady, setSessionReady] = useState(false);
     const [playlistOrderModified, setPlaylistOrderModified] = useState(false);
+    const [playlistOrderChangedPaths, setPlaylistOrderChangedPaths] = useState(() => new Set());
 
     const mountedRef = useRef(false);
     const playlistsRef = useRef(playlists);
@@ -205,12 +206,14 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             );
             pendingOrderBaselineResetRef.current = false;
             setPlaylistOrderModified(false);
+            setPlaylistOrderChangedPaths(new Set());
         }
     }, []);
 
     const resetPlaylistOrderBaseline = useCallback((playlistGuid, sourceItems = []) => {
         playlistOrderBaselineRef.current = buildPlaylistOrderBaseline(playlistGuid, sourceItems);
         setPlaylistOrderModified(false);
+        setPlaylistOrderChangedPaths(new Set());
     }, []);
 
     const isFolderPlaylistOrderModified = useCallback((clickedItem) => {
@@ -236,6 +239,13 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         }
         const currentIdentities = sourceItems.map(getPlaylistOrderIdentity);
         const modified = !samePlaylistOrder(baseline.identities, currentIdentities);
+        const changedPaths = new Set();
+        sourceItems.forEach((item, index) => {
+            if (baseline.identities[index] === currentIdentities[index]) return;
+            const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
+            if (path) changedPaths.add(path);
+        });
+        setPlaylistOrderChangedPaths(changedPaths);
         setPlaylistOrderModified(modified);
         return modified;
     }, [resetPlaylistOrderBaseline]);
@@ -757,6 +767,44 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             : 'Playlist restaurada a su orden original.');
         return true;
     }, [readPlaylistIdentityRows, refreshPlaylist, setStatusMessage, updatePlaylistOrderModified]);
+
+    const revertPlaylistOrderChanges = useCallback(async () => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        const baseline = playlistOrderBaselineRef.current;
+        const currentItems = itemsRef.current;
+
+        if (!playlistGuid || baseline.playlistGuid !== playlistGuid) {
+            throw new Error('No existe una línea base válida para esta playlist.');
+        }
+        if (baseline.identities.length !== currentItems.length) {
+            throw new Error('La cantidad de pistas cambió desde que comenzó el reordenamiento. No se puede restaurar el orden anterior.');
+        }
+        if (samePlaylistOrder(
+            baseline.identities,
+            currentItems.map(getPlaylistOrderIdentity)
+        )) {
+            return false;
+        }
+
+        const itemsByIdentity = new Map();
+        currentItems.forEach((item) => {
+            const identity = getPlaylistOrderIdentity(item);
+            const matchingItems = itemsByIdentity.get(identity) || [];
+            matchingItems.push(item);
+            itemsByIdentity.set(identity, matchingItems);
+        });
+
+        const restoredOrder = [];
+        for (const identity of baseline.identities) {
+            const matchingItems = itemsByIdentity.get(identity);
+            if (!matchingItems?.length) {
+                throw new Error('La playlist ya no contiene todas las pistas de la línea base. No se aplicó ningún cambio.');
+            }
+            restoredOrder.push(matchingItems.shift());
+        }
+
+        return reorderPlaylistItems(restoredOrder);
+    }, [reorderPlaylistItems]);
 
     const loadActivatedPlaylist = useCallback((playlistGuid, { force = false, source = 'internal' } = {}) => {
         console.info('[CrayonShell][playlist-activation] load requested', {
@@ -1773,7 +1821,9 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         refreshPlaylist,
         refreshPlaylistItem,
         playlistOrderModified,
+        playlistOrderChangedPaths,
         reorderPlaylistItems,
+        revertPlaylistOrderChanges,
         discardPlaylistOrderChanges,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
