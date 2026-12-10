@@ -8006,6 +8006,32 @@ button.play-btn {
 .enumeration-preview-errors p {
     margin: 5px 0 0;
 }
+.enumeration-preview-error-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 9px;
+}
+.enumeration-preview-error-actions button {
+    min-height: 30px;
+    padding: 5px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    cursor: pointer;
+}
+.enumeration-preview-error-actions button:focus-visible {
+    outline: 2px solid var(--cs-focus-ring);
+    outline-offset: 2px;
+}
+.enumeration-preview-error-actions span {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xxs);
+}
 .enumeration-preview-table-wrap {
     max-height: min(42vh, 420px);
     overflow: auto;
