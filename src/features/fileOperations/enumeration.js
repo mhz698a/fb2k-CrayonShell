@@ -226,6 +226,24 @@ function getEnumerationState(files) {
 export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {}) {
     const { folderPath, files, skipped } = collectFolderFiles(clickedItem, playlistItems);
     const state = getEnumerationState(files);
+    const duplicateFilesByNumber = new Map();
+    for (const file of state.parsed || []) {
+        if (file.prefix?.kind !== 'numbered') continue;
+        const group = duplicateFilesByNumber.get(file.prefix.number) || [];
+        group.push({
+            fileName: file.fileName,
+            path: file.path,
+            playlistRows: (file.rows || [])
+                .map((row) => Number(row.index))
+                .filter((index) => Number.isInteger(index) && index >= 0)
+                .map((index) => index + 1)
+        });
+        duplicateFilesByNumber.set(file.prefix.number, group);
+    }
+    const duplicateGroups = Array.from(duplicateFilesByNumber, ([number, duplicateFiles]) => ({
+        number,
+        files: duplicateFiles
+    })).filter((group) => group.files.length > 1);
     const orderModified = options.orderModified === true;
     const uniformNumbering = state.status === 'numbered' || state.status === 'numbered-with-gaps';
     const regenerableNumbering = [
@@ -284,6 +302,8 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
         status,
         width: state.width,
         hasGaps: state.hasGaps,
+        hasDuplicates: duplicateGroups.length > 0,
+        duplicateGroups,
         orderModified,
         orderMismatch,
         files: state.parsed || [],
