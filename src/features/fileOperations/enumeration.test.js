@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeFolderEnumeration } from './enumeration.js';
+import { analyzeFolderEnumeration, buildEnumerationPreview } from './enumeration.js';
 
 function track(fileName, folder = 'C:\\Music', extra = {}) {
     return {
@@ -41,12 +41,13 @@ test('recognizes consistent one-, two-, and three-digit numbering widths', () =>
 });
 
 test('Apply requires a manual playlist order change and uniform numbering', () => {
-    const names = ['001. Alpha.mp3', '002. Beta.mp3', '003. Gamma.mp3'];
+    const names = ['002. Beta.mp3', '001. Alpha.mp3', '003. Gamma.mp3'];
     const unchanged = analyze(names);
     const changed = analyze(names, { orderModified: true });
     assert.equal(unchanged.actions.apply.enabled, false);
     assert.match(unchanged.actions.apply.reason, /Drag and Drop/);
     assert.equal(changed.actions.apply.enabled, true);
+    assert.equal(changed.orderMismatch, true);
 });
 
 test('Regenerate is available only for a uniform sequence with gaps', () => {
@@ -109,4 +110,70 @@ test('a non-local selected item cannot start folder enumeration', () => {
     assert.equal(result.folderPath, '');
     assert.equal(result.actions.create.enabled, false);
     assert.equal(result.skipped.length, 1);
+});
+
+
+test('Apply remains unavailable when the changed playlist order does not affect this folder', () => {
+    const result = analyze(['001. Alpha.mp3', '002. Beta.mp3'], { orderModified: true });
+    assert.equal(result.orderMismatch, false);
+    assert.equal(result.actions.apply.enabled, false);
+    assert.match(result.actions.apply.reason, /ya coincide/);
+});
+
+test('Create preview generates sequential names using a width based on the file count', () => {
+    const short = analyze(['Alpha.mp3', 'Beta.mp3', 'Gamma.mp3']);
+    const shortPreview = buildEnumerationPreview(short, 'create');
+    assert.deepEqual(shortPreview.changes.map((entry) => entry.newName), [
+        '1. Alpha.mp3',
+        '2. Beta.mp3',
+        '3. Gamma.mp3'
+    ]);
+    assert.equal(shortPreview.canExecute, false);
+
+    const tenFiles = Array.from({ length: 10 }, (_, index) => `Track ${index + 1}.mp3`);
+    const widePreview = buildEnumerationPreview(analyze(tenFiles), 'create');
+    assert.equal(widePreview.width, 2);
+    assert.equal(widePreview.changes[0].newName, '01. Track 1.mp3');
+    assert.equal(widePreview.changes[9].newName, '10. Track 10.mp3');
+});
+
+test('Apply preview assigns numbers in the current playlist order', () => {
+    const result = analyze(['002. Beta.mp3', '001. Alpha.mp3'], { orderModified: true });
+    const preview = buildEnumerationPreview(result, 'apply');
+    assert.deepEqual(preview.changes.map((entry) => entry.newName), [
+        '001. Beta.mp3',
+        '002. Alpha.mp3'
+    ]);
+});
+
+test('Regenerate preview compacts gaps while preserving the current folder row order', () => {
+    const result = analyze(['003. Gamma.mp3', '001. Alpha.mp3', '004. Delta.mp3']);
+    const preview = buildEnumerationPreview(result, 'regenerate');
+    assert.deepEqual(preview.changes.map((entry) => entry.newName), [
+        '001. Gamma.mp3',
+        '002. Alpha.mp3',
+        '003. Delta.mp3'
+    ]);
+});
+
+test('Remove preview strips only the recognized numeric prefix and preserves the filename remainder', () => {
+    const result = analyze(['001. Alpha.mp3', '002.  Beta .mp3']);
+    const preview = buildEnumerationPreview(result, 'remove');
+    assert.deepEqual(preview.changes.map((entry) => entry.newName), [
+        'Alpha.mp3',
+        ' Beta .mp3'
+    ]);
+});
+
+test('preview rejects actions that are not available for the analyzed folder', () => {
+    const result = analyze(['01. Alpha.mp3', '002. Beta.mp3']);
+    assert.throws(() => buildEnumerationPreview(result, 'remove'), /mismo formato y ancho/);
+});
+
+test('preview reports Windows filename length and path validation errors', () => {
+    const longName = 'A'.repeat(245) + '.mp3';
+    const result = analyze([longName]);
+    const preview = buildEnumerationPreview(result, 'create');
+    assert.equal(preview.errors.length, 1);
+    assert.match(preview.errors[0].reason, /255 caracteres|longitud/);
 });
