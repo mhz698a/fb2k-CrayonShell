@@ -377,24 +377,30 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
                     : Number(row.currentIndex);
             }
         }
-        for (const update of updates) {
-            if (update.missing && !update.inserted) {
-                update.index = insertionIndexFor(update);
-            }
+        let reconciliationRounds = 0;
+    while (updates.some((update) => !update.inserted)) {
+        reconciliationRounds += 1;
+        if (reconciliationRounds > updates.length * 6) {
+            const error = new Error(
+                'La playlist siguió cambiando durante la sincronización; se detuvo el reintento para no modificar filas ajenas.'
+            );
+            error.code = 'ENUMERATION_PLAYLIST_STALE_RETRY_LIMIT';
+            error.enumerationPlaylistUpdates = updates;
+            error.enumerationPlaylistContentVersion = contentVersion;
+            throw error;
         }
-        contentVersion = String(snapshot.contentVersion);
-    };
 
-    for (const update of updates) {
-        if (update.inserted || alreadyUpdatedIndices.has(update.index)
-            || update.currentPath === normalizeMediaPath(update.targetPath)) {
+        const update = updates.find((candidate) => !candidate.inserted);
+        if (!update) break;
+        if (update.currentPath === normalizeMediaPath(update.targetPath)) {
             update.removed = true;
             update.inserted = true;
             update.missing = false;
             update.contentVersion = contentVersion;
+            completed = updates.filter((candidate) => candidate.inserted).length;
             notify(options.onProgress, {
                 phase: 'updating-playlist',
-                completed: ++completed,
+                completed,
                 total: updates.length,
                 currentFile: update.targetPath,
                 message: 'foobar2000 ya actualizó esta referencia'
@@ -488,9 +494,10 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             throw error;
         }
 
+        completed = updates.filter((candidate) => candidate.inserted).length;
         notify(options.onProgress, {
             phase: 'updating-playlist',
-            completed: ++completed,
+            completed,
             total: updates.length,
             currentFile: update.targetPath,
             message: 'Fila actualizada'
