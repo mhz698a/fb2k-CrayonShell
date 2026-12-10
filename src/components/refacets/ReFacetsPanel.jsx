@@ -91,9 +91,13 @@ export default function ReFacetsPanel({
         return selectFacetsProgrammatically(target);
     }, [onBeforeFacetChange, selectFacetsProgrammatically]);
 
-    const clearLocationProgrammatically = useCallback((target) => (
-        clearFacetsForExternalLocation(target)
-    ), [clearFacetsForExternalLocation]);
+    const clearLocationProgrammatically = useCallback(async (target) => {
+        if (typeof onBeforeFacetChange === 'function') {
+            const allowed = await onBeforeFacetChange();
+            if (allowed === false) return { stale: true };
+        }
+        return clearFacetsForExternalLocation(target);
+    }, [clearFacetsForExternalLocation, onBeforeFacetChange]);
 
     useEffect(() => {
         if (!onNavigationReady) return undefined;
