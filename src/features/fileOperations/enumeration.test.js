@@ -65,10 +65,16 @@ test('Regenerate is enabled by numbering gaps alone, without requiring new unnum
     assert.equal(result.files.every((file) => file.prefix.kind === 'numbered'), true);
     assert.equal(result.actions.regenerate.enabled, true);
     assert.equal(result.actions.remove.enabled, true);
-    assert.deepEqual(
-        buildEnumerationPreview(result, 'regenerate').changes.map((entry) => entry.newName),
-        ['001. Alpha.mp3', '002. Gamma.mp3', '003. Delta.mp3']
-    );
+    const preview = buildEnumerationPreview(result, 'regenerate');
+    assert.deepEqual(preview.entries.map((entry) => entry.newName), [
+        '001. Alpha.mp3',
+        '002. Gamma.mp3',
+        '003. Delta.mp3'
+    ]);
+    assert.deepEqual(preview.changes.map((entry) => entry.newName), [
+        '002. Gamma.mp3',
+        '003. Delta.mp3'
+    ]);
 });
 
 test('mixed widths, mixed names, duplicate numbers and malformed prefixes block destructive actions', () => {
