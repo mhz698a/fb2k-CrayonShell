@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { executeEnumerationTransaction } from './enumerationTransaction.js';
+
+const PROFILE_PATH = 'C:\Users\Test\foobar2000-v2';
+const ORIGINAL_ONE = 'C:\Music\001. Album.mp3';
+const ORIGINAL_TWO = 'C:\Music\002. Album.mp3';
+
+function makeMemorySdk(initialFiles = {}, options = {}) {
+    const files = new Map(Object.entries(initialFiles));
+    const events = [];
+    let renameCount = 0;
+    const sdk = {
+        misc: {
+            async getProfilePath() {
+                return { success: true, path: PROFILE_PATH };
+            }
+        },
+        file: {
+            async mkdir(path) {
+                events.push({ type: 'mkdir', path });
+                return { success: true, created: true };
+            },
+            async getInfo(path) {
+                const exists = files.has(path);
+                return { success: true, exists, isFile: exists };
+            },
+            async write(path, value, writeOptions) {
+                assert.equal(writeOptions?.atomic, true);
+                events.push({ type: 'write', path });
+                files.set(path, String(value));
+                return { success: true };
+            },
+            async read(path) {
+                if (!files.has(path)) return { success: false, error: 'NOT_FOUND' };
+                return { success: true, content: String(files.get(path)) };
+            },
+            async rename(sourcePath, newName) {
+                renameCount += 1;
+                const separator = Math.max(sourcePath.lastIndexOf('\'), sourcePath.lastIndexOf('/'));
+                const targetPath = sourcePath.slice(0, separator + 1) + newName;
+                events.push({ type: 'rename', sourcePath, targetPath, renameCount });
+                if (typeof options.failRename === 'function'
+                    && options.failRename({ sourcePath, targetPath, newName, renameCount })) {
+                    return { success: false, error: 'SIMULATED_RENAME_FAILURE' };
+                }
+                if (!files.has(sourcePath)) return { success: false, error: 'SOURCE_NOT_FOUND' };
+                if (files.has(targetPath)) return { success: false, error: 'DESTINATION_EXISTS' };
+                files.set(targetPath, files.get(sourcePath));
+                files.delete(sourcePath);
+                return { success: true, path: targetPath };
+            }
+        }
+    };
+    return { sdk, files, events };
+}
+
+function makePreview() {
+    return {
+        action: 'apply',
+        actionLabel: 'Aplicar enumeración',
+        folderPath: 'C:\Music',
+        errors: [],
+        changes: [
+            {
+                path: ORIGINAL_TWO,
+                oldName: '002. Album.mp3',
+                newName: '001. Album.mp3',
+                targetPath: ORIGINAL_ONE,
+                changed: true,
+                rows: [{ index: 4, subsong: 0, handle: 'handle-b' }]
+            },
+            {
+                path: ORIGINAL_ONE,
+                oldName: '001. Album.mp3',
+                newName: '002. Album.mp3',
+                targetPath: ORIGINAL_TWO,
+                changed: true,
+                rows: [{ index: 2, subsong: 0, handle: 'handle-a' }]
+            }
+        ]
+    };
+}
+
+test('transaction writes its manifest before a two-phase rename and supports name cycles', async () => {
+    const memory = makeMemorySdk({
+        [ORIGINAL_ONE]: 'content-one',
+        [ORIGINAL_TWO]: 'content-two'
+    });
+    const progress = [];
+    const result = await executeEnumerationTransaction(memory.sdk, makePreview(), {
+        transactionId: 'swap-test',
+        onProgress: (value) => progress.push(value)
+    });
+
+    assert.equal(result.state, 'completed');
+    assert.equal(result.changedFiles, 2);
+    assert.equal(memory.files.get(ORIGINAL_ONE), 'content-two');
+    assert.equal(memory.files.get(ORIGINAL_TWO), 'content-one');
+    assert.equal(memory.events[0].type, 'mkdir');
+    assert.equal(memory.events[1].type, 'write');
+    const renames = memory.events.filter((event) => event.type === 'rename');
+    assert.equal(renames.length, 4);
+    assert.ok(renames[0].targetPath.includes('_csswapte0.mp3'));
+    assert.ok(renames[1].targetPath.includes('_csswapte1.mp3'));
+    assert.equal(renames[2].targetPath, ORIGINAL_ONE);
+    assert.equal(renames[3].targetPath, ORIGINAL_TWO);
+    const manifestResponse = await memory.sdk.file.read(result.manifestPath);
+    const manifest = JSON.parse(manifestResponse.content);
+    assert.equal(manifest.state, 'completed');
+    assert.equal(manifest.items[0].originalName, '002. Album.mp3');
+    assert.equal(manifest.items[0].rows[0].index, 4);
+    assert.ok(progress.some((entry) => entry.phase === 'staging'));
+    assert.ok(progress.some((entry) => entry.phase === 'finalizing'));
+    assert.ok(progress.some((entry) => entry.phase === 'complete'));
+});
+
+test('transaction rejects a destination occupied by a file outside the rename set', async () => {
+    const source = 'C:\Music\Alpha.mp3';
+    const destination = 'C:\Music\1. Alpha.mp3';
+    const memory = makeMemorySdk({
+        [source]: 'audio',
+        [destination]: 'other-file'
+    });
+    const preview = {
+        action: 'create',
+        actionLabel: 'Crear enumeración',
+        folderPath: 'C:\Music',
+        errors: [],
+        changes: [{
+            path: source,
+            oldName: 'Alpha.mp3',
+            newName: '1. Alpha.mp3',
+            targetPath: destination,
+            changed: true
+        }]
+    };
+
+    await assert.rejects(
+        executeEnumerationTransaction(memory.sdk, preview, { transactionId: 'collision-test' }),
+        /El destino ya existe/
+    );
+    assert.equal(memory.files.get(source), 'audio');
+    assert.equal(memory.files.get(destination), 'other-file');
+    assert.equal(memory.events.some((event) => event.type === 'rename'), false);
+    assert.equal(memory.events.some((event) => event.type === 'write'), false);
+});
+
+test('transaction rolls every file back to its original name after a final rename fails', async () => {
+    const memory = makeMemorySdk({
+        [ORIGINAL_ONE]: 'content-one',
+        [ORIGINAL_TWO]: 'content-two'
+    }, {
+        failRename: ({ targetPath, renameCount }) => renameCount === 4 && targetPath === ORIGINAL_TWO
+    });
+
+    await assert.rejects(
+        executeEnumerationTransaction(memory.sdk, makePreview(), { transactionId: 'rollback-test' }),
+        (error) => error.code === 'ENUMERATION_ROLLED_BACK'
+            && /La enumeración fue revertida/.test(error.message)
+    );
+
+    assert.equal(memory.files.get(ORIGINAL_ONE), 'content-one');
+    assert.equal(memory.files.get(ORIGINAL_TWO), 'content-two');
+    const manifests = Array.from(memory.files.entries())
+        .filter(([path]) => path.endsWith('.json'));
+    assert.equal(manifests.length, 1);
+    const manifest = JSON.parse(manifests[0][1]);
+    assert.equal(manifest.state, 'rolled-back');
+    assert.ok(memory.events.filter((event) => event.type === 'rename').length >= 8);
+});
+
+test('transaction blocks preview entries with validation errors before creating a manifest', async () => {
+    const memory = makeMemorySdk({ [ORIGINAL_ONE]: 'content' });
+    const preview = makePreview();
+    preview.errors = [{ path: ORIGINAL_ONE, reason: 'invalid' }];
+
+    await assert.rejects(
+        executeEnumerationTransaction(memory.sdk, preview, { transactionId: 'invalid-preview' }),
+        /contiene nombres inválidos/
+    );
+    assert.equal(memory.events.some((event) => event.type === 'write'), false);
+    assert.equal(memory.events.some((event) => event.type === 'rename'), false);
+});
