@@ -72,20 +72,22 @@ No se duplicarán en el Bridge operaciones que ya estén cubiertas por el SDK. S
 
 ### 3.1 Enumeración de archivos
 
-**Decisión propuesta: algoritmo dinámico, sin memoria persistente por archivo.** El contenido real de la carpeta será la fuente de verdad.
+**Formato reconocido en la primera implementación:** prefijo al inicio del nombre con número, punto y espacio: `1. `, `01. ` o `001. `. El ancho debe ser uniforme en todos los archivos del conjunto. Se reconocen uno, dos o tres dígitos; formatos de cuatro o más dígitos, prefijos malformados, números duplicados y anchos mezclados se consideran ambiguos y bloquean las acciones destructivas. No se adivina ni se corrige una numeración irregular automáticamente.
 
 Reglas:
 
-1. Reconocer prefijos de dos o más dígitos seguidos de punto y espacio: 01. , 001. , 0001. , etc.
-2. Eliminar como máximo un prefijo reconocido al construir un nombre base; no modificar el resto.
-3. Ordenar naturalmente, sin distinguir mayúsculas. Usar el número de prefijo si todos los elementos administrados están enumerados; en otros casos, usar el nombre natural.
-4. Si la carpeta ya está enumerada de forma consistente, conservar su ancho mientras tenga capacidad. Si se supera, ampliarlo para toda la secuencia.
-5. Para carpetas sin enumerar o con numeración mixta, proponer el ancho mínimo de dos dígitos que permita representar el total: dos para 1–99, tres para 100–999, cuatro para 1,000–9,999 y ampliar si fuera necesario.
-6. Afectar únicamente archivos multimedia incluidos en la operación. No renumerar carátulas externas, subtítulos, auxiliares, documentos ni carpetas.
-7. No renumerar implícitamente carpetas por una operación ajena. Mostrar el plan de origen y destino antes de aceptar una reorganización.
-8. Comprobar colisiones, límites del sistema de archivos y archivos bloqueados antes de ejecutar.
+1. El análisis parte de la carpeta del archivo sobre el que se abrió el menú contextual. Solo se consideran archivos locales de esa misma carpeta que estén presentes en la playlist actual.
+2. Se agrupan rutas físicas repetidas para no renombrar dos veces el mismo archivo. Si una ruta representa subsongs o una entrada CUE, se excluye; si la carpeta queda incompleta por esa causa, se bloquean las acciones hasta definir la actualización segura de sus referencias.
+3. **Crear enumeración** solo está disponible si todos los archivos candidatos carecen de prefijos numéricos reconocibles o malformados. Asigna números en el orden actual de la playlist y calcula ancho de uno, dos o tres dígitos según la cantidad.
+4. **Aplicar enumeración** solo está disponible cuando el usuario modificó el orden de la playlist y todos los archivos ya tienen un prefijo válido con el mismo ancho. Asigna la secuencia según el orden manual actual y conserva ese ancho.
+5. **Regenerar enumeración** solo está disponible cuando todos los archivos tienen el mismo formato/ancho y la secuencia contiene saltos. Compacta la numeración en el orden actual sin cambiar el ancho.
+6. **Quitar enumeración** solo está disponible cuando todos los archivos tienen el prefijo válido y el mismo ancho. Elimina únicamente ese prefijo inicial; no altera el resto del nombre.
+7. Los archivos auxiliares, carátulas, subtítulos y documentos no se incorporan por compartir el mismo nombre base. La extensión original siempre se conserva.
+8. Los cuatro comandos utilizarán un único motor transaccional de renombrado. No habrá cuatro rutas independientes para renombrar.
+9. Antes de ejecutar, una vista previa identificará cada archivo afectado y mostrará nombre actual y destino. Se bloquearán colisiones, rutas inválidas y conjuntos ambiguos.
+10. Si hay más de 999 candidatos, la primera versión bloquea la operación. No se ampliará silenciosamente a cuatro dígitos sin acordar esa convención.
 
-**Renombrado individual:** si el archivo ya tiene prefijo válido, el diálogo conservará ese prefijo y permitirá editar el nombre base. Renombrar una pista no renumerará el resto de la carpeta.
+**Renombrado individual:** si el archivo ya tiene un prefijo válido, el diálogo conservará ese prefijo y permitirá editar el nombre base. Renombrar una pista no renumerará el resto de la carpeta.
 
 **Movimiento:** el archivo se incorporará a la secuencia consistente de destino. La carpeta origen solo se reorganizará cuando el plan lo indique expresamente y sea necesario mantener una secuencia continua.
 
@@ -252,7 +254,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 - **Copy Artwork:** el portapapeles recibe bytes PNG como imagen, no un fragmento HTML. Las opciones de cada tipo se deshabilitan cuando la pista no contiene ese artwork.
 - **Enumeración de archivos:** aplazada expresamente; no se implementa ni se modifica su diseño hasta acordar su comportamiento.
 
-1. [ ] **Enumeración de archivos — aplazada:** no se implementa ni se modifica su diseño en esta entrega. Se retomará después de acordar reglas y comportamiento.
+1. [x parcial] **Enumeración de archivos:** ya está implementado Drag and Drop en el orden nativo de la playlist, la detección de cambios, la confirmación de descarte en ReFacets/Spotlight y el analizador puro de nombres para clasificar carpetas sin renombrarlas. Pendiente: submenú contextual, activación de comandos, vista previa, resaltado de archivos afectados, motor transaccional, progreso y recuperación de reproducción.
 2. [x] Habilitar edición de Title, Artist, Album, Album Artist, Date/Year, Track, Disc, Genre, Composer y Comment en Properties.
 3. [x] Incorporar utilidades de texto de NumHand: limpiar guiones y guiones bajos, formato oración, minúsculas, mayúsculas, Title Case, sufijo `(η)`, enviar selección a otros campos, añadir ID a Title y convertir fecha.
 4. [x] Incorporar Newgrounds: abrir la página de un ID numérico y obtener Title/Artist para añadir el bloque original de metadatos a Comment. Los datos se añaden al borrador; el usuario debe pulsar Aplicar para escribirlos.
