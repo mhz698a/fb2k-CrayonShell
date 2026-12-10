@@ -44,6 +44,10 @@ import {
     getFileNameWithoutEnumerationPrefix,
     hasExpectedEnumerationPrefix
 } from './features/fileOperations/enumeration.js';
+import {
+    buildPlaylistCopyText,
+    getPlaylistItemCopyValue
+} from './features/fileOperations/playlistCopy.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
 import EnumerationOrderDecisionDialog from './components/EnumerationOrderDecisionDialog.jsx';
 import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.jsx';
@@ -593,8 +597,14 @@ function AppContent() {
         catch(e){setActivityActionError('Open Containing Folder: '+(e?.message||String(e)));}
     };
     const copyPlaylistItemValue=async(item,kind)=>{
-        const p=String(item?.absolutePath||item?.path||''),filename=p.split(/[\\/]/).pop()||p,title=String(item?.title||filename.replace(/\.[^.]*$/,'')),artist=String(item?.artist||'');
-        const value=kind==='filename'?filename:kind==='path'?p:[title,artist].filter(Boolean).join(' - ');
+        const p=String(item?.absolutePath||item?.path||''),filename=getPlaylistItemCopyValue(item,'filename'),title=String(item?.title||filename),artist=String(item?.artist||'');
+        const value=kind==='title-artist'?[title,artist].filter(Boolean).join(' - '):getPlaylistItemCopyValue(item,kind);
+        try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
+        catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
+    };
+    const copyAllPlaylistItems=async(kind)=>{
+        const value=buildPlaylistCopyText(items,kind);
+        if(!value){setActivityActionError('Copy: la playlist no contiene rutas válidas para copiar.');return;}
         try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
         catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
     };
@@ -739,8 +749,10 @@ function AppContent() {
             {type:'separator'},
             createContextSubmenu('Copy',[
                 createContextCommand('playlist.copy-filename','Filename'),
+                createContextCommand('playlist.copy-all-filenames','Copy All Filenames'),
                 createContextCommand('playlist.copy-title-artist','Title + Artist'),
-                createContextCommand('playlist.copy-path','Path')
+                createContextCommand('playlist.copy-path','Path'),
+                createContextCommand('playlist.copy-all-paths','Copy All Paths')
             ]),
             createContextSubmenu('Copy Artwork',[
                 artworkCommand('front','playlist.copy-artwork-front','Front Cover (Main)'),
@@ -1199,8 +1211,10 @@ function AppContent() {
                 case 'playlist.play': void playItem(item.index); break;
                 case 'playlist.open-containing-folder': await openTrackContainingFolder(item); break;
                 case 'playlist.copy-filename': await copyPlaylistItemValue(item,'filename'); break;
+                case 'playlist.copy-all-filenames': await copyAllPlaylistItems('filename'); break;
                 case 'playlist.copy-title-artist': await copyPlaylistItemValue(item,'title-artist'); break;
                 case 'playlist.copy-path': await copyPlaylistItemValue(item,'path'); break;
+                case 'playlist.copy-all-paths': await copyAllPlaylistItems('path'); break;
                 case 'playlist.copy-artwork-front': await copyPlaylistArtwork(item,'front'); break;
                 case 'playlist.copy-artwork-back': await copyPlaylistArtwork(item,'back'); break;
                 case 'playlist.copy-artwork-disc': await copyPlaylistArtwork(item,'disc'); break;
