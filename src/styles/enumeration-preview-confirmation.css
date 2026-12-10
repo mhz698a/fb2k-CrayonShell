@@ -79,7 +79,7 @@
 }
 
 .enumeration-confirmation-dialog > footer button.is-primary {
-    background: var(--cs-accent);
+    background: var(--cs-panel-raised);
     border-color: var(--cs-accent-strong);
 }
 
