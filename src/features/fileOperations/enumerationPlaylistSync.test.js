@@ -16,7 +16,9 @@ function createPlaylistSdk(initialTracks, options = {}) {
             playlist: {
                 async removeTracks(playlistIndex, indices, expectedVersion) {
                     assert.equal(playlistIndex, 0);
-                    assert.equal(expectedVersion, version);
+                    if (expectedVersion !== version) {
+                        return { success: false, code: 'STALE_TARGET', error: 'Content version changed' };
+                    }
                     for (const index of indices.slice().sort((a, b) => b - a)) {
                         if (index < 0 || index >= tracks.length) {
                             return { success: false, error: 'INVALID_INDEX' };
@@ -28,8 +30,13 @@ function createPlaylistSdk(initialTracks, options = {}) {
                 },
                 async insertTracks(playlistIndex, index, entries, expectedVersion) {
                     assert.equal(playlistIndex, 0);
-                    assert.equal(expectedVersion, version);
                     insertCount += 1;
+                    if (typeof options.beforeInsert === 'function') {
+                        await options.beforeInsert({ index, entries, insertCount, tracks, version, expectedVersion });
+                    }
+                    if (expectedVersion !== version) {
+                        return { success: false, code: 'STALE_TARGET', error: 'Content version changed' };
+                    }
                     if (typeof options.failInsert === 'function'
                         && options.failInsert({ index, entries, insertCount })) {
                         return { success: false, error: 'SIMULATED_INSERT_FAILURE' };
@@ -248,6 +255,85 @@ test('reconciles renamed rows that foobar2000 moved to new live indices without 
         resolved.manifestItems.map((file) => file.rows[0].currentIndex),
         [1, 2]
     );
+});
+
+test('uses path when absolutePath is stale after foobar2000 has updated a playlist row', () => {
+    const resolved = resolveEnumerationPlaylistRows([
+        {
+            sourcePath: 'C:\\\\Music\\\\25. A.mp3',
+            targetPath: 'C:\\\\Music\\\\01. A.mp3',
+            rows: [{ index: 1, subsong: 0, handle: 'stable-a' }]
+        }
+    ], [
+        {
+            index: 1,
+            absolutePath: 'C:\\\\Music\\\\_old-cache_\\\\25. A.mp3',
+            path: 'C:\\\\Music\\\\01. A.mp3',
+            subsong: 0,
+            handle: 'stable-a'
+        }
+    ], {
+        allowMissing: true,
+        originalPlaylistTrackCount: 1
+    });
+
+    assert.deepEqual(resolved.missingRows, []);
+    assert.deepEqual(resolved.alreadyUpdatedIndices, [1]);
+    assert.equal(resolved.manifestItems[0].rows[0].currentPath, 'c:\\\\music\\\\01. a.mp3');
+});
+
+test('retries STALE_TARGET after refreshing the playlist and recalculating affected rows', async () => {
+    const sourceA = 'C:\\\\Music\\\\01. A.mp3';
+    const targetA = 'C:\\\\Music\\\\02. A.mp3';
+    const sourceB = 'C:\\\\Music\\\\02. B.mp3';
+    const targetB = 'C:\\\\Music\\\\01. B.mp3';
+    const playlist = createPlaylistSdk([
+        { path: sourceA, subsong: 0, handle: 'a' },
+        { path: sourceB, subsong: 0, handle: 'b' },
+        { path: 'C:\\\\Music\\\\Unrelated.mp3', subsong: 0, handle: 'other' }
+    ], {
+        beforeInsert: ({ insertCount, tracks, version }) => {
+            if (insertCount !== 1) return;
+            // Simulate foobar2000 updating another renamed reference between
+            // removeTracks and insertTracks, invalidating the previous version.
+            tracks[0].path = targetA;
+            return undefined;
+        }
+    });
+    const initialTracks = playlist.tracks.map((track, index) => ({ ...track, index }));
+    const resolved = resolveEnumerationPlaylistRows([
+        { sourcePath: sourceA, targetPath: targetA, rows: [{ index: 0, subsong: 0, handle: 'a' }] },
+        { sourcePath: sourceB, targetPath: targetB, rows: [{ index: 1, subsong: 0, handle: 'b' }] }
+    ], initialTracks, {
+        allowMissing: true,
+        originalPlaylistTrackCount: 3
+    });
+
+    let firstRefresh = true;
+    const updates = await replaceEnumerationPlaylistRows(
+        playlist.sdk,
+        0,
+        resolved.manifestItems,
+        {
+            contentVersion: 'v0',
+            alreadyUpdatedIndices: resolved.alreadyUpdatedIndices,
+            originalPlaylistTrackCount: 3,
+            readPlaylistSnapshot: async () => {
+                const snapshotTracks = playlist.tracks.map((track, index) => ({ ...track, index }));
+                const snapshot = { tracks: snapshotTracks, contentVersion: firstRefresh ? 'v2' : 'v2' };
+                firstRefresh = false;
+                return snapshot;
+            }
+        }
+    );
+
+    assert.deepEqual(playlist.tracks.map((track) => track.path), [
+        targetA,
+        targetB,
+        'C:\\\\Music\\\\Unrelated.mp3'
+    ]);
+    assert.equal(updates.every((update) => update.inserted), true);
+    assert.equal(updates.contentVersion, 'v3');
 });
 
 test('disambiguates swapped source and target paths by original playlist positions', () => {
