@@ -120,7 +120,9 @@ function collectFolderFiles(clickedItem, playlistItems) {
 }
 
 function getEnumerationState(files) {
-    if (files.length === 0) return { status: 'empty', width: 0, hasGaps: false };
+    if (files.length === 0) {
+        return { status: 'empty', width: 0, hasGaps: false, hasDuplicates: false };
+    }
 
     const parsed = files.map((file) => ({
         ...file,
@@ -135,13 +137,21 @@ function getEnumerationState(files) {
             status: 'unnumbered',
             width: 0,
             hasGaps: false,
+            hasDuplicates: false,
             hasTrailingUnnumbered: false,
             parsed
         };
     }
 
     if (malformed.length > 0 || numbered.length === 0) {
-        return { status: 'mixed-or-malformed', width: 0, hasGaps: false, hasTrailingUnnumbered: false, parsed };
+        return {
+            status: 'mixed-or-malformed',
+            width: 0,
+            hasGaps: false,
+            hasDuplicates: false,
+            hasTrailingUnnumbered: false,
+            parsed
+        };
     }
 
     // Unnumbered files may be appended only when they are already at the end
@@ -152,34 +162,62 @@ function getEnumerationState(files) {
     const plainFilesAreTrailing = !hasTrailingUnnumbered
         || parsed.slice(firstPlainIndex).every((file) => file.prefix.kind === 'plain');
     if (!plainFilesAreTrailing) {
-        return { status: 'mixed-or-malformed', width: 0, hasGaps: false, hasTrailingUnnumbered: false, parsed };
+        return {
+            status: 'mixed-or-malformed',
+            width: 0,
+            hasGaps: false,
+            hasDuplicates: false,
+            hasTrailingUnnumbered: false,
+            parsed
+        };
     }
 
     const widths = new Set(numbered.map((file) => file.prefix.width));
     if (widths.size !== 1) {
-        return { status: 'mixed-width', width: 0, hasGaps: false, hasTrailingUnnumbered, parsed };
-    }
-
-    const numbers = numbered.map((file) => file.prefix.number);
-    if (new Set(numbers).size !== numbers.length) {
         return {
-            status: 'duplicate-numbers',
-            width: numbered[0].prefix.width,
+            status: 'mixed-width',
+            width: 0,
             hasGaps: false,
+            hasDuplicates: false,
             hasTrailingUnnumbered,
             parsed
         };
     }
 
-    const sortedNumbers = numbers.slice().sort((left, right) => left - right);
-    const hasGaps = sortedNumbers.some((number, index) => number !== index + 1);
+    const numbers = numbered.map((file) => file.prefix.number);
+    const uniqueSortedNumbers = Array.from(new Set(numbers)).sort((left, right) => left - right);
+    const hasDuplicates = uniqueSortedNumbers.length !== numbers.length;
+
+    // Detect missing values independently from duplicate values. A duplicate
+    // must not hide real gaps in the same sequence (for example 01, 03, 03).
+    const hasGaps = uniqueSortedNumbers.some((number, index) => number !== index + 1);
+
+    // Duplicates without any missing number remain blocked: there is no gap
+    // that would justify an automatic full-folder renumbering.
+    if (hasDuplicates && !hasGaps) {
+        return {
+            status: 'duplicate-numbers',
+            width: numbered[0].prefix.width,
+            hasGaps: false,
+            hasDuplicates: true,
+            hasTrailingUnnumbered,
+            parsed
+        };
+    }
+
     const status = hasGaps
-        ? (hasTrailingUnnumbered ? 'numbered-with-gaps-and-unnumbered' : 'numbered-with-gaps')
+        ? hasDuplicates
+            ? (hasTrailingUnnumbered
+                ? 'numbered-with-gaps-and-duplicates-and-unnumbered'
+                : 'numbered-with-gaps-and-duplicates')
+            : (hasTrailingUnnumbered ? 'numbered-with-gaps-and-unnumbered' : 'numbered-with-gaps')
         : (hasTrailingUnnumbered ? 'numbered-with-trailing-unnumbered' : 'numbered');
+
     return {
         status,
         width: numbered[0].prefix.width,
         hasGaps,
+        hasDuplicates,
         hasTrailingUnnumbered,
         parsed
     };
@@ -194,10 +232,13 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
         'numbered',
         'numbered-with-gaps',
         'numbered-with-trailing-unnumbered',
-        'numbered-with-gaps-and-unnumbered'
+        'numbered-with-gaps-and-unnumbered',
+        'numbered-with-gaps-and-duplicates',
+        'numbered-with-gaps-and-duplicates-and-unnumbered'
     ].includes(state.status);
-    // Either condition is sufficient: compact existing gaps, or number new
-    // unnumbered files already appended at the end of this folder's playlist.
+    // Either condition is sufficient: compact existing gaps (including
+    // duplicates that can be repaired by rebuilding this gapped sequence),
+    // or number new unnumbered files already appended at the end of the playlist.
     const hasRegenerationWork = state.hasGaps || state.hasTrailingUnnumbered;
     const orderMismatch = uniformNumbering && state.parsed.some((file, index) => file.prefix.number !== index + 1);
     const hasUnsupportedFiles = skipped.length > 0;
