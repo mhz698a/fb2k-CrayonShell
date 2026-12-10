@@ -221,7 +221,7 @@ export default function PlaylistTable({
         handleDragEnd();
         setIsReordering(true);
         try {
-            await onReorder(nextItems);
+            await onReorder(nextItems, movedItem);
         } finally {
             setIsReordering(false);
         }
