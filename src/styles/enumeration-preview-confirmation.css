@@ -1,0 +1,96 @@
+.enumeration-confirmation-backdrop {
+    position: absolute;
+    z-index: 10;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    padding: 18px;
+    background: rgb(0 0 0 / 62%);
+    backdrop-filter: blur(2px);
+}
+
+.enumeration-confirmation-dialog {
+    display: grid;
+    gap: 0;
+    box-sizing: border-box;
+    width: min(480px, 100%);
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.enumeration-confirmation-dialog > header {
+    padding: 14px 16px;
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.enumeration-confirmation-dialog > header strong {
+    font-size: var(--cs-font-size-md);
+}
+
+.enumeration-confirmation-content {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+}
+
+.enumeration-confirmation-content p {
+    margin: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-sm);
+    line-height: 1.5;
+}
+
+.enumeration-confirmation-content p strong {
+    color: var(--cs-text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.enumeration-confirmation-content code {
+    overflow-wrap: anywhere;
+    color: var(--cs-text-muted);
+    font-family: var(--cs-font-mono, Consolas, monospace);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.enumeration-confirmation-dialog > footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+
+.enumeration-confirmation-dialog > footer button {
+    min-height: 32px;
+    padding: 6px 11px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    cursor: pointer;
+}
+
+.enumeration-confirmation-dialog > footer button.is-primary {
+    background: var(--cs-accent);
+    border-color: var(--cs-accent-strong);
+}
+
+.enumeration-confirmation-dialog > footer button:focus-visible {
+    outline: 2px solid var(--cs-focus-ring);
+    outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+    .enumeration-confirmation-dialog > footer {
+        align-items: stretch;
+        flex-direction: column-reverse;
+    }
+}
