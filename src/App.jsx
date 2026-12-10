@@ -1610,7 +1610,8 @@ function AppContent() {
                     items,
                     positionResponse.path || currentPlaybackPath,
                     positionSubsong,
-                    playingItemIndex
+                    playingItemIndex,
+                    playbackSnapshot.currentTrackHandle
                 );
                 if (!playbackItem) {
                     throw new Error(
@@ -1740,7 +1741,8 @@ function AppContent() {
                     refreshedItems,
                     playbackChange.targetPath,
                     playbackChange.subsong,
-                    playbackChange.rowIndex
+                    playbackChange.rowIndex,
+                    playbackChange.handle
                 );
                 if (!refreshedPlaybackRow) {
                     throw new Error('No se pudo volver a identificar la fila de reproducción después de sincronizar la playlist.');
@@ -1832,7 +1834,8 @@ function AppContent() {
                             restoredItems,
                             playbackChange.sourcePath,
                             playbackChange.subsong,
-                            playbackChange.rowIndex
+                            playbackChange.rowIndex,
+                            playbackChange.handle
                         );
                         if (!restoredPlaybackRow) {
                             throw new Error('No se pudo volver a identificar la fila original de reproducción después del rollback.');
