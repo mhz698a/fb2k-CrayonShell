@@ -12,6 +12,7 @@ export default function PlaylistTable({
     scrollRequest = { version: 0, target: 'playing' },
     cutItem = null,
     playlistOrderModified = false,
+    enumerationHighlightPaths = null,
     onSelect,
     onPlay,
     onContextMenu,
@@ -261,6 +262,9 @@ export default function PlaylistTable({
                             || normalizeMediaPath(cutItem.absolutePath || cutItem.path)
                                 === normalizeMediaPath(item.absolutePath || item.path)
                         ));
+                        const isEnumerationAffected = Boolean(
+                            enumerationHighlightPaths?.has(normalizeMediaPath(item.absolutePath || item.path))
+                        );
                         const line = formatItemLine(item, playingItemIndex, playbackState);
                         const subtitle = formatItemSubtitle(item);
 
@@ -271,9 +275,9 @@ export default function PlaylistTable({
                                 draggable={!isReordering && typeof onReorder === 'function' && items.length > 1}
                                 title="Arrastra para cambiar la posición de esta pista"
                                 aria-grabbed={draggedIndex === item.index}
-                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
+                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (isEnumerationAffected ? 'is-enumeration-affected ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
                                 aria-selected={isFocused}
-                                aria-label={isCutPending ? line + ' · Pendiente de pegar' : line}
+                                aria-label={line + (isCutPending ? ' · Pendiente de pegar' : '') + (isEnumerationAffected ? ' · Será afectado por la enumeración' : '')}
                                 onClick={() => handleClick(item.index)}
                                 onDoubleClick={() => handleDoubleClick(item.index)}
                                 onContextMenu={(event) => handleContextMenu(event, item.index)}
