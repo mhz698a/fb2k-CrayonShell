@@ -46,7 +46,7 @@ test('transforms only the selected range and preserves surrounding text', () => 
     );
     assert.equal(
         transformTagTextSelection('Track_NAME_Remix', 'upperCase', 0, 0),
-        'TRACK_NAME_REMIX'
+        'TRACK NAME REMIX'
     );
 });
 
