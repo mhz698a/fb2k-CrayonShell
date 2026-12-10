@@ -85,7 +85,7 @@ Reglas:
 **Revisión manual de duplicados:** cuando dos o más archivos de la misma carpeta comparten el mismo prefijo numérico, el menú contextual muestra **Buscar Enumerados Duplicados**. El diálogo agrupa los archivos por número y muestra los nombres y rutas completas; es una herramienta informativa, no renombra archivos. El usuario corrige los duplicados manualmente.
 6. **Quitar enumeración** solo está disponible cuando todos los archivos tienen el prefijo válido y el mismo ancho. Elimina únicamente ese prefijo inicial; no altera el resto del nombre.
 7. Los archivos auxiliares, carátulas, subtítulos y documentos no se incorporan por compartir el mismo nombre base. La extensión original siempre se conserva.
-8. Los cuatro comandos utilizarán un único motor transaccional de renombrado. No habrá cuatro rutas independientes para renombrar.
+8. Los cuatro comandos utilizarán un único motor transaccional de renombrado. No habrá cuatro rutas independientes para renombrar. Antes de comenzar, la vista previa muestra una confirmación propia de CrayonShell (sin `window.confirm` de WebView2); elegir «No» cierra solo la confirmación y mantiene abierta la vista previa con la misma propuesta.
 9. Antes de ejecutar, una vista previa identificará cada archivo afectado y mostrará nombre actual y destino. Las filas afectadas se marcan en la playlist con el color de acento translúcido, además del aviso superior. Se bloquearán colisiones, rutas inválidas y conjuntos ambiguos.
 10. Si hay más de 999 candidatos, la primera versión bloquea la operación. No se ampliará silenciosamente a cuatro dígitos sin acordar esa convención.
 
