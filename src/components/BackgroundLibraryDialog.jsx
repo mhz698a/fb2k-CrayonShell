@@ -21,6 +21,33 @@ function formatModified(value) {
     return new Date(Number(value)).toLocaleString();
 }
 
+function BackgroundLibraryThumbnail({ reference }) {
+    const [source, setSource] = useState('');
+
+    useEffect(() => {
+        let current = true;
+        setSource('');
+        void backgroundImageService.loadImageDataUrl(reference)
+            .then((dataUrl) => {
+                if (current) setSource(dataUrl || '');
+            })
+            .catch(() => {
+                if (current) setSource('');
+            });
+        return () => {
+            current = false;
+        };
+    }, [reference]);
+
+    return (
+        <span className="background-library-item-thumbnail" aria-hidden="true">
+            {source
+                ? <img src={source} alt="" loading="lazy" decoding="async" />
+                : <i className="fa fa-picture-o" aria-hidden="true" />}
+        </span>
+    );
+}
+
 export default function BackgroundLibraryDialog({
     open = false,
     themes = [],
@@ -314,8 +341,11 @@ export default function BackgroundLibraryDialog({
                                 }}
                                 disabled={busy}
                             >
-                                <strong>{item.name}</strong>
-                                <span>{formatBytes(item.size)} · {formatModified(item.modified)}</span>
+                                <BackgroundLibraryThumbnail reference={item.reference} />
+                                <span className="background-library-item-details">
+                                    <strong>{item.name}</strong>
+                                    <span>{formatBytes(item.size)} · {formatModified(item.modified)}</span>
+                                </span>
                             </button>
                             <button
                                 type="button"

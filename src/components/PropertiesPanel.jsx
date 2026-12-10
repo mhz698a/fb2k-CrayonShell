@@ -1,4 +1,22 @@
+import { useEffect, useRef, useState } from 'react';
+import { getFooSdk } from '../services/fooSdk.js';
+import { transformTagTextSelection, appendIdToTagTitle, formatCalendarDateForTag } from '../services/tagTextUtilities.js';
+import { fetchNewgroundsAudioMetadata, buildNewgroundsAudioUrl, extractNewgroundsIdFromText, normalizeNewgroundsId } from '../services/newgroundsMetadata.js';
+import { runWithPreservedWindowsTimestamps } from '../services/fileMetadataPreservation.js';
+import { copyArtworkDataUrlToClipboard } from '../services/artworkClipboard.js';
 import { TRACK_PROPERTY_GROUPS } from '../services/trackProperties.js';
+import {
+    TRACK_TAG_FIELDS,
+    buildTrackTagWritePayload,
+    normalizeTrackTagMetadata,
+    normalizeTrackTagValues,
+    parseTrackTagEditorValue,
+    writeTrackMetadataWithPreservedDates
+} from '../services/trackMetadataEditor.js';
+import {
+    readWindowsFileMetadata,
+    writeWindowsFileTimestamps
+} from '../services/windowsFileMetadata.js';
 import {
     formatFileSize,
     formatWindowsTimestamp
@@ -9,6 +27,8 @@ function displayValue(value) {
     const text = String(value).trim();
     return text && text !== '?' ? text : '';
 }
+
+const TAG_FIELDS = TRACK_TAG_FIELDS;
 
 function PropertySection({ title, fields, values }) {
     const rows = fields
@@ -39,10 +59,652 @@ export default function PropertiesPanel({
     error,
     fileMetadata,
     fileMetadataLoading,
-    fileMetadataError
+    fileMetadataError,
+    playlistIndex,
+    onRefreshPlaylistItem
 }) {
     const values = properties?.formats || {};
-    const path = properties?.path || selectedItem?.path || '';
+    const path = properties?.path || selectedItem?.absolutePath || selectedItem?.path || '';
+    const metadataPath = properties?.handle || selectedItem?.handle || path;
+    const itemIndex = Number.isInteger(selectedItem?.index) ? selectedItem.index : -1;
+    const tagSelectionKey = String(selectedItem?.handle || path) + '|' + String(metadataPath);
+    const tagSelectionRef = useRef(tagSelectionKey);
+    tagSelectionRef.current = tagSelectionKey;
+    const [artworkType, setArtworkType] = useState('front');
+    const [artwork, setArtwork] = useState(null);
+    const [artworkLoading, setArtworkLoading] = useState(false);
+    const [tagMetadata, setTagMetadata] = useState({});
+    const [tagDrafts, setTagDrafts] = useState({});
+    const [tagMetadataLoading, setTagMetadataLoading] = useState(false);
+    const [tagSaving, setTagSaving] = useState(false);
+    const [tagMetadataError, setTagMetadataError] = useState('');
+    const [tagMetadataStatus, setTagMetadataStatus] = useState('');
+    const [tagUtilityMenu, setTagUtilityMenu] = useState(null);
+    const [newgroundsBusy, setNewgroundsBusy] = useState(false);
+    const [artworkTarget, setArtworkTarget] = useState('embedded');
+    const [artworkSaving, setArtworkSaving] = useState(false);
+    const [artworkError, setArtworkError] = useState('');
+    const [artworkStatus, setArtworkStatus] = useState('');
+    const artworkInputRef = useRef(null);
+    const tagUtilityMenuRef = useRef(null);
+
+    useEffect(() => {
+        let active = true;
+        if (!selectedItem || !path) {
+            setArtwork(null);
+            setArtworkLoading(false);
+            setArtworkSaving(false);
+            setArtworkError('');
+            setArtworkStatus('');
+            setTagUtilityMenu(null);
+            return () => { active = false; };
+        }
+        setArtwork(null);
+        setArtworkError('');
+        setArtworkStatus('');
+        setArtworkLoading(true);
+        Promise.resolve()
+            .then(() => getFooSdk().artwork.getForTrack(path, artworkType))
+            .then((result) => {
+                if (!active) return;
+                if (!result || result.success === false) {
+                    throw new Error(result?.error || 'No se pudo consultar el artwork.');
+                }
+                setArtwork({
+                    available: Boolean(result.available && result.dataUrl),
+                    dataUrl: result.dataUrl || '',
+                    mimeType: result.mimeType || ''
+                });
+            })
+            .catch((failure) => {
+                if (active) setArtwork({ available: false, error: failure?.message || String(failure) });
+            })
+            .finally(() => {
+                if (active) setArtworkLoading(false);
+            });
+        return () => { active = false; };
+    }, [selectedItem?.handle, path, artworkType]);
+    useEffect(() => {
+        let active = true;
+        const requestKey = tagSelectionKey;
+        if (!selectedItem || !metadataPath) {
+            setTagMetadata({});
+            setTagDrafts({});
+            setTagMetadataLoading(false);
+            setTagSaving(false);
+            setTagMetadataError('');
+            setTagMetadataStatus('');
+            return () => { active = false; };
+        }
+
+        setTagMetadata({});
+        setTagDrafts({});
+        setTagMetadataLoading(true);
+        setTagSaving(false);
+        setTagMetadataError('');
+        setTagMetadataStatus('');
+
+        Promise.resolve()
+            .then(() => getFooSdk().metadata.read(metadataPath))
+            .then((result) => {
+                if (!active || tagSelectionRef.current !== requestKey) return;
+                if (!result || result.success === false) {
+                    throw new Error(result?.error || 'No se pudieron leer las etiquetas.');
+                }
+                const normalized = normalizeTrackTagMetadata(result.tags);
+                setTagMetadata(normalized);
+                setTagDrafts(normalized);
+            })
+            .catch((failure) => {
+                if (active && tagSelectionRef.current === requestKey) {
+                    setTagMetadataError(failure?.message || String(failure));
+                }
+            })
+            .finally(() => {
+                if (active && tagSelectionRef.current === requestKey) {
+                    setTagMetadataLoading(false);
+                }
+            });
+
+        return () => { active = false; };
+    }, [selectedItem?.handle, metadataPath, tagSelectionKey]);
+
+    useEffect(() => {
+        setTagUtilityMenu(null);
+    }, [tagSelectionKey]);
+
+    useEffect(() => {
+        if (!tagUtilityMenu) return undefined;
+        const closeOnOutside = (event) => {
+            if (!tagUtilityMenuRef.current?.contains(event.target)) {
+                setTagUtilityMenu(null);
+            }
+        };
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') setTagUtilityMenu(null);
+        };
+        document.addEventListener('pointerdown', closeOnOutside);
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.removeEventListener('pointerdown', closeOnOutside);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [tagUtilityMenu]);
+
+    function getTagDraftText(key) {
+        const value = tagDrafts[key] ?? [];
+        return Array.isArray(value) ? value.join('\n') : String(value);
+    }
+
+    function getTagDraftValues(key) {
+        const value = tagDrafts[key] ?? [];
+        if (Array.isArray(value)) return value.slice();
+        if (key === 'COMMENT') return String(value).trim() ? [String(value)] : [];
+        return parseTrackTagEditorValue(value);
+    }
+
+    function getTagInputId(key) {
+        return 'properties-tag-' + String(key).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    }
+
+    function openTagUtilityMenu(event, key) {
+        event.preventDefault();
+        event.stopPropagation();
+        const input = event.currentTarget;
+        const fieldText = typeof input?.value === 'string' ? input.value : getTagDraftText(key);
+        const selectionStart = Number.isInteger(input?.selectionStart) ? input.selectionStart : 0;
+        const selectionEnd = Number.isInteger(input?.selectionEnd) ? input.selectionEnd : 0;
+        const selectedText = selectionStart < selectionEnd
+            ? fieldText.slice(selectionStart, selectionEnd)
+            : '';
+        const left = Math.max(8, Math.min(event.clientX, window.innerWidth - 290));
+        const top = Math.max(8, Math.min(event.clientY + 4, window.innerHeight - 440));
+
+        setTagUtilityMenu({
+            key,
+            fieldText,
+            selectedText,
+            selectionStart,
+            selectionEnd,
+            left,
+            top
+        });
+    }
+
+    function replaceUtilitySourceSelection(menu) {
+        if (!menu || menu.selectionStart >= menu.selectionEnd) return null;
+        return menu.fieldText.slice(0, menu.selectionStart)
+            + menu.fieldText.slice(menu.selectionEnd);
+    }
+
+    function applyTagTextTransform(operation) {
+        if (!tagUtilityMenu) return;
+        const { key, fieldText } = tagUtilityMenu;
+        setTagDrafts((current) => ({
+            ...current,
+            [key]: transformTagTextSelection(fieldText, operation, tagUtilityMenu.selectionStart, tagUtilityMenu.selectionEnd)
+        }));
+        setTagMetadataError('');
+        setTagMetadataStatus('');
+        setTagUtilityMenu(null);
+    }
+
+    function sendSelectedTextToTag(targetKey, separator = ' ', removeSource = false) {
+        const menu = tagUtilityMenu;
+        const selected = String(menu?.selectedText || '').trim();
+        if (!menu || !selected) return;
+        const sourceAfter = removeSource ? replaceUtilitySourceSelection(menu) : null;
+
+        setTagDrafts((current) => {
+            const next = { ...current };
+            if (removeSource && sourceAfter !== null) next[menu.key] = sourceAfter;
+
+            if (targetKey === 'ARTIST') {
+                const existing = menu.key === 'ARTIST' && sourceAfter !== null
+                    ? parseTrackTagEditorValue(sourceAfter)
+                    : (Array.isArray(current.ARTIST)
+                        ? current.ARTIST.slice()
+                        : parseTrackTagEditorValue(current.ARTIST ?? []));
+                next.ARTIST = [...existing.filter((value) => String(value).trim()), selected];
+                return next;
+            }
+
+            const currentValue = targetKey === 'TITLE'
+                ? (Array.isArray(current.TITLE) ? current.TITLE[0] || '' : current.TITLE || '')
+                : (Array.isArray(current[targetKey])
+                    ? current[targetKey].join('\n')
+                    : String(current[targetKey] ?? ''));
+            next[targetKey] = String(currentValue).trimEnd()
+                ? String(currentValue).trimEnd() + separator + selected
+                : selected;
+            return next;
+        });
+
+        setTagMetadataError('');
+        setTagMetadataStatus('');
+        setTagUtilityMenu(null);
+    }
+
+    function sendCurrentTextToDate() {
+        if (!tagUtilityMenu) return;
+        const text = tagUtilityMenu.selectedText || tagUtilityMenu.fieldText;
+        setTagDrafts((current) => ({ ...current, DATE: text }));
+        setTagMetadataError('');
+        setTagMetadataStatus('');
+        setTagUtilityMenu(null);
+    }
+
+    function sendSelectedTextAsNewgroundsId() {
+        const menu = tagUtilityMenu;
+        const id = normalizeNewgroundsId(menu?.selectedText || menu?.fieldText);
+        if (!menu || !id) return;
+        const sourceAfter = replaceUtilitySourceSelection(menu);
+        setTagDrafts((current) => {
+            const next = { ...current };
+            if (sourceAfter !== null) next[menu.key] = sourceAfter;
+            const titleValues = Array.isArray(current.TITLE)
+                ? current.TITLE
+                : parseTrackTagEditorValue(current.TITLE ?? []);
+            const currentTitle = titleValues[0] || '';
+            next.TITLE = appendIdToTagTitle(currentTitle, id);
+            return next;
+        });
+        setTagMetadataError('');
+        setTagMetadataStatus('');
+        setTagUtilityMenu(null);
+    }
+
+    function resolveTagNewgroundsId(menu) {
+        if (!menu) return '';
+        // Artist has no independent ID: take it from the current Title draft.
+        const value = menu.key === 'ARTIST'
+            ? getTagDraftText('TITLE')
+            : String(menu.selectedText || menu.fieldText || '');
+        return extractNewgroundsIdFromText(value);
+    }
+
+    async function openNewgroundsFromUtility() {
+        const id = resolveTagNewgroundsId(tagUtilityMenu);
+        if (!id) return;
+        setTagUtilityMenu(null);
+        try {
+            const result = await getFooSdk().shell.openExternal(buildNewgroundsAudioUrl(id));
+            if (!result || result.success === false) {
+                throw new Error(result?.error || 'No se pudo abrir Newgrounds.');
+            }
+            setTagMetadataError('');
+        } catch (failure) {
+            setTagMetadataError('Newgrounds: ' + (failure?.message || String(failure)));
+            setTagMetadataStatus('');
+        }
+    }
+
+    async function lookupNewgroundsForCurrentField() {
+        const menu = tagUtilityMenu;
+        const id = resolveTagNewgroundsId(menu);
+        const fieldKey = menu?.key;
+        if (!id || !['TITLE', 'ARTIST'].includes(fieldKey) || newgroundsBusy) return;
+        const requestKey = tagSelectionKey;
+        setTagUtilityMenu(null);
+        setNewgroundsBusy(true);
+        setTagMetadataError('');
+        setTagMetadataStatus('Consultando Newgrounds…');
+        try {
+            const metadata = await fetchNewgroundsAudioMetadata(getFooSdk(), id);
+            if (tagSelectionRef.current !== requestKey) return;
+            const value = fieldKey === 'TITLE'
+                ? appendIdToTagTitle(metadata.title, id)
+                : metadata.artist;
+            setTagDrafts((current) => ({
+                ...current,
+                [fieldKey]: [value]
+            }));
+            setTagMetadataStatus(
+                fieldKey === 'TITLE'
+                    ? 'Título de Newgrounds cargado en Title con su ID. Pulsa Aplicar para guardarlo.'
+                    : 'Artista de Newgrounds cargado en Artist. Pulsa Aplicar para guardarlo.'
+            );
+        } catch (failure) {
+            if (tagSelectionRef.current === requestKey) {
+                setTagMetadataError(failure?.message || 'No se pudieron obtener los metadatos de Newgrounds.');
+                setTagMetadataStatus('');
+            }
+        } finally {
+            if (tagSelectionRef.current === requestKey) setNewgroundsBusy(false);
+        }
+    }
+
+    async function refreshArtworkForCurrentTrack(requestKey) {
+        const result = await getFooSdk().artwork.getForTrack(path, artworkType);
+        if (tagSelectionRef.current !== requestKey) return;
+        if (!result || result.success === false) {
+            throw new Error(result?.error || 'No se pudo volver a leer el artwork.');
+        }
+        setArtwork({
+            available: Boolean(result.available && result.dataUrl),
+            dataUrl: result.dataUrl || '',
+            mimeType: result.mimeType || ''
+        });
+    }
+
+    async function writeArtworkBytes(bytes, sourceLabel = 'imagen') {
+        if (!bytes || !bytes.length || artworkSaving) return;
+        if (!selectedItem || !metadataPath) return;
+        if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
+            setArtworkError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
+            return;
+        }
+
+        const requestKey = tagSelectionKey;
+        setArtworkSaving(true);
+        setArtworkError('');
+        setArtworkStatus('Guardando artwork desde ' + sourceLabel + '…');
+
+        try {
+            const target = artworkTarget === 'both'
+                ? ['embedded', 'file']
+                : [artworkTarget];
+            const sdk = getFooSdk();
+            const operation = () => sdk.metadata.embedArtworkBytes(
+                metadataPath,
+                bytes,
+                { type: artworkType, target }
+            );
+
+            let result;
+            if (target.includes('embedded')) {
+                const wrapped = await runWithPreservedWindowsTimestamps({
+                    playlistIndex,
+                    itemIndex,
+                    readTimestamps: readWindowsFileMetadata,
+                    restoreTimestamps: writeWindowsFileTimestamps,
+                    operation,
+                    shouldRestore: (value) => value?.results
+                        ? value.results.embedded?.success === true
+                        : value?.success === true
+                });
+                result = wrapped.result;
+            } else {
+                result = await operation();
+                if (!result || result.success === false) {
+                    throw new Error(result?.error || 'foobar2000 no pudo guardar la imagen externa.');
+                }
+            }
+
+            if (tagSelectionRef.current !== requestKey) return;
+            await refreshArtworkForCurrentTrack(requestKey);
+
+            const destinations = result?.results;
+            if (destinations) {
+                const embeddedOk = destinations.embedded?.success === true;
+                const fileOk = destinations.file?.success === true;
+                setArtworkStatus(
+                    embeddedOk && fileOk
+                        ? 'Artwork guardado en el archivo y como imagen externa.'
+                        : embeddedOk
+                            ? 'Artwork incrustado. No se pudo guardar la copia externa.'
+                            : fileOk
+                                ? 'Imagen externa guardada. El formato no permitió incrustarla.'
+                                : 'No se pudo guardar el artwork.'
+                );
+            } else if (artworkTarget === 'file') {
+                setArtworkStatus('Imagen externa guardada en la carpeta de la pista.');
+            } else {
+                setArtworkStatus('Artwork incrustado. Fechas de Windows restauradas y verificadas.');
+            }
+        } catch (failure) {
+            if (tagSelectionRef.current === requestKey) {
+                setArtworkError(failure?.message || 'No se pudo guardar el artwork.');
+                setArtworkStatus('');
+            }
+        } finally {
+            if (tagSelectionRef.current === requestKey) setArtworkSaving(false);
+        }
+    }
+
+    async function applyArtworkFile(event) {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+        if (file.type && !file.type.toLowerCase().startsWith('image/')) {
+            setArtworkError('El archivo seleccionado no es una imagen.');
+            setArtworkStatus('');
+            return;
+        }
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            await writeArtworkBytes(bytes, file.name || 'archivo');
+        } catch (failure) {
+            setArtworkError(failure?.message || 'No se pudo leer el archivo de imagen.');
+            setArtworkStatus('');
+        }
+    }
+
+    async function copyArtworkToClipboard() {
+        if (!artwork?.available || !artwork.dataUrl || artworkSaving) return;
+
+        try {
+            await copyArtworkDataUrlToClipboard(artwork.dataUrl);
+            setArtworkError('');
+            setArtworkStatus('Imagen copiada al portapapeles.');
+        } catch (failure) {
+            setArtworkError(
+                'No se pudo copiar la imagen al portapapeles. '
+                + (failure?.message || String(failure))
+            );
+            setArtworkStatus('');
+        }
+    }
+
+    async function pasteArtworkFromClipboard() {
+        if (artworkSaving || !selectedItem) return;
+        if (!navigator.clipboard?.read) {
+            setArtworkError('Este WebView2 no permite leer imágenes del portapapeles.');
+            setArtworkStatus('');
+            return;
+        }
+
+        try {
+            const items = await navigator.clipboard.read();
+            let selectedImage = null;
+            let selectedType = '';
+
+            for (const item of items) {
+                const imageType = item.types.find((type) => type.toLowerCase().startsWith('image/'));
+                if (!imageType) continue;
+                selectedImage = item;
+                selectedType = imageType;
+                break;
+            }
+
+            if (!selectedImage || !selectedType) {
+                throw new Error('El portapapeles no contiene una imagen.');
+            }
+
+            const blob = await selectedImage.getType(selectedType);
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            await writeArtworkBytes(bytes, 'portapapeles');
+        } catch (failure) {
+            setArtworkError(
+                'No se pudo pegar la imagen del portapapeles. '
+                + (failure?.message || String(failure))
+            );
+            setArtworkStatus('');
+        }
+    }
+
+    async function removeEmbeddedArtwork() {
+        if (!selectedItem || !metadataPath || artworkSaving) return;
+        if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
+            setArtworkError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
+            return;
+        }
+
+        const requestKey = tagSelectionKey;
+        setArtworkSaving(true);
+        setArtworkError('');
+        setArtworkStatus('Eliminando artwork incrustado…');
+        try {
+            const wrapped = await runWithPreservedWindowsTimestamps({
+                playlistIndex,
+                itemIndex,
+                readTimestamps: readWindowsFileMetadata,
+                restoreTimestamps: writeWindowsFileTimestamps,
+                operation: () => getFooSdk().metadata.removeEmbeddedArt(
+                    metadataPath,
+                    { type: artworkType }
+                ),
+                shouldRestore: (result) => Array.isArray(result?.removedTypes)
+                    && result.removedTypes.length > 0
+            });
+            if (tagSelectionRef.current !== requestKey) return;
+            await refreshArtworkForCurrentTrack(requestKey);
+            const removed = Array.isArray(wrapped.result?.removedTypes)
+                ? wrapped.result.removedTypes
+                : [];
+            setArtworkStatus(removed.length
+                ? 'Artwork incrustado eliminado. Fechas de Windows restauradas y verificadas.'
+                : 'No había artwork incrustado de este tipo para eliminar.');
+        } catch (failure) {
+            if (tagSelectionRef.current === requestKey) {
+                setArtworkError(failure?.message || 'No se pudo eliminar el artwork incrustado.');
+                setArtworkStatus('');
+            }
+        } finally {
+            if (tagSelectionRef.current === requestKey) setArtworkSaving(false);
+        }
+    }
+
+    function exportArtwork() {
+        if (!artwork?.available || !artwork.dataUrl) return;
+        const extension = String(artwork.mimeType || artwork.dataUrl.slice(5).split(/[;,]/)[0] || '')
+            .toLowerCase()
+            .includes('png') ? 'png' : 'jpg';
+        const anchor = document.createElement('a');
+        anchor.href = artwork.dataUrl;
+        anchor.download = 'artwork-' + artworkType + '.' + extension;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+    }
+
+    const tagUpdates = buildTrackTagWritePayload(tagDrafts, tagMetadata);
+    const hasTagChanges = Object.keys(tagUpdates).length > 0;
+
+    function restoreTagDrafts() {
+        setTagDrafts(Object.fromEntries(
+            TAG_FIELDS.map(([, key]) => [key, (tagMetadata[key] || []).slice()])
+        ));
+        setTagMetadataError('');
+        setTagMetadataStatus('');
+    }
+
+    async function reloadTagsAfterWrite(requestKey, fallbackUpdates = {}) {
+        let nextTags;
+        try {
+            const result = await getFooSdk().metadata.readRaw(metadataPath);
+            if (!result || result.success === false) {
+                throw new Error(result?.error || 'No se pudieron volver a leer las etiquetas.');
+            }
+            nextTags = normalizeTrackTagMetadata(result.tags);
+        } catch {
+            nextTags = Object.fromEntries(TAG_FIELDS.map(([, key]) => {
+                if (Object.hasOwn(fallbackUpdates, key)) {
+                    const value = fallbackUpdates[key];
+                    return [key, value === null ? [] : normalizeTrackTagValues(value)];
+                }
+                return [key, (tagMetadata[key] || []).slice()];
+            }));
+        }
+
+        if (tagSelectionRef.current !== requestKey) return;
+        setTagMetadata(nextTags);
+        setTagDrafts(nextTags);
+    }
+
+    async function refreshPlaylistRowAfterTagWrite() {
+        if (typeof onRefreshPlaylistItem !== 'function') return null;
+        try {
+            const refreshed = await onRefreshPlaylistItem({
+                index: itemIndex,
+                handle: selectedItem?.handle || ''
+            });
+            if (refreshed !== true) {
+                throw new Error('No se pudo localizar la fila original de la playlist.');
+            }
+            return null;
+        } catch (failure) {
+            return failure;
+        }
+    }
+
+    async function applyTagChanges() {
+        if (!hasTagChanges || tagSaving || tagMetadataLoading) return;
+        if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
+            setTagMetadataError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
+            return;
+        }
+
+        const requestKey = tagSelectionKey;
+        const updates = tagUpdates;
+        setTagSaving(true);
+        setTagMetadataError('');
+        setTagMetadataStatus('Guardando etiquetas y preservando las fechas de Windows…');
+
+        try {
+            const result = await writeTrackMetadataWithPreservedDates({
+                sdk: getFooSdk(),
+                path: metadataPath,
+                tags: updates,
+                playlistIndex,
+                itemIndex,
+                subsong: selectedItem?.subsong ?? properties?.subsong ?? 0,
+                readTimestamps: readWindowsFileMetadata,
+                restoreTimestamps: writeWindowsFileTimestamps
+            });
+
+            let playlistRefreshFailure = null;
+            if (result.tagsApplied) {
+                await reloadTagsAfterWrite(requestKey, updates);
+                playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
+            }
+            if (tagSelectionRef.current !== requestKey) return;
+            if (playlistRefreshFailure) {
+                setTagMetadataError(
+                    'Las etiquetas se guardaron y las fechas de Windows se restauraron, '
+                    + 'pero no se pudo actualizar la segunda línea de la playlist: '
+                    + (playlistRefreshFailure?.message || String(playlistRefreshFailure))
+                );
+                setTagMetadataStatus('');
+            } else {
+                setTagMetadataStatus(result.unchanged
+                    ? 'No había cambios que guardar.'
+                    : 'Etiquetas guardadas. Playlist actualizada y fechas de Windows restauradas y verificadas.');
+            }
+        } catch (failure) {
+            if (failure?.tagsApplied) {
+                await reloadTagsAfterWrite(requestKey, updates);
+                const playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
+                if (tagSelectionRef.current === requestKey) {
+                    setTagMetadataError(
+                        'Las etiquetas sí se guardaron, pero la restauración de fechas de Windows falló: '
+                        + (failure?.message || String(failure))
+                        + (playlistRefreshFailure
+                            ? ' Tampoco se pudo actualizar la fila de la playlist: '
+                                + (playlistRefreshFailure?.message || String(playlistRefreshFailure))
+                            : ' La fila de la playlist sí se actualizó.')
+                    );
+                    setTagMetadataStatus('');
+                }
+            } else if (tagSelectionRef.current === requestKey) {
+                setTagMetadataError(failure?.message || 'No se pudieron guardar las etiquetas.');
+                setTagMetadataStatus('');
+            }
+        } finally {
+            if (tagSelectionRef.current === requestKey) setTagSaving(false);
+        }
+    }
+
     const title = displayValue(values.title)
         || displayValue(selectedItem?.title)
         || (path ? path.split(/[\\/]/).pop() : 'Pista seleccionada');
@@ -64,6 +726,63 @@ export default function PropertiesPanel({
 
             {selectedItem && (
                 <div className="properties-panel-content">
+                    <section className="properties-artwork-section" aria-label="Carátula de la canción">
+                        <div className="properties-artwork-toolbar">
+                            <strong>Artwork</strong>
+                            <select value={artworkType}
+                                onChange={(event) => setArtworkType(event.currentTarget.value)}
+                                aria-label="Tipo de carátula">
+                                <option value="front">Front Cover</option>
+                                <option value="back">Back Cover</option>
+                                <option value="disc">Disc</option>
+                                <option value="icon">Icon</option>
+                                <option value="artist">Artist</option>
+                            </select>
+                        </div>
+                        <div className="properties-artwork-preview" aria-live="polite">
+                            {artworkLoading ? <span>Leyendo artwork…</span>
+                                : artwork?.available ? <img src={artwork.dataUrl} alt={artworkType + ' artwork'} />
+                                    : <span>{artwork?.error || 'No hay artwork disponible para este tipo.'}</span>}
+                        </div>
+                        <div className="properties-artwork-editor">
+                            <label>
+                                <span>Destino</span>
+                                <select value={artworkTarget} onChange={(event) => setArtworkTarget(event.currentTarget.value)} disabled={artworkSaving}>
+                                    <option value="embedded">Incrustar en archivo</option>
+                                    <option value="file">Guardar imagen externa</option>
+                                    <option value="both">Ambos</option>
+                                </select>
+                            </label>
+                            <div className="properties-artwork-actions">
+                                <input
+                                    ref={artworkInputRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/bmp,image/gif"
+                                    hidden
+                                    onChange={(event) => void applyArtworkFile(event)}
+                                />
+                                <button type="button" disabled={artworkSaving || !selectedItem} onClick={() => artworkInputRef.current?.click()}>
+                                    {artworkSaving ? 'Procesando…' : 'Importar imagen'}
+                                </button>
+                                <button type="button" disabled={artworkSaving || !artwork?.available} onClick={() => void copyArtworkToClipboard()}>
+                                    Copiar imagen
+                                </button>
+                                <button type="button" disabled={artworkSaving || !selectedItem} onClick={() => void pasteArtworkFromClipboard()}>
+                                    Pegar imagen
+                                </button>
+                                <button type="button" disabled={artworkSaving || !artwork?.available} onClick={removeEmbeddedArtwork}>
+                                    Quitar incrustado
+                                </button>
+                                <button type="button" disabled={artworkSaving || !artwork?.available} onClick={exportArtwork}>
+                                    Exportar imagen
+                                </button>
+                            </div>
+                            {artworkSaving && <div className="properties-loading" role="status">{artworkStatus}</div>}
+                            {artworkError && <div className="properties-error" role="alert">{artworkError}</div>}
+                            {!artworkSaving && artworkStatus && <div className="properties-tags-status" role="status">{artworkStatus}</div>}
+                            <p>Eliminación aplica solo a la imagen incrustada; no borra imágenes externas de la carpeta.</p>
+                        </div>
+                    </section>
                     <div className="properties-track-heading">
                         <strong title={title}>{title}</strong>
                         <span>{displayValue(values.artist) || displayValue(selectedItem.artist) || 'Artista desconocido'}</span>
@@ -80,6 +799,122 @@ export default function PropertiesPanel({
                             values={values}
                         />
                     ))}
+
+                    <section className="properties-section properties-tags-section">
+                        <div className="properties-tags-heading">
+                            <div>
+                                <h3>Etiquetas</h3>
+                                <span>Una línea por valor. Comas y punto y coma se conservan literalmente.</span>
+                            </div>
+                        </div>
+                        {tagMetadataLoading && <div className="properties-loading">Leyendo etiquetas…</div>}
+                        {tagSaving && <div className="properties-loading" role="status">{tagMetadataStatus}</div>}
+                        {tagMetadataError && <div className="properties-error" role="alert">{tagMetadataError}</div>}
+                        {!tagSaving && tagMetadataStatus && (
+                            <div className="properties-tags-status" role="status">{tagMetadataStatus}</div>
+                        )}
+                        <div className="properties-tags-grid">
+                            {TAG_FIELDS.map(([label, key]) => {
+                                const draftValue = tagDrafts[key] ?? [];
+                                const value = Array.isArray(draftValue) ? draftValue.join('\n') : String(draftValue);
+                                return (
+                                    <div className="properties-tag-field" key={key}>
+                                        <div className="properties-tag-label-row">
+                                            <label htmlFor={getTagInputId(key)}>{label}</label>
+                                        </div>
+                                        <textarea
+                                            id={getTagInputId(key)}
+                                            rows={key === 'COMMENT' || value.includes('\n') ? 3 : 1}
+                                            value={value}
+                                            disabled={tagMetadataLoading || tagSaving}
+                                            onChange={(event) => {
+                                                const nextValue = event.currentTarget.value;
+                                                setTagDrafts((current) => ({
+                                                    ...current,
+                                                    [key]: nextValue
+                                                }));
+                                            }}
+                                            onContextMenu={(event) => openTagUtilityMenu(event, key)}
+                                            aria-label={label}
+                                        />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        {tagUtilityMenu && (
+                            <div
+                                ref={tagUtilityMenuRef}
+                                className="properties-tag-utility-menu"
+                                role="menu"
+                                aria-label="Utilidades de texto"
+                                style={{ left: tagUtilityMenu.left + 'px', top: tagUtilityMenu.top + 'px' }}
+                            >
+                                <strong>Utilidades de Texto</strong>
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('cleanUnderscores')}>Limpiar "_" </button>
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('cleanHyphens')}>Limpiar "-"</button>
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('cleanUnderscoresAndHyphens')}>Limpiar "_" y "-"</button>
+                                <div className="properties-tag-utility-separator" />
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('sentenceCase')}>Tipo oración "Ab cd"</button>
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('lowerCase')}>Minúsculas "ab cd"</button>
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('upperCase')}>Mayúsculas "AB CD"</button>
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('titleCase')}>Title Case "Ab Cd"</button>
+                                <div className="properties-tag-utility-separator" />
+                                <button type="button" role="menuitem" onClick={() => applyTagTextTransform('addEta')}>Agregar "(η)" al final</button>
+                                <div className="properties-tag-utility-separator" />
+                                <button type="button" role="menuitem" disabled={!tagUtilityMenu.selectedText.trim()} onClick={() => sendSelectedTextToTag('TITLE')}>Enviar selección a Title</button>
+                                <button type="button" role="menuitem" disabled={!tagUtilityMenu.selectedText.trim()} onClick={() => sendSelectedTextToTag('ARTIST', '\n', true)}>Enviar selección a Artist</button>
+                                <button type="button" role="menuitem" disabled={!tagUtilityMenu.selectedText.trim()} onClick={() => sendSelectedTextToTag('ALBUM')}>Enviar selección a Album</button>
+                                <button type="button" role="menuitem" disabled={!tagUtilityMenu.fieldText.trim()} onClick={sendCurrentTextToDate}>Enviar texto a Year/Date</button>
+                                <button type="button" role="menuitem" disabled={!normalizeNewgroundsId(tagUtilityMenu.selectedText)} onClick={sendSelectedTextAsNewgroundsId}>Enviar selección a Title como (ID:)</button>
+                                {tagUtilityMenu.key === 'DATE' && (
+                                    <label className="properties-tag-utility-date">
+                                        <span>Colocar fecha</span>
+                                        <input
+                                            type="date"
+                                            onChange={(event) => {
+                                                const value = formatCalendarDateForTag(event.currentTarget.value);
+                                                if (value) setTagDrafts((current) => ({ ...current, DATE: value }));
+                                                setTagUtilityMenu(null);
+                                            }}
+                                        />
+                                    </label>
+                                )}
+                                <div className="properties-tag-utility-separator" />
+                                <button type="button" role="menuitem" disabled={!resolveTagNewgroundsId(tagUtilityMenu)} onClick={() => void openNewgroundsFromUtility()}>Ver en Newgrounds</button>
+                                {['TITLE', 'ARTIST'].includes(tagUtilityMenu.key) && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        disabled={newgroundsBusy || !resolveTagNewgroundsId(tagUtilityMenu)}
+                                        onClick={() => void lookupNewgroundsForCurrentField()}
+                                    >
+                                        {newgroundsBusy
+                                            ? 'Consultando…'
+                                            : tagUtilityMenu.key === 'TITLE'
+                                                ? 'Obtener título de Newgrounds'
+                                                : 'Obtener artista de Newgrounds'}
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        <div className="properties-tag-actions">
+                            <button
+                                type="button"
+                                className="spectrum-primary-button"
+                                disabled={!hasTagChanges || tagSaving || tagMetadataLoading}
+                                onClick={() => void applyTagChanges()}
+                            >
+                                {tagSaving ? 'Guardando…' : 'Aplicar'}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={tagSaving || tagMetadataLoading || !hasTagChanges}
+                                onClick={restoreTagDrafts}
+                            >
+                                Restaurar
+                            </button>
+                        </div>
+                    </section>
 
                     <section className="properties-section">
                         <h3>Archivo</h3>

@@ -232,7 +232,7 @@ function getEnvironmentStatus(environment) {
     return 'WebView2 está conectado. Esperando una pista activa para inspeccionarla.';
 }
 
-export default function MediaPlaybackProbe({ viewMode = 'playlist', diagnosticsOpen = false, onCloseDiagnostics }) {
+export default function MediaPlaybackProbe({ viewMode = 'playlist', diagnosticsOpen = false, onCloseDiagnostics, onArtworkContextMenu }) {
     const videoRef = useRef(null);
     const diagnosticsDialogRef = useRef(null);
     const previousViewRef = useRef(viewMode);
@@ -871,6 +871,13 @@ export default function MediaPlaybackProbe({ viewMode = 'playlist', diagnosticsO
                         className="media-viewer-artwork"
                         src={trackArtwork.dataUrl}
                         alt="Carátula del archivo de audio"
+                        onContextMenu={(event) => {
+                            event.preventDefault();
+                            onArtworkContextMenu?.(
+                                { x: event.clientX, y: event.clientY },
+                                trackArtwork
+                            );
+                        }}
                     />
                 )}
                 {!isVideoVisible && !trackArtwork?.available && (

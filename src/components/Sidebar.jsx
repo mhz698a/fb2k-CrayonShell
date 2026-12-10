@@ -23,7 +23,10 @@ export default function Sidebar({
     onRefreshPlaylists,
     catalogRequested = false,
     onDirectoryCatalogChange,
-    onReFacetsNavigationReady
+    onReFacetsNavigationReady,
+    onBeforeFacetChange,
+    onShareYear,
+    onAssignFolderRule
 }) {
     const sidebarRef = useRef(null);
     const draggingRef = useRef(false);
@@ -113,6 +116,9 @@ export default function Sidebar({
                                 catalogRequested={catalogRequested}
                                 onDirectoryCatalogChange={onDirectoryCatalogChange}
                                 onNavigationReady={onReFacetsNavigationReady}
+                                onBeforeFacetChange={onBeforeFacetChange}
+                                onShareYear={onShareYear}
+                                onAssignFolderRule={onAssignFolderRule}
                             />
                         </section>
 

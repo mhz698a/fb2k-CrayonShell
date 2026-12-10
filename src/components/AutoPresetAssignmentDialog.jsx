@@ -1,0 +1,186 @@
+import { useEffect, useRef, useState } from 'react';
+import { getFooSdk } from '../services/fooSdk.js';
+import { themeService } from '../features/theme/index.js';
+import { createThemeAutoPresetRule, normalizeThemeAutoPresetPath, readThemeAutoPresetSettings, writeThemeAutoPresetSettings } from '../features/themeAutoPreset/themeAutoPresetSettings.js';
+import { backgroundAutoPresetService, backgroundImageService, createBackgroundSongRule, createBackgroundSubfolderRule, normalizeBackgroundRulePath } from '../features/backgrounds/index.js';
+import { createDspAutoPresetRule, normalizeDspRulePath, readDspAutoPresetSettings, writeDspAutoPresetSettings } from '../features/dspAutoPreset/dspAutoPresetSettings.js';
+const LABELS = { theme: 'Tema', background: 'Fondo', dsp: 'DSP' };
+
+function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange }) {
+    const rootRef = useRef(null);
+    const triggerRef = useRef(null);
+    const listRef = useRef(null);
+    const [open, setOpen] = useState(false);
+    const [activeIndex, setActiveIndex] = useState(-1);
+    const selectedIndex = options.findIndex(option => option.value === value);
+    const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const dismiss = event => {
+            if (!rootRef.current?.contains(event.target)) setOpen(false);
+        };
+        document.addEventListener('pointerdown', dismiss);
+        return () => document.removeEventListener('pointerdown', dismiss);
+    }, [open]);
+
+    useEffect(() => {
+        if (!open || activeIndex < 0) return;
+        listRef.current?.children?.[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+    }, [open, activeIndex]);
+
+    function openOptions() {
+        if (disabled || !options.length) return;
+        setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+        setOpen(true);
+    }
+
+    function choose(option) {
+        onChange?.(option.value);
+        setOpen(false);
+        triggerRef.current?.focus();
+    }
+
+    function handleKeyDown(event) {
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (!open) {
+                openOptions();
+                return;
+            }
+            setActiveIndex(index => Math.min(options.length - 1, Math.max(0, index + 1)));
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (!open) {
+                openOptions();
+                return;
+            }
+            setActiveIndex(index => Math.max(0, index - 1));
+        } else if (event.key === 'Enter' || event.key === ' ') {
+            if (!open) {
+                event.preventDefault();
+                openOptions();
+            } else if (options[activeIndex]) {
+                event.preventDefault();
+                choose(options[activeIndex]);
+            }
+        } else if (event.key === 'Escape' && open) {
+            event.preventDefault();
+            setOpen(false);
+        }
+    }
+
+    return <div className="auto-preset-compact-select" ref={rootRef}>
+        <button
+            ref={triggerRef}
+            type="button"
+            className="auto-preset-compact-select-trigger"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls="AutoPresetCompactOptions"
+            aria-activedescendant={open && activeIndex >= 0 ? 'AutoPresetCompactOption-' + activeIndex : undefined}
+            disabled={disabled || options.length === 0}
+            onClick={() => open ? setOpen(false) : openOptions()}
+            onKeyDown={handleKeyDown}
+        >
+            <span>{selectedOption?.label || placeholder}</span>
+            <i className="fa fa-angle-down" aria-hidden="true" />
+        </button>
+        {open && <div id="AutoPresetCompactOptions" ref={listRef} className="auto-preset-compact-select-list" role="listbox">
+            {options.map((option, index) => <button
+                id={'AutoPresetCompactOption-' + index}
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={option.value === value}
+                className={'auto-preset-compact-select-option'
+                    + (index === activeIndex ? ' is-active' : '')
+                    + (option.value === value ? ' is-selected' : '')}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => choose(option)}
+            >
+                <span>{option.label}</span>
+                {option.value === value && <i className="fa fa-check" aria-hidden="true" />}
+            </button>)}
+        </div>}
+    </div>;
+}
+function check(result, operation) { if (!result || result.success === false) throw new Error(result?.error || ('No se pudo completar ' + operation + '.')); return result; }
+export default function AutoPresetAssignmentDialog({ open = false, type = 'theme', scope = 'folder', path = '', isDemoMode = false, onClose }) {
+    const dialogRef = useRef(null), [options,setOptions] = useState([]), [selectedValue,setSelectedValue] = useState('');
+    const [loading,setLoading] = useState(false), [saving,setSaving] = useState(false), [error,setError] = useState('');
+    useEffect(() => { const d=dialogRef.current; if (!d) return; if(open&&!d.open)d.showModal(); else if(!open&&d.open)d.close(); },[open]);
+    useEffect(() => {
+        if(!open)return undefined; let active=true; setLoading(true);setSaving(false);setError('');setOptions([]);setSelectedValue('');
+        async function load() {
+            try {
+                if(isDemoMode)throw new Error('La asignación de Auto Presets requiere ejecutar CrayonShell dentro de foobar2000.');
+                if(type==='theme'){
+                    await themeService.initialize();await themeService.refreshSavedThemes();
+                    const themes=themeService.getSnapshot().themes||[], config=readThemeAutoPresetSettings(), list=scope==='folder'?config.folderRules:config.trackRules;
+                    const old=list.find(x=>normalizeThemeAutoPresetPath(x.path)===normalizeThemeAutoPresetPath(path));
+                    if(active){setOptions(themes.map(x=>({value:x.id,label:x.name})));setSelectedValue(old?.themeId||themeService.getSnapshot().activeThemeId||themes[0]?.id||'');}
+                } else if(type==='background'){
+                    await backgroundAutoPresetService.initialize();const lib=await backgroundImageService.refreshLibrary(),config=backgroundAutoPresetService.getSnapshot();
+                    const list=scope==='folder'?config.subfolderRules:config.songRules,old=list.find(x=>normalizeBackgroundRulePath(x.path)===normalizeBackgroundRulePath(path));
+                    if(active){setOptions((lib.images||[]).map(x=>({value:x.reference,label:x.name})));setSelectedValue(old?.image||config.defaultImage||lib.images?.[0]?.reference||'');}
+                } else if(type==='dsp'){
+                    const res=check(await getFooSdk().dsp.getPresets(),'la consulta de DSP Presets'),presets=Array.isArray(res.presets)?res.presets:[];
+                    const config=readDspAutoPresetSettings(),list=scope==='folder'?config.folderRules:config.trackRules,old=list.find(x=>normalizeDspRulePath(x.path)===normalizeDspRulePath(path));
+                    if(active){setOptions(presets.map(x=>({value:String(x.name||''),label:String(x.name||'')})).filter(x=>x.value));setSelectedValue(old?.presetName||config.defaultPreset||presets[0]?.name||'');}
+                } else throw new Error('Tipo de Auto Preset no reconocido.');
+            } catch(e){if(active)setError(e?.message||'No se pudieron cargar las opciones.');}
+            finally{if(active)setLoading(false);}
+        }
+        void load();return()=>{active=false;};
+    },[open,type,scope,path,isDemoMode]);
+    async function save(){
+        if(loading||saving||!path||!selectedValue)return;setSaving(true);setError('');
+        try{
+            if(type==='theme'){
+                const c=readThemeAutoPresetSettings(),key=scope==='folder'?'folderRules':'trackRules',rules=[...c[key]];
+                const index=rules.findIndex(x=>normalizeThemeAutoPresetPath(x.path)===normalizeThemeAutoPresetPath(path));
+                const rule=index>=0?{...rules[index],path,themeId:selectedValue}:createThemeAutoPresetRule(path,selectedValue);
+                if(index>=0)rules[index]=rule;else rules.push(rule);writeThemeAutoPresetSettings({...c,[key]:rules});
+            } else if(type==='background'){
+                const c=await backgroundAutoPresetService.initialize();
+                if(scope==='folder'){
+                    const old=c.subfolderRules.find(x=>normalizeBackgroundRulePath(x.path)===normalizeBackgroundRulePath(path));
+                    await backgroundAutoPresetService.setSubfolderRule(old?{...old,path,image:selectedValue}:createBackgroundSubfolderRule(path,selectedValue));
+                } else {
+                    const old=c.songRules.find(x=>normalizeBackgroundRulePath(x.path)===normalizeBackgroundRulePath(path));
+                    await backgroundAutoPresetService.setSongRule(old?{...old,path,image:selectedValue}:createBackgroundSongRule(path,selectedValue));
+                }
+            } else if(type==='dsp'){
+                const c=readDspAutoPresetSettings(),key=scope==='folder'?'folderRules':'trackRules',rules=[...c[key]];
+                const index=rules.findIndex(x=>normalizeDspRulePath(x.path)===normalizeDspRulePath(path));
+                const rule=index>=0?{...rules[index],path,presetName:selectedValue}:createDspAutoPresetRule(path,selectedValue);
+                if(index>=0)rules[index]=rule;else rules.push(rule);writeDspAutoPresetSettings({...c,[key]:rules});
+            }
+            onClose?.();
+        }catch(e){setError(e?.message||'No se pudo guardar la regla.');}finally{setSaving(false);}
+    }
+    return <dialog ref={dialogRef} className="auto-preset-quick-dialog" aria-labelledby="AutoPresetQuickTitle"
+        onCancel={e=>{e.preventDefault();if(!saving)onClose?.();}} onClick={e=>{if(e.target===dialogRef.current&&!saving)onClose?.();}}>
+        <header><div><strong id="AutoPresetQuickTitle">Asignar {LABELS[type]||'Auto Preset'}</strong><span>Regla para {scope==='folder'?'carpeta':'canción'}</span></div>
+            <button type="button" aria-label="Cerrar" onClick={onClose} disabled={saving}>×</button></header>
+        <div className="auto-preset-quick-content">
+            <label><span>{type==='theme'?'Tema':type==='background'?'Imagen de fondo':'DSP Preset'}</span>
+                <CompactSelect
+                    options={options}
+                    value={selectedValue}
+                    disabled={loading||saving||options.length===0}
+                    placeholder="Selecciona…"
+                    onChange={setSelectedValue}
+                />
+            </label>
+            <div className="auto-preset-quick-path"><span>Ruta</span><code title={path}>{path||'Ruta no disponible'}</code></div>
+            {loading&&<p role="status">Cargando opciones…</p>}
+            {!loading&&options.length===0&&!error&&<p role="status">{type==='background'?'No hay imágenes disponibles en la Biblioteca de fondos.':type==='dsp'?'foobar2000 no tiene DSP Presets disponibles.':'No hay temas disponibles.'}</p>}
+            {error&&<p className="auto-preset-quick-error" role="alert">{error}</p>}
+        </div>
+        <footer><button type="button" onClick={onClose} disabled={saving}>Cancelar</button>
+            <button type="button" className="is-primary" onClick={()=>void save()} disabled={loading||saving||!selectedValue||!path}>{saving?'Guardando…':'Guardar regla'}</button></footer>
+    </dialog>;
+}

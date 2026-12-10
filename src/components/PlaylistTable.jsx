@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatItemLine, formatItemSubtitle } from '../utils/playlistDisplay.js';
+import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
 
 export default function PlaylistTable({
     items,
@@ -9,11 +10,19 @@ export default function PlaylistTable({
     playbackState,
     playlistGuid,
     scrollRequest = { version: 0, target: 'playing' },
+    cutItem = null,
+    playlistOrderModified = false,
+    enumerationHighlightPaths = null,
     onSelect,
     onPlay,
-    onContextMenu
+    onContextMenu,
+    onReorder
 }) {
     const clickTimerRef = useRef(null);
+    const draggedRowRef = useRef(null);
+    const [draggedIndex, setDraggedIndex] = useState(-1);
+    const [dropTarget, setDropTarget] = useState(null);
+    const [isReordering, setIsReordering] = useState(false);
     const tableWrapRef = useRef(null);
     const keyboardFocusRef = useRef(focusedItem);
     const previousNavigationRef = useRef({
@@ -156,7 +165,72 @@ export default function PlaylistTable({
         keyboardFocusRef.current = index;
         window.clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
-        onContextMenu(index);
+        onContextMenu(index, { x: event.clientX, y: event.clientY });
+    }
+
+    function handleDragStart(event, index) {
+        if (isReordering || typeof onReorder !== 'function') {
+            event.preventDefault();
+            return;
+        }
+        window.clearTimeout(clickTimerRef.current);
+        clickTimerRef.current = null;
+        draggedRowRef.current = { playlistGuid, index };
+        setDraggedIndex(index);
+        setDropTarget(null);
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(index));
+        }
+    }
+
+    function handleDragOver(event, index) {
+        const dragged = draggedRowRef.current;
+        if (!dragged || dragged.playlistGuid !== playlistGuid || isReordering) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const placement = event.clientY >= bounds.top + bounds.height / 2 ? 'after' : 'before';
+        setDropTarget({ index, placement });
+    }
+
+    async function handleDrop(event, targetIndex) {
+        const dragged = draggedRowRef.current;
+        if (!dragged || dragged.playlistGuid !== playlistGuid || isReordering) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        const sourcePosition = items.findIndex((item) => item.index === dragged.index);
+        const targetPosition = items.findIndex((item) => item.index === targetIndex);
+        const placement = dropTarget?.index === targetIndex ? dropTarget.placement : 'before';
+        if (sourcePosition < 0 || targetPosition < 0) {
+            handleDragEnd();
+            return;
+        }
+
+        const nextItems = items.slice();
+        const [movedItem] = nextItems.splice(sourcePosition, 1);
+        let insertionIndex = targetPosition + (placement === 'after' ? 1 : 0);
+        if (sourcePosition < insertionIndex) insertionIndex -= 1;
+        insertionIndex = Math.max(0, Math.min(nextItems.length, insertionIndex));
+        nextItems.splice(insertionIndex, 0, movedItem);
+        if (nextItems.every((item, index) => item.index === items[index]?.index)) {
+            handleDragEnd();
+            return;
+        }
+        handleDragEnd();
+        setIsReordering(true);
+        try {
+            await onReorder(nextItems);
+        } finally {
+            setIsReordering(false);
+        }
+    }
+
+    function handleDragEnd() {
+        draggedRowRef.current = null;
+        setDraggedIndex(-1);
+        setDropTarget(null);
     }
 
     const emptyMessage = totalItems === 0
@@ -169,15 +243,28 @@ export default function PlaylistTable({
             className="playlist-table-wrap"
             tabIndex={0}
             role="region"
-            aria-label="Pistas de la playlist. Usa las flechas para seleccionar y Enter para reproducir."
+            aria-label="Pistas de la playlist. Arrastra una pista para cambiar su posición. Usa las flechas para seleccionar y Enter para reproducir."
             aria-keyshortcuts="ArrowUp ArrowDown Enter"
             onKeyDown={handleKeyDown}
         >
+            {playlistOrderModified && (
+                <div className="playlist-order-pending" role="status" aria-live="polite">
+                    Orden manual modificado. La enumeración de archivos todavía no se ha aplicado.
+                </div>
+            )}
             <table id="PlaylistTable" aria-label="Pistas de la playlist">
                 <tbody id="PlaylistRows">
                     {items.map((item) => {
                         const isFocused = item.index === focusedItem;
                         const isPlaying = item.index === playingItemIndex;
+                        const isCutPending = Boolean(cutItem && (
+                            (cutItem.handle && item.handle && String(cutItem.handle) === String(item.handle))
+                            || normalizeMediaPath(cutItem.absolutePath || cutItem.path)
+                                === normalizeMediaPath(item.absolutePath || item.path)
+                        ));
+                        const isEnumerationAffected = Boolean(
+                            enumerationHighlightPaths?.has(normalizeMediaPath(item.absolutePath || item.path))
+                        );
                         const line = formatItemLine(item, playingItemIndex, playbackState);
                         const subtitle = formatItemSubtitle(item);
 
@@ -185,11 +272,19 @@ export default function PlaylistTable({
                             <tr
                                 key={playlistGuid + ':' + item.index}
                                 data-index={item.index}
-                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing' : '')}
+                                draggable={!isReordering && typeof onReorder === 'function' && items.length > 1}
+                                title="Arrastra para cambiar la posición de esta pista"
+                                aria-grabbed={draggedIndex === item.index}
+                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (isEnumerationAffected ? 'is-enumeration-affected ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
                                 aria-selected={isFocused}
+                                aria-label={line + (isCutPending ? ' · Pendiente de pegar' : '') + (isEnumerationAffected ? ' · Será afectado por la enumeración' : '')}
                                 onClick={() => handleClick(item.index)}
                                 onDoubleClick={() => handleDoubleClick(item.index)}
                                 onContextMenu={(event) => handleContextMenu(event, item.index)}
+                                onDragStart={(event) => handleDragStart(event, item.index)}
+                                onDragOver={(event) => handleDragOver(event, item.index)}
+                                onDrop={(event) => void handleDrop(event, item.index)}
+                                onDragEnd={handleDragEnd}
                             >
                                 <td className="playlist-line" title={line + '\n' + subtitle}>
                                     <div className="playlist-primary-line">{line}</div>

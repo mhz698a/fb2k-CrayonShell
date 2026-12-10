@@ -1,0 +1,182 @@
+.duplicate-enumeration-dialog {
+    box-sizing: border-box;
+    width: min(720px, calc(100vw - 28px));
+    max-width: 720px;
+    max-height: min(82vh, 760px);
+    padding: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.duplicate-enumeration-dialog::backdrop {
+    background: rgba(0, 0, 0, .62);
+}
+
+.duplicate-enumeration-layout {
+    display: flex;
+    max-height: min(82vh, 760px);
+    flex-direction: column;
+}
+
+.duplicate-enumeration-layout > header,
+.duplicate-enumeration-layout > footer {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+}
+
+.duplicate-enumeration-layout > header {
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.duplicate-enumeration-layout > header > div {
+    display: grid;
+    gap: 4px;
+}
+
+.duplicate-enumeration-layout > header strong {
+    font-size: var(--cs-font-size-md);
+}
+
+.duplicate-enumeration-layout > header span,
+.duplicate-enumeration-layout > footer > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.duplicate-enumeration-layout > header button {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.duplicate-enumeration-content {
+    display: grid;
+    min-height: 0;
+    gap: 10px;
+    padding: 14px 16px;
+    overflow: auto;
+}
+
+.duplicate-enumeration-content > p {
+    margin: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-sm);
+    line-height: 1.45;
+}
+
+.duplicate-enumeration-folder,
+.duplicate-enumeration-group {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+    padding: 10px 11px;
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.duplicate-enumeration-folder strong,
+.duplicate-enumeration-group-heading strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+
+.duplicate-enumeration-folder code,
+.duplicate-enumeration-group li code {
+    overflow-wrap: anywhere;
+    color: var(--cs-text-muted);
+    font-family: var(--cs-font-mono, Consolas, monospace);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.duplicate-enumeration-group {
+    border-left: 3px solid var(--cs-warning);
+}
+
+.duplicate-enumeration-group-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.duplicate-enumeration-group-heading > span,
+.duplicate-enumeration-group li > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.duplicate-enumeration-group ul {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.duplicate-enumeration-group li {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    padding-top: 7px;
+    border-top: var(--cs-border-width) solid var(--cs-border-subtle);
+}
+
+.duplicate-enumeration-group li > strong {
+    overflow-wrap: anywhere;
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.duplicate-enumeration-empty {
+    padding: 10px;
+    background: var(--cs-surface-background);
+    border-radius: var(--cs-radius-sm);
+}
+
+.duplicate-enumeration-layout > footer {
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+
+.duplicate-enumeration-layout > footer button {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 6px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    cursor: pointer;
+}
+
+.duplicate-enumeration-dialog button:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+    .duplicate-enumeration-layout > footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+    .duplicate-enumeration-layout > footer button {
+        align-self: flex-end;
+    }
+}

@@ -34,9 +34,9 @@ const FIELDS = [
     },
     {
         key: 'smbYearScript',
-        label: 'Conectar año a SMB',
-        description: 'Script que recibe la ruta del archivo seleccionado.',
-        placeholder: 'Ruta completa al diálogo SMB'
+        label: 'Diálogo SMB Share',
+        description: 'El script recibe una ruta dentro de la carpeta objetivo; el diálogo comparte los primeros cuatro componentes de esa ruta (por ejemplo, \\2026\\23. music).',
+        placeholder: 'Ruta completa al diálogo SMB Share'
     },
     {
         key: 'galleryAnuaryScript',

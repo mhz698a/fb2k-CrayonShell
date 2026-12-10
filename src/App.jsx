@@ -25,12 +25,57 @@ import SpotlightDialog from './components/SpotlightDialog.jsx';
 import PlaylistTable from './components/PlaylistTable.jsx';
 import StatusBar from './components/StatusBar.jsx';
 import PlaybackBar from './components/PlaybackBar.jsx';
-import FoobarMenuBar, { FoobarMenuActions } from './components/FoobarMenuBar.jsx';
+import FoobarMenuBar, { FoobarMenuActions, FoobarMenuPopup } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
+import RenameFileDialog from './components/RenameFileDialog.jsx';
+import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
+import AutoPresetAssignmentDialog from './components/AutoPresetAssignmentDialog.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
 import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
+import { getFooSdk } from './services/fooSdk.js';
+import { invoke } from './services/foobarApi.js';
+import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
+import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
+import {
+    analyzeFolderEnumeration,
+    buildEnumerationPreview,
+    getFileNameWithoutEnumerationPrefix,
+    hasExpectedEnumerationPrefix
+} from './features/fileOperations/enumeration.js';
+import {
+    buildPlaylistCopyText,
+    getPlaylistItemCopyValue
+} from './features/fileOperations/playlistCopy.js';
+import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
+import DuplicateEnumerationDialog from './components/DuplicateEnumerationDialog.jsx';
+import EnumerationOrderDecisionDialog from './components/EnumerationOrderDecisionDialog.jsx';
+import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.jsx';
+import ConfirmationDialog from './components/ConfirmationDialog.jsx';
+import {
+    executeEnumerationTransaction,
+    listEnumerationRecoveryTransactions,
+    markEnumerationRecoveryCommitted,
+    markEnumerationTransactionCommitted,
+    recoverEnumerationTransaction,
+    rollbackCompletedEnumerationTransaction
+} from './features/fileOperations/enumerationTransaction.js';
+import {
+    replaceEnumerationPlaylistRows,
+    resolveEnumerationPlaylistRows,
+    restoreEnumerationPlaylistRows
+} from './features/fileOperations/enumerationPlaylistSync.js';
+import {
+    buildPlaybackPath,
+    findPlaybackPlaylistRow,
+    formatFileOperationError,
+    readFileOperationPlaybackSnapshot,
+    stopPlaybackAndWaitForRelease,
+    waitForSeekablePlaybackTrack
+} from './features/fileOperations/fileOperationPlayback.js';
+import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
+import { copyArtworkDataUrlToClipboard } from './services/artworkClipboard.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
 import { useWindowsFileMetadata } from './hooks/useWindowsFileMetadata.js';
@@ -81,6 +126,19 @@ if (!diagnosticsRegistry.has('structure.source')) {
     diagnosticsRegistry.register(
         createStructureDiagnosticsProvider(createStructureService())
     );
+}
+
+const PROPERTIES_CONTEXT_STORAGE_KEY='crayonshell.playlist.properties-context-action.v1';
+function readPropertiesContextAction(){try{return window.localStorage.getItem(PROPERTIES_CONTEXT_STORAGE_KEY)==='panel'?'panel':'native';}catch{return'native';}}
+function getNewgroundsId(item, extraText = '') {
+    if (!item) return '';
+    const path = String(item.absolutePath || item.path || '');
+    const filename = (path.split(/[\\/]/).pop() || '').replace(/\.[^.]*$/, '');
+    const text = [path, item.title, item.details, extraText].filter(Boolean).join('\n');
+    const urlMatch = text.match(/newgrounds(?:\.com)?\/audio\/listen\/(\d+)/i);
+    if (urlMatch) return urlMatch[1];
+    if (!/\s\(η\)$/i.test(filename)) return '';
+    return text.match(/\bID\s*[:#]\s*(\d{4,})/i)?.[1] || '';
 }
 
 function clampSidebarWidth(width, containerWidth) {
@@ -149,7 +207,42 @@ function AppContent() {
     const [dspAutoPresetManagerOpen, setDspAutoPresetManagerOpen] = useState(false);
     const [themeAutoPresetManagerOpen, setThemeAutoPresetManagerOpen] = useState(false);
     const [backgroundAutoPresetManagerOpen, setBackgroundAutoPresetManagerOpen] = useState(false);
-    const [backgroundLibraryOpenRequest, setBackgroundLibraryOpenRequest] = useState(0);
+    const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
+    const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
+    const [contextPopup, setContextPopup] = useState(null);
+    const [cutItem, setCutItem] = useState(null);
+    const [renameFileItem, setRenameFileItem] = useState(null);
+    const [renameFileBusy, setRenameFileBusy] = useState(false);
+    const [renameFileError, setRenameFileError] = useState('');
+    const [enumerationPreview, setEnumerationPreview] = useState(null);
+    const [enumerationDuplicateReview, setEnumerationDuplicateReview] = useState(null);
+    const [moveEnumerationPrompt, setMoveEnumerationPrompt] = useState(null);
+    const [enumerationBusy, setEnumerationBusy] = useState(false);
+    const [enumerationProgress, setEnumerationProgress] = useState(null);
+    const [enumerationError, setEnumerationError] = useState('');
+    const [enumerationRecoveryEntries, setEnumerationRecoveryEntries] = useState([]);
+    const [enumerationRecoveryOpen, setEnumerationRecoveryOpen] = useState(false);
+    const [enumerationRecoveryBusy, setEnumerationRecoveryBusy] = useState(false);
+    const [enumerationRecoveryProgress, setEnumerationRecoveryProgress] = useState(null);
+    const [enumerationRecoveryError, setEnumerationRecoveryError] = useState('');
+    const [confirmationRequest, setConfirmationRequest] = useState(null);
+    const confirmationResolverRef = useRef(null);
+    const requestConfirmation = useCallback((request = {}) => new Promise((resolve) => {
+        confirmationResolverRef.current?.(false);
+        confirmationResolverRef.current = resolve;
+        setConfirmationRequest({ ...request });
+    }), []);
+    const finishConfirmation = useCallback((accepted) => {
+        const resolve = confirmationResolverRef.current;
+        confirmationResolverRef.current = null;
+        setConfirmationRequest(null);
+        resolve?.(accepted === true);
+    }, []);
+    const enumerationRecoveryLookupRef = useRef(new Set());
+    const enumerationOperationRef = useRef(false);
+    const contextMenuRequestRef = useRef(0);
+    const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
+    const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
     const [windowsColorAutoPresetManagerOpen, setWindowsColorAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
     const spotlightDirectoryCatalogRef = useRef(spotlightDirectoryCatalog);
@@ -261,11 +354,7 @@ function AppContent() {
         openSettingsCenter('appearance');
     }, [openSettingsCenter]);
 
-    const openBackgroundLibraryFromMenu = useCallback(() => {
-        setSettingsCenterSection('appearance');
-        setSettingsCenterOpen(true);
-        setBackgroundLibraryOpenRequest((request) => request + 1);
-    }, []);
+    const openBackgroundLibraryFromMenu = useCallback(() => { setBackgroundLibraryOpen(true); }, []);
 
     const updateBackgroundPresentation = useCallback((value) => {
         const updated = settingsService.applySettings('background.presentation', value);
@@ -342,6 +431,8 @@ function AppContent() {
             console.error('[Settings] No se pudieron actualizar las preferencias de fondo.', error);
         }
     }), []);
+
+    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => startDspAutoActivationController(), []);
     useEffect(() => {
@@ -446,16 +537,1683 @@ function AppContent() {
         scrollRequest,
         isDemoMode,
         refreshPlaylist,
+        refreshPlaylistItem,
+        playlistOrderModified,
+        playlistOrderChangedPaths,
+        commitPlaylistOrderChanges,
+        isFolderPlaylistOrderModified,
+        reorderPlaylistItems,
+        revertPlaylistOrderChanges,
+        discardPlaylistOrderChanges,
         changePlaylist,
         selectItem,
         playItem,
         playTrackByIdentity,
-        focusPlayingTrack,
-        openNativeContextMenu
-    } = usePlaylist();
+        focusPlayingTrack
+    } = usePlaylist({ internalBasePath: externalToolsConfig.internalBasePath });
+
+    useEffect(() => {
+        if (!activePlaylistGuid || enumerationRecoveryLookupRef.current.has(activePlaylistGuid)) return undefined;
+        let current = true;
+        const scan = async () => {
+            try {
+                const sdk = getFooSdk();
+                const entries = await listEnumerationRecoveryTransactions(sdk);
+                if (!current) return;
+                enumerationRecoveryLookupRef.current.add(activePlaylistGuid);
+                if (entries.length > 0) {
+                    setEnumerationRecoveryEntries(entries);
+                    setEnumerationRecoveryOpen(true);
+                    setEnumerationRecoveryError('');
+                }
+            } catch (error) {
+                if (current) {
+                    setActivityActionError(
+                        'No se pudieron revisar los manifiestos de recuperación de enumeración: '
+                        + formatFileOperationError(error)
+                    );
+                }
+            }
+        };
+        void scan();
+        return () => {
+            current = false;
+        };
+    }, [activePlaylistGuid]);
+
+    const enumerationHighlightPaths = useMemo(() => new Set([
+        ...(enumerationPreview?.changes || []).map((entry) => normalizeMediaPath(entry.path)),
+        ...Array.from(playlistOrderChangedPaths || [])
+    ]), [enumerationPreview, playlistOrderChangedPaths]);
+
+    const confirmFacetNavigation = useCallback(async () => {
+        if (!playlistOrderModified) {
+            discardPlaylistOrderChanges();
+            return true;
+        }
+        const accepted = await requestConfirmation({
+            title: 'Descartar el orden manual',
+            message: 'El orden de la playlist fue cambiado manualmente y todavía no se ha aplicado a los nombres de los archivos. Al cambiar la selección de ReFacets, este orden se descartará.',
+            confirmLabel: 'Descartar y continuar',
+            cancelLabel: 'Mantener el orden',
+            danger: true
+        });
+        if (!accepted) return false;
+        discardPlaylistOrderChanges();
+        return true;
+    }, [discardPlaylistOrderChanges, playlistOrderModified, requestConfirmation]);
 
     // Keep one native playback controller alive and expose its snapshot/actions to the bar.
     const playbackController = usePlaybackController();
+    const shareYearFolder=async(folderPath)=>{
+        const exe=String(externalToolsConfig.pythonExecutable||'pythonw.exe').trim(),script=String(externalToolsConfig.smbYearScript||'').trim();
+        if(!script){setActivityActionError('Compartir con SMB: configura el script SMB en Herramientas externas.');setExternalToolsSettingsOpen(true);return;}
+        try{const r=await getFooSdk().shell.spawn(exe,{args:[script,folderPath],hidden:false});if(!r||r.success===false)throw Error(r?.error||'No se pudo iniciar la herramienta SMB.');setActivityActionError('');}
+        catch(e){setActivityActionError('Compartir con SMB: '+(e?.message||String(e)));}
+    };
+    const openTrackContainingFolder=async(item)=>{
+        const path=String(item?.absolutePath||item?.path||'').replace(/\|subsong:\d+$/i,'');
+        if(!path||!(/^[a-z]:[\\/]/i.test(path)||/^\\\\/.test(path))){setActivityActionError('Open Containing Folder: la pista no tiene una ruta local válida.');return;}
+        try{const r=await getFooSdk().shell.showInExplorer(path);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la carpeta.');setActivityActionError('');}
+        catch(e){setActivityActionError('Open Containing Folder: '+(e?.message||String(e)));}
+    };
+    const copyPlaylistItemValue=async(item,kind)=>{
+        const filename=getPlaylistItemCopyValue(item,'filename'),title=String(item?.title||filename),artist=String(item?.artist||'');
+        const value=kind==='title-artist'?[title,artist].filter(Boolean).join(' - '):getPlaylistItemCopyValue(item,kind);
+        try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
+        catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
+    };
+    const copyAllPlaylistItems=async(kind)=>{
+        const value=buildPlaylistCopyText(items,kind);
+        if(!value){setActivityActionError('Copy: la playlist no contiene rutas válidas para copiar.');return;}
+        try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
+        catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
+    };
+    const copyArtworkDataUrl=async(dataUrl,label='Artwork')=>{
+        await copyArtworkDataUrlToClipboard(dataUrl);
+        setActivityActionError('');
+    };
+    const copyPlaylistArtwork=async(item,type)=>{
+        const path=String(item?.absolutePath||item?.path||'');if(!path)return;
+        try{
+            const art=await getFooSdk().artwork.getForTrack(path,type);
+            if(!art||art.success===false||!art.available||!art.dataUrl)throw Error(art?.error||'La pista no tiene ese tipo de artwork disponible.');
+            await copyArtworkDataUrl(art.dataUrl,'Artwork '+type);
+        }catch(e){setActivityActionError('Copy Artwork: '+(e?.message||String(e)));}
+    };
+    const resolveNewgroundsId = async (item) => {
+        const directId = getNewgroundsId(item);
+        if (directId) return directId;
+        const path = String(item?.absolutePath || item?.path || '');
+        const filename = (path.split(/[\\/]/).pop() || '').replace(/\.[^.]*$/, '');
+        if (!path || !/\s\(η\)$/i.test(filename)) return '';
+        try {
+            const result = await getFooSdk().metadata.read(path);
+            if (!result || result.success === false) return '';
+            const tags = result.tags && typeof result.tags === 'object' ? result.tags : {};
+            const comments = Object.entries(tags)
+                .filter(([name]) => name.toUpperCase() === 'COMMENT')
+                .flatMap(([, value]) => Array.isArray(value) ? value : [value])
+                .filter((value) => typeof value === 'string');
+            return getNewgroundsId(item, comments.join('\n'));
+        } catch {
+            return '';
+        }
+    };
+
+    const copyNewgroundsId = async (item, resolvedId = '') => {
+        const id = resolvedId || getNewgroundsId(item);
+        if (!id) return;
+        try {
+            const result = await getFooSdk().clipboard.write(id);
+            if (!result || result.success === false) throw new Error(result?.error || 'No se pudo copiar el ID.');
+            setActivityActionError('');
+        } catch (error) {
+            setActivityActionError('Newgrounds: ' + (error?.message || String(error)));
+        }
+    };
+    const openNewgroundsPage = async (item, resolvedId = '') => {
+        const id = resolvedId || getNewgroundsId(item);
+        if (!id) return;
+        try {
+            const result = await getFooSdk().shell.openExternal('https://www.newgrounds.com/audio/listen/' + id);
+            if (!result || result.success === false) throw new Error(result?.error || 'No se pudo abrir Newgrounds.');
+        } catch (error) {
+            setActivityActionError('Newgrounds: ' + (error?.message || String(error)));
+        }
+    };
+    const searchPlaylistItem=async(item,t)=>{
+        const p=String(item?.absolutePath||item?.path||''),filename=(p.split(/[\\/]/).pop()||p).replace(/\.[^.]*$/,''),title=String(item?.title||filename),artist=String(item?.artist||'');
+        const base=t.startsWith('filename')?filename:[title,artist].filter(Boolean).join(' '),suffix=t.endsWith('lyrics')?' lyrics':t.endsWith('release')?' release date':'';
+        try{const r=await getFooSdk().shell.openExternal('https://www.google.com/search?q='+encodeURIComponent(base+suffix));if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir Google Search.');}
+        catch(e){setActivityActionError('Google Search: '+(e?.message||String(e)));}
+    };
+    const openNativeProperties=async(item)=>{
+        try{await selectItem(item.index);const sdk=getFooSdk(),menu=await sdk.menu.getContextMenu({mode:'selection'});
+            if(!menu||menu.success===false)throw Error(menu?.error||'No se pudo consultar el menú nativo.');
+            const commands=[],walk=(nodes)=>{for(const n of Array.isArray(nodes)?nodes:[]){if(n?.type==='command')commands.push(n);if(Array.isArray(n?.children))walk(n.children);}};
+            walk(menu.items);const found=commands.filter(n=>/^(properties|propiedades)$/i.test(String(n.displayLabel||n.label||'').trim()));
+            if(found.length!==1||!Number.isInteger(found[0].commandId))throw Error('El menú nativo no expuso un comando Properties inequívoco.');
+            if(!menu.targetKey||!found[0].path)throw Error('El menú nativo no entregó la identidad necesaria para ejecutar Properties de forma segura.');
+            const r=await sdk.menu.runContextCommandById(found[0].commandId,{mode:'selection',expectPath:found[0].path,expectTarget:menu.targetKey});
+            if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir Properties.');setActivityActionError('');
+        }catch(e){setActivityActionError('Properties: '+(e?.message||String(e)));}
+    };
+    const openRecycleBin=async()=>{const p=String(externalToolsConfig.recycleBinPath||'').trim();if(!p){setActivityActionError('Configura la ruta de Open Recycle Bin en Herramientas externas.');setExternalToolsSettingsOpen(true);return;}
+        try{const r=await getFooSdk().shell.showInExplorer(p);if(!r||r.success===false)throw Error(r?.error||'No se pudo abrir la Papelera configurada.');setActivityActionError('');}catch(e){setActivityActionError('Open Recycle Bin: '+(e?.message||String(e)));}};
+    const updatePropertiesContextAction=(v)=>{const n=v==='panel'?'panel':'native';setPropertiesContextAction(n);try{window.localStorage.setItem(PROPERTIES_CONTEXT_STORAGE_KEY,n);}catch{/* session-only */}};
+
+    const createContextCommand=(actionId,label,enabled=true,reason='')=>({
+        type:'command',
+        source:'crayonshell',
+        actionId,
+        label,
+        enabled,
+        ...(reason ? {unaddressableReason:reason} : {})
+    });
+    const createContextSubmenu=(label,children,enabled=true)=>({
+        type:'submenu',
+        label,
+        enabled,
+        children
+    });
+    const isSameTrackIdentity=(left,right)=>{
+        if(!left||!right)return false;
+        if(left.handle&&right.handle&&String(left.handle)===String(right.handle))return true;
+        const leftPath=normalizeMediaPath(left.absolutePath||left.path||'');
+        const rightPath=normalizeMediaPath(right.absolutePath||right.path||'');
+        return Boolean(leftPath&&rightPath&&leftPath===rightPath);
+    };
+    const buildPlaylistContextItems=(item,newgroundsId='',artworkAvailability=null)=>{
+        const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
+        const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
+        const isCutSource=isSameTrackIdentity(cutItem,item);
+        const enumerationAnalysis=analyzeFolderEnumeration(item,items,{
+            orderModified:isFolderPlaylistOrderModified(item)
+        });
+        const enumerationStatusLabels={
+            unnumbered:'Sin enumeración',
+            numbered:'Numeración uniforme',
+            'numbered-with-gaps':'Numeración uniforme con saltos',
+            'numbered-with-trailing-unnumbered':'Numeración uniforme con pistas finales sin numerar',
+            'numbered-with-gaps-and-unnumbered':'Numeración uniforme con saltos y pistas finales sin numerar',
+            'numbered-with-gaps-and-duplicates':'Numeración con saltos y números duplicados',
+            'numbered-with-gaps-and-duplicates-and-unnumbered':'Numeración con saltos, duplicados y pistas finales sin numerar',
+            'mixed-width':'Anchos de numeración mezclados',
+            'duplicate-numbers':'Números duplicados',
+            'mixed-or-malformed':'Numeración mixta o malformada',
+            'contains-unsupported':'Contiene CUE/subsong no compatible',
+            'unsupported-target':'La pista no es una ruta local',
+            empty:'No hay archivos candidatos'
+        };
+        const enumerationAction=(key,actionId,label)=>{
+            const availability=enumerationAnalysis.actions[key];
+            const title=availability.enabled
+                ? 'Abrir una vista previa de los cambios. Esta acción todavía no renombra archivos.'
+                : availability.reason;
+            return createContextCommand(actionId,label,availability.enabled,title);
+        };
+        const enumerationDetails='Carpeta: '+(enumerationAnalysis.folderPath||'no disponible')
+            +' · Archivos: '+enumerationAnalysis.files.length
+            +(enumerationAnalysis.skipped.length?' · Excluidos: '+enumerationAnalysis.skipped.length:'');
+        const artworkCommand=(type,actionId,label)=>{
+            const known=Boolean(artworkAvailability&&typeof artworkAvailability[type]==='boolean');
+            const enabled=known&&artworkAvailability[type]===true;
+            return createContextCommand(
+                actionId,
+                label,
+                enabled,
+                known?'No hay artwork de este tipo para la pista seleccionada.':'Consultando disponibilidad del artwork…'
+            );
+        };
+        return [
+            createContextCommand('playlist.play','Play'),
+            createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
+            {type:'separator'},
+            createContextSubmenu('Copy',[
+                createContextCommand('playlist.copy-filename','Filename'),
+                createContextCommand('playlist.copy-title-artist','Title + Artist'),
+                createContextCommand('playlist.copy-path','Path'),
+                {type:'separator'},
+                createContextCommand('playlist.copy-all-filenames','All Filenames (Playlist)'),
+                createContextCommand('playlist.copy-all-paths','All Paths (Playlist)')
+            ]),
+            createContextSubmenu('Copy Artwork',[
+                artworkCommand('front','playlist.copy-artwork-front','Front Cover (Main)'),
+                artworkCommand('back','playlist.copy-artwork-back','Back Cover'),
+                artworkCommand('disc','playlist.copy-artwork-disc','Disc'),
+                artworkCommand('icon','playlist.copy-artwork-icon','Icon'),
+                artworkCommand('artist','playlist.copy-artwork-artist','Artist')
+            ],Boolean(artworkAvailability&&Object.values(artworkAvailability).some(Boolean))),
+            {type:'separator'},
+            createContextCommand('playlist.cut',isCutSource?'Cancel Cut':'Cut',localFile,
+                localFile?'':'Cut requires a local Windows file.'),
+            createContextCommand(
+                'playlist.paste',
+                'Paste',
+                Boolean(cutItem?.volumeIdentity && localFile && !isCutSource
+                    && isMediaLibrarySelectionPlaylist(activePlaylistGuid)),
+                !cutItem
+                    ? 'Cut a track first.'
+                    : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
+                        ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
+                        : !cutItem.volumeIdentity
+                            ? 'Windows could not verify the source volume. Paste remains disabled for safety.'
+                            : !localFile
+                                ? 'Paste requires a target folder on a local Windows volume.'
+                                : isCutSource
+                                    ? 'Choose a different destination folder.'
+                                    : ''
+            ),
+            ...(cutItem ? [createContextCommand('playlist.cancel-cut','Cancel Cut')] : []),
+            {type:'separator'},
+            createContextCommand('playlist.set-theme','Set Theme'),
+            createContextCommand('playlist.set-background','Set Background'),
+            createContextCommand('playlist.rename-file','Rename File',localFile,
+                localFile?'':'Rename File requires a local Windows file.'),
+            createContextSubmenu('Enumeración',[
+                createContextCommand(
+                    'playlist.enumeration.revert',
+                    'Revertir Cambios',
+                    playlistOrderModified,
+                    playlistOrderModified
+                        ? 'Restaura la playlist al orden exacto que tenía antes del primer movimiento manual.'
+                        : 'No hay cambios de orden manual pendientes.'
+                ),
+                {type:'separator'},
+                createContextCommand(
+                    'playlist.enumeration.status',
+                    'Estado: '+(enumerationStatusLabels[enumerationAnalysis.status]||enumerationAnalysis.status),
+                    false,
+                    enumerationDetails
+                ),
+                ...(enumerationAnalysis.hasDuplicates ? [
+                    {type:'separator'},
+                    createContextCommand(
+                        'playlist.enumeration.find-duplicates',
+                        'Buscar Enumerados Duplicados',
+                        true,
+                        'Muestra los archivos que comparten el mismo número para que puedas corregirlos manualmente.'
+                    )
+                ] : []),
+                {type:'separator'},
+                enumerationAction('create','playlist.enumeration.create','Crear enumeración'),
+                enumerationAction('apply','playlist.enumeration.apply','Aplicar enumeración'),
+                enumerationAction('regenerate','playlist.enumeration.regenerate','Regenerar enumeración'),
+                enumerationAction('remove','playlist.enumeration.remove','Quitar enumeración')
+            ],localFile),
+            ...(newgroundsId ? [createContextSubmenu('Newgrounds',[
+                createContextCommand('playlist.newgrounds-copy-id','Copy ID'),
+                createContextCommand('playlist.newgrounds-open','Open Original Webpage')
+            ])] : []),
+            createContextSubmenu('Google Search',[
+                createContextCommand('playlist.google-filename','By Filename'),
+                createContextCommand('playlist.google-filename-lyrics','By Filename + Lyrics'),
+                createContextCommand('playlist.google-filename-release','By Filename + Release Date'),
+                createContextCommand('playlist.google-title-artist','By Title + Artist'),
+                createContextCommand('playlist.google-title-artist-lyrics','By Title + Artist + Lyrics'),
+                createContextCommand('playlist.google-title-artist-release','By Title + Artist + Release Date')
+            ]),
+            {type:'separator'},
+            createContextCommand('playlist.properties','Properties')
+        ];
+    };
+
+    const resolvePlaylistArtworkAvailability=async(item)=>{
+        const path=String(item?.absolutePath||item?.path||'');
+        const types=['front','back','disc','icon','artist'];
+        const entries=await Promise.all(types.map(async(type)=>{
+            try{
+                const artwork=await getFooSdk().artwork.getForTrack(path,type);
+                return [type,Boolean(artwork&&artwork.success!==false&&artwork.available&&artwork.dataUrl)];
+            }catch{
+                return [type,false];
+            }
+        }));
+        return Object.fromEntries(entries);
+    };
+
+    // Display immediately. Metadata and artwork availability are resolved in the background.
+    const openPlaylistContextMenu=(index,point)=>{
+        const requestId=++contextMenuRequestRef.current;
+        const item=items.find(entry=>entry.index===index);
+        if(!item)return;
+        void selectItem(index);
+        setContextPopup({
+            requestId,
+            kind:'playlist',
+            item,
+            artworkAvailability:null,
+            nodes:buildPlaylistContextItems(item),
+            position:{left:Number(point?.x)||0,top:Number(point?.y)||0}
+        });
+        void resolveNewgroundsId(item).then((newgroundsId)=>{
+            if(contextMenuRequestRef.current!==requestId)return;
+            setContextPopup(current=>{
+                if(current?.requestId!==requestId)return current;
+                const next={...current,newgroundsId:newgroundsId||''};
+                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId,next.artworkAvailability)};
+            });
+        });
+        void resolvePlaylistArtworkAvailability(item).then((artworkAvailability)=>{
+            if(contextMenuRequestRef.current!==requestId)return;
+            setContextPopup(current=>{
+                if(current?.requestId!==requestId)return current;
+                const next={...current,artworkAvailability};
+                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId||'',artworkAvailability)};
+            });
+        });
+    };
+
+    const closeContextPopup=()=>{
+        contextMenuRequestRef.current+=1;
+        setContextPopup(null);
+    };
+
+    const openEnumerationPreviewForItem = (item, action) => {
+        const analysis = analyzeFolderEnumeration(item, items, {
+            orderModified: isFolderPlaylistOrderModified(item)
+        });
+        setEnumerationPreview({
+            ...buildEnumerationPreview(analysis, action),
+            contextItem: {
+                index: Number(item.index),
+                handle: String(item.handle || ''),
+                path: String(item.path || ''),
+                absolutePath: String(item.absolutePath || ''),
+                subsong: Number.isInteger(Number(item.subsong)) ? Number(item.subsong) : 0
+            },
+            playlistGuid: activePlaylistGuid
+        });
+        setEnumerationProgress(null);
+        setEnumerationError('');
+    };
+
+    const openEnumerationDuplicateReviewForItem = (item) => {
+        const analysis = analyzeFolderEnumeration(item, items, {
+            orderModified: isFolderPlaylistOrderModified(item)
+        });
+        if (!analysis.hasDuplicates) {
+            setActivityActionError('Ya no hay enumeraciones duplicadas en la carpeta seleccionada. Actualiza el menú contextual.');
+            return;
+        }
+        setEnumerationDuplicateReview({
+            folderPath: analysis.folderPath,
+            groups: analysis.duplicateGroups,
+            playlistGuid: activePlaylistGuid
+        });
+        setActivityActionError('');
+    };
+
+    const resolvePendingMoveTarget = (pending) => {
+        if (!pending || pending.playlistGuid !== activePlaylistGuid) return null;
+        return items.find((row) => (
+            Number(row.index) === pending.targetIndex
+            && normalizeMediaPath(row.absolutePath || row.path) === pending.targetPath
+            && (!pending.targetHandle || String(row.handle || '') === pending.targetHandle)
+        )) || null;
+    };
+
+    const runMoveEnumerationDecision = (decision) => {
+        const pending = moveEnumerationPrompt;
+        setMoveEnumerationPrompt(null);
+        if (!pending) return;
+        if (!cutItem || normalizeMediaPath(cutItem.path) !== pending.sourcePath
+            || cutItem.playlistGuid !== pending.sourcePlaylistGuid) {
+            setActivityActionError('La pista marcada para mover cambió. Vuelve a marcarla con Cut.');
+            return;
+        }
+        const targetItem = resolvePendingMoveTarget(pending);
+        if (!targetItem) {
+            setActivityActionError('La carpeta de destino cambió. Vuelve a seleccionar el destino con Paste.');
+            return;
+        }
+        void pasteCutFileIntoFolder(targetItem, decision);
+    };
+
+    const handleMoveEnumerationKeep = () => runMoveEnumerationDecision('keep');
+    const handleMoveEnumerationRemove = () => runMoveEnumerationDecision('remove');
+    const handleMoveEnumerationCancel = () => setMoveEnumerationPrompt(null);
+
+    const getPlaylistIndex=(guid)=>{
+        const playlist=playlists.find(entry=>entry.guid===guid);
+        const index=Number(playlist?.index);
+        return Number.isInteger(index)&&index>=0?index:-1;
+    };
+    const isMediaLibrarySelectionPlaylist=(guid)=>(
+        playlists.find(entry=>entry.guid===guid)?.name===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME
+    );
+    const getParentDirectory=(path)=>{
+        const value=stripSubsongSuffix(path);
+        const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
+        return index<0?'':value.slice(0,index+1);
+    };
+    const handleCutTrack=async(item)=>{
+        if(isSameTrackIdentity(cutItem,item)){
+            setCutItem(null);
+            return;
+        }
+        const playlistIndex=getPlaylistIndex(activePlaylistGuid);
+        const sourcePath=stripSubsongSuffix(item.absolutePath||item.path||'');
+        if(playlistIndex<0||!sourcePath){
+            setActivityActionError('Cut: no se pudo identificar la playlist y la ruta local de origen.');
+            return;
+        }
+        const nextCutItem={
+            handle:item.handle||'',
+            path:sourcePath,
+            absolutePath:sourcePath,
+            title:item.title||'',
+            subsong:Number.isInteger(item.subsong)?item.subsong:0,
+            playlistGuid:activePlaylistGuid,
+            playlistIndex,
+            playlistName:playlists.find(entry=>entry.guid===activePlaylistGuid)?.name||'',
+            itemIndex:item.index,
+            volumeIdentity:''
+        };
+        setCutItem(nextCutItem);
+        setActivityActionError('');
+        try{
+            const identity=await readWindowsVolumeIdentity(playlistIndex,item.index);
+            setCutItem(current=>current&&isSameTrackIdentity(current,nextCutItem)
+                ? {...current,volumeIdentity:identity.volumeIdentity}
+                : current);
+        }catch(error){
+            setCutItem(current=>current&&isSameTrackIdentity(current,nextCutItem)
+                ? {...current,volumeError:error?.message||String(error)}
+                : current);
+            setActivityActionError('Cut está marcado, pero Windows no pudo verificar el volumen de origen. Paste permanecerá deshabilitado. '+(error?.message||String(error)));
+        }
+    };
+
+    const pasteCutFileIntoFolder=async(targetItem,numberingDecision='')=>{
+        const source=cutItem;
+        if(!source||!source.volumeIdentity){
+            setActivityActionError(source?.volumeError||'Paste requiere una identidad de volumen de origen verificada.');
+            return;
+        }
+        if(!isMediaLibrarySelectionPlaylist(activePlaylistGuid)){
+            setActivityActionError('Paste solo está disponible sobre una carpeta representada por Library Viewer Selection de la Media Library.');
+            return;
+        }
+        const targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
+        const targetPath=stripSubsongSuffix(targetItem?.absolutePath||targetItem?.path||'');
+        if(targetPlaylistIndex<0||!targetPath){
+            setActivityActionError('Paste: no se pudo determinar la playlist o la carpeta de destino.');
+            return;
+        }
+
+        const sourceParent=getParentDirectory(source.path);
+        const targetParent=getParentDirectory(targetPath);
+        if(!sourceParent||!targetParent){
+            setActivityActionError('Paste requiere rutas locales completas para origen y destino.');
+            return;
+        }
+        if(normalizeMediaPath(sourceParent)===normalizeMediaPath(targetParent)){
+            setActivityActionError('El archivo ya está en esa carpeta.');
+            return;
+        }
+
+        let targetIdentity;
+        try{
+            targetIdentity=await readWindowsVolumeIdentity(targetPlaylistIndex,targetItem.index);
+        }catch(error){
+            setActivityActionError('Paste cancelado: Windows no pudo verificar el volumen de destino. '+(error?.message||String(error)));
+            return;
+        }
+        if(targetIdentity.volumeIdentity!==source.volumeIdentity){
+            setActivityActionError('Paste bloqueado: origen y destino pertenecen a volúmenes diferentes. No se movió ningún archivo.');
+            return;
+        }
+
+        let fileName;
+        try{
+            fileName=getNativeFileNameParts(source.path).fileName;
+            if(hasExpectedEnumerationPrefix({path:source.path})){
+                if(numberingDecision!=='keep'&&numberingDecision!=='remove'){
+                    setMoveEnumerationPrompt({
+                        fileName,
+                        sourcePath:normalizeMediaPath(source.path),
+                        sourcePlaylistGuid:source.playlistGuid,
+                        targetPlaylistGuid:activePlaylistGuid,
+                        playlistGuid:activePlaylistGuid,
+                        targetIndex:Number(targetItem.index),
+                        targetPath:normalizeMediaPath(targetItem.absolutePath||targetItem.path||''),
+                        targetHandle:String(targetItem.handle||'')
+                    });
+                    return;
+                }
+                if(numberingDecision==='remove'){
+                    fileName=getFileNameWithoutEnumerationPrefix(source.path);
+                }
+            }
+        }catch(error){setActivityActionError(error?.message||String(error));return;}
+        const destinationPath=targetParent+fileName;
+        const sdk=getFooSdk();
+        let moved=false;
+        let sourcePlaylistRowRemoved=false;
+        let sourcePlaylistRowInserted=false;
+        let transactionCommitted=false;
+        let wasPlaying=false;
+        let previousPlaybackState='stopped';
+        let previousPosition=0;
+        let sourcePlaylistRowIndex=-1;
+        const sourcePlaylistIndex=getPlaylistIndex(source.playlistGuid);
+        const sourceIsLibraryViewer=source.playlistName===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME;
+        if(sourcePlaylistIndex<0){
+            setActivityActionError('Paste cancelado: la playlist de origen ya no está disponible.');
+            return;
+        }
+        try{
+            const sourcePage=await sdk.playlist.getTracks(sourcePlaylistIndex,source.itemIndex,1);
+            if(!sourcePage||sourcePage.success===false){
+                throw new Error(sourcePage?.error||'No se pudo verificar la fila de origen en su playlist.');
+            }
+            const sourceRow=(Array.isArray(sourcePage.tracks)?sourcePage.tracks:[])
+                .find(row=>Number(row.index)===source.itemIndex);
+            if(sourceRow&&normalizeMediaPath(sourceRow.absolutePath||sourceRow.path)===normalizeMediaPath(source.path)){
+                sourcePlaylistRowIndex=Number(sourceRow.index);
+            }else if(!sourceIsLibraryViewer){
+                throw new Error('La playlist de origen cambió desde Cut. Vuelve a marcar la pista para evitar modificar una fila distinta.');
+            }
+
+            const sourceInfo=await sdk.file.getInfo(source.path);
+            if(!sourceInfo||sourceInfo.success===false||!sourceInfo.exists||!sourceInfo.isFile){
+                throw new Error(sourceInfo?.error||'El archivo marcado para Cut ya no existe.');
+            }
+            const destinationInfo=await sdk.file.getInfo(destinationPath);
+            if(!destinationInfo||destinationInfo.success===false){
+                throw new Error(destinationInfo?.error||'No se pudo verificar la carpeta de destino.');
+            }
+            if(destinationInfo.exists){
+                throw new Error('Ya existe un archivo con ese nombre en la carpeta de destino.');
+            }
+
+            const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
+            previousPlaybackState=playbackSnapshot.state;
+            wasPlaying=previousPlaybackState!=='stopped'
+                && normalizeMediaPath(playbackSnapshot.currentTrackPath)===normalizeMediaPath(source.path);
+            if(wasPlaying){
+                const position=await sdk.player.getPosition();
+                if(position?.success===false)throw new Error(position.error||'No se pudo leer la posición de reproducción.');
+                previousPosition=Number.isFinite(Number(position?.position))?Math.max(0,Number(position.position)):0;
+                await stopPlaybackAndWaitForRelease(sdk);
+            }
+
+            // Use the synchronous rename-style move only after comparing the
+            // Windows volume GUIDs. Never use moveAsync's cross-volume fallback.
+            const moveResult=await sdk.file.move(source.path,destinationPath);
+            if(!moveResult||moveResult.success===false)throw new Error(moveResult?.error||'Windows no pudo mover el archivo.');
+            moved=true;
+
+            if(sourcePlaylistRowIndex>=0){
+                const removeResult=await sdk.playlist.removeTracks(sourcePlaylistIndex,[sourcePlaylistRowIndex]);
+                if(!removeResult||removeResult.success===false)throw new Error(removeResult?.error||'No se pudo retirar la referencia antigua de la playlist.');
+                sourcePlaylistRowRemoved=true;
+
+                const insertResult=await sdk.playlist.insertTracks(
+                    sourcePlaylistIndex,
+                    sourcePlaylistRowIndex,
+                    [{path:destinationPath,subsong:source.subsong||0}]
+                );
+                if(!insertResult||insertResult.success===false)throw new Error(insertResult?.error||'No se pudo actualizar la playlist con la nueva ruta.');
+                sourcePlaylistRowInserted=true;
+            }
+            transactionCommitted=true;
+
+            try{
+                const refreshResult=await sdk.library.refresh();
+                if(refreshResult?.success===false)throw new Error(refreshResult.error||'No se pudo actualizar la Media Library.');
+            }catch(error){
+                console.warn('[Cut/Paste] Media Library refresh did not complete after the file move.',error);
+            }
+
+            const refreshedItems=await refreshPlaylist();
+            if(source.playlistGuid===activePlaylistGuid){
+                const movedRow=refreshedItems.find(row=>normalizeMediaPath(row.absolutePath||row.path)===normalizeMediaPath(destinationPath));
+                if(movedRow){
+                    await sdk.playlist.setSelection(targetPlaylistIndex,[movedRow.index],true);
+                    await sdk.playlist.setFocused(targetPlaylistIndex,movedRow.index);
+                }
+            }else{
+                const targetRow=refreshedItems.find(row=>isSameTrackIdentity(row,targetItem));
+                if(targetRow){
+                    await sdk.playlist.setSelection(targetPlaylistIndex,[targetRow.index],true);
+                    await sdk.playlist.setFocused(targetPlaylistIndex,targetRow.index);
+                }
+            }
+
+            if(wasPlaying){
+                const resume=sourcePlaylistRowIndex>=0
+                    ? await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex)
+                    : await sdk.player.playPath(buildPlaybackPath(destinationPath,source.subsong));
+                if(!resume||resume.success===false)throw new Error(resume?.error||'El archivo se movió, pero no se pudo reanudar la reproducción desde la nueva ruta.');
+                if(previousPosition>0){
+                    const seek=await sdk.player.seek(previousPosition);
+                    if(seek?.success===false)throw new Error(seek.error||'No se pudo restaurar la posición.');
+                }
+                if(previousPlaybackState==='paused'){
+                    const pause=await sdk.player.pause();
+                    if(pause?.success===false)throw new Error(pause.error||'No se pudo restaurar el estado pausado.');
+                }
+            }
+
+            setCutItem(null);
+            setActivityActionError('');
+        }catch(error){
+            if(moved&&!transactionCommitted){
+                try{
+                    if(sourcePlaylistRowInserted){
+                        const removeNew=await sdk.playlist.removeTracks(sourcePlaylistIndex,[sourcePlaylistRowIndex]);
+                        if(!removeNew||removeNew.success===false)throw new Error(removeNew?.error||'No se pudo retirar la ruta nueva para revertir el movimiento.');
+                    }
+                    const rollback=await sdk.file.move(destinationPath,source.path);
+                    if(!rollback||rollback.success===false)throw new Error(rollback?.error||'No se pudo revertir el movimiento del archivo.');
+                    if(sourcePlaylistRowRemoved){
+                        const restore=await sdk.playlist.insertTracks(
+                            sourcePlaylistIndex,
+                            sourcePlaylistRowIndex,
+                            [{path:source.path,subsong:source.subsong||0}]
+                        );
+                        if(!restore||restore.success===false)throw new Error(restore?.error||'No se pudo restaurar la fila original.');
+                    }
+                    await refreshPlaylist();
+                }catch(rollbackError){
+                    setActivityActionError('El movimiento requirió recuperación manual: '+(rollbackError?.message||String(rollbackError)));
+                    return;
+                }
+            }else if(moved&&transactionCommitted){
+                setCutItem(null);
+                setActivityActionError('El archivo se movió y la playlist se actualizó, pero una operación posterior no terminó: '+(error?.message||String(error)));
+                return;
+            }
+            if(wasPlaying){
+                try{
+                    const restore=sourcePlaylistRowIndex>=0
+                        ? await sdk.playlist.playTrack(sourcePlaylistIndex,sourcePlaylistRowIndex)
+                        : await sdk.player.playPath(buildPlaybackPath(source.path,source.subsong));
+                    if(restore?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
+                    if(previousPlaybackState==='paused')await sdk.player.pause();
+                }catch(restoreError){
+                    console.warn('[Cut/Paste] Playback could not be restored after a failed move.',restoreError);
+                }
+            }
+            setActivityActionError(formatFileOperationError(error,'No se pudo mover el archivo.'));
+        }
+    };
+
+    const runContextPopupCommand=async(node)=>{
+        const popup=contextPopup;
+        if(!popup||!node?.actionId)return;
+        if(popup.kind==='viewer-artwork'){
+            if(node.actionId==='viewer.copy-artwork'){
+                try{await copyArtworkDataUrl(popup.artwork?.dataUrl,'Viewer Artwork');}
+                catch(error){setActivityActionError('Copy Artwork: '+(error?.message||String(error)));}
+            }
+            return;
+        }
+
+        const item=popup.item;
+        const newgroundsId=popup.newgroundsId||'';
+        try{
+            switch(node.actionId){
+                case 'playlist.play': void playItem(item.index); break;
+                case 'playlist.open-containing-folder': await openTrackContainingFolder(item); break;
+                case 'playlist.copy-filename': await copyPlaylistItemValue(item,'filename'); break;
+                case 'playlist.copy-all-filenames': await copyAllPlaylistItems('filename'); break;
+                case 'playlist.copy-title-artist': await copyPlaylistItemValue(item,'title-artist'); break;
+                case 'playlist.copy-path': await copyPlaylistItemValue(item,'path'); break;
+                case 'playlist.copy-all-paths': await copyAllPlaylistItems('path'); break;
+                case 'playlist.copy-artwork-front': await copyPlaylistArtwork(item,'front'); break;
+                case 'playlist.copy-artwork-back': await copyPlaylistArtwork(item,'back'); break;
+                case 'playlist.copy-artwork-disc': await copyPlaylistArtwork(item,'disc'); break;
+                case 'playlist.copy-artwork-icon': await copyPlaylistArtwork(item,'icon'); break;
+                case 'playlist.copy-artwork-artist': await copyPlaylistArtwork(item,'artist'); break;
+                case 'playlist.cut':
+                    await handleCutTrack(item);
+                    break;
+                case 'playlist.cancel-cut': setCutItem(null); break;
+                case 'playlist.paste':
+                    await pasteCutFileIntoFolder(item);
+                    break;
+                case 'playlist.rename-file':
+                    setRenameFileError('');
+                    setRenameFileItem(item);
+                    break;
+                case 'playlist.enumeration.revert':
+                    await revertPlaylistOrderChanges();
+                    break;
+                case 'playlist.enumeration.find-duplicates':
+                    openEnumerationDuplicateReviewForItem(item);
+                    break;
+                case 'playlist.enumeration.create':
+                case 'playlist.enumeration.apply':
+                case 'playlist.enumeration.regenerate':
+                case 'playlist.enumeration.remove': {
+                    if (enumerationRecoveryEntries.length > 0) {
+                        setEnumerationRecoveryOpen(true);
+                        break;
+                    }
+                    const actionById = {
+                        'playlist.enumeration.create': 'create',
+                        'playlist.enumeration.apply': 'apply',
+                        'playlist.enumeration.regenerate': 'regenerate',
+                        'playlist.enumeration.remove': 'remove'
+                    };
+                    openEnumerationPreviewForItem(item, actionById[node.actionId]);
+                    break;
+                }
+                case 'playlist.set-theme': setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path}); break;
+                case 'playlist.set-background': setAutoPresetAssignment({type:'background',scope:'track',path:item.absolutePath||item.path}); break;
+                case 'playlist.newgrounds-copy-id': await copyNewgroundsId(item,newgroundsId); break;
+                case 'playlist.newgrounds-open': await openNewgroundsPage(item,newgroundsId); break;
+                case 'playlist.google-filename': await searchPlaylistItem(item,'filename'); break;
+                case 'playlist.google-filename-lyrics': await searchPlaylistItem(item,'filename-lyrics'); break;
+                case 'playlist.google-filename-release': await searchPlaylistItem(item,'filename-release'); break;
+                case 'playlist.google-title-artist': await searchPlaylistItem(item,'title-artist'); break;
+                case 'playlist.google-title-artist-lyrics': await searchPlaylistItem(item,'title-artist-lyrics'); break;
+                case 'playlist.google-title-artist-release': await searchPlaylistItem(item,'title-artist-release'); break;
+                case 'playlist.properties':
+                    if(propertiesContextAction==='panel'){
+                        setPropertiesCollapsed(false);
+                        await selectItem(item.index);
+                    }else{
+                        await openNativeProperties(item);
+                    }
+                    break;
+                default: break;
+            }
+        }catch(error){
+            setActivityActionError('Menú contextual: '+(error?.message||String(error)));
+        }
+    };
+
+    const handleRenameFileSubmit=async(plan)=>{
+        if(!renameFileItem||renameFileBusy)return;
+        const item=renameFileItem;
+        const sourcePath=stripSubsongSuffix(item.absolutePath||item.path||'');
+        const activeGuid=activePlaylistGuid;
+        const activePlaylistIndex=getPlaylistIndex(activeGuid);
+        const sdk=getFooSdk();
+        let renamed=false;
+        let rowRemoved=false;
+        let rowInserted=false;
+        let transactionCommitted=false;
+        let pausedForRename=false;
+        let previousPlaybackState='stopped';
+        let previousPosition=0;
+        let renameRollbackSucceeded=false;
+        setRenameFileBusy(true);
+        setRenameFileError('');
+        try{
+            const requestedBaseName=String(plan?.requestedBaseName??'');
+            if(!requestedBaseName)throw new Error('No se recibió el nombre nuevo desde el diálogo. Cierra Rename File y vuelve a abrirlo.');
+            const validated=buildRenameTarget(sourcePath,requestedBaseName);
+            if(validated.newName!==plan?.newName||normalizeMediaPath(validated.targetPath)!==normalizeMediaPath(plan?.targetPath)){
+                throw new Error('El destino cambió mientras se preparaba el renombrado. Vuelve a intentarlo.');
+            }
+            const targetInfo=await sdk.file.getInfo(validated.targetPath);
+            if(!targetInfo||targetInfo.success===false)throw new Error(targetInfo?.error||'No se pudo comprobar el destino.');
+            if(targetInfo.exists)throw new Error('Ya existe un archivo con ese nombre en la carpeta.');
+            const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
+            const currentPlaybackPath=playbackSnapshot.currentTrackPath;
+            previousPlaybackState=playbackSnapshot.state;
+            const targetIsPlaying=previousPlaybackState!=='stopped'
+                && (normalizeMediaPath(currentPlaybackPath)===normalizeMediaPath(sourcePath)
+                    || (playingItemIndex===item.index&&Boolean(activeGuid)));
+            if(targetIsPlaying){
+                const position=await sdk.player.getPosition();
+                if(position?.success===false)throw new Error(position.error||'No se pudo consultar la posición de reproducción.');
+                previousPosition=Number.isFinite(Number(position?.position))?Math.max(0,Number(position.position)):0;
+                await stopPlaybackAndWaitForRelease(sdk);
+                pausedForRename=true;
+            }
+
+            const renameResponse=await sdk.file.rename(sourcePath,validated.newName);
+            if(!renameResponse||renameResponse.success===false)throw new Error(renameResponse?.error||'foobar2000 no pudo renombrar el archivo.');
+            renamed=true;
+
+            // Rebuild this playlist row from the new path instead of retaining the old metadb handle.
+            if(!activeGuid||activePlaylistIndex<0)throw new Error('No hay una playlist activa para actualizar la pista renombrada.');
+            const removeResponse=await sdk.playlist.removeTracks(activePlaylistIndex,[item.index]);
+            if(!removeResponse||removeResponse.success===false)throw new Error(removeResponse?.error||'El archivo se renombró, pero no se pudo retirar la referencia anterior de la playlist.');
+            rowRemoved=true;
+            const insertResponse=await sdk.playlist.insertTracks(
+                activePlaylistIndex,
+                item.index,
+                [{path:validated.targetPath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]
+            );
+            if(!insertResponse||insertResponse.success===false)throw new Error(insertResponse?.error||'El archivo se renombró, pero no se pudo volver a insertar en la playlist.');
+            rowInserted=true;
+
+            try{await sdk.library.refresh();}catch(error){console.warn('[Rename File] Media Library refresh failed after successful rename.',error);}
+            const refreshedItems=await refreshPlaylist();
+            const renamedTrack=refreshedItems.find(row=>normalizeMediaPath(row.absolutePath||row.path)===normalizeMediaPath(validated.targetPath))
+                || refreshedItems.find(row=>row.index===item.index);
+            if(!renamedTrack)throw new Error('El archivo se renombró y se insertó, pero CrayonShell no pudo localizar la nueva fila.');
+            const nextIndex=renamedTrack.index;
+            const nextSelection=selectedIndices.includes(item.index)?selectedIndices:[nextIndex];
+            const selectionResponse=await sdk.playlist.setSelection(activePlaylistIndex,nextSelection,true);
+            if(selectionResponse?.success===false)throw new Error(selectionResponse.error||'No se pudo restaurar la selección.');
+            const focusResponse=await sdk.playlist.setFocused(activePlaylistIndex,nextIndex);
+            if(focusResponse?.success===false)throw new Error(focusResponse.error||'No se pudo restaurar el foco.');
+            transactionCommitted=true;
+
+            if(pausedForRename){
+                const playResponse=await sdk.playlist.playTrack(activePlaylistIndex,nextIndex);
+                if(!playResponse||playResponse.success===false)throw new Error(playResponse?.error||'El archivo se renombró, pero no se pudo reanudar la reproducción.');
+                // playTrack() acknowledges the command before the decoder is always seekable.
+                // Wait for the destination path/subsong to become the active seekable track.
+                await waitForSeekablePlaybackTrack(
+                    sdk,
+                    validated.targetPath,
+                    Number.isInteger(item.subsong)?item.subsong:0
+                );
+                if(previousPosition>0){
+                    const seekResponse=await sdk.player.seek(previousPosition);
+                    if(seekResponse?.success===false)throw new Error(seekResponse.error||'No se pudo restaurar la posición de reproducción.');
+                }
+                if(previousPlaybackState==='paused'){
+                    const pauseResponse=await sdk.player.pause();
+                    if(pauseResponse?.success===false)throw new Error(pauseResponse.error||'No se pudo restaurar el estado pausado.');
+                }
+            }
+            setCutItem(current=>isSameTrackIdentity(current,item)?null:current);
+            setRenameFileItem(null);
+            setActivityActionError('');
+        }catch(error){
+            if(renamed&&transactionCommitted){
+                setRenameFileItem(null);
+                setActivityActionError('El archivo se renombró y la playlist se actualizó, pero no se pudo restaurar la reproducción: '+formatFileOperationError(error));
+                return;
+            }
+            if(renamed){
+                try{
+                    if(rowInserted&&activeGuid){
+                        const removeNew=await sdk.playlist.removeTracks(activePlaylistIndex,[item.index]);
+                        if(!removeNew||removeNew.success===false)throw new Error(removeNew?.error||'No se pudo retirar la referencia de la nueva ruta.');
+                        rowInserted=false;
+                    }
+                    const sourceName=sourcePath.split(/[\\/]/).pop()||'';
+                    const rollback=await sdk.file.rename(plan.targetPath,sourceName);
+                    if(!rollback||rollback.success===false)throw new Error(rollback?.error||'No se pudo revertir el nombre del archivo.');
+                    renameRollbackSucceeded=true;
+                    if(rowRemoved&&activeGuid){
+                        const restore=await sdk.playlist.insertTracks(activePlaylistIndex,item.index,[{path:sourcePath,subsong:Number.isInteger(item.subsong)?item.subsong:0}]);
+                        if(!restore||restore.success===false)throw new Error(restore?.error||'No se pudo restaurar la fila anterior.');
+                    }
+                    await refreshPlaylist();
+                }catch(rollbackError){
+                    setRenameFileError('El renombrado requirió recuperación manual: '+formatFileOperationError(rollbackError));
+                    return;
+                }
+            }
+            if(pausedForRename&&(!renamed||renameRollbackSucceeded)){
+                try{
+                    const restored=await sdk.playlist.playTrack(activePlaylistIndex,item.index);
+                    if(restored?.success!==false&&previousPosition>0)await sdk.player.seek(previousPosition);
+                    if(previousPlaybackState==='paused')await sdk.player.pause();
+                }catch(resumeError){
+                    console.warn('[Rename File] Playback could not be restored after failure.',resumeError);
+                }
+            }
+            setRenameFileError(formatFileOperationError(error,'No se pudo renombrar el archivo.'));
+        }finally{
+            setRenameFileBusy(false);
+        }
+    };
+
+    const handleEnumerationExecute = async () => {
+        const pendingPreview = enumerationPreview;
+        if (!pendingPreview || enumerationOperationRef.current || enumerationBusy) return;
+
+        enumerationOperationRef.current = true;
+        setEnumerationBusy(true);
+        setEnumerationError('');
+        setEnumerationProgress({
+            phase: 'validating',
+            completed: 0,
+            total: pendingPreview.count,
+            message: 'Comprobando que la vista previa siga vigente'
+        });
+
+        const activeGuid = activePlaylistGuid;
+        const activePlaylistIndex = getPlaylistIndex(activeGuid);
+        const savedSelection = selectedIndices.slice();
+        const savedFocus = focusedItem;
+        const sdk = getFooSdk();
+        let transactionResult = null;
+        let playbackSnapshot = null;
+        let playbackChange = null;
+        let playbackPosition = 0;
+        let playbackWasStopped = false;
+        let safeToResumeOriginal = false;
+
+        const reportProgress = (payload) => {
+            setEnumerationProgress(payload);
+        };
+
+        const restorePlaylistViewState = async () => {
+            if (activePlaylistIndex < 0) return;
+            if (typeof sdk.playlist.setSelection === 'function' && savedSelection.length > 0) {
+                const response = await sdk.playlist.setSelection(activePlaylistIndex, savedSelection, true);
+                if (!response || response.success === false) {
+                    throw new Error(response?.error || 'No se pudo restaurar la selección de la playlist.');
+                }
+            }
+            if (typeof sdk.playlist.setFocused === 'function' && savedFocus >= 0) {
+                const response = await sdk.playlist.setFocused(activePlaylistIndex, savedFocus);
+                if (!response || response.success === false) {
+                    throw new Error(response?.error || 'No se pudo restaurar el foco de la playlist.');
+                }
+            }
+        };
+
+        const restorePlayback = async (path, rowIndex, subsong, state, position) => {
+            if (!path || !Number.isInteger(rowIndex) || rowIndex < 0) {
+                throw new Error('No se pudo identificar la fila para reanudar la reproducción.');
+            }
+            const playResponse = await sdk.playlist.playTrack(activePlaylistIndex, rowIndex);
+            if (!playResponse || playResponse.success === false) {
+                throw new Error(playResponse?.error || 'foobar2000 no pudo reanudar la pista después de enumerar.');
+            }
+            await waitForSeekablePlaybackTrack(sdk, path, subsong);
+            if (position > 0) {
+                const seekResponse = await sdk.player.seek(position);
+                if (!seekResponse || seekResponse.success === false) {
+                    throw new Error(seekResponse?.error || 'No se pudo restaurar la posición de reproducción.');
+                }
+            }
+            if (state === 'paused') {
+                const pauseResponse = await sdk.player.pause();
+                if (!pauseResponse || pauseResponse.success === false) {
+                    throw new Error(pauseResponse?.error || 'No se pudo restaurar el estado pausado.');
+                }
+            }
+        };
+
+        const readCurrentPlaylistSnapshot = async () => {
+            const tracks = [];
+            let start = 0;
+            let total = 0;
+            let contentVersion = '';
+            do {
+                const page = await invoke('playlist.getTracks', {
+                    playlistGuid: activeGuid,
+                    start,
+                    count: 200,
+                    formats: PLAYLIST_FORMATS
+                });
+                if (page.playlistGuid !== activeGuid
+                    || !Array.isArray(page.tracks)
+                    || typeof page.contentVersion !== 'string'
+                    || !page.contentVersion) {
+                    throw new Error('No se pudo obtener una instantánea verificable de la playlist.');
+                }
+                if (contentVersion && contentVersion !== page.contentVersion) {
+                    throw new Error('La playlist cambió durante la lectura de sus filas. No se utilizarán índices desactualizados.');
+                }
+                contentVersion = page.contentVersion;
+                total = Math.max(0, Number(page.total) || 0);
+                tracks.push(...page.tracks);
+                if (page.tracks.length === 0) break;
+                start += page.tracks.length;
+            } while (start < total);
+
+            if (tracks.length !== total) {
+                throw new Error('La lectura de la playlist quedó incompleta; no se utilizarán índices desactualizados.');
+            }
+            return { tracks, contentVersion };
+        };
+
+        try {
+            if (!activeGuid || activePlaylistIndex < 0 || pendingPreview.playlistGuid !== activeGuid) {
+                throw new Error('La playlist activa cambió desde que se abrió la vista previa. Vuelve a generarla.');
+            }
+            if (!sdk?.playlist?.removeTracks || !sdk?.playlist?.insertTracks
+                || !sdk?.playlist?.playTrack || !sdk?.player?.getState) {
+                throw new Error('El SDK de foobar2000 no ofrece todas las operaciones necesarias para aplicar la enumeración.');
+            }
+
+            const contextIdentity = pendingPreview.contextItem;
+            const contextItem = items.find((row) =>
+                Number(row.index) === Number(contextIdentity?.index)
+                && String(row.handle || '') === String(contextIdentity?.handle || '')
+                && normalizeMediaPath(row.absolutePath || row.path) === normalizeMediaPath(
+                    contextIdentity?.absolutePath || contextIdentity?.path
+                )
+            );
+            if (!contextItem) {
+                throw new Error('La pista contextual ya no corresponde a la playlist actual. Vuelve a generar la vista previa.');
+            }
+
+            const freshAnalysis = analyzeFolderEnumeration(contextItem, items, {
+                orderModified: isFolderPlaylistOrderModified(contextItem)
+            });
+            const freshPreview = buildEnumerationPreview(freshAnalysis, pendingPreview.action);
+            const signature = (value) => JSON.stringify(value.changes.map((entry) => ({
+                path: normalizeMediaPath(entry.path),
+                newName: entry.newName,
+                targetPath: normalizeMediaPath(entry.targetPath),
+                rows: entry.rows.map((row) => ({
+                    index: row.index,
+                    subsong: row.subsong,
+                    handle: row.handle
+                }))
+            })));
+            if (signature(freshPreview) !== signature(pendingPreview)) {
+                throw new Error('La playlist o los nombres cambiaron después de abrir la vista previa. Vuelve a revisarla.');
+            }
+
+            const currentRowsByIndex = new Map(items.map((row) => [Number(row.index), row]));
+            for (const entry of freshPreview.changes) {
+                if (!entry.rows.length) {
+                    throw new Error('No hay una fila válida de playlist asociada a "' + entry.oldName + '".');
+                }
+                for (const identity of entry.rows) {
+                    const liveRow = currentRowsByIndex.get(Number(identity.index));
+                    if (!liveRow
+                        || normalizeMediaPath(liveRow.absolutePath || liveRow.path) !== normalizeMediaPath(entry.path)
+                        || (identity.handle && String(liveRow.handle || '') !== identity.handle)
+                        || (Number(liveRow.subsong) || 0) !== identity.subsong) {
+                        throw new Error('La identidad de la fila ' + identity.index + ' cambió. No se renombrará ningún archivo.');
+                    }
+                }
+            }
+
+            setEnumerationProgress({
+                phase: 'preparing-playback',
+                completed: 0,
+                total: 1,
+                message: 'Consultando la pista actual'
+            });
+            playbackSnapshot = await readFileOperationPlaybackSnapshot(sdk, playbackController);
+            const activePlayingRow = items.find((row) => Number(row.index) === Number(playingItemIndex));
+            const currentPlaybackPath = playbackSnapshot.currentTrackPath
+                || activePlayingRow?.absolutePath
+                || activePlayingRow?.path
+                || '';
+            const normalizedPlaybackPath = normalizeMediaPath(stripSubsongSuffix(currentPlaybackPath));
+            const affectedPlaybackEntry = freshPreview.changes.find((entry) =>
+                normalizeMediaPath(entry.path) === normalizedPlaybackPath
+            );
+
+            if (playbackSnapshot.state !== 'stopped' && affectedPlaybackEntry) {
+                const positionResponse = await sdk.player.getPosition();
+                if (!positionResponse || positionResponse.success === false) {
+                    throw new Error(positionResponse?.error || 'No se pudo guardar la posición de reproducción.');
+                }
+                const positionPath = normalizeMediaPath(stripSubsongSuffix(
+                    positionResponse.path || currentPlaybackPath
+                ));
+                if (normalizedPlaybackPath && positionPath && positionPath !== normalizedPlaybackPath) {
+                    throw new Error(
+                        'La pista activa cambió entre las consultas del reproductor. '
+                        + 'No se modificará la enumeración para evitar reanudar otra canción.'
+                    );
+                }
+                const positionSubsong = Number.isInteger(Number(positionResponse.subsong))
+                    ? Number(positionResponse.subsong)
+                    : 0;
+                const playbackItem = findPlaybackPlaylistRow(
+                    items,
+                    positionResponse.path || currentPlaybackPath,
+                    positionSubsong,
+                    playingItemIndex,
+                    playbackSnapshot.currentTrackHandle
+                );
+                if (!playbackItem) {
+                    throw new Error(
+                        'No se pudo asociar la pista activa con una fila única de la playlist. '
+                        + 'No se modificará la enumeración ni se elegirá otra canción para reanudar.'
+                    );
+                }
+                const playbackRow = affectedPlaybackEntry.rows.find((row) => (
+                    row.index === Number(playbackItem.index)
+                    && row.subsong === positionSubsong
+                    && (!row.handle || !playbackItem.handle || row.handle === playbackItem.handle)
+                ));
+                if (!playbackRow) {
+                    throw new Error(
+                        'La fila de la pista activa no coincide con la carpeta que se va a enumerar. '
+                        + 'No se modificará ningún archivo.'
+                    );
+                }
+                playbackPosition = Number.isFinite(Number(positionResponse.position))
+                    ? Math.max(0, Number(positionResponse.position))
+                    : 0;
+                playbackChange = {
+                    sourcePath: affectedPlaybackEntry.path,
+                    targetPath: affectedPlaybackEntry.targetPath,
+                    rowIndex: Number(playbackItem.index),
+                    handle: String(playbackItem.handle || ''),
+                    subsong: positionSubsong,
+                    state: playbackSnapshot.state
+                };
+                await stopPlaybackAndWaitForRelease(sdk);
+                playbackWasStopped = true;
+            }
+            reportProgress({
+                phase: 'preparing-playback',
+                completed: 1,
+                total: 1,
+                message: playbackWasStopped
+                    ? 'La pista afectada se detuvo y liberó correctamente'
+                    : 'La reproducción no necesita detenerse'
+            });
+
+            const playlistBaselineSnapshot = await readCurrentPlaylistSnapshot();
+            if (playlistBaselineSnapshot.tracks.length !== items.length) {
+                throw new Error('La playlist cambió de tamaño antes del renombrado. Vuelve a generar la vista previa.');
+            }
+            const baselineRowsByIndex = new Map(playlistBaselineSnapshot.tracks.map((row) => [Number(row.index), row]));
+            for (const entry of freshPreview.changes) {
+                for (const identity of entry.rows) {
+                    const baselineRow = baselineRowsByIndex.get(Number(identity.index));
+                    if (!baselineRow
+                        || normalizeMediaPath(baselineRow.absolutePath || baselineRow.path) !== normalizeMediaPath(entry.path)
+                        || (identity.handle && String(baselineRow.handle || '') !== identity.handle)
+                        || (Number(baselineRow.subsong) || 0) !== identity.subsong) {
+                        throw new Error('La playlist cambió antes de guardar la secuencia original. No se renombrará ningún archivo.');
+                    }
+                }
+            }
+
+            transactionResult = await executeEnumerationTransaction(sdk, freshPreview, {
+                playlistGuid: activeGuid,
+                playlistIndex: activePlaylistIndex,
+                playlistName: playlists.find((playlist) => playlist.guid === activeGuid)?.name || '',
+                playlistTrackCount: playlistBaselineSnapshot.tracks.length,
+                onProgress: reportProgress
+            });
+            if (transactionResult.state !== 'files-renamed') {
+                throw new Error('El motor de renombrado no confirmó la actualización de los nombres.');
+            }
+
+            // Reconcile using the current playlist snapshot; never reuse the
+            // preview's numeric indices after the filesystem rename.
+            const playlistSnapshot = await readCurrentPlaylistSnapshot();
+            const resolvedPlaylistRows = resolveEnumerationPlaylistRows(
+                transactionResult.manifest.items,
+                playlistSnapshot.tracks,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                }
+            );
+            await replaceEnumerationPlaylistRows(
+                sdk,
+                activeGuid,
+                resolvedPlaylistRows.manifestItems,
+                {
+                    contentVersion: playlistSnapshot.contentVersion,
+                    alreadyUpdatedIndices: resolvedPlaylistRows.alreadyUpdatedIndices,
+                    onProgress: reportProgress
+                }
+            );
+
+            reportProgress({
+                phase: 'refreshing-library',
+                completed: 0,
+                total: 1,
+                message: 'Actualizando Media Library'
+            });
+            const libraryResponse = await sdk.library.refresh();
+            if (!libraryResponse || libraryResponse.success === false) {
+                throw new Error(libraryResponse?.error || 'Los nombres cambiaron, pero Media Library no pudo actualizarse.');
+            }
+
+            const refreshedItems = await refreshPlaylist();
+            const refreshedResolvedRows = resolveEnumerationPlaylistRows(
+                transactionResult.manifest.items,
+                refreshedItems,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                }
+            );
+            const expectedUpdatedRows = transactionResult.manifest.items.reduce(
+                (total, file) => total + (Array.isArray(file.rows) ? file.rows.length : 0),
+                0
+            );
+            if (refreshedResolvedRows.missingRows.length > 0
+                || refreshedResolvedRows.alreadyUpdatedIndices.length !== expectedUpdatedRows) {
+                throw new Error('La playlist no refleja el destino en todas las filas afectadas después de actualizar las referencias.');
+            }
+            if (playbackWasStopped && playbackChange) {
+                const refreshedPlaybackRow = findPlaybackPlaylistRow(
+                    refreshedItems,
+                    playbackChange.targetPath,
+                    playbackChange.subsong,
+                    playbackChange.rowIndex,
+                    playbackChange.handle
+                );
+                if (!refreshedPlaybackRow) {
+                    throw new Error('No se pudo volver a identificar la fila de reproducción después de sincronizar la playlist.');
+                }
+                playbackChange.rowIndex = Number(refreshedPlaybackRow.index);
+            }
+
+            await restorePlaylistViewState();
+            await markEnumerationTransactionCommitted(sdk, transactionResult.manifestPath);
+            commitPlaylistOrderChanges();
+
+            if (playbackWasStopped && playbackChange) {
+                reportProgress({
+                    phase: 'restoring-playback',
+                    completed: 0,
+                    total: 1,
+                    currentFile: playbackChange.targetPath,
+                    message: 'Reanudando la pista con su posición anterior'
+                });
+                try {
+                    await restorePlayback(
+                        playbackChange.targetPath,
+                        playbackChange.rowIndex,
+                        playbackChange.subsong,
+                        playbackChange.state,
+                        playbackPosition
+                    );
+                    reportProgress({
+                        phase: 'restoring-playback',
+                        completed: 1,
+                        total: 1,
+                        currentFile: playbackChange.targetPath,
+                        message: 'Reproducción restaurada'
+                    });
+                } catch (playbackError) {
+                    setActivityActionError(
+                        'Enumeración aplicada; no se pudo restaurar la reproducción: '
+                        + formatFileOperationError(playbackError)
+                    );
+                }
+            }
+
+            setEnumerationError('');
+            setEnumerationPreview(null);
+            reportProgress({
+                phase: 'complete',
+                completed: 1,
+                total: 1,
+                message: 'Enumeración aplicada correctamente'
+            });
+        } catch (error) {
+            const getEnumerationTraceback = (failure) => {
+                const tracebacks = [];
+                const visited = new Set();
+                let current = failure;
+                while (current && !visited.has(current)) {
+                    visited.add(current);
+                    tracebacks.push(String(
+                        current.stack
+                        || ((current.name || 'Error') + ': ' + (current.message || String(current)))
+                    ));
+                    current = current.cause;
+                }
+                return tracebacks.join('\nCaused by:\n');
+            };
+            let failureReport = formatFileOperationError(error, 'No se pudo aplicar la enumeración.')
+                + '\n\nTraceback:\n' + getEnumerationTraceback(error);
+            // Publish the original failure as soon as rollback starts, so the
+            // diagnostic is visible during name restoration, not only afterward.
+            setEnumerationError(failureReport);
+            if (transactionResult && ['files-renamed', 'completed'].includes(transactionResult.state)) {
+                try {
+                    reportProgress({
+                        phase: 'rollback',
+                        completed: 0,
+                        total: transactionResult.changedFiles,
+                        message: 'La sincronización falló; revirtiendo los nombres de archivo'
+                    });
+                    await rollbackCompletedEnumerationTransaction(
+                        sdk,
+                        transactionResult.manifestPath,
+                        { onProgress: reportProgress }
+                    );
+                    // The file rollback may cause foobar2000 to remove or rewrite
+                    // playlist references. Re-read the whole playlist and calculate
+                    // each surviving row's current index before restoring anything.
+                    const rollbackSnapshot = await readCurrentPlaylistSnapshot();
+                    const rollbackRows = resolveEnumerationPlaylistRows(
+                        transactionResult.manifest.items,
+                        rollbackSnapshot.tracks,
+                        {
+                            allowMissing: true,
+                            originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                        }
+                    );
+                    const pendingPathRestores = rollbackRows.manifestItems.flatMap((file) =>
+                        file.rows
+                            .filter((row) => row.missing
+                                || row.currentPath === normalizeMediaPath(file.targetPath))
+                            .map((row) => ({
+                                index: row.missing ? row.index : row.currentIndex,
+                                sourcePath: file.sourcePath,
+                                targetPath: file.targetPath,
+                                subsong: row.subsong,
+                                removed: true,
+                                inserted: !row.missing
+                            }))
+                    );
+                    if (pendingPathRestores.length > 0) {
+                        await restoreEnumerationPlaylistRows(
+                            sdk,
+                            activeGuid,
+                            pendingPathRestores,
+                            {
+                                contentVersion: rollbackSnapshot.contentVersion,
+                                onProgress: reportProgress
+                            }
+                        );
+                    }
+                    const verifiedRollbackSnapshot = await readCurrentPlaylistSnapshot();
+                    const verifiedRollbackRows = resolveEnumerationPlaylistRows(
+                        transactionResult.manifest.items,
+                        verifiedRollbackSnapshot.tracks,
+                        {
+                            allowMissing: true,
+                            originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                        }
+                    );
+                    if (verifiedRollbackRows.missingRows.length > 0
+                        || verifiedRollbackRows.alreadyUpdatedIndices.length > 0) {
+                        throw new Error('La playlist todavía no contiene todas las referencias originales después del rollback.');
+                    }
+
+                    const libraryRestore = await sdk.library.refresh();
+                    if (!libraryRestore || libraryRestore.success === false) {
+                        throw new Error(libraryRestore?.error || 'No se pudo actualizar Media Library después del rollback.');
+                    }
+                    const restoredItems = await refreshPlaylist();
+                    if (playbackWasStopped && playbackChange) {
+                        const restoredPlaybackRow = findPlaybackPlaylistRow(
+                            restoredItems,
+                            playbackChange.sourcePath,
+                            playbackChange.subsong,
+                            playbackChange.rowIndex,
+                            playbackChange.handle
+                        );
+                        if (!restoredPlaybackRow) {
+                            throw new Error('No se pudo volver a identificar la fila original de reproducción después del rollback.');
+                        }
+                        playbackChange.rowIndex = Number(restoredPlaybackRow.index);
+                    }
+                    await restorePlaylistViewState();
+                    await markEnumerationRecoveryCommitted(sdk, transactionResult.manifestPath);
+                    safeToResumeOriginal = true;
+                } catch (rollbackError) {
+                    const originalTraceback = getEnumerationTraceback(error);
+                    const rollbackTraceback = getEnumerationTraceback(rollbackError);
+                    error = new Error(
+                        'La enumeración no pudo sincronizar la playlist y la recuperación requiere atención. '
+                        + formatFileOperationError(error)
+                        + ' Recuperación: '
+                        + formatFileOperationError(rollbackError)
+                    );
+                    error.code = 'ENUMERATION_RECOVERY_REQUIRED';
+                    failureReport = formatFileOperationError(error)
+                        + '\n\nTraceback original:\n' + originalTraceback
+                        + '\n\nTraceback de rollback:\n' + rollbackTraceback;
+                    setEnumerationError(failureReport);
+                }
+            } else if (error?.code === 'ENUMERATION_ROLLED_BACK') {
+                safeToResumeOriginal = true;
+            } else if (!transactionResult && error?.code !== 'ENUMERATION_RECOVERY_REQUIRED') {
+                safeToResumeOriginal = true;
+            }
+
+            if (playbackWasStopped && playbackChange && safeToResumeOriginal) {
+                try {
+                    await restorePlayback(
+                        playbackChange.sourcePath,
+                        playbackChange.rowIndex,
+                        playbackChange.subsong,
+                        playbackChange.state,
+                        playbackPosition
+                    );
+                } catch (resumeError) {
+                    error = new Error(
+                        formatFileOperationError(error)
+                        + ' Además, no se pudo reanudar la pista original: '
+                        + formatFileOperationError(resumeError)
+                    );
+                    failureReport = formatFileOperationError(error)
+                        + '\n\nTraceback:\n' + getEnumerationTraceback(error)
+                        + '\n\nTraceback de reanudación:\n' + getEnumerationTraceback(resumeError);
+                }
+            }
+
+            setEnumerationError(failureReport);
+        } finally {
+            setEnumerationBusy(false);
+            enumerationOperationRef.current = false;
+        }
+    };
+
+    const handleRecoverEnumerationTransaction = async (entry) => {
+        if (!entry || enumerationRecoveryBusy) return;
+        if (entry.state === 'invalid-manifest') {
+            setEnumerationRecoveryError('El manifiesto no se puede interpretar. No se modificó ningún archivo.');
+            return;
+        }
+
+        const confirmation = await requestConfirmation({
+            title: 'Confirmar recuperación de enumeración',
+            message: 'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán únicamente las referencias de la playlist que todavía apunten a los nombres nuevos.',
+            details: entry.manifestPath,
+            confirmLabel: 'Restaurar nombres originales',
+            cancelLabel: 'Cancelar',
+            danger: true
+        });
+        if (!confirmation) return;
+
+        setEnumerationRecoveryBusy(true);
+        setEnumerationRecoveryError('');
+        setEnumerationRecoveryProgress({
+            phase: 'validating',
+            completed: 0,
+            total: entry.changedFiles,
+            message: 'Verificando playlist y archivos'
+        });
+
+        try {
+            const sdk = getFooSdk();
+            const manifestResponse = await sdk.file.read(entry.manifestPath);
+            if (!manifestResponse || manifestResponse.success === false) {
+                throw new Error(manifestResponse?.error || 'No se pudo leer el manifiesto de recuperación.');
+            }
+            let manifest;
+            try {
+                manifest = JSON.parse(manifestResponse.content || '');
+            } catch {
+                throw new Error('El manifiesto contiene JSON inválido.');
+            }
+            if (!Array.isArray(manifest.items) || manifest.items.length === 0) {
+                throw new Error('El manifiesto no contiene los archivos necesarios para recuperar la transacción.');
+            }
+
+            const playlistGuid = String(manifest.playlistGuid || entry.playlistGuid || '');
+            const playlist = playlists.find((candidate) => candidate.guid === playlistGuid);
+            const playlistIndex = Number(playlist?.index ?? manifest.playlistIndex ?? entry.playlistIndex);
+            if (!playlistGuid || !Number.isInteger(playlistIndex) || playlistIndex < 0) {
+                throw new Error('No se encontró la playlist original de esta transacción.');
+            }
+
+            const readRecoveryPlaylistSnapshot = async () => {
+                const tracks = [];
+                let start = 0;
+                let total = 0;
+                let contentVersion = '';
+                do {
+                    const page = await invoke('playlist.getTracks', {
+                        playlistGuid,
+                        start,
+                        count: 200,
+                        formats: PLAYLIST_FORMATS
+                    });
+                    if (page.playlistGuid !== playlistGuid
+                        || !Array.isArray(page.tracks)
+                        || typeof page.contentVersion !== 'string'
+                        || !page.contentVersion) {
+                        throw new Error('No se pudo obtener una instantánea verificable de la playlist original.');
+                    }
+                    if (contentVersion && contentVersion !== page.contentVersion) {
+                        throw new Error('La playlist cambió durante la lectura de recuperación.');
+                    }
+                    contentVersion = page.contentVersion;
+                    total = Math.max(0, Number(page.total) || 0);
+                    tracks.push(...page.tracks);
+                    if (page.tracks.length === 0) break;
+                    start += page.tracks.length;
+                } while (start < total);
+                if (tracks.length !== total) {
+                    throw new Error('La lectura de la playlist quedó incompleta; no se usarán índices desactualizados.');
+                }
+                return { tracks, contentVersion };
+            };
+
+            const initialRecoverySnapshot = await readRecoveryPlaylistSnapshot();
+            const initialRecoveryRows = resolveEnumerationPlaylistRows(
+                manifest.items,
+                initialRecoverySnapshot.tracks,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: manifest.playlistTrackCount,
+                    inferOriginalPlaylistTrackCount: true
+                }
+            );
+            const recoveryOriginalPlaylistTrackCount = initialRecoveryRows.originalPlaylistTrackCount;
+            for (const file of initialRecoveryRows.manifestItems) {
+                for (const row of file.rows) {
+                    if (!row.missing
+                        && row.currentPath === normalizeMediaPath(file.sourcePath)
+                        && row.handle
+                        && row.currentHandle
+                        && row.handle !== row.currentHandle) {
+                        throw new Error('La identidad de la fila ' + row.index + ' ya no coincide con el manifiesto.');
+                    }
+                }
+            }
+
+            const playbackSnapshot = await readFileOperationPlaybackSnapshot(sdk, playbackController);
+            const activePath = normalizeMediaPath(stripSubsongSuffix(playbackSnapshot.currentTrackPath));
+            const playbackAffected = manifest.items.some((file) =>
+                activePath === normalizeMediaPath(file.sourcePath)
+                || activePath === normalizeMediaPath(file.targetPath)
+            );
+            if (playbackSnapshot.state !== 'stopped' && playbackAffected) {
+                throw new Error('La pista de esta transacción sigue reproduciéndose. Detén la reproducción antes de recuperar los nombres.');
+            }
+
+            const recovered = await recoverEnumerationTransaction(sdk, entry.manifestPath, {
+                onProgress: setEnumerationRecoveryProgress
+            });
+            if (!['files-rolled-back', 'rolled-back', 'completed'].includes(recovered.state)) {
+                throw new Error('La recuperación no confirmó la restauración de los nombres originales.');
+            }
+
+            const freshRecoverySnapshot = await readRecoveryPlaylistSnapshot();
+            const freshRecoveryRows = resolveEnumerationPlaylistRows(
+                manifest.items,
+                freshRecoverySnapshot.tracks,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: recoveryOriginalPlaylistTrackCount
+                }
+            );
+            const confirmedRowsToRestore = freshRecoveryRows.manifestItems.flatMap((file) =>
+                file.rows
+                    .filter((row) => row.missing
+                        || row.currentPath === normalizeMediaPath(file.targetPath))
+                    .map((row) => ({
+                        index: row.missing ? row.index : row.currentIndex,
+                        sourcePath: file.sourcePath,
+                        targetPath: file.targetPath,
+                        subsong: row.subsong,
+                        removed: true,
+                        inserted: !row.missing
+                    }))
+            );
+
+            if (confirmedRowsToRestore.length > 0) {
+                await restoreEnumerationPlaylistRows(
+                    sdk,
+                    playlistGuid,
+                    confirmedRowsToRestore,
+                    {
+                        contentVersion: freshRecoverySnapshot.contentVersion,
+                        onProgress: setEnumerationRecoveryProgress
+                    }
+                );
+            }
+
+            const libraryResponse = await sdk.library.refresh();
+            if (!libraryResponse || libraryResponse.success === false) {
+                throw new Error(libraryResponse?.error || 'Los archivos se restauraron, pero Media Library no pudo actualizarse.');
+            }
+
+            const verifyRecoverySnapshot = await readRecoveryPlaylistSnapshot();
+            const verifiedRecoveryRows = resolveEnumerationPlaylistRows(
+                manifest.items,
+                verifyRecoverySnapshot.tracks,
+                {
+                    allowMissing: true,
+                    originalPlaylistTrackCount: recoveryOriginalPlaylistTrackCount
+                }
+            );
+            if (verifiedRecoveryRows.missingRows.length > 0
+                || verifiedRecoveryRows.alreadyUpdatedIndices.length > 0
+                || verifiedRecoveryRows.manifestItems.some((file) =>
+                    file.rows.some((row) => row.currentPath !== normalizeMediaPath(file.sourcePath)))) {
+                throw new Error('La playlist todavía no coincide con todas las referencias originales del manifiesto.');
+            }
+
+            if (recovered.state === 'files-rolled-back') {
+                await markEnumerationRecoveryCommitted(sdk, entry.manifestPath);
+            }
+
+            if (activePlaylistGuid === playlistGuid) {
+                await refreshPlaylist();
+            }
+
+            setEnumerationRecoveryEntries((current) =>
+                current.filter((candidate) => candidate.manifestPath !== entry.manifestPath)
+            );
+            setEnumerationRecoveryProgress({
+                phase: 'complete',
+                completed: entry.changedFiles,
+                total: entry.changedFiles,
+                message: 'Nombres originales y referencias de playlist restaurados'
+            });
+            setEnumerationRecoveryError('');
+            if (enumerationRecoveryEntries.length <= 1) {
+                setEnumerationRecoveryOpen(false);
+            }
+        } catch (error) {
+            setEnumerationRecoveryError(formatFileOperationError(error, 'No se pudo recuperar la transacción.'));
+        } finally {
+            setEnumerationRecoveryBusy(false);
+        }
+    };
+
+    const handleViewerArtworkContextMenu=(point,artwork)=>{
+        const dataUrl=String(artwork?.dataUrl||'');
+        const available=Boolean(artwork?.available&&dataUrl.startsWith('data:image/'));
+        const requestId=++contextMenuRequestRef.current;
+        setContextPopup({
+            requestId,
+            kind:'viewer-artwork',
+            artwork:available?artwork:null,
+            nodes:[createContextCommand(
+                'viewer.copy-artwork',
+                'Copy Artwork',
+                available,
+                'No hay una imagen de artwork disponible para copiar.'
+            )],
+            position:{left:Number(point?.x)||0,top:Number(point?.y)||0}
+        });
+    };
+
 
     const activateManagedPlaylist = useCallback(async (playlistGuid) => {
         const activated = await changePlaylist(playlistGuid);
@@ -524,7 +2282,7 @@ function AppContent() {
         if (typeof controller?.clearLocation !== 'function') {
             throw new Error('El controlador de ReFacets todavía no puede limpiar los filtros para esta ubicación.');
         }
-        const cleared = controller.clearLocation({ shouldApply: isCurrentRequest });
+        const cleared = await controller.clearLocation({ shouldApply: isCurrentRequest });
         if (!isCurrentRequest() || cleared?.stale) return { stale: true };
 
         const activeMatch = await playTrackByIdentity(item);
@@ -804,6 +2562,7 @@ function AppContent() {
             onToggleProperties={() => setPropertiesCollapsed((value) => !value)}
             onExecuteAction={executeActivityBarAction}
             onOpenSpotlight={openSpotlight}
+            onOpenRecycleBin={openRecycleBin}
         />
     );
     const moveMenuActionsToTitlebar = menuPresentationMode === 'contextual' && standaloneHost;
@@ -872,7 +2631,7 @@ function AppContent() {
                     onOpenBackgroundAutoPresetManager={openBackgroundAutoPresetManager}
                     backgroundPresentation={backgroundPresentation}
                     onBackgroundPresentationChange={updateBackgroundPresentation}
-                    openBackgroundLibraryRequest={backgroundLibraryOpenRequest}
+                    onOpenBackgroundLibrary={openBackgroundLibraryFromMenu}
                     onOpenSettingsBackup={openSettingsBackup}
                     onOpenYearbook={() => selectSidebarView('yearbook')}
                     onOpenLibrary={() => {
@@ -882,6 +2641,8 @@ function AppContent() {
                     onOpenSpectrumSettings={openSpectrumSettings}
                     onOpenMultimediaDiagnostics={openDiagnostics}
                     menuPresentationMode={menuPresentationMode}
+                    propertiesContextAction={propertiesContextAction}
+                    onPropertiesContextActionChange={updatePropertiesContextAction}
                     onMenuPresentationModeChange={(value) => {
                         try {
                             setMenuPresentationMode(writeMenuPresentationMode(value));
@@ -890,6 +2651,8 @@ function AppContent() {
                         }
                     }}
                 />
+                <BackgroundLibraryDialog open={backgroundLibraryOpen} themes={themeSnapshot.themes || []} activeThemeId={themeSnapshot.activeThemeId || 'default'} onClose={() => setBackgroundLibraryOpen(false)} />
+                <AutoPresetAssignmentDialog open={Boolean(autoPresetAssignment)} type={autoPresetAssignment?.type} scope={autoPresetAssignment?.scope} path={autoPresetAssignment?.path} isDemoMode={isDemoMode} onClose={() => setAutoPresetAssignment(null)} />
                 <WindowsColorAutoPresetManagerHost
                     open={windowsColorAutoPresetManagerOpen}
                     onClose={closeWindowsColorAutoPresetManager}
@@ -972,6 +2735,9 @@ function AppContent() {
                     catalogRequested={spotlightOpen}
                     onDirectoryCatalogChange={handleDirectoryCatalogChange}
                     onReFacetsNavigationReady={handleReFacetsNavigationReady}
+                    onBeforeFacetChange={confirmFacetNavigation}
+                    onShareYear={shareYearFolder}
+                    onAssignFolderRule={(type, path) => setAutoPresetAssignment({ type, scope: 'folder', path })}
                 />
 
                 <div
@@ -1030,15 +2796,29 @@ function AppContent() {
                                     playbackState={playbackState}
                                     playlistGuid={activePlaylistGuid}
                                     scrollRequest={scrollRequest}
+                                    cutItem={cutItem}
+                                    playlistOrderModified={playlistOrderModified}
+                                    enumerationHighlightPaths={enumerationHighlightPaths}
                                     onSelect={selectItem}
                                     onPlay={playItem}
-                                    onContextMenu={openNativeContextMenu}
+                                    onReorder={async (nextItems) => {
+                                        try {
+                                            await reorderPlaylistItems(nextItems);
+                                            setActivityActionError('');
+                                        } catch (error) {
+                                            setActivityActionError('Drag and Drop: ' + (error?.message || String(error)));
+                                        }
+                                    }}
+                                    onContextMenu={(index, point) => {
+                                        void openPlaylistContextMenu(index, point);
+                                    }}
                                 />
                             </div>
                             <MediaPlaybackProbe
                                 viewMode={contentView}
                                 diagnosticsOpen={diagnosticsOpen}
                                 onCloseDiagnostics={() => setDiagnosticsOpen(false)}
+                                onArtworkContextMenu={handleViewerArtworkContextMenu}
                             />
                         </div>
 
@@ -1075,6 +2855,73 @@ function AppContent() {
                     fileMetadata={windowsFileMetadata}
                     fileMetadataLoading={windowsFileMetadataLoading}
                     fileMetadataError={windowsFileMetadataError}
+                    playlistIndex={activePlaylist?.index}
+                    onRefreshPlaylistItem={refreshPlaylistItem}
+                />
+
+                {contextPopup && (
+                    <FoobarMenuPopup
+                        key={contextPopup.requestId}
+                        nodes={contextPopup.nodes}
+                        position={contextPopup.position}
+                        ariaLabel={contextPopup.kind==='playlist' ? 'Acciones de la canción' : 'Acciones del artwork'}
+                        onRunCommand={runContextPopupCommand}
+                        onClose={closeContextPopup}
+                    />
+                )}
+                <RenameFileDialog
+                    open={Boolean(renameFileItem)}
+                    item={renameFileItem}
+                    busy={renameFileBusy}
+                    error={renameFileError}
+                    onClose={() => { if (!renameFileBusy) { setRenameFileItem(null); setRenameFileError(''); } }}
+                    onSubmit={handleRenameFileSubmit}
+                />
+                <EnumerationOrderDecisionDialog
+                    open={Boolean(moveEnumerationPrompt)}
+                    fileName={moveEnumerationPrompt?.fileName || ''}
+                    canRemove={Boolean(moveEnumerationPrompt)}
+                    removeReason="Solo se quitará el prefijo numérico del archivo que estás moviendo; no se modificarán los demás archivos de ninguna carpeta."
+                    onKeep={handleMoveEnumerationKeep}
+                    onRemove={handleMoveEnumerationRemove}
+                    onCancel={handleMoveEnumerationCancel}
+                />
+                <DuplicateEnumerationDialog
+                    open={Boolean(enumerationDuplicateReview)}
+                    folderPath={enumerationDuplicateReview?.folderPath || ''}
+                    groups={enumerationDuplicateReview?.groups || []}
+                    onClose={() => setEnumerationDuplicateReview(null)}
+                />
+                <EnumerationPreviewDialog
+                    open={Boolean(enumerationPreview)}
+                    preview={enumerationPreview}
+                    busy={enumerationBusy}
+                    progress={enumerationProgress}
+                    error={enumerationError}
+                    onClose={() => {
+                        if (!enumerationBusy) {
+                            setEnumerationPreview(null);
+                            setEnumerationProgress(null);
+                            setEnumerationError('');
+                        }
+                    }}
+                    onExecute={handleEnumerationExecute}
+                />
+                <EnumerationRecoveryDialog
+                    open={enumerationRecoveryOpen}
+                    entries={enumerationRecoveryEntries}
+                    busy={enumerationRecoveryBusy}
+                    progress={enumerationRecoveryProgress}
+                    error={enumerationRecoveryError}
+                    onClose={() => {
+                        if (!enumerationRecoveryBusy) setEnumerationRecoveryOpen(false);
+                    }}
+                    onRecover={handleRecoverEnumerationTransaction}
+                />
+                <ConfirmationDialog
+                    request={confirmationRequest}
+                    onCancel={() => finishConfirmation(false)}
+                    onConfirm={() => finishConfirmation(true)}
                 />
             </div>
             <WaveformSeekbar

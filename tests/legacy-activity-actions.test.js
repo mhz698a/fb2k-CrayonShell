@@ -112,8 +112,6 @@ test('Registra acciones nativas heredadas para menús, DSP y servicios', () => {
         'legacy.effects.iirFilter',
         'legacy.youtube.omniget',
         'legacy.youtube.searcher',
-        'legacy.googleSearcherSongs',
-        'legacy.newgrounds.openPage',
         'legacy.numhand.extrasMenu',
         'legacy.yearbookExplorer',
         'legacy.launchFrameEtude',
@@ -132,10 +130,10 @@ test('Deshabilita acciones nativas fuera de foobar2000/WebView2', () => {
         isNativeAvailable: () => false
     });
     const shazam = findAction(actions, 'legacy.shazam');
-    const google = findAction(actions, 'legacy.googleSearcherSongs');
+    const extras = findAction(actions, 'legacy.numhand.extrasMenu');
 
     assert.equal(shazam.isAvailable(context).available, false);
-    assert.equal(google.isAvailable(context).available, false);
+    assert.equal(extras.isAvailable(context).available, false);
 });
 
 test('Adapta los servicios nativos de Shazam y DSP al SDK tipado', async () => {
@@ -174,56 +172,29 @@ test('Copia los nombres y rutas de la selección real de foobar2000', async () =
         ['popup', [
             { id: 'copy-names', label: 'Copy Names' },
             { id: 'copy-paths', label: 'Copy Paths' },
-            { id: 'numhand', label: 'Open NumHand For This Folder' },
-            { id: 'smb-year', label: 'Connect current year to SMB' },
-            { id: 'explore-directory', label: 'Explore folder of current song' },
-            { type: 'separator' },
-            { id: 'recycle-bin', label: 'Open Recycle Bin' }
+            { id: 'numhand', label: 'Open NumHand For This Folder' }
         ]],
         ['getSelectedTracks', context.activePlaylistGuid],
         ['clipboard.write', 'Track Name (η).mp3']
     ]);
 });
 
-test('Google Song Searcher construye la consulta y abre el navegador predeterminado', async () => {
-    const { sdk, calls } = createSdk({
-        menu: {
-            popup: async (items) => {
-                calls.push(['popup', items]);
-                return 'title-artist-lyrics';
-            }
-        }
-    });
+test('Google Song Searcher se sustituye por la acción del menú contextual de playlist', () => {
     const actions = createLegacyActivityActions({
-        getSdk: () => sdk,
+        getSdk: () => ({}),
         isNativeAvailable: () => true
     });
 
-    await findAction(actions, 'legacy.googleSearcherSongs').execute(context);
-
-    assert.equal(calls[0][0], 'getSelectedTracks');
-    assert.equal(calls[1][0], 'popup');
-    assert.equal(calls[2][0], 'openExternal');
-    assert.equal(
-        calls[2][1],
-        'https://www.google.com/search?q=Track%20Title%20Artist%20Name%20lyrics'
-    );
+    assert.equal(actions.some((action) => action.id === 'legacy.googleSearcherSongs'), false);
 });
 
-test('Newgrounds abre la página solo cuando el nombre y el título cumplen el formato heredado', async () => {
-    const { sdk, calls } = createSdk();
+test('Newgrounds se gestiona desde el menú contextual de playlist', () => {
     const actions = createLegacyActivityActions({
-        getSdk: () => sdk,
+        getSdk: () => ({}),
         isNativeAvailable: () => true
     });
 
-    const result = await findAction(actions, 'legacy.newgrounds.openPage').execute(context);
-
-    assert.equal(result.url, 'https://www.newgrounds.com/audio/listen/12345');
-    assert.deepEqual(calls.at(-1), [
-        'openExternal',
-        'https://www.newgrounds.com/audio/listen/12345'
-    ]);
+    assert.equal(actions.some((action) => action.id === 'legacy.newgrounds.openPage'), false);
 });
 
 test('Propaga los errores devueltos por el host al ejecutar acciones heredadas', async () => {

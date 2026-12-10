@@ -42,6 +42,7 @@ export default function WindowsColorAutoPresetManagerDialog({
         () => new Map(themes.map((theme) => [theme.id, theme])),
         [themes]
     );
+    const activeTheme = themeById.get(activeThemeId);
     const availableThemes = useMemo(() => themes.filter((theme) => (
         theme.id !== 'default'
         && theme.id !== defaultThemeId
@@ -133,6 +134,9 @@ export default function WindowsColorAutoPresetManagerDialog({
                     <div>
                         <strong id="WindowsColorPresetManagerTitle">Administrador de Windows Color Auto Presets</strong>
                         <span>Añade únicamente los temas que necesiten una regla de color para Windows.</span>
+                        <span className="windows-color-preset-current-theme">
+                            Tema actual: {activeTheme?.name || activeThemeId || 'No disponible'}
+                        </span>
                     </div>
                     <button
                         className="activitybar-manager-close"

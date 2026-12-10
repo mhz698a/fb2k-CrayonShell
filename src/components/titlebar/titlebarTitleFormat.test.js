@@ -36,7 +36,7 @@ test('evalúa los campos CUI sobre la ruta de la pista que está en reproducció
 });
 
 test('mantiene las expresiones de año, archivo, carpeta y video sincronizadas con el CUI', () => {
-    assert.equal(TITLEBAR_TITLE_FORMATS.year, '$if(%length%,$substr(%path%,14,17),00)');
+    assert.equal(TITLEBAR_TITLE_FORMATS.year, '$ifgreater($len(%path%),17,$substr(%path%,14,17),00)');
     assert.equal(TITLEBAR_TITLE_FORMATS.filename, '%filename%');
     assert.equal(TITLEBAR_TITLE_FORMATS.folderName, '$directory(%path%,1)');
     assert.equal(
