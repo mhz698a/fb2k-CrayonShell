@@ -670,6 +670,10 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
         playlistGuid: String(options.playlistGuid || ''),
         playlistIndex: Number.isInteger(Number(options.playlistIndex)) ? Number(options.playlistIndex) : -1,
         playlistName: String(options.playlistName || ''),
+        playlistTrackCount: Number.isInteger(Number(options.playlistTrackCount))
+            && Number(options.playlistTrackCount) >= 0
+            ? Number(options.playlistTrackCount)
+            : null,
         state: 'prepared',
         phase: 'prepared',
         createdAt: now,
