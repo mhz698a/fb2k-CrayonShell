@@ -27,6 +27,13 @@ test('normalizes drive paths for comparison', () => {
     assert.equal(normalizeMediaPath('E:\\Music\\Track.flac|subsong:1'), 'e:\\music\\track.flac');
 });
 
+test('allows whitespace before an extension but never at the end of a filename', () => {
+    const withExtension = buildRenameTarget('C:\\Music\\Track.mp3', 'Track ');
+    assert.equal(withExtension.newName, 'Track .mp3');
+    assert.throws(() => buildRenameTarget('C:\\Music\\Track', 'Track '));
+    assert.throws(() => buildRenameTarget('C:\\Music\\Track.mp3', 'CON '));
+});
+
 test('rejects invalid Windows names and reserved device names', () => {
     for (const value of ['', '   ', 'bad/name', 'bad:name', 'trail.', 'trail ', 'CON', 'LPT1']) {
         assert.throws(() => buildRenameTarget('C:\\Music\\Track.mp3', value));
