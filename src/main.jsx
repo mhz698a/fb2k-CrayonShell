@@ -5,6 +5,7 @@ import PeakReducerWorker from './services/waveform/peakReducer.worker.js?worker&
 import { setDefaultPeakReducerWorkerFactory } from './services/waveform/peakReducer.js';
 import 'font-awesome/css/font-awesome.min.css';
 import './styles/main.css';
+import './styles/confirmation-dialog.css';
 import './styles/spotlight-global.css';
 
 const rootElement = document.getElementById('root');
