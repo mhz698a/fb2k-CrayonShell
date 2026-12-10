@@ -424,6 +424,43 @@ export async function recoverEnumerationTransaction(sdk, manifestPath, options =
     };
 }
 
+export async function markEnumerationTransactionCommitted(sdk, manifestPath) {
+    const response = assertResponse(
+        await sdk.file.read(manifestPath),
+        'No se pudo leer el manifiesto para confirmar la enumeración.'
+    );
+    let manifest;
+    try {
+        manifest = JSON.parse(response.content || '');
+    } catch {
+        throw new Error('El manifiesto para confirmar la enumeración contiene JSON inválido.');
+    }
+    if (!isValidTransactionManifest(manifest) || manifest.state !== 'files-renamed') {
+        throw new Error('La transacción no está en el estado esperado para confirmar la sincronización.');
+    }
+
+    for (const item of manifest.items) {
+        const target = await getInfo(sdk, item.targetPath, 'No se pudo verificar un archivo antes de confirmar la transacción.');
+        if (target.exists !== true || target.isFile !== true) {
+            throw new Error('No se puede confirmar la transacción porque falta el destino: ' + item.targetPath);
+        }
+        if (item.currentLocation !== 'target') {
+            throw new Error('El manifiesto indica un archivo que no llegó a su destino: ' + item.originalName);
+        }
+    }
+
+    manifest.state = 'completed';
+    manifest.phase = 'complete';
+    manifest.updatedAt = Date.now();
+    await persistManifest(sdk, manifestPath, manifest);
+    return {
+        transactionId: manifest.transactionId,
+        state: manifest.state,
+        manifestPath,
+        changedFiles: manifest.items.length
+    };
+}
+
 export async function rollbackCompletedEnumerationTransaction(sdk, manifestOrPath, options = {}) {
     let manifest;
     let manifestPath = '';
@@ -444,8 +481,10 @@ export async function rollbackCompletedEnumerationTransaction(sdk, manifestOrPat
         manifestPath = String(manifest?.manifestPath || '');
     }
 
-    if (!isValidTransactionManifest(manifest) || manifest.state !== 'completed' || !manifestPath) {
-        throw new Error('Solo se puede revertir una transacción completada con un manifiesto válido.');
+    if (!isValidTransactionManifest(manifest)
+        || !['files-renamed', 'completed'].includes(manifest.state)
+        || !manifestPath) {
+        throw new Error('Solo se puede revertir una transacción con archivos renombrados y un manifiesto válido.');
     }
 
     for (const item of manifest.items) {
@@ -607,15 +646,15 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
             });
         }
 
-        manifest.state = 'completed';
-        manifest.phase = 'complete';
+        manifest.state = 'files-renamed';
+        manifest.phase = 'files-renamed';
         manifest.updatedAt = Date.now();
         await persistManifest(sdk, manifestPath, manifest);
         notify(onProgress, {
-            phase: 'complete',
+            phase: 'files-renamed',
             completed: manifest.items.length,
             total: manifest.items.length,
-            message: 'Enumeración aplicada'
+            message: 'Los nombres se actualizaron; pendiente sincronizar la playlist y Media Library'
         });
 
         return Object.freeze({
