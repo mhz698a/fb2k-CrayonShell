@@ -66,6 +66,7 @@ import {
 } from './features/fileOperations/enumerationPlaylistSync.js';
 import {
     buildPlaybackPath,
+    findPlaybackPlaylistRow,
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
     stopPlaybackAndWaitForRelease,
@@ -1588,11 +1589,44 @@ function AppContent() {
             );
 
             if (playbackSnapshot.state !== 'stopped' && affectedPlaybackEntry) {
-                const playbackRow = affectedPlaybackEntry.rows.find((row) => row.index === Number(playingItemIndex))
-                    || affectedPlaybackEntry.rows[0];
                 const positionResponse = await sdk.player.getPosition();
                 if (!positionResponse || positionResponse.success === false) {
                     throw new Error(positionResponse?.error || 'No se pudo guardar la posición de reproducción.');
+                }
+                const positionPath = normalizeMediaPath(stripSubsongSuffix(
+                    positionResponse.path || currentPlaybackPath
+                ));
+                if (normalizedPlaybackPath && positionPath && positionPath !== normalizedPlaybackPath) {
+                    throw new Error(
+                        'La pista activa cambió entre las consultas del reproductor. '
+                        + 'No se modificará la enumeración para evitar reanudar otra canción.'
+                    );
+                }
+                const positionSubsong = Number.isInteger(Number(positionResponse.subsong))
+                    ? Number(positionResponse.subsong)
+                    : 0;
+                const playbackItem = findPlaybackPlaylistRow(
+                    items,
+                    positionResponse.path || currentPlaybackPath,
+                    positionSubsong,
+                    playingItemIndex
+                );
+                if (!playbackItem) {
+                    throw new Error(
+                        'No se pudo asociar la pista activa con una fila única de la playlist. '
+                        + 'No se modificará la enumeración ni se elegirá otra canción para reanudar.'
+                    );
+                }
+                const playbackRow = affectedPlaybackEntry.rows.find((row) => (
+                    row.index === Number(playbackItem.index)
+                    && row.subsong === positionSubsong
+                    && (!row.handle || !playbackItem.handle || row.handle === playbackItem.handle)
+                ));
+                if (!playbackRow) {
+                    throw new Error(
+                        'La fila de la pista activa no coincide con la carpeta que se va a enumerar. '
+                        + 'No se modificará ningún archivo.'
+                    );
                 }
                 playbackPosition = Number.isFinite(Number(positionResponse.position))
                     ? Math.max(0, Number(positionResponse.position))
@@ -1600,8 +1634,8 @@ function AppContent() {
                 playbackChange = {
                     sourcePath: affectedPlaybackEntry.path,
                     targetPath: affectedPlaybackEntry.targetPath,
-                    rowIndex: playbackRow.index,
-                    subsong: playbackRow.subsong,
+                    rowIndex: Number(playbackItem.index),
+                    subsong: positionSubsong,
                     state: playbackSnapshot.state
                 };
                 await stopPlaybackAndWaitForRelease(sdk);
@@ -1690,6 +1724,18 @@ function AppContent() {
                     throw new Error('La fila ' + update.index + ' no refleja la nueva ruta después de actualizar la playlist.');
                 }
             }
+            if (playbackWasStopped && playbackChange) {
+                const refreshedPlaybackRow = findPlaybackPlaylistRow(
+                    refreshedItems,
+                    playbackChange.targetPath,
+                    playbackChange.subsong,
+                    playbackChange.rowIndex
+                );
+                if (!refreshedPlaybackRow) {
+                    throw new Error('No se pudo volver a identificar la fila de reproducción después de sincronizar la playlist.');
+                }
+                playbackChange.rowIndex = Number(refreshedPlaybackRow.index);
+            }
 
             await restorePlaylistViewState();
             await markEnumerationTransactionCommitted(sdk, transactionResult.manifestPath);
@@ -1769,7 +1815,19 @@ function AppContent() {
                     if (!libraryRestore || libraryRestore.success === false) {
                         throw new Error(libraryRestore?.error || 'No se pudo actualizar Media Library después del rollback.');
                     }
-                    await refreshPlaylist();
+                    const restoredItems = await refreshPlaylist();
+                    if (playbackWasStopped && playbackChange) {
+                        const restoredPlaybackRow = findPlaybackPlaylistRow(
+                            restoredItems,
+                            playbackChange.sourcePath,
+                            playbackChange.subsong,
+                            playbackChange.rowIndex
+                        );
+                        if (!restoredPlaybackRow) {
+                            throw new Error('No se pudo volver a identificar la fila original de reproducción después del rollback.');
+                        }
+                        playbackChange.rowIndex = Number(restoredPlaybackRow.index);
+                    }
                     await restorePlaylistViewState();
                     await markEnumerationRecoveryCommitted(sdk, transactionResult.manifestPath);
                     safeToResumeOriginal = true;
