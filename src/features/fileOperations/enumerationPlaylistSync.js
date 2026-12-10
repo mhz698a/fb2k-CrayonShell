@@ -381,6 +381,11 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
                 update.index = insertionIndexFor(update);
             }
         }
+        updates.sort((left, right) => {
+            if (left.missing !== right.missing) return left.missing ? 1 : -1;
+            if (left.missing) return left.originalIndex - right.originalIndex;
+            return right.index - left.index;
+        });
         contentVersion = String(snapshot.contentVersion);
     };
 
