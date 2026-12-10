@@ -8,22 +8,26 @@ import {
 function createPlaylistSdk(initialTracks, options = {}) {
     const tracks = initialTracks.slice();
     let insertCount = 0;
+    let version = 'v0';
     return {
         tracks,
         sdk: {
             playlist: {
-                async removeTracks(playlistIndex, indices) {
+                async removeTracks(playlistIndex, indices, expectedVersion) {
                     assert.equal(playlistIndex, 0);
+                    assert.equal(expectedVersion, version);
                     for (const index of indices.slice().sort((a, b) => b - a)) {
                         if (index < 0 || index >= tracks.length) {
                             return { success: false, error: 'INVALID_INDEX' };
                         }
                         tracks.splice(index, 1);
                     }
-                    return { success: true };
+                    version = 'v' + (Number(version.slice(1)) + 1);
+                    return { success: true, contentVersion: version };
                 },
-                async insertTracks(playlistIndex, index, entries) {
+                async insertTracks(playlistIndex, index, entries, expectedVersion) {
                     assert.equal(playlistIndex, 0);
+                    assert.equal(expectedVersion, version);
                     insertCount += 1;
                     if (typeof options.failInsert === 'function'
                         && options.failInsert({ index, entries, insertCount })) {
@@ -33,7 +37,8 @@ function createPlaylistSdk(initialTracks, options = {}) {
                         path: entry.path,
                         subsong: entry.subsong || 0
                     })));
-                    return { success: true };
+                    version = 'v' + (Number(version.slice(1)) + 1);
+                    return { success: true, contentVersion: version };
                 }
             }
         }
@@ -62,7 +67,7 @@ test('replaces all affected playlist rows from highest index to lowest without c
             targetPath: 'C:\\Music\\001. B.mp3',
             rows: [{ index: 1, subsong: 0, handle: 'b' }]
         }
-    ], { onProgress: (value) => progress.push(value) });
+    ], { contentVersion: 'v0', onProgress: (value) => progress.push(value) });
 
     assert.deepEqual(playlist.tracks.map((entry) => entry.path), [
         'C:\\Music\\002. A.mp3',
@@ -96,8 +101,9 @@ test('restores original playlist rows after a partial insertion failure', async 
                 targetPath: 'C:\\Music\\001. B.mp3',
                 rows: [{ index: 1 }]
             }
-        ]).catch((error) => {
+        ], { contentVersion: 'v0' }).catch((error) => {
             capturedUpdates = error.enumerationPlaylistUpdates;
+            capturedUpdates.contentVersion = error.enumerationPlaylistContentVersion;
             throw error;
         }),
         /No se pudo insertar la nueva ruta/
@@ -109,7 +115,9 @@ test('restores original playlist rows after a partial insertion failure', async 
     // Only the first row has a new reference; the second is still removed.
     assert.equal(capturedUpdates[0].inserted, true);
     assert.equal(capturedUpdates[1].removed, true);
-    await restoreEnumerationPlaylistRows(playlist.sdk, 0, capturedUpdates);
+    await restoreEnumerationPlaylistRows(playlist.sdk, 0, capturedUpdates, {
+        contentVersion: capturedUpdates.contentVersion
+    });
     assert.deepEqual(playlist.tracks, [
         { path: 'C:\\Music\\001. A.mp3', subsong: 0 },
         { path: 'C:\\Music\\002. B.mp3', subsong: 0 }
