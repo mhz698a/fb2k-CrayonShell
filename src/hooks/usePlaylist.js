@@ -311,12 +311,14 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         const requestedHandle = String(identity.handle || '').trim();
         const requestedIndex = Number(identity.index);
         const currentItem = itemsRef.current.find((item) => (
-            requestedHandle && item.handle === requestedHandle
-        )) || itemsRef.current.find((item) => (
-            !requestedHandle
-            && Number.isInteger(requestedIndex)
+            Number.isInteger(requestedIndex)
             && requestedIndex >= 0
             && item.index === requestedIndex
+            && (!requestedHandle || item.handle === requestedHandle)
+        )) || itemsRef.current.find((item) => (
+            !Number.isInteger(requestedIndex)
+            && requestedHandle
+            && item.handle === requestedHandle
         ));
 
         if (!currentItem) return false;
@@ -326,9 +328,8 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return false;
 
         const identityRow = snapshot.rows.find((row) => (
-            currentItem.handle
-                ? row.handle === currentItem.handle
-                : row.index === currentItem.index
+            row.index === currentItem.index
+            && (!currentItem.handle || row.handle === currentItem.handle)
         ));
         if (!identityRow) return false;
 
@@ -351,9 +352,8 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
         const latestItems = itemsRef.current;
         const rowPosition = latestItems.findIndex((item) => (
-            refreshedItem.handle
-                ? item.handle === refreshedItem.handle
-                : item.index === identityRow.index
+            item.index === identityRow.index
+            && (!refreshedItem.handle || item.handle === refreshedItem.handle)
         ));
         if (rowPosition < 0) return false;
 
