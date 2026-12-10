@@ -193,3 +193,57 @@ test('preview reports Windows filename length and path validation errors', () =>
     assert.equal(preview.errors.length, 1);
     assert.match(preview.errors[0].reason, /255 caracteres|longitud/);
 });
+
+
+test('Regenerate appends trailing unnumbered files after compacting existing gaps', () => {
+    const result = analyze([
+        '001. Alpha.mp3',
+        '003. Gamma.mp3',
+        '004. Delta.mp3',
+        'Epsilon.mp3',
+        'Zeta.mp3'
+    ]);
+
+    assert.equal(result.status, 'numbered-with-gaps-and-unnumbered');
+    assert.equal(result.actions.regenerate.enabled, true);
+    assert.equal(result.actions.apply.enabled, false);
+    assert.equal(result.actions.remove.enabled, false);
+
+    const preview = buildEnumerationPreview(result, 'regenerate');
+    assert.deepEqual(preview.changes.map((entry) => entry.newName), [
+        '001. Alpha.mp3',
+        '002. Gamma.mp3',
+        '003. Delta.mp3',
+        '004. Epsilon.mp3',
+        '005. Zeta.mp3'
+    ]);
+});
+
+test('Regenerate appends trailing unnumbered files even when the numbered prefix has no gaps', () => {
+    const result = analyze(['01. Alpha.mp3', '02. Beta.mp3', 'Gamma.mp3']);
+
+    assert.equal(result.status, 'numbered-with-trailing-unnumbered');
+    assert.equal(result.hasGaps, false);
+    assert.equal(result.actions.regenerate.enabled, true);
+    assert.deepEqual(
+        buildEnumerationPreview(result, 'regenerate').changes.map((entry) => entry.newName),
+        ['01. Alpha.mp3', '02. Beta.mp3', '03. Gamma.mp3']
+    );
+});
+
+test('Regenerate rejects unnumbered files interleaved with numbered files', () => {
+    const result = analyze(['01. Alpha.mp3', 'Beta.mp3', '02. Gamma.mp3']);
+
+    assert.equal(result.status, 'mixed-or-malformed');
+    assert.equal(result.actions.regenerate.enabled, false);
+    assert.match(result.actions.regenerate.reason, /al final de la playlist/);
+});
+
+test('expected enumeration prefix detection accepts only the supported numeric prefix format', async () => {
+    const { hasExpectedEnumerationPrefix } = await import('./enumeration.js');
+
+    assert.equal(hasExpectedEnumerationPrefix(track('001. Alpha.mp3')), true);
+    assert.equal(hasExpectedEnumerationPrefix(track('01. Alpha.mp3')), true);
+    assert.equal(hasExpectedEnumerationPrefix(track('01 - Alpha.mp3')), false);
+    assert.equal(hasExpectedEnumerationPrefix(track('Alpha.mp3')), false);
+});
