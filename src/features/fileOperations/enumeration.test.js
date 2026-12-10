@@ -239,6 +239,20 @@ test('Regenerate appends trailing unnumbered files even when the numbered prefix
     );
 });
 
+test('Regenerate is disabled when appending unnumbered files would exceed three digits', () => {
+    const names = Array.from({ length: 999 }, (_, index) => (
+        String(index + 1).padStart(3, '0') + '. Track ' + (index + 1) + '.mp3'
+    ));
+    names.push('Last Track.mp3');
+
+    const result = analyze(names);
+
+    assert.equal(result.files.length, 1000);
+    assert.equal(result.status, 'numbered-with-trailing-unnumbered');
+    assert.equal(result.actions.regenerate.enabled, false);
+    assert.match(result.actions.regenerate.reason, /máximo de 999 archivos/);
+});
+
 test('Regenerate rejects unnumbered files interleaved with numbered files', () => {
     const result = analyze(['01. Alpha.mp3', 'Beta.mp3', '02. Gamma.mp3']);
 
