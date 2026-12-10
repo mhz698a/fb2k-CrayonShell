@@ -1838,6 +1838,25 @@ function AppContent() {
                 message: 'Enumeración aplicada correctamente'
             });
         } catch (error) {
+            const getEnumerationTraceback = (failure) => {
+                const tracebacks = [];
+                const visited = new Set();
+                let current = failure;
+                while (current && !visited.has(current)) {
+                    visited.add(current);
+                    tracebacks.push(String(
+                        current.stack
+                        || ((current.name || 'Error') + ': ' + (current.message || String(current)))
+                    ));
+                    current = current.cause;
+                }
+                return tracebacks.join('\\nCaused by:\\n');
+            };
+            let failureReport = formatFileOperationError(error, 'No se pudo aplicar la enumeración.')
+                + '\\n\\nTraceback:\\n' + getEnumerationTraceback(error);
+            // Publish the original failure as soon as rollback starts, so the
+            // diagnostic is visible during name restoration, not only afterward.
+            setEnumerationError(failureReport);
             if (transactionResult && ['files-renamed', 'completed'].includes(transactionResult.state)) {
                 try {
                     reportProgress({
@@ -1923,6 +1942,8 @@ function AppContent() {
                     await markEnumerationRecoveryCommitted(sdk, transactionResult.manifestPath);
                     safeToResumeOriginal = true;
                 } catch (rollbackError) {
+                    const originalTraceback = getEnumerationTraceback(error);
+                    const rollbackTraceback = getEnumerationTraceback(rollbackError);
                     error = new Error(
                         'La enumeración no pudo sincronizar la playlist y la recuperación requiere atención. '
                         + formatFileOperationError(error)
@@ -1930,6 +1951,10 @@ function AppContent() {
                         + formatFileOperationError(rollbackError)
                     );
                     error.code = 'ENUMERATION_RECOVERY_REQUIRED';
+                    failureReport = formatFileOperationError(error)
+                        + '\\n\\nTraceback original:\\n' + originalTraceback
+                        + '\\n\\nTraceback de rollback:\\n' + rollbackTraceback;
+                    setEnumerationError(failureReport);
                 }
             } else if (error?.code === 'ENUMERATION_ROLLED_BACK') {
                 safeToResumeOriginal = true;
@@ -1952,10 +1977,13 @@ function AppContent() {
                         + ' Además, no se pudo reanudar la pista original: '
                         + formatFileOperationError(resumeError)
                     );
+                    failureReport = formatFileOperationError(error)
+                        + '\\n\\nTraceback:\\n' + getEnumerationTraceback(error)
+                        + '\\n\\nTraceback de reanudación:\\n' + getEnumerationTraceback(resumeError);
                 }
             }
 
-            setEnumerationError(formatFileOperationError(error, 'No se pudo aplicar la enumeración.'));
+            setEnumerationError(failureReport);
         } finally {
             setEnumerationBusy(false);
             enumerationOperationRef.current = false;
