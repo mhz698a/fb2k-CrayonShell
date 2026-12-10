@@ -321,11 +321,6 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
     if (updates.length === 0) {
         throw new Error('No se encontraron filas de playlist asociadas a los archivos que se renombraron.');
     }
-    const alreadyUpdatedIndices = new Set(
-        Array.isArray(options.alreadyUpdatedIndices)
-            ? options.alreadyUpdatedIndices.map(Number)
-            : []
-    );
     const readPlaylistSnapshot = options.readPlaylistSnapshot;
     const originalPlaylistTrackCount = Number(options.originalPlaylistTrackCount);
     let completed = 0;
@@ -348,11 +343,13 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
                 'foobar2000 notificó STALE_TARGET y no hay una lectura completa de la playlist para recalcular las filas con seguridad.'
             );
         }
+
         const snapshot = await readPlaylistSnapshot();
         if (!snapshot || !Array.isArray(snapshot.tracks)
             || !snapshot.contentVersion || snapshot.tracks.length > originalPlaylistTrackCount) {
             throw new Error('No se pudo obtener una instantánea coherente después de STALE_TARGET.');
         }
+
         const reconciled = resolveEnumerationPlaylistRows(
             manifestItems,
             snapshot.tracks,
@@ -362,6 +359,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             }
         );
         const updatesByOriginalIndex = new Map(updates.map((update) => [update.originalIndex, update]));
+
         for (const file of reconciled.manifestItems) {
             for (const row of file.rows) {
                 const update = updatesByOriginalIndex.get(Number(row.originalIndex ?? row.index));
@@ -377,7 +375,16 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
                     : Number(row.currentIndex);
             }
         }
-        let reconciliationRounds = 0;
+
+        for (const update of updates) {
+            if (update.missing && !update.inserted) {
+                update.index = insertionIndexFor(update);
+            }
+        }
+        contentVersion = String(snapshot.contentVersion);
+    };
+
+    let reconciliationRounds = 0;
     while (updates.some((update) => !update.inserted)) {
         reconciliationRounds += 1;
         if (reconciliationRounds > updates.length * 6) {
@@ -392,27 +399,12 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
 
         const update = updates.find((candidate) => !candidate.inserted);
         if (!update) break;
-        if (update.currentPath === normalizeMediaPath(update.targetPath)) {
-            update.removed = true;
-            update.inserted = true;
-            update.missing = false;
-            update.contentVersion = contentVersion;
-            completed = updates.filter((candidate) => candidate.inserted).length;
-            notify(options.onProgress, {
-                phase: 'updating-playlist',
-                completed,
-                total: updates.length,
-                currentFile: update.targetPath,
-                message: 'foobar2000 ya actualizó esta referencia'
-            });
-            continue;
-        }
+        const sourceKey = normalizeMediaPath(update.sourcePath);
+        const targetKey = normalizeMediaPath(update.targetPath);
 
         let attempts = 0;
         while (!update.inserted && attempts < 4) {
             attempts += 1;
-            const sourceKey = normalizeMediaPath(update.sourcePath);
-            const targetKey = normalizeMediaPath(update.targetPath);
 
             if (!update.missing) {
                 if (update.currentPath && update.currentPath !== sourceKey && update.currentPath !== targetKey) {
@@ -479,7 +471,6 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             } catch (error) {
                 if (!isStalePlaylistTarget(error) || attempts >= 4) throw error;
                 await reconcileAfterStaleTarget();
-                if (update.inserted) break;
             }
         }
 
