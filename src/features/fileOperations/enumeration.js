@@ -131,29 +131,56 @@ function getEnumerationState(files) {
     const plain = parsed.filter((file) => file.prefix.kind === 'plain');
 
     if (numbered.length === 0 && malformed.length === 0) {
-        return { status: 'unnumbered', width: 0, hasGaps: false, parsed };
+        return {
+            status: 'unnumbered',
+            width: 0,
+            hasGaps: false,
+            hasTrailingUnnumbered: false,
+            parsed
+        };
     }
 
-    if (malformed.length > 0 || plain.length > 0 || numbered.length !== parsed.length) {
-        return { status: 'mixed-or-malformed', width: 0, hasGaps: false, parsed };
+    if (malformed.length > 0 || numbered.length === 0) {
+        return { status: 'mixed-or-malformed', width: 0, hasGaps: false, hasTrailingUnnumbered: false, parsed };
+    }
+
+    // Unnumbered files may be appended only when they are already at the end
+    // of this folder's playlist sequence. Interleaved plain/numbered rows are
+    // ambiguous and must not be silently reordered by Regenerate.
+    const firstPlainIndex = parsed.findIndex((file) => file.prefix.kind === 'plain');
+    const hasTrailingUnnumbered = firstPlainIndex >= 0;
+    const plainFilesAreTrailing = !hasTrailingUnnumbered
+        || parsed.slice(firstPlainIndex).every((file) => file.prefix.kind === 'plain');
+    if (!plainFilesAreTrailing) {
+        return { status: 'mixed-or-malformed', width: 0, hasGaps: false, hasTrailingUnnumbered: false, parsed };
     }
 
     const widths = new Set(numbered.map((file) => file.prefix.width));
     if (widths.size !== 1) {
-        return { status: 'mixed-width', width: 0, hasGaps: false, parsed };
+        return { status: 'mixed-width', width: 0, hasGaps: false, hasTrailingUnnumbered, parsed };
     }
 
     const numbers = numbered.map((file) => file.prefix.number);
     if (new Set(numbers).size !== numbers.length) {
-        return { status: 'duplicate-numbers', width: numbered[0].prefix.width, hasGaps: false, parsed };
+        return {
+            status: 'duplicate-numbers',
+            width: numbered[0].prefix.width,
+            hasGaps: false,
+            hasTrailingUnnumbered,
+            parsed
+        };
     }
 
     const sortedNumbers = numbers.slice().sort((left, right) => left - right);
     const hasGaps = sortedNumbers.some((number, index) => number !== index + 1);
+    const status = hasGaps
+        ? (hasTrailingUnnumbered ? 'numbered-with-gaps-and-unnumbered' : 'numbered-with-gaps')
+        : (hasTrailingUnnumbered ? 'numbered-with-trailing-unnumbered' : 'numbered');
     return {
-        status: hasGaps ? 'numbered-with-gaps' : 'numbered',
+        status,
         width: numbered[0].prefix.width,
         hasGaps,
+        hasTrailingUnnumbered,
         parsed
     };
 }
@@ -163,6 +190,12 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
     const state = getEnumerationState(files);
     const orderModified = options.orderModified === true;
     const uniformNumbering = state.status === 'numbered' || state.status === 'numbered-with-gaps';
+    const regenerableNumbering = [
+        'numbered',
+        'numbered-with-gaps',
+        'numbered-with-trailing-unnumbered',
+        'numbered-with-gaps-and-unnumbered'
+    ].includes(state.status);
     const orderMismatch = uniformNumbering && state.parsed.some((file, index) => file.prefix.number !== index + 1);
     const hasUnsupportedFiles = skipped.length > 0;
     const invalidTarget = !folderPath;
@@ -190,10 +223,10 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
                 : !orderMismatch
                     ? 'El orden de esta carpeta ya coincide con su numeración.'
                     : ''),
-        regenerate: blockedReason || (!uniformNumbering
-            ? 'Regenerar requiere que todos los archivos tengan el mismo formato y ancho de enumeración.'
-            : !state.hasGaps
-                ? 'No se detectaron saltos en la secuencia.'
+        regenerate: blockedReason || (!regenerableNumbering
+            ? 'Regenerar requiere numeración uniforme y, cuando existan archivos sin prefijo, que estén al final de la playlist.'
+            : (!state.hasGaps && !state.hasTrailingUnnumbered)
+                ? 'No se detectaron saltos ni archivos finales sin numeración.'
                 : ''),
         remove: blockedReason || (uniformNumbering
             ? ''
@@ -212,12 +245,29 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
         actions: Object.freeze({
             create: Object.freeze({ enabled: !hasUnsupportedFiles && files.length <= 999 && state.status === 'unnumbered', reason: reasons.create }),
             apply: Object.freeze({ enabled: !hasUnsupportedFiles && orderModified && uniformNumbering && orderMismatch, reason: reasons.apply }),
-            regenerate: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering && state.hasGaps, reason: reasons.regenerate }),
+            regenerate: Object.freeze({
+                enabled: !hasUnsupportedFiles
+                    && regenerableNumbering
+                    && (state.hasGaps || state.hasTrailingUnnumbered),
+                reason: reasons.regenerate
+            }),
             remove: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering, reason: reasons.remove })
         })
     });
 }
 
+
+export function hasExpectedEnumerationPrefix(item) {
+    const path = getLocalPath(item);
+    if (!path) return false;
+
+    try {
+        const parts = getNativeFileNameParts(path);
+        return classifyFileName(parts.baseName).kind === 'numbered';
+    } catch {
+        return false;
+    }
+}
 
 const ENUMERATION_ACTION_LABELS = Object.freeze({
     create: 'Crear enumeración',
