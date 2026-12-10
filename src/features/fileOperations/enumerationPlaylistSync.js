@@ -68,18 +68,33 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
         const resolvedRows = [];
         for (const [subsong, expectedGroup] of expectedBySubsong) {
             const expected = expectedGroup.slice().sort((left, right) => Number(left.index) - Number(right.index));
-            const matched = tracks
-                .map((track) => {
-                    const index = Number(track?.index);
+            const useOriginalIndices = hasOriginalPlaylistTrackCount
+                && tracks.length === originalPlaylistTrackCount;
+            const matched = useOriginalIndices
+                ? expected.map((originalRow) => {
+                    const originalIndex = Number(originalRow?.index);
+                    const track = tracks.find((candidate) => Number(candidate?.index) === originalIndex);
+                    if (!track) return null;
                     const currentPath = normalizeMediaPath(track?.absolutePath || track?.path || '');
                     const currentSubsong = Number.isInteger(Number(track?.subsong)) ? Number(track.subsong) : 0;
-                    return { track, index, currentPath, subsong: currentSubsong };
-                })
-                .filter((row) => Number.isInteger(row.index)
-                    && row.index >= 0
-                    && row.subsong === subsong
-                    && (row.currentPath === normalizedSource || row.currentPath === normalizedTarget))
-                .sort((left, right) => left.index - right.index);
+                    if (currentSubsong !== subsong
+                        || (currentPath !== normalizedSource && currentPath !== normalizedTarget)) {
+                        return null;
+                    }
+                    return { track, index: originalIndex, currentPath, subsong: currentSubsong };
+                }).filter(Boolean)
+                : tracks
+                    .map((track) => {
+                        const index = Number(track?.index);
+                        const currentPath = normalizeMediaPath(track?.absolutePath || track?.path || '');
+                        const currentSubsong = Number.isInteger(Number(track?.subsong)) ? Number(track.subsong) : 0;
+                        return { track, index, currentPath, subsong: currentSubsong };
+                    })
+                    .filter((row) => Number.isInteger(row.index)
+                        && row.index >= 0
+                        && row.subsong === subsong
+                        && (row.currentPath === normalizedSource || row.currentPath === normalizedTarget))
+                    .sort((left, right) => left.index - right.index);
 
             if (matched.length > expected.length) {
                 throw new Error(
