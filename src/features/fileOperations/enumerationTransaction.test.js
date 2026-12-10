@@ -323,3 +323,39 @@ test('transaction rejects a source outside the selected folder before writing a 
     );
     assert.equal(memory.events.some((event) => event.type === 'rename'), false);
 });
+
+test('rolls back an already completed file transaction when playlist synchronization cannot commit', async () => {
+    const { rollbackCompletedEnumerationTransaction } = await import('./enumerationTransaction.js');
+    const source = 'C:\\Music\\Alpha.mp3';
+    const target = 'C:\\Music\\1. Alpha.mp3';
+    const temporary = 'C:\\Music\\_csrollback0.mp3';
+    const manifestPath = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions\\completed-rollback.json';
+    const memory = makeMemorySdk({ [target]: 'audio' });
+    await memory.sdk.file.mkdir(PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions');
+    const manifest = {
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'completed-rollback',
+        action: 'create',
+        state: 'completed',
+        phase: 'complete',
+        manifestPath,
+        items: [{
+            sourcePath: source,
+            originalName: 'Alpha.mp3',
+            targetPath: target,
+            targetName: '1. Alpha.mp3',
+            temporaryPath: temporary,
+            temporaryName: '_csrollback0.mp3',
+            status: 'renamed',
+            currentLocation: 'target',
+            rows: [{ index: 0, subsong: 0, handle: 'a' }]
+        }]
+    };
+    await memory.sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true });
+
+    const result = await rollbackCompletedEnumerationTransaction(memory.sdk, manifestPath);
+    assert.equal(result.state, 'rolled-back');
+    assert.equal(memory.files.get(source), 'audio');
+    assert.equal(memory.files.has(target), false);
+});
