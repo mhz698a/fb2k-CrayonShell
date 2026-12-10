@@ -7448,6 +7448,37 @@ button.play-btn {
 }
 
 
+/* NumHand migration · Stage 3 — playlist order editing */
+#PlaylistTable tbody tr[draggable="true"] {
+    cursor: grab;
+}
+
+#PlaylistTable tbody tr.is-dragging {
+    opacity: .42;
+}
+
+#PlaylistTable tbody tr.is-dragging > td {
+    border-top: 1px dashed var(--cs-accent);
+    border-bottom: 1px dashed var(--cs-accent);
+}
+
+#PlaylistTable tbody tr.is-drop-target > td {
+    border-top: 2px solid var(--cs-accent);
+}
+
+#PlaylistTable tbody tr.is-drop-target {
+    background: var(--cs-hover-background);
+}
+
+.playlist-order-pending {
+    flex: 0 0 auto;
+    padding: 7px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-warning-background);
+    border-bottom: var(--cs-border-width) solid var(--cs-warning-border);
+    font-size: var(--cs-font-size-xs);
+}
+
 /* NumHand migration · Stage 2 */
 #PlaylistTable tbody tr.is-cut-pending > td {
     border-top: 1px dashed var(--cs-accent);
