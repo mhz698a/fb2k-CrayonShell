@@ -86,6 +86,8 @@ Reglas:
 6. **Quitar enumeración** solo está disponible cuando todos los archivos tienen el prefijo válido y el mismo ancho. Elimina únicamente ese prefijo inicial; no altera el resto del nombre.
 7. Los archivos auxiliares, carátulas, subtítulos y documentos no se incorporan por compartir el mismo nombre base. La extensión original siempre se conserva.
 8. Los cuatro comandos utilizarán un único motor transaccional de renombrado. No habrá cuatro rutas independientes para renombrar. Antes de comenzar, la vista previa muestra una confirmación propia de CrayonShell (sin `window.confirm` de WebView2); elegir «No» cierra solo la confirmación y mantiene abierta la vista previa con la misma propuesta.
+
+**Regla global de interfaz:** ningún flujo de CrayonShell debe usar `window.alert`, `window.confirm`, `window.prompt` ni sus equivalentes globales. Las confirmaciones, entradas y avisos interactivos deben renderizarse como componentes propios dentro de la aplicación. Esta regla se aplica a todos los módulos y se verifica automáticamente en `npm test`.
 9. Antes de ejecutar, una vista previa identificará cada archivo afectado y mostrará nombre actual y destino. Las filas afectadas se marcan en la playlist con el color de acento translúcido, además del aviso superior. Se bloquearán colisiones, rutas inválidas y conjuntos ambiguos.
 10. Si hay más de 999 candidatos, la primera versión bloquea la operación. No se ampliará silenciosamente a cuatro dígitos sin acordar esa convención.
 
