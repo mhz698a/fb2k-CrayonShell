@@ -116,7 +116,7 @@ export default function EnumerationPreviewDialog({
                     {error && (
                         <div className="enumeration-preview-errors" role="alert">
                             <strong>No se pudo completar la enumeración</strong>
-                            <p>{error}</p>
+                            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{error}</p>
                         </div>
                     )}
 
