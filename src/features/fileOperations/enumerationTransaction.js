@@ -424,6 +424,58 @@ export async function recoverEnumerationTransaction(sdk, manifestPath, options =
     };
 }
 
+export async function rollbackCompletedEnumerationTransaction(sdk, manifestOrPath, options = {}) {
+    let manifest;
+    let manifestPath = '';
+
+    if (typeof manifestOrPath === 'string') {
+        manifestPath = manifestOrPath;
+        const response = assertResponse(
+            await sdk.file.read(manifestPath),
+            'No se pudo leer el manifiesto para revertir la enumeración.'
+        );
+        try {
+            manifest = JSON.parse(response.content || '');
+        } catch {
+            throw new Error('El manifiesto para revertir la enumeración contiene JSON inválido.');
+        }
+    } else {
+        manifest = manifestOrPath;
+        manifestPath = String(manifest?.manifestPath || '');
+    }
+
+    if (!isValidTransactionManifest(manifest) || manifest.state !== 'completed' || !manifestPath) {
+        throw new Error('Solo se puede revertir una transacción completada con un manifiesto válido.');
+    }
+
+    for (const item of manifest.items) {
+        const target = await getInfo(sdk, item.targetPath, 'No se pudo verificar un destino antes del rollback.');
+        if (target.exists !== true || target.isFile !== true) {
+            throw new Error('No se puede revertir la transacción porque falta el archivo renombrado: ' + item.targetPath);
+        }
+        item.currentLocation = 'target';
+        item.status = 'renamed';
+    }
+
+    const result = await rollbackTransaction(sdk, manifest, manifestPath, options.onProgress);
+    if (!result.manifestPersisted) {
+        const error = new Error(
+            'Los archivos se restauraron, pero no se pudo guardar el estado final del manifiesto: '
+            + (result.persistenceError?.message || 'error de escritura')
+        );
+        error.code = 'ENUMERATION_ROLLBACK_MANIFEST_WRITE_FAILED';
+        error.manifestPath = manifestPath;
+        throw error;
+    }
+
+    return {
+        transactionId: manifest.transactionId,
+        state: manifest.state,
+        manifestPath,
+        changedFiles: manifest.items.length
+    };
+}
+
 export async function executeEnumerationTransaction(sdk, preview, options = {}) {
     const changes = validatePreview(preview);
     const transactionId = createTransactionId(options.transactionId);
