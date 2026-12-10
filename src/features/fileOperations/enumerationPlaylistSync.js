@@ -20,6 +20,11 @@ function getManifestTrackPath(track, normalizedSource, normalizedTarget) {
         || '';
 }
 
+function isStalePlaylistTarget(error) {
+    return String(error?.code || '').toUpperCase() === 'STALE_TARGET'
+        || /content version changed/i.test(String(error?.message || ''));
+}
+
 function notify(onProgress, payload) {
     if (typeof onProgress !== 'function') return;
     try {
