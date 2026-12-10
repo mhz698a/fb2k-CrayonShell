@@ -300,6 +300,130 @@ async function inferUnrecordedMove(sdk, manifest, onProgress) {
     });
 }
 
+
+function isValidTransactionManifest(value) {
+    return Boolean(
+        value
+        && value.format === MANIFEST_FORMAT
+        && value.version === MANIFEST_VERSION
+        && typeof value.transactionId === 'string'
+        && Array.isArray(value.items)
+        && typeof value.state === 'string'
+    );
+}
+
+export async function listEnumerationRecoveryTransactions(sdk) {
+    const profile = assertResponse(
+        await sdk.misc.getProfilePath(),
+        'No se pudo consultar la carpeta de perfil de foobar2000.'
+    );
+    const rootPath = joinWindowsPath(profile.path, TRANSACTION_DIRECTORY);
+    const rootInfo = await getInfo(sdk, rootPath, 'No se pudo consultar la carpeta de recuperación.');
+    if (rootInfo.exists !== true) return [];
+
+    const listResponse = assertResponse(
+        await sdk.file.list(rootPath, { pattern: '*.json' }),
+        'No se pudieron enumerar los manifiestos de enumeración.'
+    );
+    const names = Array.isArray(listResponse.files)
+        ? listResponse.files
+        : Array.isArray(listResponse.items)
+            ? listResponse.items
+            : [];
+    const recoverable = [];
+
+    for (const rawName of names) {
+        const name = String(rawName || '');
+        if (!name || /[\\/]/.test(name) || !name.toLowerCase().endsWith('.json')) continue;
+        const manifestPath = joinWindowsPath(rootPath, name);
+        let manifest;
+        try {
+            const response = assertResponse(
+                await sdk.file.read(manifestPath),
+                'No se pudo leer un manifiesto de enumeración.'
+            );
+            manifest = JSON.parse(response.content || '');
+        } catch {
+            recoverable.push({
+                manifestPath,
+                transactionId: name.slice(0, -5),
+                state: 'invalid-manifest',
+                action: 'unknown',
+                changedFiles: 0,
+                error: 'El manifiesto no se pudo leer o no contiene JSON válido.'
+            });
+            continue;
+        }
+
+        if (!isValidTransactionManifest(manifest)) {
+            recoverable.push({
+                manifestPath,
+                transactionId: manifest?.transactionId || name.slice(0, -5),
+                state: 'invalid-manifest',
+                action: manifest?.action || 'unknown',
+                changedFiles: Array.isArray(manifest?.items) ? manifest.items.length : 0,
+                error: 'El archivo no es un manifiesto válido de CrayonShell Enumeration.'
+            });
+            continue;
+        }
+
+        if (['completed', 'rolled-back'].includes(manifest.state)) continue;
+        recoverable.push({
+            manifestPath,
+            transactionId: manifest.transactionId,
+            state: manifest.state,
+            phase: manifest.phase || 'unknown',
+            action: manifest.action,
+            changedFiles: manifest.items.length,
+            createdAt: manifest.createdAt,
+            updatedAt: manifest.updatedAt,
+            error: manifest.error || '',
+            rollbackError: manifest.rollbackError || ''
+        });
+    }
+
+    return recoverable;
+}
+
+export async function recoverEnumerationTransaction(sdk, manifestPath, options = {}) {
+    if (typeof sdk?.file?.read !== 'function') {
+        throw new Error('foo-webview-sdk no ofrece file.read para recuperar una transacción.');
+    }
+    const response = assertResponse(
+        await sdk.file.read(manifestPath),
+        'No se pudo leer el manifiesto de recuperación.'
+    );
+    let manifest;
+    try {
+        manifest = JSON.parse(response.content || '');
+    } catch {
+        throw new Error('El manifiesto de recuperación contiene JSON inválido.');
+    }
+    if (!isValidTransactionManifest(manifest)) {
+        throw new Error('El archivo seleccionado no es un manifiesto de enumeración válido.');
+    }
+    if (['completed', 'rolled-back'].includes(manifest.state)) {
+        return {
+            transactionId: manifest.transactionId,
+            state: manifest.state,
+            changedFiles: manifest.items.length,
+            manifestPath,
+            alreadySettled: true
+        };
+    }
+
+    await inferUnrecordedMove(sdk, manifest, options.onProgress);
+    const result = await rollbackTransaction(sdk, manifest, manifestPath, options.onProgress);
+    return {
+        transactionId: manifest.transactionId,
+        state: manifest.state,
+        changedFiles: manifest.items.length,
+        manifestPath,
+        manifestPersisted: result.manifestPersisted,
+        persistenceError: result.persistenceError?.message || ''
+    };
+}
+
 export async function executeEnumerationTransaction(sdk, preview, options = {}) {
     const changes = validatePreview(preview);
     const transactionId = createTransactionId(options.transactionId);
