@@ -13,8 +13,6 @@ const forbiddenPatterns = [
 
 const violations = [];
 
-// Replace string/template contents and comments before scanning so examples such
-// as "javascript:alert(1)" in security tests are not mistaken for executable calls.
 function maskNonCode(source) {
     const characters = source.split('');
     let state = 'code';
@@ -35,7 +33,7 @@ function maskNonCode(source) {
                 characters[index + 1] = ' ';
                 index += 1;
                 state = 'block-comment';
-            } else if (current === "'" || current === '"' || current === '\`') {
+            } else if (current === "'" || current === '"' || current === String.fromCharCode(96)) {
                 quote = current;
                 characters[index] = ' ';
                 state = 'string';
@@ -43,18 +41,18 @@ function maskNonCode(source) {
             continue;
         }
 
-        if (current !== '\\n' && current !== '\\r') characters[index] = ' ';
+        if (current !== '\n' && current !== '\r') characters[index] = ' ';
 
-        if (state === 'line-comment' && (current === '\\n' || current === '\\r')) {
+        if (state === 'line-comment' && (current === '\n' || current === '\r')) {
             state = 'code';
         } else if (state === 'block-comment' && current === '*' && next === '/') {
             characters[index + 1] = ' ';
             index += 1;
             state = 'code';
         } else if (state === 'string') {
-            if (current === '\\\\') {
+            if (current === '\\') {
                 if (index + 1 < source.length) {
-                    if (source[index + 1] !== '\\n' && source[index + 1] !== '\\r') {
+                    if (source[index + 1] !== '\n' && source[index + 1] !== '\r') {
                         characters[index + 1] = ' ';
                     }
                     index += 1;
@@ -84,8 +82,8 @@ function visit(directory) {
         for (const pattern of forbiddenPatterns) {
             pattern.lastIndex = 0;
             for (const match of source.matchAll(pattern)) {
-                const line = source.slice(0, match.index).split(/\\r?\\n/).length;
-                violations.push(relative(root, filePath).split('\\\\').join('/') + ':' + line);
+                const line = source.slice(0, match.index).split(/\r?\n/).length;
+                violations.push(relative(root, filePath).split('\\').join('/') + ':' + line);
             }
         }
     }
@@ -95,11 +93,11 @@ visit(root);
 
 if (violations.length > 0) {
     process.stderr.write(
-        'CrayonShell prohíbe los diálogos JavaScript nativos de navegador/WebView2 (alert, confirm, prompt):\\n'
-        + [...new Set(violations)].map((entry) => ' - ' + entry).join('\\n')
-        + '\\nUsa componentes React propios de CrayonShell.\\n'
+        'CrayonShell prohíbe los diálogos JavaScript nativos de navegador/WebView2 (alert, confirm, prompt):\n'
+        + [...new Set(violations)].map((entry) => ' - ' + entry).join('\n')
+        + '\nUsa componentes React propios de CrayonShell.\n'
     );
     process.exitCode = 1;
 } else {
-    process.stdout.write('Dialog policy OK: no hay llamadas a alert/confirm/prompt nativos.\\n');
+    process.stdout.write('Dialog policy OK: no hay llamadas a alert/confirm/prompt nativos.\n');
 }
