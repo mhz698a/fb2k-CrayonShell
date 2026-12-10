@@ -7450,11 +7450,16 @@ button.play-btn {
 
 /* NumHand migration · Stage 3 — playlist order editing */
 #PlaylistTable tbody tr[draggable="true"] {
+    cursor: default;
+}
+
+#PlaylistTable tbody tr[draggable="true"]:active {
     cursor: grab;
 }
 
 #PlaylistTable tbody tr.is-dragging {
     opacity: .42;
+    cursor: grabbing;
 }
 
 #PlaylistTable tbody tr.is-dragging > td {
@@ -7876,15 +7881,15 @@ button.play-btn {
 
 /* NumHand migration · Stage 3 — enumeration preview and affected rows */
 #PlaylistTable tbody tr.is-enumeration-affected > td {
-    background: var(--cs-warning-background);
-    border-top: 1px solid var(--cs-warning-border);
-    border-bottom: 1px solid var(--cs-warning-border);
+    background: color-mix(in srgb, var(--cs-accent) 14%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--cs-accent) 30%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--cs-accent) 30%, transparent);
 }
 #PlaylistTable tbody tr.is-enumeration-affected > td:first-child {
-    border-left: 3px solid var(--cs-warning);
+    border-left: 3px solid color-mix(in srgb, var(--cs-accent) 78%, transparent);
 }
 #PlaylistTable tbody tr.is-enumeration-affected > td:last-child {
-    border-right: 1px solid var(--cs-warning-border);
+    border-right: 1px solid color-mix(in srgb, var(--cs-accent) 30%, transparent);
 }
 .enumeration-preview-dialog {
     box-sizing: border-box;
