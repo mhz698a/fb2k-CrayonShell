@@ -534,8 +534,17 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         if (!mountedRef.current || (initial && generation !== initializationGenerationRef.current)) return;
 
         if (previousActivePlaylistGuid !== active.guid
-            || playlistOrderBaselineRef.current.playlistGuid !== active.guid) {
+            || playlistOrderBaselineRef.current.playlistGuid !== active.guid
+            || pendingOrderBaselineResetRef.current) {
             resetPlaylistOrderBaseline(active.guid, nextItems);
+            pendingOrderBaselineResetRef.current = false;
+        } else {
+            const nextIdentities = nextItems.map(getPlaylistOrderIdentity);
+            if (!samePlaylistMembership(playlistOrderBaselineRef.current.identities, nextIdentities)) {
+                resetPlaylistOrderBaseline(active.guid, nextItems);
+            } else {
+                updatePlaylistOrderModified(active.guid, nextItems);
+            }
         }
 
         const nextPlayingIndex = resolvePlayingTrackIndex({
@@ -600,6 +609,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         commitPlayingItem,
         readPlaylistItems,
         resetPlaylistOrderBaseline,
+        updatePlaylistOrderModified,
         setStatusMessage
     ]);
 
