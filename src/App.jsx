@@ -1748,6 +1748,8 @@ function AppContent() {
                 {
                     contentVersion: playlistSnapshot.contentVersion,
                     alreadyUpdatedIndices: resolvedPlaylistRows.alreadyUpdatedIndices,
+                    originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount,
+                    readPlaylistSnapshot: readCurrentPlaylistSnapshot,
                     onProgress: reportProgress
                 }
             );
