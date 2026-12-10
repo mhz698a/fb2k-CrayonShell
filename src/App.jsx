@@ -1704,7 +1704,8 @@ function AppContent() {
                     index: Number(row.index),
                     subsong: Number.isInteger(Number(row.subsong)) ? Number(row.subsong) : 0,
                     sourcePath: String(file.sourcePath || ''),
-                    targetPath: String(file.targetPath || '')
+                    targetPath: String(file.targetPath || ''),
+                    handle: String(row.handle || '')
                 }))
             );
             const rowIndices = [...new Set(rowIdentities.map((row) => row.index))]
@@ -1732,6 +1733,12 @@ function AppContent() {
                 const currentPath = normalizeMediaPath(track.absolutePath || track.path);
                 const sourcePath = normalizeMediaPath(identity.sourcePath);
                 const targetPath = normalizeMediaPath(identity.targetPath);
+                const currentHandle = String(track.handle || '');
+                const currentSubsong = Number.isInteger(Number(track.subsong)) ? Number(track.subsong) : 0;
+                if ((identity.handle && currentHandle !== identity.handle)
+                    || currentSubsong !== identity.subsong) {
+                    throw new Error('La identidad de la fila ' + identity.index + ' ya no coincide con el manifiesto.');
+                }
                 if (currentPath === targetPath) {
                     rowsToRestore.push({
                         index: identity.index,
@@ -1766,11 +1773,43 @@ function AppContent() {
                 throw new Error('La recuperación no confirmó la restauración de los nombres originales.');
             }
 
-            if (rowsToRestore.length > 0) {
+            const freshPage = await invoke('playlist.getTracksAt', {
+                playlistGuid,
+                rows: rowIndices,
+                formats: PLAYLIST_FORMATS
+            });
+            if (freshPage.playlistGuid !== playlistGuid || !Array.isArray(freshPage.tracks)) {
+                throw new Error('La playlist cambió y no se pudo volver a verificar antes de restaurar sus referencias.');
+            }
+            const freshTracks = new Map(freshPage.tracks.map((track) => [Number(track.index), track]));
+            const confirmedRowsToRestore = [];
+            for (const identity of rowIdentities) {
+                const track = freshTracks.get(identity.index);
+                if (!track
+                    || (identity.handle && String(track.handle || '') !== identity.handle)
+                    || (Number(track.subsong) || 0) !== identity.subsong) {
+                    throw new Error('La fila ' + identity.index + ' cambió antes de restaurar la playlist.');
+                }
+                const currentPath = normalizeMediaPath(track.absolutePath || track.path);
+                if (currentPath === normalizeMediaPath(identity.targetPath)) {
+                    confirmedRowsToRestore.push({
+                        index: identity.index,
+                        sourcePath: identity.sourcePath,
+                        targetPath: identity.targetPath,
+                        subsong: identity.subsong,
+                        removed: true,
+                        inserted: true
+                    });
+                } else if (currentPath !== normalizeMediaPath(identity.sourcePath)) {
+                    throw new Error('La fila ' + identity.index + ' ya no apunta al origen ni al destino de la transacción.');
+                }
+            }
+
+            if (confirmedRowsToRestore.length > 0) {
                 await restoreEnumerationPlaylistRows(
                     sdk,
                     playlistIndex,
-                    rowsToRestore,
+                    confirmedRowsToRestore,
                     { onProgress: setEnumerationRecoveryProgress }
                 );
             }
@@ -1787,11 +1826,19 @@ function AppContent() {
             });
             const verifyTracks = new Map((verifyPage.tracks || []).map((track) => [
                 Number(track.index),
-                normalizeMediaPath(track.absolutePath || track.path)
+                {
+                    path: normalizeMediaPath(track.absolutePath || track.path),
+                    handle: String(track.handle || ''),
+                    subsong: Number.isInteger(Number(track.subsong)) ? Number(track.subsong) : 0
+                }
             ]));
             for (const identity of rowIdentities) {
-                if (verifyTracks.get(identity.index) !== normalizeMediaPath(identity.sourcePath)) {
-                    throw new Error('La fila ' + identity.index + ' todavía no apunta al archivo original.');
+                const track = verifyTracks.get(identity.index);
+                if (!track
+                    || track.path !== normalizeMediaPath(identity.sourcePath)
+                    || (identity.handle && track.handle !== identity.handle)
+                    || track.subsong !== identity.subsong) {
+                    throw new Error('La fila ' + identity.index + ' todavía no coincide con la identidad original del manifiesto.');
                 }
             }
 
