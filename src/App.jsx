@@ -1517,6 +1517,40 @@ function AppContent() {
             }
         };
 
+        const readCurrentPlaylistSnapshot = async () => {
+            const tracks = [];
+            let start = 0;
+            let total = 0;
+            let contentVersion = '';
+            do {
+                const page = await invoke('playlist.getTracks', {
+                    playlistGuid: activeGuid,
+                    start,
+                    count: 200,
+                    formats: PLAYLIST_FORMATS
+                });
+                if (page.playlistGuid !== activeGuid
+                    || !Array.isArray(page.tracks)
+                    || typeof page.contentVersion !== 'string'
+                    || !page.contentVersion) {
+                    throw new Error('No se pudo obtener una instantánea verificable de la playlist.');
+                }
+                if (contentVersion && contentVersion !== page.contentVersion) {
+                    throw new Error('La playlist cambió durante la lectura de sus filas. No se utilizarán índices desactualizados.');
+                }
+                contentVersion = page.contentVersion;
+                total = Math.max(0, Number(page.total) || 0);
+                tracks.push(...page.tracks);
+                if (page.tracks.length === 0) break;
+                start += page.tracks.length;
+            } while (start < total);
+
+            if (tracks.length !== total) {
+                throw new Error('La lectura de la playlist quedó incompleta; no se utilizarán índices desactualizados.');
+            }
+            return { tracks, contentVersion };
+        };
+
         try {
             if (!activeGuid || activePlaylistIndex < 0 || pendingPreview.playlistGuid !== activeGuid) {
                 throw new Error('La playlist activa cambió desde que se abrió la vista previa. Vuelve a generarla.');
@@ -1663,51 +1697,20 @@ function AppContent() {
                 throw new Error('El motor de renombrado no confirmó la actualización de los nombres.');
             }
 
-            // Read a stable live snapshot after the filesystem rename. foobar2000
-            // may have reindexed rows while updating its metadb references, so
-            // pre-transaction numeric indices are not valid synchronization keys.
-            const playlistTracks = [];
-            let playlistStart = 0;
-            let playlistTotal = 0;
-            let playlistContentVersion = '';
-            do {
-                const page = await invoke('playlist.getTracks', {
-                    playlistGuid: activeGuid,
-                    start: playlistStart,
-                    count: 200,
-                    formats: PLAYLIST_FORMATS
-                });
-                if (page.playlistGuid !== activeGuid
-                    || !Array.isArray(page.tracks)
-                    || typeof page.contentVersion !== 'string'
-                    || !page.contentVersion) {
-                    throw new Error('No se pudo obtener una instantánea verificable de la playlist después del renombrado.');
-                }
-                if (playlistContentVersion && playlistContentVersion !== page.contentVersion) {
-                    throw new Error('La playlist cambió mientras se localizaban las referencias renombradas. Los archivos se revertirán.');
-                }
-                playlistContentVersion = page.contentVersion;
-                playlistTotal = Math.max(0, Number(page.total) || 0);
-                playlistTracks.push(...page.tracks);
-                if (page.tracks.length === 0) break;
-                playlistStart += page.tracks.length;
-            } while (playlistStart < playlistTotal);
-
-            if (playlistTracks.length !== playlistTotal) {
-                throw new Error('La lectura de la playlist quedó incompleta después del renombrado. Los archivos se revertirán.');
-            }
-
+            // Reconcile using the current playlist snapshot; never reuse the
+            // preview's numeric indices after the filesystem rename.
+            const playlistSnapshot = await readCurrentPlaylistSnapshot();
             const resolvedPlaylistRows = resolveEnumerationPlaylistRows(
                 transactionResult.manifest.items,
-                playlistTracks
+                playlistSnapshot.tracks
             );
-            playlistSyncContentVersion = playlistContentVersion;
+            playlistSyncContentVersion = playlistSnapshot.contentVersion;
             playlistUpdates = await replaceEnumerationPlaylistRows(
                 sdk,
                 activeGuid,
                 resolvedPlaylistRows.manifestItems,
                 {
-                    contentVersion: playlistContentVersion,
+                    contentVersion: playlistSnapshot.contentVersion,
                     alreadyUpdatedIndices: resolvedPlaylistRows.alreadyUpdatedIndices,
                     onProgress: reportProgress
                 }
@@ -1824,6 +1827,48 @@ function AppContent() {
                             }
                         );
                     }
+
+                    // File rollback can also cause foobar2000 to rewrite playlist
+                    // references. Re-scan by path and repair only rows still pointing
+                    // to a transaction destination; unrelated rows are never touched.
+                    const rollbackSnapshot = await readCurrentPlaylistSnapshot();
+                    const rollbackRows = resolveEnumerationPlaylistRows(
+                        transactionResult.manifest.items,
+                        rollbackSnapshot.tracks
+                    );
+                    const destinationIndices = new Set(rollbackRows.alreadyUpdatedIndices);
+                    const pendingPathRestores = rollbackRows.manifestItems.flatMap((file) =>
+                        file.rows
+                            .filter((row) => destinationIndices.has(row.index))
+                            .map((row) => ({
+                                index: row.index,
+                                sourcePath: file.sourcePath,
+                                targetPath: file.targetPath,
+                                subsong: row.subsong,
+                                removed: true,
+                                inserted: true
+                            }))
+                    );
+                    if (pendingPathRestores.length > 0) {
+                        await restoreEnumerationPlaylistRows(
+                            sdk,
+                            activeGuid,
+                            pendingPathRestores,
+                            {
+                                contentVersion: rollbackSnapshot.contentVersion,
+                                onProgress: reportProgress
+                            }
+                        );
+                        const verifiedRollbackSnapshot = await readCurrentPlaylistSnapshot();
+                        const verifiedRollbackRows = resolveEnumerationPlaylistRows(
+                            transactionResult.manifest.items,
+                            verifiedRollbackSnapshot.tracks
+                        );
+                        if (verifiedRollbackRows.alreadyUpdatedIndices.length > 0) {
+                            throw new Error('La playlist todavía contiene referencias a destinos de la enumeración después del rollback.');
+                        }
+                    }
+
                     const libraryRestore = await sdk.library.refresh();
                     if (!libraryRestore || libraryRestore.success === false) {
                         throw new Error(libraryRestore?.error || 'No se pudo actualizar Media Library después del rollback.');
