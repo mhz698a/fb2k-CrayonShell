@@ -749,10 +749,11 @@ function AppContent() {
             {type:'separator'},
             createContextSubmenu('Copy',[
                 createContextCommand('playlist.copy-filename','Filename'),
-                createContextCommand('playlist.copy-all-filenames','Copy All Filenames'),
                 createContextCommand('playlist.copy-title-artist','Title + Artist'),
                 createContextCommand('playlist.copy-path','Path'),
-                createContextCommand('playlist.copy-all-paths','Copy All Paths')
+                {type:'separator'},
+                createContextCommand('playlist.copy-all-filenames','All Filenames (Playlist)'),
+                createContextCommand('playlist.copy-all-paths','All Paths (Playlist)')
             ]),
             createContextSubmenu('Copy Artwork',[
                 artworkCommand('front','playlist.copy-artwork-front','Front Cover (Main)'),
