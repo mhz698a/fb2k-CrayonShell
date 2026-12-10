@@ -118,7 +118,8 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
                 claimedIndices.add(actual.index);
                 const currentHandle = String(actual.track?.handle || '');
                 const row = {
-                    index: originalIndex,
+                    index: allowMissing ? originalIndex : actual.index,
+                    originalIndex,
                     currentIndex: actual.index,
                     subsong,
                     handle: String(originalRow?.handle || ''),
@@ -182,7 +183,7 @@ function collectRowUpdates(manifestItems) {
     const byIndex = new Map();
     (Array.isArray(manifestItems) ? manifestItems : []).forEach((file) => {
         (Array.isArray(file.rows) ? file.rows : []).forEach((row) => {
-            const originalIndex = Number(row.index);
+            const originalIndex = Number(row.originalIndex ?? row.index);
             const missing = row.missing === true;
             const currentIndex = missing
                 ? originalIndex
