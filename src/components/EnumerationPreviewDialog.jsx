@@ -12,6 +12,7 @@ const PHASE_LABELS = {
     'preparing-playback': 'Guardando el estado de reproducción',
     'staging': 'Preparando nombres temporales',
     finalizing: 'Aplicando nombres definitivos',
+    'files-renamed': 'Actualizando las referencias de playlist y Media Library',
     'updating-playlist': 'Actualizando las filas de la playlist',
     'refreshing-library': 'Actualizando Media Library',
     'restoring-playback': 'Restaurando la reproducción',
