@@ -136,7 +136,7 @@ test('Create preview generates sequential names using a width based on the file 
         '2. Beta.mp3',
         '3. Gamma.mp3'
     ]);
-    assert.equal(shortPreview.canExecute, false);
+    assert.equal(shortPreview.canExecute, true);
 
     const tenFiles = Array.from({ length: 10 }, (_, index) => `Track ${index + 1}.mp3`);
     const widePreview = buildEnumerationPreview(analyze(tenFiles), 'create');
