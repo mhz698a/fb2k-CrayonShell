@@ -1271,7 +1271,7 @@ function AppContent() {
         if (typeof controller?.clearLocation !== 'function') {
             throw new Error('El controlador de ReFacets todavía no puede limpiar los filtros para esta ubicación.');
         }
-        const cleared = controller.clearLocation({ shouldApply: isCurrentRequest });
+        const cleared = await controller.clearLocation({ shouldApply: isCurrentRequest });
         if (!isCurrentRequest() || cleared?.stale) return { stale: true };
 
         const activeMatch = await playTrackByIdentity(item);
