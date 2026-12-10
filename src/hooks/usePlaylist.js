@@ -646,6 +646,10 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         const playlistGuid = activePlaylistGuidRef.current;
         const currentItems = itemsRef.current;
         const requestedItems = Array.isArray(orderedItems) ? orderedItems : [];
+        // The baseline was already reset when Facets navigation was accepted.
+        // If that navigation did not replace playlist rows, don't let a stale
+        // one-shot reset erase this new manual reorder after refresh.
+        pendingOrderBaselineResetRef.current = false;
 
         if (!playlistGuid || !hasBridge()) {
             throw new Error('No hay una playlist activa disponible para reordenar.');
