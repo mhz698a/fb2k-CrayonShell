@@ -339,6 +339,39 @@ test('retries STALE_TARGET after refreshing the playlist and recalculating affec
     assert.equal(updates.contentVersion, 'v3');
 });
 
+test('uses stable playlist handles before original indices when swapped paths cross', () => {
+    const resolved = resolveEnumerationPlaylistRows([
+        {
+            sourcePath: 'C:\\\\Music\\\\01. Same.mp3',
+            targetPath: 'C:\\\\Music\\\\02. Same.mp3',
+            rows: [{ index: 0, subsong: 0, handle: 'handle-a' }]
+        },
+        {
+            sourcePath: 'C:\\\\Music\\\\02. Same.mp3',
+            targetPath: 'C:\\\\Music\\\\01. Same.mp3',
+            rows: [{ index: 1, subsong: 0, handle: 'handle-b' }]
+        }
+    ], [
+        { index: 0, path: 'C:\\\\Music\\\\01. Same.mp3', subsong: 0, handle: 'handle-b' },
+        { index: 1, path: 'C:\\\\Music\\\\02. Same.mp3', subsong: 0, handle: 'handle-a' }
+    ], {
+        allowMissing: true,
+        originalPlaylistTrackCount: 2
+    });
+
+    assert.deepEqual(resolved.missingRows, []);
+    assert.deepEqual(
+        resolved.manifestItems.map((file) => ({
+            currentIndex: file.rows[0].currentIndex,
+            currentPath: file.rows[0].currentPath
+        })),
+        [
+            { currentIndex: 1, currentPath: 'c:\\\\music\\\\02. same.mp3' },
+            { currentIndex: 0, currentPath: 'c:\\\\music\\\\01. same.mp3' }
+        ]
+    );
+});
+
 test('disambiguates swapped source and target paths by original playlist positions', () => {
     const resolved = resolveEnumerationPlaylistRows([
         {
