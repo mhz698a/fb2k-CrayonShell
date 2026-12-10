@@ -52,6 +52,7 @@ import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx'
 import DuplicateEnumerationDialog from './components/DuplicateEnumerationDialog.jsx';
 import EnumerationOrderDecisionDialog from './components/EnumerationOrderDecisionDialog.jsx';
 import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.jsx';
+import ConfirmationDialog from './components/ConfirmationDialog.jsx';
 import {
     executeEnumerationTransaction,
     listEnumerationRecoveryTransactions,
@@ -224,6 +225,19 @@ function AppContent() {
     const [enumerationRecoveryBusy, setEnumerationRecoveryBusy] = useState(false);
     const [enumerationRecoveryProgress, setEnumerationRecoveryProgress] = useState(null);
     const [enumerationRecoveryError, setEnumerationRecoveryError] = useState('');
+    const [confirmationRequest, setConfirmationRequest] = useState(null);
+    const confirmationResolverRef = useRef(null);
+    const requestConfirmation = useCallback((request = {}) => new Promise((resolve) => {
+        confirmationResolverRef.current?.(false);
+        confirmationResolverRef.current = resolve;
+        setConfirmationRequest({ ...request });
+    }), []);
+    const finishConfirmation = useCallback((accepted) => {
+        const resolve = confirmationResolverRef.current;
+        confirmationResolverRef.current = null;
+        setConfirmationRequest(null);
+        resolve?.(accepted === true);
+    }, []);
     const enumerationRecoveryLookupRef = useRef(new Set());
     const enumerationOperationRef = useRef(false);
     const contextMenuRequestRef = useRef(0);
@@ -572,19 +586,22 @@ function AppContent() {
         ...Array.from(playlistOrderChangedPaths || [])
     ]), [enumerationPreview, playlistOrderChangedPaths]);
 
-    const confirmFacetNavigation = useCallback(() => {
+    const confirmFacetNavigation = useCallback(async () => {
         if (!playlistOrderModified) {
             discardPlaylistOrderChanges();
             return true;
         }
-        const accepted = window.confirm(
-            'El orden de la playlist fue cambiado manualmente y todavía no se ha aplicado a los nombres de los archivos. '
-            + 'Al cambiar la selección de ReFacets, este orden se descartará. ¿Descartar el cambio y continuar?'
-        );
+        const accepted = await requestConfirmation({
+            title: 'Descartar el orden manual',
+            message: 'El orden de la playlist fue cambiado manualmente y todavía no se ha aplicado a los nombres de los archivos. Al cambiar la selección de ReFacets, este orden se descartará.',
+            confirmLabel: 'Descartar y continuar',
+            cancelLabel: 'Mantener el orden',
+            danger: true
+        });
         if (!accepted) return false;
         discardPlaylistOrderChanges();
         return true;
-    }, [discardPlaylistOrderChanges, playlistOrderModified]);
+    }, [discardPlaylistOrderChanges, playlistOrderModified, requestConfirmation]);
 
     // Keep one native playback controller alive and expose its snapshot/actions to the bar.
     const playbackController = usePlaybackController();
@@ -1937,10 +1954,14 @@ function AppContent() {
             return;
         }
 
-        const confirmation = window.confirm(
-            'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán '
-            + 'las filas de la playlist que todavía apunten a los nombres nuevos. ¿Continuar?'
-        );
+        const confirmation = await requestConfirmation({
+            title: 'Confirmar recuperación de enumeración',
+            message: 'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán únicamente las referencias de la playlist que todavía apunten a los nombres nuevos.',
+            details: entry.manifestPath,
+            confirmLabel: 'Restaurar nombres originales',
+            cancelLabel: 'Cancelar',
+            danger: true
+        });
         if (!confirmation) return;
 
         setEnumerationRecoveryBusy(true);
@@ -2861,6 +2882,11 @@ function AppContent() {
                         if (!enumerationRecoveryBusy) setEnumerationRecoveryOpen(false);
                     }}
                     onRecover={handleRecoverEnumerationTransaction}
+                />
+                <ConfirmationDialog
+                    request={confirmationRequest}
+                    onCancel={() => finishConfirmation(false)}
+                    onConfirm={() => finishConfirmation(true)}
                 />
             </div>
             <WaveformSeekbar
