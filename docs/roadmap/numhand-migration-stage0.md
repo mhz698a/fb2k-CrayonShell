@@ -137,7 +137,7 @@ Reglas:
 
 1. Si la pista activa no forma parte de la operación, no interrumpir la reproducción.
 2. Si la operación modifica la pista activa, detenerla cuando sea necesario liberar el archivo y esperar a que foobar2000 confirme el estado detenido.
-3. Al finalizar, localizarla por handle/ruta y restaurar su posición. Si Library Viewer Selection ya no contiene la fila original, reanudar con la ruta nueva del archivo.
+3. Al finalizar, localizarla mediante ruta normalizada, subsong e identidad de fila; volver a resolver el índice después de sincronizar la playlist o revertirla. No sustituir una fila no identificada por la primera fila del archivo. Las URI `file://` de foobar2000 deben normalizarse a rutas Windows equivalentes antes de comparar.
 4. Reanudar solo si originalmente estaba reproduciéndose. Mantener pausada si estaba pausada y detenida si estaba detenida.
 5. Restaurar selección y foco por identidad estable; el índice será el último recurso.
 6. Ante un error, no dejar a foobar2000 intentando reproducir una ruta inexistente.
@@ -264,7 +264,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 - **Copy Artwork:** el portapapeles recibe bytes PNG como imagen, no un fragmento HTML. Las opciones de cada tipo se deshabilitan cuando la pista no contiene ese artwork.
 - **Enumeración de archivos:** diseño acordado e implementación incremental en curso en esta misma etapa. El formato reconocido inicialmente usa uno, dos o tres dígitos seguidos de punto y espacio.
 
-1. [x parcial] **Enumeración de archivos:** están implementados Drag and Drop, detección de cambios, confirmación de descarte en ReFacets/Spotlight, análisis por carpeta y menú contextual. Las cuatro acciones abren una vista previa con nombre anterior/destino, validación de nombres, conteo de cambios y resaltado de las filas afectadas; «Aplicar» compara el orden original y actual de la carpeta seleccionada, sin verse habilitado por cambios hechos en otras carpetas. La vista previa es de solo lectura y no renombra archivos. Pendiente: motor transaccional, respaldo/rollback, comprobación final de colisiones, gestión de reproducción, refresco de Media Library/playlist, diálogo de progreso y recuperación.
+1. [x] **Enumeración de archivos:** Drag and Drop, detección de cambios, confirmación de descarte en ReFacets/Spotlight, análisis por carpeta, vista previa, validación de nombres/destinos, resaltado de filas, búsqueda manual de duplicados, motor transaccional de dos fases, manifiesto, rollback, recuperación, sincronización de playlist/Media Library y diálogo de progreso están implementados. La reproducción se detiene y restaura con ruta, subsong y fila verificados. Las URI `file://` se normalizan antes de comparar rutas Windows y el índice de reproducción se resuelve de nuevo después de la sincronización o el rollback. Pendiente: validación funcional final en foobar2000/WebView2 instalado.
 2. [x] Habilitar edición de Title, Artist, Album, Album Artist, Date/Year, Track, Disc, Genre, Composer y Comment en Properties.
 3. [x] Incorporar utilidades de texto de NumHand: limpiar guiones y guiones bajos, formato oración, minúsculas, mayúsculas, Title Case, sufijo `(η)`, enviar selección a otros campos, añadir ID a Title y convertir fecha.
 4. [x] Incorporar Newgrounds: abrir la página de un ID numérico y obtener Title/Artist para añadir el bloque original de metadatos a Comment. Los datos se añaden al borrador; el usuario debe pulsar Aplicar para escribirlos.
