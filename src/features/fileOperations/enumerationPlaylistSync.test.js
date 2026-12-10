@@ -386,7 +386,7 @@ test('does not allow missing-row reconstruction with a legacy manifest lacking p
                 rows: [{ index: 1, subsong: 0 }]
             }
         ], [], { allowMissing: true }),
-        /sin conocer el tamaño original de la playlist/
+        /sin conocer o inferir el tamaño original de la playlist/
     );
 });
 
