@@ -1448,13 +1448,6 @@ function AppContent() {
         const pendingPreview = enumerationPreview;
         if (!pendingPreview || enumerationOperationRef.current || enumerationBusy) return;
 
-        const confirmation = window.confirm(
-            'Se van a renombrar ' + pendingPreview.count + ' archivo(s) de esta carpeta. '
-            + 'CrayonShell guardará un manifiesto y podrá revertir los cambios si falla el proceso. '
-            + '¿Continuar?'
-        );
-        if (!confirmation) return;
-
         enumerationOperationRef.current = true;
         setEnumerationBusy(true);
         setEnumerationError('');
