@@ -341,7 +341,7 @@ export default function BackgroundLibraryDialog({
                                 }}
                                 disabled={busy}
                             >
-                                <BackgroundLibraryThumbnail reference={item.reference} name={item.name} />
+                                <BackgroundLibraryThumbnail reference={item.reference} />
                                 <span className="background-library-item-details">
                                     <strong>{item.name}</strong>
                                     <span>{formatBytes(item.size)} · {formatModified(item.modified)}</span>
