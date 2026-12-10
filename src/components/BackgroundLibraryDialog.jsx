@@ -21,7 +21,7 @@ function formatModified(value) {
     return new Date(Number(value)).toLocaleString();
 }
 
-function BackgroundLibraryThumbnail({ reference, name }) {
+function BackgroundLibraryThumbnail({ reference }) {
     const [source, setSource] = useState('');
 
     useEffect(() => {
