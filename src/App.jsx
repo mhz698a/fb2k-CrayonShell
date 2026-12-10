@@ -49,6 +49,7 @@ import {
     getPlaylistItemCopyValue
 } from './features/fileOperations/playlistCopy.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
+import DuplicateEnumerationDialog from './components/DuplicateEnumerationDialog.jsx';
 import EnumerationOrderDecisionDialog from './components/EnumerationOrderDecisionDialog.jsx';
 import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.jsx';
 import {
@@ -211,6 +212,7 @@ function AppContent() {
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
     const [enumerationPreview, setEnumerationPreview] = useState(null);
+    const [enumerationDuplicateReview, setEnumerationDuplicateReview] = useState(null);
     const [moveEnumerationPrompt, setMoveEnumerationPrompt] = useState(null);
     const [enumerationBusy, setEnumerationBusy] = useState(false);
     const [enumerationProgress, setEnumerationProgress] = useState(null);
@@ -806,6 +808,15 @@ function AppContent() {
                     false,
                     enumerationDetails
                 ),
+                ...(enumerationAnalysis.hasDuplicates ? [
+                    {type:'separator'},
+                    createContextCommand(
+                        'playlist.enumeration.find-duplicates',
+                        'Buscar Enumerados Duplicados',
+                        true,
+                        'Muestra los archivos que comparten el mismo número para que puedas corregirlos manualmente.'
+                    )
+                ] : []),
                 {type:'separator'},
                 enumerationAction('create','playlist.enumeration.create','Crear enumeración'),
                 enumerationAction('apply','playlist.enumeration.apply','Aplicar enumeración'),
@@ -897,6 +908,22 @@ function AppContent() {
         });
         setEnumerationProgress(null);
         setEnumerationError('');
+    };
+
+    const openEnumerationDuplicateReviewForItem = (item) => {
+        const analysis = analyzeFolderEnumeration(item, items, {
+            orderModified: isFolderPlaylistOrderModified(item)
+        });
+        if (!analysis.hasDuplicates) {
+            setActivityActionError('Ya no hay enumeraciones duplicadas en la carpeta seleccionada. Actualiza el menú contextual.');
+            return;
+        }
+        setEnumerationDuplicateReview({
+            folderPath: analysis.folderPath,
+            groups: analysis.duplicateGroups,
+            playlistGuid: activePlaylistGuid
+        });
+        setActivityActionError('');
     };
 
     const resolvePendingMoveTarget = (pending) => {
@@ -1236,6 +1263,9 @@ function AppContent() {
                     break;
                 case 'playlist.enumeration.revert':
                     await revertPlaylistOrderChanges();
+                    break;
+                case 'playlist.enumeration.find-duplicates':
+                    openEnumerationDuplicateReviewForItem(item);
                     break;
                 case 'playlist.enumeration.create':
                 case 'playlist.enumeration.apply':
@@ -2689,6 +2719,12 @@ function AppContent() {
                     onKeep={handleMoveEnumerationKeep}
                     onRemove={handleMoveEnumerationRemove}
                     onCancel={handleMoveEnumerationCancel}
+                />
+                <DuplicateEnumerationDialog
+                    open={Boolean(enumerationDuplicateReview)}
+                    folderPath={enumerationDuplicateReview?.folderPath || ''}
+                    groups={enumerationDuplicateReview?.groups || []}
+                    onClose={() => setEnumerationDuplicateReview(null)}
                 />
                 <EnumerationPreviewDialog
                     open={Boolean(enumerationPreview)}
