@@ -492,7 +492,10 @@ function AppContent() {
     } = usePlaylist({ internalBasePath: externalToolsConfig.internalBasePath });
 
     const confirmFacetNavigation = useCallback(() => {
-        if (!playlistOrderModified) return true;
+        if (!playlistOrderModified) {
+            discardPlaylistOrderChanges();
+            return true;
+        }
         const accepted = window.confirm(
             'El orden de la playlist fue cambiado manualmente y todavía no se ha aplicado a los nombres de los archivos. '
             + 'Al cambiar la selección de ReFacets, este orden se descartará. ¿Descartar el cambio y continuar?'
