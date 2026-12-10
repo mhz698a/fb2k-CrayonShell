@@ -20,7 +20,7 @@ export default function PlaylistTable({
     const clickTimerRef = useRef(null);
     const draggedRowRef = useRef(null);
     const [draggedIndex, setDraggedIndex] = useState(-1);
-    const [dropTargetIndex, setDropTargetIndex] = useState(-1);
+    const [dropTarget, setDropTarget] = useState(null);
     const [isReordering, setIsReordering] = useState(false);
     const tableWrapRef = useRef(null);
     const keyboardFocusRef = useRef(focusedItem);
@@ -176,7 +176,7 @@ export default function PlaylistTable({
         clickTimerRef.current = null;
         draggedRowRef.current = { playlistGuid, index };
         setDraggedIndex(index);
-        setDropTargetIndex(-1);
+        setDropTarget(null);
         if (event.dataTransfer) {
             event.dataTransfer.effectAllowed = 'move';
             event.dataTransfer.setData('text/plain', String(index));
@@ -188,7 +188,9 @@ export default function PlaylistTable({
         if (!dragged || dragged.playlistGuid !== playlistGuid || isReordering) return;
         event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-        setDropTargetIndex(index);
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const placement = event.clientY >= bounds.top + bounds.height / 2 ? 'after' : 'before';
+        setDropTarget({ index, placement });
     }
 
     async function handleDrop(event, targetIndex) {
@@ -199,14 +201,22 @@ export default function PlaylistTable({
 
         const sourcePosition = items.findIndex((item) => item.index === dragged.index);
         const targetPosition = items.findIndex((item) => item.index === targetIndex);
-        if (sourcePosition < 0 || targetPosition < 0 || sourcePosition === targetPosition) {
+        const placement = dropTarget?.index === targetIndex ? dropTarget.placement : 'before';
+        if (sourcePosition < 0 || targetPosition < 0) {
             handleDragEnd();
             return;
         }
 
         const nextItems = items.slice();
         const [movedItem] = nextItems.splice(sourcePosition, 1);
-        nextItems.splice(targetPosition, 0, movedItem);
+        let insertionIndex = targetPosition + (placement === 'after' ? 1 : 0);
+        if (sourcePosition < insertionIndex) insertionIndex -= 1;
+        insertionIndex = Math.max(0, Math.min(nextItems.length, insertionIndex));
+        nextItems.splice(insertionIndex, 0, movedItem);
+        if (nextItems.every((item, index) => item.index === items[index]?.index)) {
+            handleDragEnd();
+            return;
+        }
         handleDragEnd();
         setIsReordering(true);
         try {
@@ -219,7 +229,7 @@ export default function PlaylistTable({
     function handleDragEnd() {
         draggedRowRef.current = null;
         setDraggedIndex(-1);
-        setDropTargetIndex(-1);
+        setDropTarget(null);
     }
 
     const emptyMessage = totalItems === 0
@@ -261,7 +271,7 @@ export default function PlaylistTable({
                                 draggable={!isReordering && typeof onReorder === 'function' && items.length > 1}
                                 title="Arrastra para cambiar la posición de esta pista"
                                 aria-grabbed={draggedIndex === item.index}
-                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTargetIndex === item.index ? 'is-drop-target' : '')}
+                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
                                 aria-selected={isFocused}
                                 aria-label={isCutPending ? line + ' · Pendiente de pegar' : line}
                                 onClick={() => handleClick(item.index)}
