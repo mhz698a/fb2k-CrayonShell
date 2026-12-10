@@ -302,6 +302,67 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         return hydratedItems;
     }, []);
 
+    // Refresh only one row after a metadata write. This re-reads its title/artist
+    // formats without changing playlist focus, selection, or playback.
+    const refreshPlaylistItem = useCallback(async (identity = {}) => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        if (!playlistGuid || !hasBridge()) return false;
+
+        const requestedHandle = String(identity.handle || '').trim();
+        const requestedIndex = Number(identity.index);
+        const currentItem = itemsRef.current.find((item) => (
+            requestedHandle && item.handle === requestedHandle
+        )) || itemsRef.current.find((item) => (
+            !requestedHandle
+            && Number.isInteger(requestedIndex)
+            && requestedIndex >= 0
+            && item.index === requestedIndex
+        ));
+
+        if (!currentItem) return false;
+
+        // Read a consistent playlist identity snapshot, then hydrate only this row.
+        const snapshot = await readPlaylistIdentityRows(playlistGuid);
+        if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return false;
+
+        const identityRow = snapshot.rows.find((row) => (
+            currentItem.handle
+                ? row.handle === currentItem.handle
+                : row.index === currentItem.index
+        ));
+        if (!identityRow) return false;
+
+        const [refreshedItem] = await readPlaylistRowsAt(
+            playlistGuid,
+            [identityRow],
+            snapshot.contentVersion
+        );
+        if (!refreshedItem) {
+            throw new Error('foobar2000 no devolvió la fila actualizada de la playlist.');
+        }
+        if (currentItem.handle && refreshedItem.handle
+            && refreshedItem.handle !== currentItem.handle) {
+            const error = new Error('La pista cambió de identidad durante la actualización de sus etiquetas.');
+            error.code = 'STALE_SNAPSHOT';
+            throw error;
+        }
+
+        if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return false;
+
+        const latestItems = itemsRef.current;
+        const rowPosition = latestItems.findIndex((item) => (
+            refreshedItem.handle
+                ? item.handle === refreshedItem.handle
+                : item.index === identityRow.index
+        ));
+        if (rowPosition < 0) return false;
+
+        const nextItems = latestItems.slice();
+        nextItems[rowPosition] = refreshedItem;
+        commitItems(nextItems);
+        return true;
+    }, [commitItems, readPlaylistIdentityRows, readPlaylistRowsAt]);
+
     const refreshPlaybackSnapshot = useCallback(async ({ scrollToPlaying = false } = {}) => {
         const playlistGuid = activePlaylistGuidRef.current;
         if (!playlistGuid || !hasBridge()) return;
@@ -1499,6 +1560,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         scrollRequest,
         isDemoMode,
         refreshPlaylist,
+        refreshPlaylistItem,
         changePlaylist,
         focusPlayingTrack,
         selectItem,
