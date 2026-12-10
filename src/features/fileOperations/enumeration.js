@@ -267,6 +267,11 @@ export function buildEnumerationPreview(analysis, action) {
         return {
             path: file.path,
             normalizedPath: file.normalizedPath,
+            rows: Array.isArray(file.rows) ? file.rows.map((row) => ({
+                index: Number(row.index),
+                subsong: Number.isInteger(Number(row.subsong)) ? Number(row.subsong) : 0,
+                handle: String(row.handle || '')
+            })).filter((row) => Number.isInteger(row.index) && row.index >= 0) : [],
             oldName: file.fileName,
             newName,
             targetPath,
