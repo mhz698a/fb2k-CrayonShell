@@ -21,6 +21,7 @@ export default function ReFacetsPanel({
     catalogRequested = false,
     onDirectoryCatalogChange,
     onNavigationReady,
+    onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule
 }) {
@@ -72,10 +73,23 @@ export default function ReFacetsPanel({
         onDirectoryCatalogChange?.({ directories, status, message });
     }, [directories, status, message, onDirectoryCatalogChange]);
 
-    const selectLocationProgrammatically = useCallback((target) => {
+    const runFacetChange = useCallback(async (operation) => {
+        if (typeof onBeforeFacetChange === 'function') {
+            const allowed = await onBeforeFacetChange();
+            if (allowed === false) return false;
+        }
+        operation();
+        return true;
+    }, [onBeforeFacetChange]);
+
+    const selectLocationProgrammatically = useCallback(async (target) => {
+        if (typeof onBeforeFacetChange === 'function') {
+            const allowed = await onBeforeFacetChange();
+            if (allowed === false) return { stale: true, trackCount: 0 };
+        }
         setHasBeenVisible(true);
         return selectFacetsProgrammatically(target);
-    }, [selectFacetsProgrammatically]);
+    }, [onBeforeFacetChange, selectFacetsProgrammatically]);
 
     const clearLocationProgrammatically = useCallback((target) => (
         clearFacetsForExternalLocation(target)
@@ -245,10 +259,10 @@ export default function ReFacetsPanel({
         setMenu(null);
     }
 
-    function clearColumnSelection() {
-        if (menu?.column === 'year') clearYears();
-        else clearSubfolders();
+    async function clearColumnSelection() {
+        const clearSelection = menu?.column === 'year' ? clearYears : clearSubfolders;
         setMenu(null);
+        await runFacetChange(clearSelection);
     }
 
     function toggleCount() {
@@ -316,8 +330,12 @@ export default function ReFacetsPanel({
                     title="Years"
                     items={years}
                     selectedValues={selectedYears}
-                    onSelect={selectYear}
-                    onClear={clearYears}
+                    onSelect={(value, multi) => {
+                        void runFacetChange(() => selectYear(value, multi));
+                    }}
+                    onClear={() => {
+                        void runFacetChange(clearYears);
+                    }}
                     onContextMenu={openColumnMenu}
                     showCount={prefs.yearsCount}
                     showHeader={prefs.showHeader}
@@ -349,8 +367,12 @@ export default function ReFacetsPanel({
                     title="Subfolders"
                     items={subfolders}
                     selectedValues={selectedSubfolders}
-                    onSelect={selectSubfolder}
-                    onClear={clearSubfolders}
+                    onSelect={(value, multi) => {
+                        void runFacetChange(() => selectSubfolder(value, multi));
+                    }}
+                    onClear={() => {
+                        void runFacetChange(clearSubfolders);
+                    }}
                     onContextMenu={openColumnMenu}
                     showCount={prefs.subfoldersCount}
                     showHeader={prefs.showHeader}
