@@ -47,6 +47,11 @@ function getParentPath(path) {
     return value.slice(0, separator + 1);
 }
 
+function normalizeFolderPath(path) {
+    const value = String(path || '').replace(/[\\/]+$/, '');
+    return normalizeMediaPath(value);
+}
+
 function createTransactionId(value) {
     const candidate = String(value || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
     if (candidate) return candidate;
@@ -100,22 +105,26 @@ function validatePreview(preview) {
     return changes;
 }
 
-function prepareTransactionItems(changes, transactionId) {
+function prepareTransactionItems(changes, transactionId, expectedFolderPath) {
     const sourcePaths = new Set();
+    const expectedFolder = normalizeFolderPath(expectedFolderPath);
+    if (!expectedFolder) {
+        throw new Error('La vista previa no identifica una carpeta válida para la transacción.');
+    }
     const targetPaths = new Set();
     const items = changes.map((entry, index) => {
         const sourcePath = stripSubsongSuffix(entry.path || '');
         const source = getNativeFileNameParts(sourcePath);
         const targetName = String(entry.newName || '');
-        const requestedBaseName = source.extension
-            ? targetName.slice(0, targetName.toLowerCase().endsWith(source.extension.toLowerCase())
-                ? -source.extension.length
-                : 0)
-            : targetName;
-
+        if (entry.changed !== true || entry.validationError) {
+            throw new Error('La vista previa incluye una fila que no es un cambio válido: ' + source.fileName);
+        }
         if (source.extension && !targetName.toLowerCase().endsWith(source.extension.toLowerCase())) {
             throw new Error('La extensión del archivo cambiaría durante la enumeración: ' + source.fileName);
         }
+        const requestedBaseName = source.extension
+            ? targetName.slice(0, -source.extension.length)
+            : targetName;
         const validated = buildRenameTarget(sourcePath, requestedBaseName);
         if (validated.newName !== targetName
             || normalizeMediaPath(validated.targetPath) !== normalizeMediaPath(entry.targetPath)) {
@@ -123,8 +132,9 @@ function prepareTransactionItems(changes, transactionId) {
         }
         const sourceParent = getParentPath(sourcePath);
         const targetParent = getParentPath(entry.targetPath);
-        if (normalizeMediaPath(sourceParent) !== normalizeMediaPath(targetParent)) {
-            throw new Error('La enumeración solo permite renombrar dentro de la carpeta de origen.');
+        if (normalizeFolderPath(sourceParent) !== expectedFolder
+            || normalizeFolderPath(targetParent) !== expectedFolder) {
+            throw new Error('La transacción contiene archivos fuera de la carpeta seleccionada.');
         }
         if (normalizeMediaPath(sourcePath) === normalizeMediaPath(entry.targetPath)) {
             throw new Error('La vista previa contiene un archivo cuyo nombre no cambia.');
@@ -198,10 +208,23 @@ async function persistManifest(sdk, manifestPath, manifest) {
 }
 
 async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
+    let manifestPersisted = true;
+    let persistenceError = null;
+    const persistDuringRollback = async () => {
+        try {
+            await persistManifest(sdk, manifestPath, manifest);
+            manifestPersisted = true;
+            persistenceError = null;
+        } catch (error) {
+            manifestPersisted = false;
+            persistenceError = error;
+        }
+    };
+
     manifest.state = 'rolling-back';
     manifest.phase = 'rollback';
     manifest.updatedAt = Date.now();
-    await persistManifest(sdk, manifestPath, manifest);
+    await persistDuringRollback();
 
     // Return finalized targets to their temporary names first. This recreates
     // the all-temporary state and prevents cycles from colliding during restore.
@@ -219,7 +242,7 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
         item.currentLocation = 'temporary';
         item.status = 'temporary';
         manifest.updatedAt = Date.now();
-        await persistManifest(sdk, manifestPath, manifest);
+        await persistDuringRollback();
     }
 
     // Restore every staged file to its original name.
@@ -237,13 +260,14 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
         item.currentLocation = 'source';
         item.status = 'rolled-back';
         manifest.updatedAt = Date.now();
-        await persistManifest(sdk, manifestPath, manifest);
+        await persistDuringRollback();
     }
 
     manifest.state = 'rolled-back';
     manifest.phase = 'complete';
     manifest.updatedAt = Date.now();
-    await persistManifest(sdk, manifestPath, manifest);
+    await persistDuringRollback();
+    return { manifestPersisted, persistenceError };
 }
 
 async function inferUnrecordedMove(sdk, manifest, onProgress) {
@@ -279,7 +303,7 @@ async function inferUnrecordedMove(sdk, manifest, onProgress) {
 export async function executeEnumerationTransaction(sdk, preview, options = {}) {
     const changes = validatePreview(preview);
     const transactionId = createTransactionId(options.transactionId);
-    const { items, sourcePaths } = prepareTransactionItems(changes, transactionId);
+    const { items, sourcePaths } = prepareTransactionItems(changes, transactionId, preview.folderPath);
     const onProgress = options.onProgress;
     const { manifestPath, rootPath } = await prepareManifestStorage(sdk, transactionId);
     const existingManifest = await getInfo(sdk, manifestPath, 'No se pudo consultar el manifiesto de transacción.');
@@ -301,6 +325,11 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
         if (sourceInfo.exists !== true || sourceInfo.isFile !== true) {
             throw new Error('El archivo de origen ya no existe o no es un archivo: ' + item.sourcePath);
         }
+        item.sourceSnapshot = {
+            size: Number.isFinite(Number(sourceInfo.size)) ? Number(sourceInfo.size) : null,
+            modified: Number.isFinite(Number(sourceInfo.modified)) ? Number(sourceInfo.modified) : null,
+            fileId: sourceInfo.fileId === undefined ? null : String(sourceInfo.fileId)
+        };
 
         const targetKey = normalizeMediaPath(item.targetPath);
         if (!targetPaths.has(targetKey)) targetPaths.add(targetKey);
@@ -424,7 +453,7 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
     } catch (error) {
         try {
             await inferUnrecordedMove(sdk, manifest, onProgress);
-            await rollbackTransaction(sdk, manifest, manifestPath, onProgress);
+            var rollbackResult = await rollbackTransaction(sdk, manifest, manifestPath, onProgress);
         } catch (rollbackError) {
             manifest.state = 'recovery-required';
             manifest.phase = 'recovery-required';
@@ -456,6 +485,12 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
         );
         failure.code = 'ENUMERATION_ROLLED_BACK';
         failure.manifestPath = manifestPath;
+        failure.manifestPersisted = rollbackResult?.manifestPersisted !== false;
+        if (!failure.manifestPersisted) {
+            failure.message += ' Los archivos se restauraron, pero no se pudo actualizar el manifiesto final: '
+                + (rollbackResult?.persistenceError?.message || 'error de escritura')
+                + '. El manifiesto anterior conserva los nombres originales.';
+        }
         failure.cause = error;
         throw failure;
     }
