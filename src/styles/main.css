@@ -8090,7 +8090,7 @@ button.play-btn {
     cursor: pointer;
 }
 .enumeration-preview-dialog footer button.is-primary {
-    background: var(--cs-accent);
+    background: var(--cs-panel-raised);
     border-color: var(--cs-accent-strong);
 }
 @media (max-width: 620px) {
@@ -8376,7 +8376,7 @@ button.play-btn {
     cursor: pointer;
 }
 .enumeration-order-decision-layout > footer button.is-primary {
-    background: var(--cs-accent);
+    background: var(--cs-panel-raised);
     border-color: var(--cs-accent-strong);
 }
 .enumeration-order-decision-layout button:disabled {
