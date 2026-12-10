@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../services/fooSdk.js';
-import { transformTagText, appendNewgroundsComment, appendIdToTagTitle, formatCalendarDateForTag } from '../services/tagTextUtilities.js';
+import { transformTagTextSelection, appendIdToTagTitle, formatCalendarDateForTag } from '../services/tagTextUtilities.js';
 import { fetchNewgroundsAudioMetadata, buildNewgroundsAudioUrl, normalizeNewgroundsId } from '../services/newgroundsMetadata.js';
 import { runWithPreservedWindowsTimestamps } from '../services/fileMetadataPreservation.js';
+import { copyArtworkDataUrlToClipboard } from '../services/artworkClipboard.js';
 import { TRACK_PROPERTY_GROUPS } from '../services/trackProperties.js';
 import {
     TRACK_TAG_FIELDS,
@@ -206,17 +207,17 @@ export default function PropertiesPanel({
     }
 
     function openTagUtilityMenu(event, key) {
-        const input = document.getElementById(getTagInputId(key));
-        const fieldText = input && typeof input.value === 'string'
-            ? input.value
-            : getTagDraftText(key);
+        event.preventDefault();
+        event.stopPropagation();
+        const input = event.currentTarget;
+        const fieldText = typeof input?.value === 'string' ? input.value : getTagDraftText(key);
         const selectionStart = Number.isInteger(input?.selectionStart) ? input.selectionStart : 0;
         const selectionEnd = Number.isInteger(input?.selectionEnd) ? input.selectionEnd : 0;
         const selectedText = selectionStart < selectionEnd
             ? fieldText.slice(selectionStart, selectionEnd)
             : '';
-        const left = Math.max(8, Math.min(event.currentTarget.getBoundingClientRect().left, window.innerWidth - 290));
-        const top = Math.max(8, Math.min(event.currentTarget.getBoundingClientRect().bottom + 4, window.innerHeight - 440));
+        const left = Math.max(8, Math.min(event.clientX, window.innerWidth - 290));
+        const top = Math.max(8, Math.min(event.clientY + 4, window.innerHeight - 440));
 
         setTagUtilityMenu({
             key,
@@ -240,7 +241,7 @@ export default function PropertiesPanel({
         const { key, fieldText } = tagUtilityMenu;
         setTagDrafts((current) => ({
             ...current,
-            [key]: transformTagText(fieldText, operation)
+            [key]: transformTagTextSelection(fieldText, operation, tagUtilityMenu.selectionStart, tagUtilityMenu.selectionEnd)
         }));
         setTagMetadataError('');
         setTagMetadataStatus('');
@@ -285,7 +286,7 @@ export default function PropertiesPanel({
 
     function sendCurrentTextToDate() {
         if (!tagUtilityMenu) return;
-        const text = tagUtilityMenu.fieldText;
+        const text = tagUtilityMenu.selectedText || tagUtilityMenu.fieldText;
         setTagDrafts((current) => ({ ...current, DATE: text }));
         setTagMetadataError('');
         setTagMetadataStatus('');
@@ -312,8 +313,16 @@ export default function PropertiesPanel({
         setTagUtilityMenu(null);
     }
 
+    function resolveTagNewgroundsId(menu) {
+        const value = String(menu?.selectedText || menu?.fieldText || '').trim();
+        return normalizeNewgroundsId(value)
+            || value.match(/\bID\s*[:#]\s*(\d{1,20})\b/i)?.[1]
+            || value.match(/newgrounds(?:\.com)?\/audio\/listen\/(\d+)/i)?.[1]
+            || '';
+    }
+
     async function openNewgroundsFromUtility() {
-        const id = normalizeNewgroundsId(tagUtilityMenu?.selectedText || tagUtilityMenu?.fieldText);
+        const id = resolveTagNewgroundsId(tagUtilityMenu);
         if (!id) return;
         setTagUtilityMenu(null);
         try {
@@ -328,10 +337,11 @@ export default function PropertiesPanel({
         }
     }
 
-    async function appendNewgroundsMetadataToComment() {
+    async function lookupNewgroundsForCurrentField() {
         const menu = tagUtilityMenu;
-        const id = normalizeNewgroundsId(menu?.selectedText || menu?.fieldText);
-        if (!id || newgroundsBusy) return;
+        const id = resolveTagNewgroundsId(menu);
+        const fieldKey = menu?.key;
+        if (!id || !['TITLE', 'ARTIST'].includes(fieldKey) || newgroundsBusy) return;
         const requestKey = tagSelectionKey;
         setTagUtilityMenu(null);
         setNewgroundsBusy(true);
@@ -340,16 +350,18 @@ export default function PropertiesPanel({
         try {
             const metadata = await fetchNewgroundsAudioMetadata(getFooSdk(), id);
             if (tagSelectionRef.current !== requestKey) return;
-            setTagDrafts((current) => {
-                const existing = Array.isArray(current.COMMENT)
-                    ? current.COMMENT.join('\n')
-                    : String(current.COMMENT ?? '');
-                return {
-                    ...current,
-                    COMMENT: appendNewgroundsComment(existing, metadata)
-                };
-            });
-            setTagMetadataStatus('Metadatos de Newgrounds añadidos al borrador de Comment. Pulsa Aplicar para guardarlos.');
+            const value = fieldKey === 'TITLE'
+                ? appendIdToTagTitle(metadata.title, id)
+                : metadata.artist;
+            setTagDrafts((current) => ({
+                ...current,
+                [fieldKey]: [value]
+            }));
+            setTagMetadataStatus(
+                fieldKey === 'TITLE'
+                    ? 'Título de Newgrounds cargado en Title con su ID. Pulsa Aplicar para guardarlo.'
+                    : 'Artista de Newgrounds cargado en Artist. Pulsa Aplicar para guardarlo.'
+            );
         } catch (failure) {
             if (tagSelectionRef.current === requestKey) {
                 setTagMetadataError(failure?.message || 'No se pudieron obtener los metadatos de Newgrounds.');
@@ -468,43 +480,9 @@ export default function PropertiesPanel({
 
     async function copyArtworkToClipboard() {
         if (!artwork?.available || !artwork.dataUrl || artworkSaving) return;
-        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
-            setArtworkError('Este WebView2 no expone escritura de imágenes en el portapapeles.');
-            setArtworkStatus('');
-            return;
-        }
 
         try {
-            const image = new Image();
-            image.src = artwork.dataUrl;
-            if (typeof image.decode === 'function') {
-                await image.decode();
-            } else {
-                await new Promise((resolve, reject) => {
-                    image.onload = resolve;
-                    image.onerror = () => reject(new Error('No se pudo preparar la imagen para el portapapeles.'));
-                });
-            }
-
-            const canvas = document.createElement('canvas');
-            canvas.width = image.naturalWidth || image.width;
-            canvas.height = image.naturalHeight || image.height;
-            if (!canvas.width || !canvas.height) throw new Error('La imagen no tiene dimensiones válidas.');
-
-            const context = canvas.getContext('2d');
-            if (!context) throw new Error('No se pudo crear el contexto de imagen.');
-            context.drawImage(image, 0, 0);
-
-            const pngBlob = await new Promise((resolve, reject) => {
-                canvas.toBlob((blob) => {
-                    if (blob) resolve(blob);
-                    else reject(new Error('No se pudo convertir la imagen a PNG.'));
-                }, 'image/png');
-            });
-
-            await navigator.clipboard.write([
-                new ClipboardItem({ 'image/png': pngBlob })
-            ]);
+            await copyArtworkDataUrlToClipboard(artwork.dataUrl);
             setArtworkError('');
             setArtworkStatus('Imagen copiada al portapapeles.');
         } catch (failure) {
@@ -809,14 +787,6 @@ export default function PropertiesPanel({
                                     <div className="properties-tag-field" key={key}>
                                         <div className="properties-tag-label-row">
                                             <label htmlFor={getTagInputId(key)}>{label}</label>
-                                            <button
-                                                type="button"
-                                                className="properties-tag-utility-trigger"
-                                                aria-label={'Utilidades de texto para ' + label}
-                                                title="Utilidades de texto"
-                                                disabled={tagMetadataLoading || tagSaving}
-                                                onClick={(event) => openTagUtilityMenu(event, key)}
-                                            >⋯</button>
                                         </div>
                                         <textarea
                                             id={getTagInputId(key)}
@@ -827,6 +797,7 @@ export default function PropertiesPanel({
                                                 ...current,
                                                 [key]: event.currentTarget.value
                                             }))}
+                                            onContextMenu={(event) => openTagUtilityMenu(event, key)}
                                             aria-label={label}
                                         />
                                     </div>
@@ -872,10 +843,21 @@ export default function PropertiesPanel({
                                     </label>
                                 )}
                                 <div className="properties-tag-utility-separator" />
-                                <button type="button" role="menuitem" disabled={!normalizeNewgroundsId(tagUtilityMenu.selectedText || tagUtilityMenu.fieldText)} onClick={() => void openNewgroundsFromUtility()}>Ver en Newgrounds</button>
-                                <button type="button" role="menuitem" disabled={newgroundsBusy || !normalizeNewgroundsId(tagUtilityMenu.selectedText || tagUtilityMenu.fieldText)} onClick={() => void appendNewgroundsMetadataToComment()}>
-                                    {newgroundsBusy ? 'Consultando…' : 'Agregar metadatos de Newgrounds'}
-                                </button>
+                                <button type="button" role="menuitem" disabled={!resolveTagNewgroundsId(tagUtilityMenu)} onClick={() => void openNewgroundsFromUtility()}>Ver en Newgrounds</button>
+                                {['TITLE', 'ARTIST'].includes(tagUtilityMenu.key) && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        disabled={newgroundsBusy || !resolveTagNewgroundsId(tagUtilityMenu)}
+                                        onClick={() => void lookupNewgroundsForCurrentField()}
+                                    >
+                                        {newgroundsBusy
+                                            ? 'Consultando…'
+                                            : tagUtilityMenu.key === 'TITLE'
+                                                ? 'Obtener título de Newgrounds'
+                                                : 'Obtener artista de Newgrounds'}
+                                    </button>
+                                )}
                             </div>
                         )}
                         <div className="properties-tag-actions">

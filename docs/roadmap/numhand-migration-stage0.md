@@ -246,7 +246,11 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 ### Etapa 3 — Etiquetas individuales
 
-**Estado:** en implementación. La edición de etiquetas, las utilidades de texto, Newgrounds y las operaciones de artwork ya están incorporadas a la PR #27. La enumeración de archivos queda expresamente aplazada y fuera de este bloque hasta acordar su comportamiento.
+**Estado:** en implementación. La edición de etiquetas, las utilidades de texto, Newgrounds y las operaciones de artwork están incorporadas a la PR #27, con estas correcciones en curso:
+- **Utilidades de texto:** se abren con clic derecho directamente sobre cada campo. Si hay texto seleccionado, las transformaciones actúan únicamente sobre esa selección; si no hay selección, actúan sobre todo el campo.
+- **Newgrounds:** la consulta se cachea por ID. Desde Title se carga el título con su sufijo `(ID:)`; desde Artist se carga el artista en su campo. No se añade un bloque agregado a Comment.
+- **Copy Artwork:** el portapapeles recibe bytes PNG como imagen, no un fragmento HTML. Las opciones de cada tipo se deshabilitan cuando la pista no contiene ese artwork.
+- **Enumeración de archivos:** aplazada expresamente; no se implementa ni se modifica su diseño hasta acordar su comportamiento.
 
 1. [ ] **Enumeración de archivos — aplazada:** no se implementa ni se modifica su diseño en esta entrega. Se retomará después de acordar reglas y comportamiento.
 2. [x] Habilitar edición de Title, Artist, Album, Album Artist, Date/Year, Track, Disc, Genre, Composer y Comment en Properties.
@@ -256,7 +260,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 6. [x parcial] Antes de modificar artwork incrustado se capturan CreationTime, LastAccessTime y LastWriteTime; después se restauran mediante el Bridge y se espera verificación. Guardar solo una imagen externa no cambia las fechas del archivo de audio. ChangeTime permanece de solo lectura.
 7. [x] La escritura de etiquetas utiliza `metadata.write` y espera `metadata:writeComplete`; la aceptación de la solicitud no se trata como confirmación de escritura. La escritura de artwork usa las APIs de metadata del SDK 2.2.0.
 
-**Comportamiento del editor:** se usa una línea por valor en los campos multivalor; comas y punto y coma se conservan literalmente. Comment admite saltos de línea como un solo valor para mantener el bloque Newgrounds. Aplicar escribe únicamente campos modificados. Restaurar descarta solo cambios no aplicados.
+**Comportamiento del editor:** se usa una línea por valor en los campos multivalor; comas y punto y coma se conservan literalmente. Comment admite saltos de línea como un solo valor. La consulta Newgrounds se aplica separadamente a Title o Artist según el campo contextual; no compone un bloque agregado en Comment. Aplicar escribe únicamente campos modificados. Restaurar descarta solo cambios no aplicados.
 
 **Validación automática:** la revisión `fbbddfc4c59a4928c5c5fe806853c9e2de64d5dc` pasó GitHub Actions [Build CrayonShell #884](https://github.com/mhz698a/fb2k-CrayonShell/actions/runs/48237567245): 522 pruebas aprobadas, 0 fallidas, y compilación de producción correcta.
 

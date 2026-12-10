@@ -69,9 +69,28 @@ export function parseNewgroundsAudioPage(html, idValue) {
     });
 }
 
+const audioMetadataCache = new Map();
+const audioMetadataRequests = new Map();
+const MAX_AUDIO_METADATA_CACHE_ENTRIES = 128;
+
+export function clearNewgroundsAudioMetadataCache() {
+    audioMetadataCache.clear();
+    audioMetadataRequests.clear();
+}
+
 export async function fetchNewgroundsAudioMetadata(sdk, idValue) {
     const id = normalizeNewgroundsId(idValue);
     if (!id) throw new TypeError('Selecciona un ID numérico de Newgrounds.');
+
+    const cached = audioMetadataCache.get(id);
+    if (cached) {
+        audioMetadataCache.delete(id);
+        audioMetadataCache.set(id, cached);
+        return cached;
+    }
+
+    const pending = audioMetadataRequests.get(id);
+    if (pending) return pending;
 
     if (typeof sdk?.http?.request !== 'function') {
         const error = new Error('El SDK no expone HTTP para consultar Newgrounds.');
@@ -79,40 +98,57 @@ export async function fetchNewgroundsAudioMetadata(sdk, idValue) {
         throw error;
     }
 
-    const url = buildNewgroundsAudioUrl(id);
-    let response;
+    const request = (async () => {
+        const url = buildNewgroundsAudioUrl(id);
+        let response;
+        try {
+            response = await sdk.http.request(url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+                    'Accept-Language': 'en-US,en;q=0.5'
+                },
+                timeout: 20_000,
+                redirect: 'follow',
+                responseType: 'text'
+            });
+        } catch (failure) {
+            const error = new Error(
+                'No se pudieron consultar los metadatos de Newgrounds. '
+                + (failure?.message || String(failure))
+            );
+            error.code = failure?.code || 'NEWGROUNDS_REQUEST_FAILED';
+            error.cause = failure;
+            throw error;
+        }
+
+        if (response?.success === false) {
+            const error = new Error(response.error || 'La solicitud a Newgrounds falló.');
+            error.code = response.code || 'NEWGROUNDS_REQUEST_FAILED';
+            throw error;
+        }
+        if (Number(response?.status) !== 200) {
+            const error = new Error('Newgrounds respondió HTTP ' + String(response?.status || 'desconocido') + '.');
+            error.code = 'NEWGROUNDS_HTTP_ERROR';
+            error.status = response?.status;
+            throw error;
+        }
+
+        const metadata = parseNewgroundsAudioPage(response.body, id);
+        audioMetadataCache.set(id, metadata);
+        while (audioMetadataCache.size > MAX_AUDIO_METADATA_CACHE_ENTRIES) {
+            const oldestId = audioMetadataCache.keys().next().value;
+            audioMetadataCache.delete(oldestId);
+        }
+        return metadata;
+    })();
+
+    audioMetadataRequests.set(id, request);
     try {
-        response = await sdk.http.request(url, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.5'
-            },
-            timeout: 20_000,
-            redirect: 'follow',
-            responseType: 'text'
-        });
-    } catch (failure) {
-        const error = new Error(
-            'No se pudieron consultar los metadatos de Newgrounds. '
-            + (failure?.message || String(failure))
-        );
-        error.code = failure?.code || 'NEWGROUNDS_REQUEST_FAILED';
-        error.cause = failure;
-        throw error;
+        return await request;
+    } finally {
+        if (audioMetadataRequests.get(id) === request) {
+            audioMetadataRequests.delete(id);
+        }
     }
-
-    if (response?.success === false) {
-        const error = new Error(response.error || 'La solicitud a Newgrounds falló.');
-        error.code = response.code || 'NEWGROUNDS_REQUEST_FAILED';
-        throw error;
-    }
-    if (Number(response?.status) !== 200) {
-        const error = new Error('Newgrounds respondió HTTP ' + String(response?.status || 'desconocido') + '.');
-        error.code = 'NEWGROUNDS_HTTP_ERROR';
-        error.status = response?.status;
-        throw error;
-    }
-
-    return parseNewgroundsAudioPage(response.body, id);
 }

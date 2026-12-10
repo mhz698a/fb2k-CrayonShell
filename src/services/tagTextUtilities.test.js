@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
     addNewgroundsEtaSuffix,
     appendIdToTagTitle,
-    appendNewgroundsComment,
     cleanHyphens,
     cleanUnderscores,
     cleanUnderscoresAndHyphens,
@@ -12,7 +11,8 @@ import {
     formatSentenceCase,
     formatTitleCase,
     formatUpperCase,
-    transformTagText
+    transformTagText,
+    transformTagTextSelection
 } from './tagTextUtilities.js';
 
 test('cleans underscores, hyphens and the legacy (_) marker', () => {
@@ -39,21 +39,21 @@ test('exposes the original text operations through a single dispatcher', () => {
     assert.throws(() => transformTagText('x', 'unsupported'), /desconocida/);
 });
 
+test('transforms only the selected range and preserves surrounding text', () => {
+    assert.equal(
+        transformTagTextSelection('Track_NAME_Remix', 'lowerCase', 6, 10),
+        'Track_name_Remix'
+    );
+    assert.equal(
+        transformTagTextSelection('Track_NAME_Remix', 'upperCase', 0, 0),
+        'TRACK_NAME_REMIX'
+    );
+});
+
 test('appends a Newgrounds ID without duplicating an existing ID suffix', () => {
     assert.equal(appendIdToTagTitle('Track', '12345'), 'Track (ID: 12345)');
     assert.equal(appendIdToTagTitle('Track (ID: 12345)', '12345'), 'Track (ID: 12345)');
     assert.throws(() => appendIdToTagTitle('Track', '12x'), /solo números/);
-});
-
-test('formats the Newgrounds metadata block like the legacy NumHand panel', () => {
-    assert.equal(
-        appendNewgroundsComment('Existing comment', {
-            id: '12345',
-            title: 'A song',
-            artist: 'An artist'
-        }),
-        'Existing comment\nTitle: A song\nArtist: An artist\nID: 12345\nURL: https://www.newgrounds.com/audio/listen/12345'
-    );
 });
 
 test('formats native date input values in the original YYYY/MM/DD convention', () => {

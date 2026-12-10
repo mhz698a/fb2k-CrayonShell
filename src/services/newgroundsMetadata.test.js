@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     buildNewgroundsAudioUrl,
+    clearNewgroundsAudioMetadataCache,
     fetchNewgroundsAudioMetadata,
     normalizeNewgroundsId,
     parseNewgroundsAudioPage
@@ -62,7 +63,37 @@ test('fetches Newgrounds metadata through the SDK HTTP namespace, without browse
     ]]);
 });
 
+test('caches Newgrounds metadata by ID and coalesces concurrent field lookups', async () => {
+    clearNewgroundsAudioMetadataCache();
+    let calls = 0;
+    const sdk = {
+        http: {
+            request: async () => {
+                calls += 1;
+                await Promise.resolve();
+                return { success: true, status: 200, body: HTML };
+            }
+        }
+    };
+
+    const [titleLookup, artistLookup] = await Promise.all([
+        fetchNewgroundsAudioMetadata(sdk, '987654'),
+        fetchNewgroundsAudioMetadata(sdk, '987654')
+    ]);
+    assert.equal(titleLookup.title, 'Song & Artist | Newgrounds');
+    assert.equal(artistLookup.artist, 'Artist & Co');
+    assert.equal(calls, 1);
+
+    const cached = await fetchNewgroundsAudioMetadata({
+        http: { request: async () => { throw new Error('No debe consultar otra vez'); } }
+    }, '987654');
+    assert.equal(cached, titleLookup);
+    assert.equal(calls, 1);
+    clearNewgroundsAudioMetadataCache();
+});
+
 test('rejects non-200 pages and SDK transport failures', async () => {
+    clearNewgroundsAudioMetadataCache();
     await assert.rejects(
         fetchNewgroundsAudioMetadata({
             http: { request: async () => ({ success: true, status: 404, body: '' }) }

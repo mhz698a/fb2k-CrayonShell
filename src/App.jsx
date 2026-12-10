@@ -44,6 +44,7 @@ import {
     waitForSeekablePlaybackTrack
 } from './features/fileOperations/fileOperationPlayback.js';
 import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
+import { copyArtworkDataUrlToClipboard } from './services/artworkClipboard.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
 import { useWindowsFileMetadata } from './hooks/useWindowsFileMetadata.js';
@@ -507,11 +508,7 @@ function AppContent() {
         catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
     };
     const copyArtworkDataUrl=async(dataUrl,label='Artwork')=>{
-        const source=String(dataUrl||'').trim();
-        if(!source.startsWith('data:image/'))throw Error('El artwork mostrado no contiene una imagen válida.');
-        const escaped=source.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
-        const result=await getFooSdk().clipboard.writeHTML('<img src="'+escaped+'" alt="CrayonShell artwork" />',label);
-        if(!result||result.success===false)throw Error(result?.error||'No se pudo copiar el artwork.');
+        await copyArtworkDataUrlToClipboard(dataUrl);
         setActivityActionError('');
     };
     const copyPlaylistArtwork=async(item,type)=>{
@@ -605,10 +602,20 @@ function AppContent() {
         const rightPath=normalizeMediaPath(right.absolutePath||right.path||'');
         return Boolean(leftPath&&rightPath&&leftPath===rightPath);
     };
-    const buildPlaylistContextItems=(item,newgroundsId='')=>{
+    const buildPlaylistContextItems=(item,newgroundsId='',artworkAvailability=null)=>{
         const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
         const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
         const isCutSource=isSameTrackIdentity(cutItem,item);
+        const artworkCommand=(type,actionId,label)=>{
+            const known=Boolean(artworkAvailability&&typeof artworkAvailability[type]==='boolean');
+            const enabled=known&&artworkAvailability[type]===true;
+            return createContextCommand(
+                actionId,
+                label,
+                enabled,
+                known?'No hay artwork de este tipo para la pista seleccionada.':'Consultando disponibilidad del artwork…'
+            );
+        };
         return [
             createContextCommand('playlist.play','Play'),
             createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
@@ -619,11 +626,11 @@ function AppContent() {
                 createContextCommand('playlist.copy-path','Path')
             ]),
             createContextSubmenu('Copy Artwork',[
-                createContextCommand('playlist.copy-artwork-front','Front Cover (Main)'),
-                createContextCommand('playlist.copy-artwork-back','Back Cover'),
-                createContextCommand('playlist.copy-artwork-disc','Disc'),
-                createContextCommand('playlist.copy-artwork-icon','Icon'),
-                createContextCommand('playlist.copy-artwork-artist','Artist')
+                artworkCommand('front','playlist.copy-artwork-front','Front Cover (Main)'),
+                artworkCommand('back','playlist.copy-artwork-back','Back Cover'),
+                artworkCommand('disc','playlist.copy-artwork-disc','Disc'),
+                artworkCommand('icon','playlist.copy-artwork-icon','Icon'),
+                artworkCommand('artist','playlist.copy-artwork-artist','Artist')
             ]),
             {type:'separator'},
             createContextCommand('playlist.cut',isCutSource?'Cancel Cut':'Cut',localFile,
@@ -668,8 +675,21 @@ function AppContent() {
         ];
     };
 
-    // Display immediately. Newgrounds metadata is resolved in the background and
-    // added only after the menu is already usable.
+    const resolvePlaylistArtworkAvailability=async(item)=>{
+        const path=String(item?.absolutePath||item?.path||'');
+        const types=['front','back','disc','icon','artist'];
+        const entries=await Promise.all(types.map(async(type)=>{
+            try{
+                const artwork=await getFooSdk().artwork.getForTrack(path,type);
+                return [type,Boolean(artwork&&artwork.success!==false&&artwork.available&&artwork.dataUrl)];
+            }catch{
+                return [type,false];
+            }
+        }));
+        return Object.fromEntries(entries);
+    };
+
+    // Display immediately. Metadata and artwork availability are resolved in the background.
     const openPlaylistContextMenu=(index,point)=>{
         const requestId=++contextMenuRequestRef.current;
         const item=items.find(entry=>entry.index===index);
@@ -679,14 +699,25 @@ function AppContent() {
             requestId,
             kind:'playlist',
             item,
+            artworkAvailability:null,
             nodes:buildPlaylistContextItems(item),
             position:{left:Number(point?.x)||0,top:Number(point?.y)||0}
         });
         void resolveNewgroundsId(item).then((newgroundsId)=>{
-            if(!newgroundsId||contextMenuRequestRef.current!==requestId)return;
-            setContextPopup(current=>current?.requestId===requestId
-                ? {...current,nodes:buildPlaylistContextItems(item,newgroundsId),newgroundsId}
-                : current);
+            if(contextMenuRequestRef.current!==requestId)return;
+            setContextPopup(current=>{
+                if(current?.requestId!==requestId)return current;
+                const next={...current,newgroundsId:newgroundsId||''};
+                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId,next.artworkAvailability)};
+            });
+        });
+        void resolvePlaylistArtworkAvailability(item).then((artworkAvailability)=>{
+            if(contextMenuRequestRef.current!==requestId)return;
+            setContextPopup(current=>{
+                if(current?.requestId!==requestId)return current;
+                const next={...current,artworkAvailability};
+                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId||'',artworkAvailability)};
+            });
         });
     };
 
@@ -1141,13 +1172,18 @@ function AppContent() {
 
     const handleViewerArtworkContextMenu=(point,artwork)=>{
         const dataUrl=String(artwork?.dataUrl||'');
-        if(!artwork?.available||!dataUrl)return;
+        const available=Boolean(artwork?.available&&dataUrl.startsWith('data:image/'));
         const requestId=++contextMenuRequestRef.current;
         setContextPopup({
             requestId,
             kind:'viewer-artwork',
-            artwork,
-            nodes:[createContextCommand('viewer.copy-artwork','Copy Artwork')],
+            artwork:available?artwork:null,
+            nodes:[createContextCommand(
+                'viewer.copy-artwork',
+                'Copy Artwork',
+                available,
+                'No hay una imagen de artwork disponible para copiar.'
+            )],
             position:{left:Number(point?.x)||0,top:Number(point?.y)||0}
         });
     };

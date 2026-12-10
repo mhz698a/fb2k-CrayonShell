@@ -79,21 +79,19 @@ export function transformTagText(value, operation) {
     return transform(value);
 }
 
-export function appendNewgroundsComment(currentComment, metadata) {
-    const id = String(metadata?.id ?? '').trim();
-    if (!/^\d+$/.test(id)) throw new TypeError('El ID de Newgrounds no es válido.');
+export function transformTagTextSelection(value, operation, selectionStart, selectionEnd) {
+    const text = String(value ?? '');
+    const start = Number.isInteger(selectionStart)
+        ? Math.max(0, Math.min(text.length, selectionStart))
+        : 0;
+    const end = Number.isInteger(selectionEnd)
+        ? Math.max(0, Math.min(text.length, selectionEnd))
+        : 0;
 
-    const title = String(metadata?.title || 'song ' + id).trim();
-    const artist = String(metadata?.artist || 'Unknown Artist').trim();
-    const url = String(metadata?.url || 'https://www.newgrounds.com/audio/listen/' + id).trim();
-    const block = [
-        'Title: ' + title,
-        'Artist: ' + artist,
-        'ID: ' + id,
-        'URL: ' + url
-    ].join('\n');
-    const current = String(currentComment ?? '').trimEnd();
-    return current ? current + '\n' + block : block;
+    if (start >= end) return transformTagText(text, operation);
+    return text.slice(0, start)
+        + transformTagText(text.slice(start, end), operation)
+        + text.slice(end);
 }
 
 export function appendIdToTagTitle(currentTitle, id) {
