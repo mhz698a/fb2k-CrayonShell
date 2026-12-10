@@ -18,7 +18,7 @@ Toda interacción bloqueante debe utilizar componentes React propios, renderizad
 - Formularios o captura de texto: el diálogo propio correspondiente al flujo.
 - Errores y avisos que no requieren decisión: mensajes dentro del panel, diálogo propio o notificación de la aplicación.
 
-Los componentes deben mantener accesibilidad con roles ARIA, control de foco, cierre coherente y estados ocupados cuando corresponda. No se debe sustituir un diálogo JavaScript del host por otro diálogo nativo del navegador sin apariencia y comportamiento propios de CrayonShell.
+Los componentes deben mantener accesibilidad con roles ARIA, control de foco, cierre coherente y estados ocupados cuando corresponda. Se permite usar el elemento HTML `<dialog>` cuando está controlado por el componente, abre con `showModal()` y utiliza el diseño y comportamiento propios de CrayonShell; esto no equivale a los diálogos JavaScript del host (`alert`, `confirm`, `prompt`). Si una confirmación debe mostrarse encima de otro modal abierto, también debe entrar en la top layer mediante `showModal()` para quedar delante del diálogo anterior. No basta con elevar el `z-index` de un overlay normal, porque quedaría detrás de un `<dialog>` modal.
 
 ## Verificación
 
