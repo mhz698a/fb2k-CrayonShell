@@ -152,10 +152,17 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
     const orderModified = options.orderModified === true;
     const uniformNumbering = state.status === 'numbered' || state.status === 'numbered-with-gaps';
     const hasUnsupportedFiles = skipped.length > 0;
-    const status = hasUnsupportedFiles ? 'contains-unsupported' : state.status;
-    const blockedReason = hasUnsupportedFiles
-        ? 'La carpeta contiene archivos CUE/subsong o rutas no compatibles. Se bloquea la enumeración para evitar renombrados incompletos.'
-        : '';
+    const invalidTarget = !folderPath;
+    const status = invalidTarget
+        ? 'unsupported-target'
+        : hasUnsupportedFiles
+            ? 'contains-unsupported'
+            : state.status;
+    const blockedReason = invalidTarget
+        ? 'La pista seleccionada no tiene una ruta local de Windows. La enumeración requiere archivos locales.'
+        : hasUnsupportedFiles
+            ? 'La carpeta contiene archivos CUE/subsong o rutas no compatibles. Se bloquea la enumeración para evitar renombrados incompletos.'
+            : '';
 
     const reasons = {
         create: blockedReason || (state.status === 'unnumbered'
