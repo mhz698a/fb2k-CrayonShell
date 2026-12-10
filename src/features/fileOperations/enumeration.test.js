@@ -105,7 +105,7 @@ test('CUE and subsong-backed files are listed as skipped and block incomplete op
 
 test('a non-local selected item cannot start folder enumeration', () => {
     const result = analyzeFolderEnumeration({ path: 'https://example.com/stream.mp3' }, []);
-    assert.equal(result.status, 'empty');
+    assert.equal(result.status, 'unsupported-target');
     assert.equal(result.folderPath, '');
     assert.equal(result.actions.create.enabled, false);
     assert.equal(result.skipped.length, 1);
