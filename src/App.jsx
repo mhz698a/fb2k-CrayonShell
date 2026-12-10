@@ -481,6 +481,8 @@ function AppContent() {
         isDemoMode,
         refreshPlaylist,
         refreshPlaylistItem,
+        playlistOrderModified,
+        reorderPlaylistItems,
         changePlaylist,
         selectItem,
         playItem,
@@ -1771,8 +1773,17 @@ function AppContent() {
                                     playlistGuid={activePlaylistGuid}
                                     scrollRequest={scrollRequest}
                                     cutItem={cutItem}
+                                    playlistOrderModified={playlistOrderModified}
                                     onSelect={selectItem}
                                     onPlay={playItem}
+                                    onReorder={async (nextItems) => {
+                                        try {
+                                            await reorderPlaylistItems(nextItems);
+                                            setActivityActionError('');
+                                        } catch (error) {
+                                            setActivityActionError('Drag and Drop: ' + (error?.message || String(error)));
+                                        }
+                                    }}
                                     onContextMenu={(index, point) => {
                                         void openPlaylistContextMenu(index, point);
                                     }}
