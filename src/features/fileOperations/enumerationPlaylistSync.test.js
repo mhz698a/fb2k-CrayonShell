@@ -282,7 +282,7 @@ test('uses path when absolutePath is stale after foobar2000 has updated a playli
 
     assert.deepEqual(resolved.missingRows, []);
     assert.deepEqual(resolved.alreadyUpdatedIndices, [0]);
-    assert.equal(resolved.manifestItems[0].rows[0].currentPath, 'c:\\\\music\\\\01. a.mp3');
+    assert.equal(resolved.manifestItems[0].rows[0].currentPath, 'c:\\music\\01. a.mp3');
 });
 
 test('retries STALE_TARGET after refreshing the playlist and recalculating affected rows', async () => {
@@ -366,8 +366,8 @@ test('uses stable playlist handles before original indices when swapped paths cr
             currentPath: file.rows[0].currentPath
         })),
         [
-            { currentIndex: 1, currentPath: 'c:\\\\music\\\\02. same.mp3' },
-            { currentIndex: 0, currentPath: 'c:\\\\music\\\\01. same.mp3' }
+            { currentIndex: 1, currentPath: 'c:\\music\\02. same.mp3' },
+            { currentIndex: 0, currentPath: 'c:\\music\\01. same.mp3' }
         ]
     );
 });
