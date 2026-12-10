@@ -483,6 +483,7 @@ function AppContent() {
         refreshPlaylistItem,
         playlistOrderModified,
         reorderPlaylistItems,
+        discardPlaylistOrderChanges,
         changePlaylist,
         selectItem,
         playItem,
