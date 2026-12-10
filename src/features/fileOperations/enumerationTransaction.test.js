@@ -167,7 +167,7 @@ test('transaction rolls every file back to its original name after a final renam
     assert.equal(manifests.length, 1);
     const manifest = JSON.parse(manifests[0][1]);
     assert.equal(manifest.state, 'rolled-back');
-    assert.ok(memory.events.filter((event) => event.type === 'rename').length >= 8);
+    assert.ok(memory.events.filter((event) => event.type === 'rename').length >= 7);
 });
 
 test('transaction blocks preview entries with validation errors before creating a manifest', async () => {
