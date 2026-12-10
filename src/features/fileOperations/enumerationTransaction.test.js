@@ -106,7 +106,7 @@ test('transaction writes its manifest before a two-phase rename and supports nam
         onProgress: (value) => progress.push(value)
     });
 
-    assert.equal(result.state, 'completed');
+    assert.equal(result.state, 'files-renamed');
     assert.equal(result.changedFiles, 2);
     assert.equal(memory.files.get(ORIGINAL_ONE), 'content-two');
     assert.equal(memory.files.get(ORIGINAL_TWO), 'content-one');
@@ -120,12 +120,30 @@ test('transaction writes its manifest before a two-phase rename and supports nam
     assert.equal(renames[3].targetPath, ORIGINAL_TWO);
     const manifestResponse = await memory.sdk.file.read(result.manifestPath);
     const manifest = JSON.parse(manifestResponse.content);
-    assert.equal(manifest.state, 'completed');
+    assert.equal(manifest.state, 'files-renamed');
     assert.equal(manifest.items[0].originalName, '002. Album.mp3');
     assert.equal(manifest.items[0].rows[0].index, 4);
     assert.ok(progress.some((entry) => entry.phase === 'staging'));
     assert.ok(progress.some((entry) => entry.phase === 'finalizing'));
-    assert.ok(progress.some((entry) => entry.phase === 'complete'));
+    assert.ok(progress.some((entry) => entry.phase === 'files-renamed'));
+});
+
+
+test('marks a file transaction completed only after the playlist sync has committed', async () => {
+    const { markEnumerationTransactionCommitted } = await import('./enumerationTransaction.js');
+    const memory = makeMemorySdk({
+        [ORIGINAL_ONE]: 'content-one',
+        [ORIGINAL_TWO]: 'content-two'
+    });
+    const result = await executeEnumerationTransaction(memory.sdk, makePreview(), {
+        transactionId: 'commit-after-sync'
+    });
+    assert.equal(result.state, 'files-renamed');
+
+    const committed = await markEnumerationTransactionCommitted(memory.sdk, result.manifestPath);
+    assert.equal(committed.state, 'completed');
+    const response = await memory.sdk.file.read(result.manifestPath);
+    assert.equal(JSON.parse(response.content).state, 'completed');
 });
 
 test('transaction rejects a destination occupied by a file outside the rename set', async () => {
