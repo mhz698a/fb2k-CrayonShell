@@ -40,6 +40,7 @@ import { analyzeFolderEnumeration, buildEnumerationPreview } from './features/fi
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
 import {
     executeEnumerationTransaction,
+    markEnumerationTransactionCommitted,
     rollbackCompletedEnumerationTransaction
 } from './features/fileOperations/enumerationTransaction.js';
 import {
@@ -1307,7 +1308,6 @@ function AppContent() {
         let playbackChange = null;
         let playbackPosition = 0;
         let playbackWasStopped = false;
-        let filesRolledBack = false;
         let safeToResumeOriginal = false;
 
         const reportProgress = (payload) => {
@@ -1457,8 +1457,8 @@ function AppContent() {
             transactionResult = await executeEnumerationTransaction(sdk, freshPreview, {
                 onProgress: reportProgress
             });
-            if (transactionResult.state !== 'completed') {
-                throw new Error('El motor de renombrado no confirmó la transacción.');
+            if (transactionResult.state !== 'files-renamed') {
+                throw new Error('El motor de renombrado no confirmó la actualización de los nombres.');
             }
 
             playlistUpdates = await replaceEnumerationPlaylistRows(
@@ -1490,6 +1490,7 @@ function AppContent() {
             }
 
             await restorePlaylistViewState();
+            await markEnumerationTransactionCommitted(sdk, transactionResult.manifestPath);
             commitPlaylistOrderChanges();
 
             if (playbackWasStopped && playbackChange) {
@@ -1536,7 +1537,7 @@ function AppContent() {
                 playlistUpdates = error.enumerationPlaylistUpdates;
             }
 
-            if (transactionResult?.state === 'completed') {
+            if (transactionResult && ['files-renamed', 'completed'].includes(transactionResult.state)) {
                 try {
                     reportProgress({
                         phase: 'rollback',
@@ -1549,7 +1550,6 @@ function AppContent() {
                         transactionResult.manifestPath,
                         { onProgress: reportProgress }
                     );
-                    filesRolledBack = true;
                     if (playlistUpdates.some((entry) => entry.removed)) {
                         await restoreEnumerationPlaylistRows(
                             sdk,
