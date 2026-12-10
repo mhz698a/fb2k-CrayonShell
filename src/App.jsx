@@ -2513,6 +2513,17 @@ function AppContent() {
                     }}
                     onExecute={handleEnumerationExecute}
                 />
+                <EnumerationRecoveryDialog
+                    open={enumerationRecoveryOpen}
+                    entries={enumerationRecoveryEntries}
+                    busy={enumerationRecoveryBusy}
+                    progress={enumerationRecoveryProgress}
+                    error={enumerationRecoveryError}
+                    onClose={() => {
+                        if (!enumerationRecoveryBusy) setEnumerationRecoveryOpen(false);
+                    }}
+                    onRecover={handleRecoverEnumerationTransaction}
+                />
             </div>
             <WaveformSeekbar
                 onCacheControllerChange={handleWaveformCacheActionsChange}
