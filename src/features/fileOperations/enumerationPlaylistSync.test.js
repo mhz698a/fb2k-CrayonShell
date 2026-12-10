@@ -219,6 +219,34 @@ test('resolves renamed enumeration rows by live paths instead of stale playlist 
     );
 });
 
+test('disambiguates swapped source and target paths by original playlist positions', () => {
+    const resolved = resolveEnumerationPlaylistRows([
+        {
+            sourcePath: 'C:\\\\Music\\\\01. Same.mp3',
+            targetPath: 'C:\\\\Music\\\\02. Same.mp3',
+            rows: [{ index: 0, subsong: 0, handle: 'original-a' }]
+        },
+        {
+            sourcePath: 'C:\\\\Music\\\\02. Same.mp3',
+            targetPath: 'C:\\\\Music\\\\01. Same.mp3',
+            rows: [{ index: 1, subsong: 0, handle: 'original-b' }]
+        }
+    ], [
+        { index: 0, path: 'C:\\\\Music\\\\02. Same.mp3', subsong: 0, handle: 'renamed-a' },
+        { index: 1, path: 'C:\\\\Music\\\\01. Same.mp3', subsong: 0, handle: 'renamed-b' }
+    ], {
+        allowMissing: true,
+        originalPlaylistTrackCount: 2
+    });
+
+    assert.deepEqual(resolved.missingRows, []);
+    assert.deepEqual(resolved.alreadyUpdatedIndices, [0, 1]);
+    assert.deepEqual(
+        resolved.manifestItems.map((file) => file.rows[0].currentIndex),
+        [0, 1]
+    );
+});
+
 test('reconstructs two missing renamed rows at their original positions', async () => {
     const sourceA = 'C:\\\\Music\\\\25. Deathly Story (η).mp3';
     const targetA = 'C:\\\\Music\\\\01. Deathly Story (η).mp3';
