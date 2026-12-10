@@ -1131,6 +1131,10 @@ function AppContent() {
                 case 'playlist.enumeration.apply':
                 case 'playlist.enumeration.regenerate':
                 case 'playlist.enumeration.remove': {
+                    if (enumerationRecoveryEntries.length > 0) {
+                        setEnumerationRecoveryOpen(true);
+                        break;
+                    }
                     const actionById = {
                         'playlist.enumeration.create': 'create',
                         'playlist.enumeration.apply': 'apply',
@@ -1645,6 +1649,171 @@ function AppContent() {
         } finally {
             setEnumerationBusy(false);
             enumerationOperationRef.current = false;
+        }
+    };
+
+    const handleRecoverEnumerationTransaction = async (entry) => {
+        if (!entry || enumerationRecoveryBusy) return;
+        if (entry.state === 'invalid-manifest') {
+            setEnumerationRecoveryError('El manifiesto no se puede interpretar. No se modificó ningún archivo.');
+            return;
+        }
+
+        const confirmation = window.confirm(
+            'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán '
+            + 'las filas de la playlist que todavía apunten a los nombres nuevos. ¿Continuar?'
+        );
+        if (!confirmation) return;
+
+        setEnumerationRecoveryBusy(true);
+        setEnumerationRecoveryError('');
+        setEnumerationRecoveryProgress({
+            phase: 'validating',
+            completed: 0,
+            total: entry.changedFiles,
+            message: 'Verificando playlist y archivos'
+        });
+
+        try {
+            const sdk = getFooSdk();
+            const manifestResponse = await sdk.file.read(entry.manifestPath);
+            if (!manifestResponse || manifestResponse.success === false) {
+                throw new Error(manifestResponse?.error || 'No se pudo leer el manifiesto de recuperación.');
+            }
+            let manifest;
+            try {
+                manifest = JSON.parse(manifestResponse.content || '');
+            } catch {
+                throw new Error('El manifiesto contiene JSON inválido.');
+            }
+            if (!Array.isArray(manifest.items) || manifest.items.length === 0) {
+                throw new Error('El manifiesto no contiene los archivos necesarios para recuperar la transacción.');
+            }
+
+            const playlistGuid = String(manifest.playlistGuid || entry.playlistGuid || '');
+            const playlist = playlists.find((candidate) => candidate.guid === playlistGuid);
+            const playlistIndex = Number(playlist?.index ?? manifest.playlistIndex ?? entry.playlistIndex);
+            if (!playlistGuid || !Number.isInteger(playlistIndex) || playlistIndex < 0) {
+                throw new Error('No se encontró la playlist original de esta transacción.');
+            }
+
+            const rowIdentities = manifest.items.flatMap((file) =>
+                (Array.isArray(file.rows) ? file.rows : []).map((row) => ({
+                    index: Number(row.index),
+                    subsong: Number.isInteger(Number(row.subsong)) ? Number(row.subsong) : 0,
+                    sourcePath: String(file.sourcePath || ''),
+                    targetPath: String(file.targetPath || '')
+                }))
+            );
+            const rowIndices = [...new Set(rowIdentities.map((row) => row.index))]
+                .filter((index) => Number.isInteger(index) && index >= 0)
+                .sort((left, right) => left - right);
+            if (rowIndices.length === 0) {
+                throw new Error('El manifiesto no conserva índices de playlist para verificar las referencias.');
+            }
+
+            const page = await invoke('playlist.getTracksAt', {
+                playlistGuid,
+                rows: rowIndices,
+                formats: PLAYLIST_FORMATS
+            });
+            if (page.playlistGuid !== playlistGuid || !Array.isArray(page.tracks)) {
+                throw new Error('No se pudo obtener una instantánea verificable de la playlist original.');
+            }
+            const tracksByIndex = new Map(page.tracks.map((track) => [Number(track.index), track]));
+            const rowsToRestore = [];
+            for (const identity of rowIdentities) {
+                const track = tracksByIndex.get(identity.index);
+                if (!track) {
+                    throw new Error('La fila ' + identity.index + ' ya no existe en la playlist original.');
+                }
+                const currentPath = normalizeMediaPath(track.absolutePath || track.path);
+                const sourcePath = normalizeMediaPath(identity.sourcePath);
+                const targetPath = normalizeMediaPath(identity.targetPath);
+                if (currentPath === targetPath) {
+                    rowsToRestore.push({
+                        index: identity.index,
+                        sourcePath: identity.sourcePath,
+                        targetPath: identity.targetPath,
+                        subsong: identity.subsong,
+                        removed: true,
+                        inserted: true
+                    });
+                } else if (currentPath !== sourcePath) {
+                    throw new Error(
+                        'La fila ' + identity.index + ' cambió desde la transacción. '
+                        + 'No se modificará para evitar reemplazar una pista diferente.'
+                    );
+                }
+            }
+
+            const playbackSnapshot = await readFileOperationPlaybackSnapshot(sdk, playbackController);
+            const activePath = normalizeMediaPath(stripSubsongSuffix(playbackSnapshot.currentTrackPath));
+            const playbackAffected = manifest.items.some((file) =>
+                activePath === normalizeMediaPath(file.sourcePath)
+                || activePath === normalizeMediaPath(file.targetPath)
+            );
+            if (playbackSnapshot.state !== 'stopped' && playbackAffected) {
+                throw new Error('La pista de esta transacción sigue reproduciéndose. Detén la reproducción antes de recuperar los nombres.');
+            }
+
+            const recovered = await recoverEnumerationTransaction(sdk, entry.manifestPath, {
+                onProgress: setEnumerationRecoveryProgress
+            });
+            if (!['rolled-back', 'completed'].includes(recovered.state)) {
+                throw new Error('La recuperación no confirmó la restauración de los nombres originales.');
+            }
+
+            if (rowsToRestore.length > 0) {
+                await restoreEnumerationPlaylistRows(
+                    sdk,
+                    playlistIndex,
+                    rowsToRestore,
+                    { onProgress: setEnumerationRecoveryProgress }
+                );
+            }
+
+            const libraryResponse = await sdk.library.refresh();
+            if (!libraryResponse || libraryResponse.success === false) {
+                throw new Error(libraryResponse?.error || 'Los archivos se restauraron, pero Media Library no pudo actualizarse.');
+            }
+
+            const verifyPage = await invoke('playlist.getTracksAt', {
+                playlistGuid,
+                rows: rowIndices,
+                formats: PLAYLIST_FORMATS
+            });
+            const verifyTracks = new Map((verifyPage.tracks || []).map((track) => [
+                Number(track.index),
+                normalizeMediaPath(track.absolutePath || track.path)
+            ]));
+            for (const identity of rowIdentities) {
+                if (verifyTracks.get(identity.index) !== normalizeMediaPath(identity.sourcePath)) {
+                    throw new Error('La fila ' + identity.index + ' todavía no apunta al archivo original.');
+                }
+            }
+
+            if (activePlaylistGuid === playlistGuid) {
+                await refreshPlaylist();
+            }
+
+            setEnumerationRecoveryEntries((current) =>
+                current.filter((candidate) => candidate.manifestPath !== entry.manifestPath)
+            );
+            setEnumerationRecoveryProgress({
+                phase: 'complete',
+                completed: entry.changedFiles,
+                total: entry.changedFiles,
+                message: 'Nombres originales y referencias de playlist restaurados'
+            });
+            setEnumerationRecoveryError('');
+            if (enumerationRecoveryEntries.length <= 1) {
+                setEnumerationRecoveryOpen(false);
+            }
+        } catch (error) {
+            setEnumerationRecoveryError(formatFileOperationError(error, 'No se pudo recuperar la transacción.'));
+        } finally {
+            setEnumerationRecoveryBusy(false);
         }
     };
 
