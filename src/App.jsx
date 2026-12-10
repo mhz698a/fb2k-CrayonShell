@@ -597,7 +597,7 @@ function AppContent() {
         catch(e){setActivityActionError('Open Containing Folder: '+(e?.message||String(e)));}
     };
     const copyPlaylistItemValue=async(item,kind)=>{
-        const p=String(item?.absolutePath||item?.path||''),filename=getPlaylistItemCopyValue(item,'filename'),title=String(item?.title||filename),artist=String(item?.artist||'');
+        const filename=getPlaylistItemCopyValue(item,'filename'),title=String(item?.title||filename),artist=String(item?.artist||'');
         const value=kind==='title-artist'?[title,artist].filter(Boolean).join(' - '):getPlaylistItemCopyValue(item,kind);
         try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
         catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
