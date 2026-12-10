@@ -110,7 +110,7 @@ test('restores original playlist rows after a partial insertion failure', async 
     );
 
     assert.deepEqual(playlist.tracks, [
-        { path: 'C:\\Music\\002. A.mp3', subsong: 0 }
+        { path: 'C:\\Music\\001. B.mp3', subsong: 0 }
     ]);
     // Only the first row has a new reference; the second is still removed.
     assert.equal(capturedUpdates[0].inserted, true);
@@ -138,7 +138,7 @@ test('rejects duplicate playlist indices that point to different physical files'
                 targetPath: 'C:\\Music\\1. B.mp3',
                 rows: [{ index: 0 }]
             }
-        ]),
+        ], { contentVersion: 'v0' }),
         /aparece asociado a varios archivos/
     );
 });
