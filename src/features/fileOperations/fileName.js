@@ -41,13 +41,14 @@ export function buildRenameTarget(path, requestedBaseName) {
     if (/[<>:"/\\|?*\u0000-\u001f]/.test(nextBaseName)) {
         throw new TypeError('El nombre contiene caracteres no permitidos por Windows.');
     }
-    if (/[. ]$/.test(nextBaseName)) {
-        throw new TypeError('El nombre no puede terminar en punto o espacio.');
-    }
-    if (RESERVED_WINDOWS_NAMES.test(nextBaseName)) {
+    const reservedCandidate = nextBaseName.replace(/[. ]+$/, '');
+    if (RESERVED_WINDOWS_NAMES.test(reservedCandidate)) {
         throw new TypeError('Ese nombre está reservado por Windows.');
     }
     const newName = nextBaseName + extension;
+    if (/[. ]$/.test(newName)) {
+        throw new TypeError('El nombre no puede terminar en punto o espacio.');
+    }
     if (newName.length > 255) {
         throw new RangeError('El nombre supera el límite de 255 caracteres.');
     }
