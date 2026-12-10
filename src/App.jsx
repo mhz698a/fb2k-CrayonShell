@@ -2130,7 +2130,7 @@ function AppContent() {
                 verifyRecoverySnapshot.tracks,
                 {
                     allowMissing: true,
-                    originalPlaylistTrackCount: manifest.playlistTrackCount
+                    originalPlaylistTrackCount: recoveryOriginalPlaylistTrackCount
                 }
             );
             if (verifiedRecoveryRows.missingRows.length > 0
