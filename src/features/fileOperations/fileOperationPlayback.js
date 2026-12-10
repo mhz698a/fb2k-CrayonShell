@@ -48,11 +48,18 @@ export async function readFileOperationPlaybackSnapshot(sdk, fallback = {}) {
 
     return Object.freeze({
         state: stateResponse.state,
-        currentTrackPath
+        currentTrackPath,
+        currentTrackHandle: String(track?.handle || fallback.currentTrack?.handle || '')
     });
 }
 
-export function findPlaybackPlaylistRow(items, path, subsong = 0, preferredIndex = -1) {
+export function findPlaybackPlaylistRow(
+    items,
+    path,
+    subsong = 0,
+    preferredIndex = -1,
+    preferredHandle = ''
+) {
     const expectedPath = normalizeMediaPath(path);
     if (!expectedPath) return null;
 
@@ -64,6 +71,13 @@ export function findPlaybackPlaylistRow(items, path, subsong = 0, preferredIndex
 
     const preferred = matches.find((item) => Number(item.index) === Number(preferredIndex));
     if (preferred) return preferred;
+
+    const handle = String(preferredHandle || '');
+    if (handle) {
+        const handleMatches = matches.filter((item) => String(item?.handle || '') === handle);
+        if (handleMatches.length === 1) return handleMatches[0];
+    }
+
     return matches.length === 1 ? matches[0] : null;
 }
 
