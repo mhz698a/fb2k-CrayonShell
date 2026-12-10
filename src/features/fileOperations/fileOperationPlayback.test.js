@@ -188,3 +188,23 @@ test('does not guess between duplicate playlist rows for the same playback file'
     assert.equal(findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\Disc.cue', 2, -1), null);
     assert.equal(findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\Disc.cue', 2, 9)?.index, 9);
 });
+
+
+test('matches foobar file URLs with the rooted destination path before restoring seek', async () => {
+    const result = await waitForSeekablePlaybackTrack({
+        player: {
+            getState: async () => ({ success: true, state: 'playing', canSeek: true }),
+            getPosition: async () => ({
+                success: true,
+                path: 'file://E:_Internal\\2026\\23. music\\25. Deathly Story.mp3',
+                subsong: 0,
+                position: 34
+            })
+        }
+    }, 'E:\\_Internal\\2026\\23. music\\25. Deathly Story.mp3', 0, {
+        attempts: 1,
+        wait: async () => {}
+    });
+
+    assert.equal(result.position, 34);
+});
