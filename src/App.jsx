@@ -485,6 +485,7 @@ function AppContent() {
         refreshPlaylist,
         refreshPlaylistItem,
         playlistOrderModified,
+        isFolderPlaylistOrderModified,
         reorderPlaylistItems,
         discardPlaylistOrderChanges,
         changePlaylist,
@@ -631,7 +632,9 @@ function AppContent() {
         const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
         const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
         const isCutSource=isSameTrackIdentity(cutItem,item);
-        const enumerationAnalysis=analyzeFolderEnumeration(item,items,{orderModified:playlistOrderModified});
+        const enumerationAnalysis=analyzeFolderEnumeration(item,items,{
+            orderModified:isFolderPlaylistOrderModified(item)
+        });
         const enumerationStatusLabels={
             unnumbered:'Sin enumeración',
             numbered:'Numeración uniforme',
@@ -1082,7 +1085,7 @@ function AppContent() {
                     };
                     const action = actionById[node.actionId];
                     const analysis = analyzeFolderEnumeration(item, items, {
-                        orderModified: playlistOrderModified
+                        orderModified: isFolderPlaylistOrderModified(item)
                     });
                     setEnumerationPreview(buildEnumerationPreview(analysis, action));
                     break;
