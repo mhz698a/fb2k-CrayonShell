@@ -1483,8 +1483,6 @@ function AppContent() {
         const savedFocus = focusedItem;
         const sdk = getFooSdk();
         let transactionResult = null;
-        let playlistUpdates = [];
-        let playlistSyncContentVersion = '';
         let playbackSnapshot = null;
         let playbackChange = null;
         let playbackPosition = 0;
@@ -1743,8 +1741,7 @@ function AppContent() {
                     originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
                 }
             );
-            playlistSyncContentVersion = playlistSnapshot.contentVersion;
-            playlistUpdates = await replaceEnumerationPlaylistRows(
+            await replaceEnumerationPlaylistRows(
                 sdk,
                 activeGuid,
                 resolvedPlaylistRows.manifestItems,
@@ -1841,10 +1838,6 @@ function AppContent() {
                 message: 'Enumeración aplicada correctamente'
             });
         } catch (error) {
-            if (Array.isArray(error?.enumerationPlaylistUpdates)) {
-                playlistUpdates = error.enumerationPlaylistUpdates;
-            }
-
             if (transactionResult && ['files-renamed', 'completed'].includes(transactionResult.state)) {
                 try {
                     reportProgress({
