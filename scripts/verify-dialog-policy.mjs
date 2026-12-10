@@ -24,11 +24,11 @@ function visit(directory) {
         const filePath = join(directory, entry.name);
         if (!sourceExtensions.has(extname(filePath).toLowerCase())) continue;
 
-        const content = readFileSync(filePath, 'utf8');
+        const source = readFileSync(filePath, 'utf8');
         for (const pattern of forbiddenPatterns) {
             pattern.lastIndex = 0;
-            for (const match of content.matchAll(pattern)) {
-                const line = content.slice(0, match.index).split(/\r?\n/).length;
+            for (const match of source.matchAll(pattern)) {
+                const line = source.slice(0, match.index).split(/\r?\n/).length;
                 violations.push(relative(root, filePath).split('\\').join('/') + ':' + line);
             }
         }
