@@ -269,8 +269,8 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
         await persistDuringRollback();
     }
 
-    manifest.state = 'rolled-back';
-    manifest.phase = 'complete';
+    manifest.state = 'files-rolled-back';
+    manifest.phase = 'files-rolled-back';
     manifest.updatedAt = Date.now();
     await persistDuringRollback();
     return { manifestPersisted, persistenceError };
@@ -453,6 +453,18 @@ export async function recoverEnumerationTransaction(sdk, manifestPath, options =
             alreadySettled: true
         };
     }
+    if (manifest.state === 'files-rolled-back') {
+        return {
+            transactionId: manifest.transactionId,
+            state: manifest.state,
+            changedFiles: manifest.items.length,
+            manifestPath,
+            playlistGuid: manifest.playlistGuid || '',
+            playlistIndex: Number.isInteger(Number(manifest.playlistIndex)) ? Number(manifest.playlistIndex) : -1,
+            items: manifest.items,
+            alreadyRestored: true
+        };
+    }
 
     await inferUnrecordedMove(sdk, manifest, options.onProgress);
     const result = await rollbackTransaction(sdk, manifest, manifestPath, options.onProgress);
@@ -466,6 +478,44 @@ export async function recoverEnumerationTransaction(sdk, manifestPath, options =
         playlistGuid: manifest.playlistGuid || '',
         playlistIndex: Number.isInteger(Number(manifest.playlistIndex)) ? Number(manifest.playlistIndex) : -1,
         items: manifest.items
+    };
+}
+
+export async function markEnumerationRecoveryCommitted(sdk, manifestPath) {
+    const response = assertResponse(
+        await sdk.file.read(manifestPath),
+        'No se pudo leer el manifiesto para confirmar la recuperación.'
+    );
+    let manifest;
+    try {
+        manifest = JSON.parse(response.content || '');
+    } catch {
+        throw new Error('El manifiesto de recuperación contiene JSON inválido.');
+    }
+    if (!isValidTransactionManifest(manifest) || manifest.state !== 'files-rolled-back') {
+        throw new Error('La recuperación no está en el estado esperado para confirmar la restauración.');
+    }
+
+    for (const item of manifest.items) {
+        if (item.currentLocation !== 'source' && item.status !== 'rolled-back') {
+            throw new Error('No se ha restaurado el origen de "' + item.originalName + '".');
+        }
+        const source = await getInfo(sdk, item.sourcePath, 'No se pudo verificar un archivo original después del rollback.');
+        const temporary = await getInfo(sdk, item.temporaryPath, 'No se pudo verificar el temporal después del rollback.');
+        if (source.exists !== true || source.isFile !== true || temporary.exists === true) {
+            throw new Error('No se pudo verificar la restauración física de "' + item.originalName + '".');
+        }
+    }
+
+    manifest.state = 'rolled-back';
+    manifest.phase = 'complete';
+    manifest.updatedAt = Date.now();
+    await persistManifest(sdk, manifestPath, manifest);
+    return {
+        transactionId: manifest.transactionId,
+        state: manifest.state,
+        manifestPath,
+        changedFiles: manifest.items.length
     };
 }
 
@@ -640,6 +690,28 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
 
         for (let index = 0; index < manifest.items.length; index += 1) {
             const item = manifest.items[index];
+            const latestSource = await getInfo(
+                sdk,
+                item.sourcePath,
+                'No se pudo volver a verificar el origen antes del renombrado.'
+            );
+            if (latestSource.exists !== true || latestSource.isFile !== true) {
+                throw new Error('El archivo de origen desapareció antes de ser renombrado: ' + item.originalName);
+            }
+            for (const [field, label] of [
+                ['size', 'tamaño'],
+                ['modified', 'fecha de modificación'],
+                ['fileId', 'identidad del archivo']
+            ]) {
+                const expectedValue = item.sourceSnapshot?.[field];
+                const actualValue = field === 'fileId'
+                    ? latestSource.fileId === undefined ? null : String(latestSource.fileId)
+                    : Number.isFinite(Number(latestSource[field])) ? Number(latestSource[field]) : null;
+                if (expectedValue !== null && expectedValue !== undefined
+                    && actualValue !== null && actualValue !== expectedValue) {
+                    throw new Error('El archivo "' + item.originalName + '" cambió de ' + label + ' desde la validación inicial.');
+                }
+            }
             notify(onProgress, {
                 phase: 'staging',
                 completed: index,
