@@ -41,6 +41,7 @@ import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSub
 import {
     analyzeFolderEnumeration,
     buildEnumerationPreview,
+    getFileNameWithoutEnumerationPrefix,
     hasExpectedEnumerationPrefix
 } from './features/fileOperations/enumeration.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
@@ -206,7 +207,7 @@ function AppContent() {
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
     const [enumerationPreview, setEnumerationPreview] = useState(null);
-    const [enumerationOrderPrompt, setEnumerationOrderPrompt] = useState(null);
+    const [moveEnumerationPrompt, setMoveEnumerationPrompt] = useState(null);
     const [enumerationBusy, setEnumerationBusy] = useState(false);
     const [enumerationProgress, setEnumerationProgress] = useState(null);
     const [enumerationError, setEnumerationError] = useState('');
@@ -563,23 +564,6 @@ function AppContent() {
         ...Array.from(playlistOrderChangedPaths || [])
     ]), [enumerationPreview, playlistOrderChangedPaths]);
 
-    const enumerationOrderPromptItem = enumerationOrderPrompt
-        ? items.find((row) => {
-            const promptPath = normalizeMediaPath(enumerationOrderPrompt.path);
-            const rowPath = normalizeMediaPath(row.absolutePath || row.path);
-            return rowPath === promptPath
-                && (!enumerationOrderPrompt.handle
-                    || !row.handle
-                    || String(row.handle) === enumerationOrderPrompt.handle)
-                && (Number(row.subsong) || 0) === enumerationOrderPrompt.subsong;
-        }) || null
-        : null;
-    const enumerationOrderPromptAnalysis = enumerationOrderPromptItem
-        ? analyzeFolderEnumeration(enumerationOrderPromptItem, items, {
-            orderModified: isFolderPlaylistOrderModified(enumerationOrderPromptItem)
-        })
-        : null;
-
     const confirmFacetNavigation = useCallback(() => {
         if (!playlistOrderModified) {
             discardPlaylistOrderChanges();
@@ -900,39 +884,35 @@ function AppContent() {
         setEnumerationError('');
     };
 
-    const handleEnumerationOrderPromptKeep = () => {
-        setEnumerationOrderPrompt(null);
+    const resolvePendingMoveTarget = (pending) => {
+        if (!pending || pending.playlistGuid !== activePlaylistGuid) return null;
+        return items.find((row) => (
+            Number(row.index) === pending.targetIndex
+            && normalizeMediaPath(row.absolutePath || row.path) === pending.targetPath
+            && (!pending.targetHandle || String(row.handle || '') === pending.targetHandle)
+        )) || null;
     };
 
-    const handleEnumerationOrderPromptRemove = () => {
-        if (!enumerationOrderPromptItem) {
-            setActivityActionError('No se encontró la pista movida para revisar su enumeración.');
-            setEnumerationOrderPrompt(null);
+    const runMoveEnumerationDecision = (decision) => {
+        const pending = moveEnumerationPrompt;
+        setMoveEnumerationPrompt(null);
+        if (!pending) return;
+        if (!cutItem || normalizeMediaPath(cutItem.path) !== pending.sourcePath
+            || cutItem.playlistGuid !== pending.sourcePlaylistGuid) {
+            setActivityActionError('La pista marcada para mover cambió. Vuelve a marcarla con Cut.');
             return;
         }
-        if (enumerationRecoveryEntries.length > 0) {
-            setEnumerationOrderPrompt(null);
-            setEnumerationRecoveryOpen(true);
+        const targetItem = resolvePendingMoveTarget(pending);
+        if (!targetItem) {
+            setActivityActionError('La carpeta de destino cambió. Vuelve a seleccionar el destino con Paste.');
             return;
         }
-        const availability = enumerationOrderPromptAnalysis?.actions?.remove;
-        if (!availability?.enabled) {
-            setActivityActionError(
-                availability?.reason || 'No se puede quitar la enumeración de esta carpeta de forma segura.'
-            );
-            setEnumerationOrderPrompt(null);
-            return;
-        }
-        try {
-            openEnumerationPreviewForItem(enumerationOrderPromptItem, 'remove');
-            setEnumerationOrderPrompt(null);
-        } catch (error) {
-            setActivityActionError(
-                'Quitar enumeración: ' + (error?.message || String(error))
-            );
-            setEnumerationOrderPrompt(null);
-        }
+        void pasteCutFileIntoFolder(targetItem, decision);
     };
+
+    const handleMoveEnumerationKeep = () => runMoveEnumerationDecision('keep');
+    const handleMoveEnumerationRemove = () => runMoveEnumerationDecision('remove');
+    const handleMoveEnumerationCancel = () => setMoveEnumerationPrompt(null);
 
     const getPlaylistIndex=(guid)=>{
         const playlist=playlists.find(entry=>entry.guid===guid);
@@ -985,7 +965,7 @@ function AppContent() {
         }
     };
 
-    const pasteCutFileIntoFolder=async(targetItem)=>{
+    const pasteCutFileIntoFolder=async(targetItem,numberingDecision='')=>{
         const source=cutItem;
         if(!source||!source.volumeIdentity){
             setActivityActionError(source?.volumeError||'Paste requiere una identidad de volumen de origen verificada.');
@@ -1026,8 +1006,27 @@ function AppContent() {
         }
 
         let fileName;
-        try{fileName=getNativeFileNameParts(source.path).fileName;}
-        catch(error){setActivityActionError(error?.message||String(error));return;}
+        try{
+            fileName=getNativeFileNameParts(source.path).fileName;
+            if(hasExpectedEnumerationPrefix({path:source.path})){
+                if(numberingDecision!=='keep'&&numberingDecision!=='remove'){
+                    setMoveEnumerationPrompt({
+                        fileName,
+                        sourcePath:normalizeMediaPath(source.path),
+                        sourcePlaylistGuid:source.playlistGuid,
+                        targetPlaylistGuid:activePlaylistGuid,
+                        playlistGuid:activePlaylistGuid,
+                        targetIndex:Number(targetItem.index),
+                        targetPath:normalizeMediaPath(targetItem.absolutePath||targetItem.path||''),
+                        targetHandle:String(targetItem.handle||'')
+                    });
+                    return;
+                }
+                if(numberingDecision==='remove'){
+                    fileName=getFileNameWithoutEnumerationPrefix(source.path);
+                }
+            }
+        }catch(error){setActivityActionError(error?.message||String(error));return;}
         const destinationPath=targetParent+fileName;
         const sdk=getFooSdk();
         let moved=false;
@@ -2589,18 +2588,9 @@ function AppContent() {
                                     enumerationHighlightPaths={enumerationHighlightPaths}
                                     onSelect={selectItem}
                                     onPlay={playItem}
-                                    onReorder={async (nextItems, movedItem) => {
+                                    onReorder={async (nextItems) => {
                                         try {
-                                            const reordered = await reorderPlaylistItems(nextItems);
-                                            if (reordered && hasExpectedEnumerationPrefix(movedItem)) {
-                                                setEnumerationOrderPrompt({
-                                                    handle: String(movedItem.handle || ''),
-                                                    path: String(movedItem.absolutePath || movedItem.path || ''),
-                                                    subsong: Number.isInteger(Number(movedItem.subsong))
-                                                        ? Number(movedItem.subsong)
-                                                        : 0
-                                                });
-                                            }
+                                            await reorderPlaylistItems(nextItems);
                                             setActivityActionError('');
                                         } catch (error) {
                                             setActivityActionError('Drag and Drop: ' + (error?.message || String(error)));
@@ -2675,12 +2665,13 @@ function AppContent() {
                     onSubmit={handleRenameFileSubmit}
                 />
                 <EnumerationOrderDecisionDialog
-                    open={Boolean(enumerationOrderPrompt)}
-                    fileName={String(enumerationOrderPrompt?.path || '').split(/[\\/]/).pop() || ''}
-                    canRemove={enumerationOrderPromptAnalysis?.actions?.remove?.enabled === true}
-                    removeReason={enumerationOrderPromptAnalysis?.actions?.remove?.reason || ''}
-                    onKeep={handleEnumerationOrderPromptKeep}
-                    onRemove={handleEnumerationOrderPromptRemove}
+                    open={Boolean(moveEnumerationPrompt)}
+                    fileName={moveEnumerationPrompt?.fileName || ''}
+                    canRemove={Boolean(moveEnumerationPrompt)}
+                    removeReason="Solo se quitará el prefijo numérico del archivo que estás moviendo; no se modificarán los demás archivos de ninguna carpeta."
+                    onKeep={handleMoveEnumerationKeep}
+                    onRemove={handleMoveEnumerationRemove}
+                    onCancel={handleMoveEnumerationCancel}
                 />
                 <EnumerationPreviewDialog
                     open={Boolean(enumerationPreview)}
