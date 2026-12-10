@@ -32,7 +32,10 @@ function createPlaylistSdk(initialTracks, options = {}) {
                     assert.equal(playlistIndex, 0);
                     insertCount += 1;
                     if (typeof options.beforeInsert === 'function') {
-                        await options.beforeInsert({ index, entries, insertCount, tracks, version, expectedVersion });
+                        const mutation = await options.beforeInsert({ index, entries, insertCount, tracks, version, expectedVersion });
+                        if (mutation?.bumpVersion === true) {
+                            version = 'v' + (Number(version.slice(1)) + 1);
+                        }
                     }
                     if (expectedVersion !== version) {
                         return { success: false, code: 'STALE_TARGET', error: 'Content version changed' };
@@ -262,11 +265,11 @@ test('uses path when absolutePath is stale after foobar2000 has updated a playli
         {
             sourcePath: 'C:\\\\Music\\\\25. A.mp3',
             targetPath: 'C:\\\\Music\\\\01. A.mp3',
-            rows: [{ index: 1, subsong: 0, handle: 'stable-a' }]
+            rows: [{ index: 0, subsong: 0, handle: 'stable-a' }]
         }
     ], [
         {
-            index: 1,
+            index: 0,
             absolutePath: 'C:\\\\Music\\\\_old-cache_\\\\25. A.mp3',
             path: 'C:\\\\Music\\\\01. A.mp3',
             subsong: 0,
@@ -278,7 +281,7 @@ test('uses path when absolutePath is stale after foobar2000 has updated a playli
     });
 
     assert.deepEqual(resolved.missingRows, []);
-    assert.deepEqual(resolved.alreadyUpdatedIndices, [1]);
+    assert.deepEqual(resolved.alreadyUpdatedIndices, [0]);
     assert.equal(resolved.manifestItems[0].rows[0].currentPath, 'c:\\\\music\\\\01. a.mp3');
 });
 
@@ -297,7 +300,7 @@ test('retries STALE_TARGET after refreshing the playlist and recalculating affec
             // Simulate foobar2000 updating another renamed reference between
             // removeTracks and insertTracks, invalidating the previous version.
             tracks[0].path = targetA;
-            return undefined;
+            return { bumpVersion: true };
         }
     });
     const initialTracks = playlist.tracks.map((track, index) => ({ ...track, index }));
