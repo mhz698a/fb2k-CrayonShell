@@ -205,7 +205,7 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
                 if (row.missing) continue;
                 const removedBefore = missingIndices.filter((index) => index < row.index).length;
                 const predictedIndex = row.index - removedBefore;
-                if (row.currentIndex !== predictedIndex) {
+                if (missingRows.length > 0 && row.currentIndex !== predictedIndex) {
                     throw new Error(
                         'La fila "' + String(file.originalName || file.sourcePath) + '" no coincide con el índice recalculado. '
                         + 'Se esperaba la posición ' + (predictedIndex + 1)
