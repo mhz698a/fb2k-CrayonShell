@@ -1891,6 +1891,7 @@ function AppContent() {
                             .map((row) => ({
                                 index: row.missing ? row.index : row.currentIndex,
                                 originalIndex: row.index,
+                                handle: row.handle,
                                 sourcePath: file.sourcePath,
                                 targetPath: file.targetPath,
                                 subsong: row.subsong,
@@ -2133,6 +2134,7 @@ function AppContent() {
                     .map((row) => ({
                         index: row.missing ? row.index : row.currentIndex,
                         originalIndex: row.index,
+                        handle: row.handle,
                         sourcePath: file.sourcePath,
                         targetPath: file.targetPath,
                         subsong: row.subsong,
