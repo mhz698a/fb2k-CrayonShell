@@ -115,6 +115,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const playlistsRef = useRef(playlists);
     const itemsRef = useRef(items);
     const playlistOrderBaselineRef = useRef({ playlistGuid: '', identities: [] });
+    const pendingOrderBaselineResetRef = useRef(false);
     const focusedItemRef = useRef(focusedItem);
     const selectedIndicesRef = useRef(selectedIndices);
     const playingItemIndexRef = useRef(playingItemIndex);
@@ -166,6 +167,14 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const commitItems = useCallback((nextItems) => {
         itemsRef.current = nextItems;
         setItems(nextItems);
+        if (pendingOrderBaselineResetRef.current) {
+            playlistOrderBaselineRef.current = {
+                playlistGuid: activePlaylistGuidRef.current,
+                identities: nextItems.map(getPlaylistOrderIdentity)
+            };
+            pendingOrderBaselineResetRef.current = false;
+            setPlaylistOrderModified(false);
+        }
     }, []);
 
     const resetPlaylistOrderBaseline = useCallback((playlistGuid, sourceItems = []) => {
@@ -186,6 +195,13 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         const modified = !samePlaylistOrder(baseline.identities, currentIdentities);
         setPlaylistOrderModified(modified);
         return modified;
+    }, [resetPlaylistOrderBaseline]);
+
+    const discardPlaylistOrderChanges = useCallback(() => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        resetPlaylistOrderBaseline(playlistGuid, itemsRef.current);
+        pendingOrderBaselineResetRef.current = true;
+        return true;
     }, [resetPlaylistOrderBaseline]);
 
     const commitSelectedIndices = useCallback((indices, sourceItems = itemsRef.current) => {
@@ -1679,6 +1695,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         refreshPlaylistItem,
         playlistOrderModified,
         reorderPlaylistItems,
+        discardPlaylistOrderChanges,
         changePlaylist,
         focusPlayingTrack,
         selectItem,
