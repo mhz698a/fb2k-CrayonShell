@@ -219,6 +219,122 @@ test('resolves renamed enumeration rows by live paths instead of stale playlist 
     );
 });
 
+test('reconstructs two missing renamed rows at their original positions', async () => {
+    const sourceA = 'C:\\\\Music\\\\25. Deathly Story (η).mp3';
+    const targetA = 'C:\\\\Music\\\\01. Deathly Story (η).mp3';
+    const sourceB = 'C:\\\\Music\\\\74. Resurgence of The Great Watches (η).mp3';
+    const targetB = 'C:\\\\Music\\\\02. Resurgence of The Great Watches (η).mp3';
+    const playlist = createPlaylistSdk([
+        { index: 0, path: 'C:\\\\Music\\\\Before.mp3', subsong: 0 },
+        { index: 1, path: 'C:\\\\Music\\\\Between.mp3', subsong: 0 }
+    ]);
+    const resolved = resolveEnumerationPlaylistRows([
+        { sourcePath: sourceA, targetPath: targetA, rows: [{ index: 25, subsong: 0 }] },
+        { sourcePath: sourceB, targetPath: targetB, rows: [{ index: 74, subsong: 0 }] }
+    ], playlist.tracks.map((track, index) => ({ ...track, index })), {
+        allowMissing: true,
+        originalPlaylistTrackCount: 4
+    });
+
+    assert.deepEqual(resolved.missingRows.map((row) => row.index), [25, 74]);
+    await replaceEnumerationPlaylistRows(playlist.sdk, 0, resolved.manifestItems, {
+        contentVersion: 'v0',
+        alreadyUpdatedIndices: resolved.alreadyUpdatedIndices
+    });
+
+    assert.deepEqual(playlist.tracks.map((entry) => entry.path), [
+        'C:\\\\Music\\\\Before.mp3',
+        targetA,
+        'C:\\\\Music\\\\Between.mp3',
+        targetB
+    ]);
+});
+
+test('recalculates a surviving row index after an earlier affected row disappears', async () => {
+    const sourceA = 'C:\\\\Music\\\\25. A.mp3';
+    const targetA = 'C:\\\\Music\\\\01. A.mp3';
+    const sourceB = 'C:\\\\Music\\\\74. B.mp3';
+    const targetB = 'C:\\\\Music\\\\02. B.mp3';
+    const playlist = createPlaylistSdk([
+        { index: 0, path: 'C:\\\\Music\\\\Before.mp3', subsong: 0 },
+        { index: 1, path: 'C:\\\\Music\\\\Middle.mp3', subsong: 0 },
+        { index: 2, path: sourceB, subsong: 0 },
+        { index: 3, path: 'C:\\\\Music\\\\After.mp3', subsong: 0 }
+    ]);
+    const resolved = resolveEnumerationPlaylistRows([
+        { sourcePath: sourceA, targetPath: targetA, rows: [{ index: 1, subsong: 0 }] },
+        { sourcePath: sourceB, targetPath: targetB, rows: [{ index: 3, subsong: 0 }] }
+    ], playlist.tracks, {
+        allowMissing: true,
+        originalPlaylistTrackCount: 5
+    });
+
+    assert.equal(resolved.manifestItems[1].rows[0].currentIndex, 2);
+    assert.equal(resolved.missingRows[0].index, 1);
+    await replaceEnumerationPlaylistRows(playlist.sdk, 0, resolved.manifestItems, {
+        contentVersion: 'v0',
+        alreadyUpdatedIndices: resolved.alreadyUpdatedIndices
+    });
+
+    assert.deepEqual(playlist.tracks.map((entry) => entry.path), [
+        'C:\\\\Music\\\\Before.mp3',
+        targetA,
+        'C:\\\\Music\\\\Middle.mp3',
+        targetB,
+        'C:\\\\Music\\\\After.mp3'
+    ]);
+});
+
+test('rejects missing rows when playlist size changed for an unrelated reason', () => {
+    assert.throws(
+        () => resolveEnumerationPlaylistRows([
+            {
+                sourcePath: 'C:\\\\Music\\\\25. A.mp3',
+                targetPath: 'C:\\\\Music\\\\01. A.mp3',
+                rows: [{ index: 1, subsong: 0 }]
+            }
+        ], [
+            { index: 0, path: 'C:\\\\Music\\\\Other.mp3', subsong: 0 }
+        ], {
+            allowMissing: true,
+            originalPlaylistTrackCount: 5
+        }),
+        /cantidad de filas de la playlist cambió/
+    );
+});
+
+test('restores missing references in ascending original-index order', async () => {
+    const playlist = createPlaylistSdk([
+        { path: 'C:\\\\Music\\\\Before.mp3', subsong: 0 },
+        { path: 'C:\\\\Music\\\\Between.mp3', subsong: 0 }
+    ]);
+    await restoreEnumerationPlaylistRows(playlist.sdk, 0, [
+        {
+            index: 1,
+            sourcePath: 'C:\\\\Music\\\\25. A.mp3',
+            targetPath: 'C:\\\\Music\\\\01. A.mp3',
+            subsong: 0,
+            removed: true,
+            inserted: false
+        },
+        {
+            index: 3,
+            sourcePath: 'C:\\\\Music\\\\74. B.mp3',
+            targetPath: 'C:\\\\Music\\\\02. B.mp3',
+            subsong: 0,
+            removed: true,
+            inserted: false
+        }
+    ], { contentVersion: 'v0' });
+
+    assert.deepEqual(playlist.tracks.map((entry) => entry.path), [
+        'C:\\\\Music\\\\Before.mp3',
+        'C:\\\\Music\\\\25. A.mp3',
+        'C:\\\\Music\\\\Between.mp3',
+        'C:\\\\Music\\\\74. B.mp3'
+    ]);
+});
+
 test('rejects enumeration reconciliation when a live reference is missing', () => {
     assert.throws(
         () => resolveEnumerationPlaylistRows([
