@@ -480,6 +480,7 @@ function AppContent() {
         scrollRequest,
         isDemoMode,
         refreshPlaylist,
+        refreshPlaylistItem,
         changePlaylist,
         selectItem,
         playItem,
@@ -1819,6 +1820,7 @@ function AppContent() {
                     fileMetadataLoading={windowsFileMetadataLoading}
                     fileMetadataError={windowsFileMetadataError}
                     playlistIndex={activePlaylist?.index}
+                    onRefreshPlaylistItem={refreshPlaylistItem}
                 />
 
                 {contextPopup && (
