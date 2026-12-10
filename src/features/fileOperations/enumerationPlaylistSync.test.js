@@ -322,6 +322,33 @@ test('rebuilds missing rows around a reference foobar2000 already updated', asyn
     ]);
 });
 
+test('infers original playlist positions when recovering a legacy manifest', () => {
+    const resolved = resolveEnumerationPlaylistRows([
+        {
+            sourcePath: 'C:\\\\Music\\\\25. A.mp3',
+            targetPath: 'C:\\\\Music\\\\01. A.mp3',
+            rows: [{ index: 1, subsong: 0 }]
+        },
+        {
+            sourcePath: 'C:\\\\Music\\\\74. B.mp3',
+            targetPath: 'C:\\\\Music\\\\02. B.mp3',
+            rows: [{ index: 3, subsong: 0 }]
+        }
+    ], [
+        { index: 0, path: 'C:\\\\Music\\\\Before.mp3', subsong: 0 },
+        { index: 1, path: 'C:\\\\Music\\\\Between.mp3', subsong: 0 },
+        { index: 2, path: 'C:\\\\Music\\\\74. B.mp3', subsong: 0 }
+    ], {
+        allowMissing: true,
+        inferOriginalPlaylistTrackCount: true
+    });
+
+    assert.equal(resolved.originalPlaylistTrackCount, 4);
+    assert.equal(resolved.playlistTrackCountInferred, true);
+    assert.deepEqual(resolved.missingRows.map((row) => row.index), [1]);
+    assert.equal(resolved.manifestItems[1].rows[0].currentIndex, 2);
+});
+
 test('does not allow missing-row reconstruction with a legacy manifest lacking playlist size', () => {
     assert.throws(
         () => resolveEnumerationPlaylistRows([
