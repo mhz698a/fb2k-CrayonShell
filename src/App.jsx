@@ -1509,11 +1509,41 @@ function AppContent() {
                 throw new Error('El motor de renombrado no confirmó la actualización de los nombres.');
             }
 
+            const affectedRowIndices = [...new Set(freshPreview.changes.flatMap((entry) =>
+                entry.rows.map((row) => Number(row.index))
+            ))].sort((left, right) => left - right);
+            const playlistSnapshot = await invoke('playlist.getTracksAt', {
+                playlistGuid: activeGuid,
+                rows: affectedRowIndices,
+                formats: PLAYLIST_FORMATS
+            });
+            if (playlistSnapshot.playlistGuid !== activeGuid
+                || !Array.isArray(playlistSnapshot.tracks)
+                || typeof playlistSnapshot.contentVersion !== 'string'
+                || !playlistSnapshot.contentVersion) {
+                throw new Error('No se pudo obtener una versión verificable de la playlist antes de reemplazar las filas.');
+            }
+            const snapshotRows = new Map(playlistSnapshot.tracks.map((row) => [Number(row.index), row]));
+            for (const entry of freshPreview.changes) {
+                for (const identity of entry.rows) {
+                    const row = snapshotRows.get(Number(identity.index));
+                    if (!row
+                        || normalizeMediaPath(row.absolutePath || row.path) !== normalizeMediaPath(entry.path)
+                        || (identity.handle && String(row.handle || '') !== identity.handle)
+                        || (Number(row.subsong) || 0) !== identity.subsong) {
+                        throw new Error('La fila ' + identity.index + ' cambió antes de actualizar la playlist. Los nombres de archivo se revertirán.');
+                    }
+                }
+            }
+
             playlistUpdates = await replaceEnumerationPlaylistRows(
                 sdk,
-                activePlaylistIndex,
+                activeGuid,
                 transactionResult.manifest.items,
-                { onProgress: reportProgress }
+                {
+                    contentVersion: playlistSnapshot.contentVersion,
+                    onProgress: reportProgress
+                }
             );
 
             reportProgress({
@@ -1601,9 +1631,12 @@ function AppContent() {
                     if (playlistUpdates.some((entry) => entry.removed)) {
                         await restoreEnumerationPlaylistRows(
                             sdk,
-                            activePlaylistIndex,
+                            activeGuid,
                             playlistUpdates,
-                            { onProgress: reportProgress }
+                            {
+                                contentVersion: error.enumerationPlaylistContentVersion,
+                                onProgress: reportProgress
+                            }
                         );
                     }
                     const libraryRestore = await sdk.library.refresh();
@@ -1724,7 +1757,6 @@ function AppContent() {
                 throw new Error('No se pudo obtener una instantánea verificable de la playlist original.');
             }
             const tracksByIndex = new Map(page.tracks.map((track) => [Number(track.index), track]));
-            const rowsToRestore = [];
             for (const identity of rowIdentities) {
                 const track = tracksByIndex.get(identity.index);
                 if (!track) {
@@ -1739,16 +1771,7 @@ function AppContent() {
                     || currentSubsong !== identity.subsong) {
                     throw new Error('La identidad de la fila ' + identity.index + ' ya no coincide con el manifiesto.');
                 }
-                if (currentPath === targetPath) {
-                    rowsToRestore.push({
-                        index: identity.index,
-                        sourcePath: identity.sourcePath,
-                        targetPath: identity.targetPath,
-                        subsong: identity.subsong,
-                        removed: true,
-                        inserted: true
-                    });
-                } else if (currentPath !== sourcePath) {
+                if (currentPath !== targetPath && currentPath !== sourcePath) {
                     throw new Error(
                         'La fila ' + identity.index + ' cambió desde la transacción. '
                         + 'No se modificará para evitar reemplazar una pista diferente.'
@@ -1808,9 +1831,12 @@ function AppContent() {
             if (confirmedRowsToRestore.length > 0) {
                 await restoreEnumerationPlaylistRows(
                     sdk,
-                    playlistIndex,
+                    playlistGuid,
                     confirmedRowsToRestore,
-                    { onProgress: setEnumerationRecoveryProgress }
+                    {
+                        contentVersion: freshPage.contentVersion,
+                        onProgress: setEnumerationRecoveryProgress
+                    }
                 );
             }
 
