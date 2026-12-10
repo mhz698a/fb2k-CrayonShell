@@ -2050,9 +2050,11 @@ function AppContent() {
                 initialRecoverySnapshot.tracks,
                 {
                     allowMissing: true,
-                    originalPlaylistTrackCount: manifest.playlistTrackCount
+                    originalPlaylistTrackCount: manifest.playlistTrackCount,
+                    inferOriginalPlaylistTrackCount: true
                 }
             );
+            const recoveryOriginalPlaylistTrackCount = initialRecoveryRows.originalPlaylistTrackCount;
             for (const file of initialRecoveryRows.manifestItems) {
                 for (const row of file.rows) {
                     if (!row.missing
@@ -2088,7 +2090,7 @@ function AppContent() {
                 freshRecoverySnapshot.tracks,
                 {
                     allowMissing: true,
-                    originalPlaylistTrackCount: manifest.playlistTrackCount
+                    originalPlaylistTrackCount: recoveryOriginalPlaylistTrackCount
                 }
             );
             const confirmedRowsToRestore = freshRecoveryRows.manifestItems.flatMap((file) =>
