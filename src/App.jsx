@@ -36,7 +36,8 @@ import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { getFooSdk } from './services/fooSdk.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
-import { analyzeFolderEnumeration } from './features/fileOperations/enumeration.js';
+import { analyzeFolderEnumeration, buildEnumerationPreview } from './features/fileOperations/enumeration.js';
+import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
 import {
     buildPlaybackPath,
     formatFileOperationError,
@@ -184,6 +185,7 @@ function AppContent() {
     const [renameFileItem, setRenameFileItem] = useState(null);
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
+    const [enumerationPreview, setEnumerationPreview] = useState(null);
     const contextMenuRequestRef = useRef(0);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
     const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
@@ -492,6 +494,10 @@ function AppContent() {
         focusPlayingTrack
     } = usePlaylist({ internalBasePath: externalToolsConfig.internalBasePath });
 
+    const enumerationHighlightPaths = useMemo(() => new Set(
+        (enumerationPreview?.changes || []).map((entry) => normalizeMediaPath(entry.path))
+    ), [enumerationPreview]);
+
     const confirmFacetNavigation = useCallback(() => {
         if (!playlistOrderModified) {
             discardPlaylistOrderChanges();
@@ -640,9 +646,9 @@ function AppContent() {
         const enumerationAction=(key,actionId,label)=>{
             const availability=enumerationAnalysis.actions[key];
             const title=availability.enabled
-                ? 'La condición se cumple; la ejecución se habilitará al conectar el motor transaccional de renombrado.'
+                ? 'Abrir una vista previa de los cambios. Esta acción todavía no renombra archivos.'
                 : availability.reason;
-            return createContextCommand(actionId,label,false,title);
+            return createContextCommand(actionId,label,availability.enabled,title);
         };
         const enumerationDetails='Carpeta: '+(enumerationAnalysis.folderPath||'no disponible')
             +' · Archivos: '+enumerationAnalysis.files.length
@@ -1064,6 +1070,23 @@ function AppContent() {
                     setRenameFileError('');
                     setRenameFileItem(item);
                     break;
+                case 'playlist.enumeration.create':
+                case 'playlist.enumeration.apply':
+                case 'playlist.enumeration.regenerate':
+                case 'playlist.enumeration.remove': {
+                    const actionById = {
+                        'playlist.enumeration.create': 'create',
+                        'playlist.enumeration.apply': 'apply',
+                        'playlist.enumeration.regenerate': 'regenerate',
+                        'playlist.enumeration.remove': 'remove'
+                    };
+                    const action = actionById[node.actionId];
+                    const analysis = analyzeFolderEnumeration(item, items, {
+                        orderModified: playlistOrderModified
+                    });
+                    setEnumerationPreview(buildEnumerationPreview(analysis, action));
+                    break;
+                }
                 case 'playlist.set-theme': setAutoPresetAssignment({type:'theme',scope:'track',path:item.absolutePath||item.path}); break;
                 case 'playlist.set-background': setAutoPresetAssignment({type:'background',scope:'track',path:item.absolutePath||item.path}); break;
                 case 'playlist.newgrounds-copy-id': await copyNewgroundsId(item,newgroundsId); break;
@@ -1826,6 +1849,7 @@ function AppContent() {
                                     scrollRequest={scrollRequest}
                                     cutItem={cutItem}
                                     playlistOrderModified={playlistOrderModified}
+                                    enumerationHighlightPaths={enumerationHighlightPaths}
                                     onSelect={selectItem}
                                     onPlay={playItem}
                                     onReorder={async (nextItems) => {
@@ -1903,6 +1927,11 @@ function AppContent() {
                     error={renameFileError}
                     onClose={() => { if (!renameFileBusy) { setRenameFileItem(null); setRenameFileError(''); } }}
                     onSubmit={handleRenameFileSubmit}
+                />
+                <EnumerationPreviewDialog
+                    open={Boolean(enumerationPreview)}
+                    preview={enumerationPreview}
+                    onClose={() => setEnumerationPreview(null)}
                 />
             </div>
             <WaveformSeekbar
