@@ -35,12 +35,17 @@ import WaveformSeekbar from './components/WaveformSeekbar.jsx';
 import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
 import { getFooSdk } from './services/fooSdk.js';
+import { invoke } from './services/foobarApi.js';
+import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
 import { analyzeFolderEnumeration, buildEnumerationPreview } from './features/fileOperations/enumeration.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
+import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.jsx';
 import {
     executeEnumerationTransaction,
+    listEnumerationRecoveryTransactions,
     markEnumerationTransactionCommitted,
+    recoverEnumerationTransaction,
     rollbackCompletedEnumerationTransaction
 } from './features/fileOperations/enumerationTransaction.js';
 import {
@@ -198,6 +203,12 @@ function AppContent() {
     const [enumerationBusy, setEnumerationBusy] = useState(false);
     const [enumerationProgress, setEnumerationProgress] = useState(null);
     const [enumerationError, setEnumerationError] = useState('');
+    const [enumerationRecoveryEntries, setEnumerationRecoveryEntries] = useState([]);
+    const [enumerationRecoveryOpen, setEnumerationRecoveryOpen] = useState(false);
+    const [enumerationRecoveryBusy, setEnumerationRecoveryBusy] = useState(false);
+    const [enumerationRecoveryProgress, setEnumerationRecoveryProgress] = useState(null);
+    const [enumerationRecoveryError, setEnumerationRecoveryError] = useState('');
+    const enumerationRecoveryLookupRef = useRef(new Set());
     const enumerationOperationRef = useRef(false);
     const contextMenuRequestRef = useRef(0);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
