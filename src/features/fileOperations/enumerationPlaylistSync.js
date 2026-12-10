@@ -402,60 +402,102 @@ export async function restoreEnumerationPlaylistRows(sdk, playlistRef, updates, 
 
     const pending = (Array.isArray(updates) ? updates : [])
         .filter((entry) => entry && entry.removed === true);
-    const presentRows = pending
-        .filter((entry) => entry.inserted === true)
-        .slice()
-        .sort((left, right) => right.index - left.index);
     const missingRows = pending
         .filter((entry) => entry.inserted !== true)
         .slice()
-        .sort((left, right) => left.index - right.index);
-    const ordered = [...presentRows, ...missingRows];
+        .sort((left, right) => Number(left.originalIndex ?? left.index) - Number(right.originalIndex ?? right.index));
+    const presentRows = pending
+        .filter((entry) => entry.inserted === true)
+        .slice()
+        .sort((left, right) => Number(right.originalIndex ?? right.index) - Number(left.originalIndex ?? left.index));
     const errors = [];
+    let completed = 0;
 
-    for (let index = 0; index < ordered.length; index += 1) {
-        const update = ordered[index];
+    // Reinsert rows that are currently absent first. This restores the original
+    // positions of all surviving rows before any of them are removed/replaced.
+    for (const update of missingRows) {
+        const originalIndex = Number(update.originalIndex ?? update.index);
         try {
-            if (update.inserted) {
-                const removeResponse = assertResponse(
-                    await sdk.playlist.removeTracks(playlistRef, [update.index], contentVersion),
-                    'No se pudo retirar la nueva referencia de la fila ' + update.index + '.'
-                );
-                if (typeof removeResponse.contentVersion !== 'string' || !removeResponse.contentVersion) {
-                    throw new Error('El SDK no devolvió contentVersion durante la restauración de la fila ' + update.index + '.');
-                }
-                contentVersion = removeResponse.contentVersion;
-                update.contentVersion = contentVersion;
-                update.inserted = false;
-            }
             const insertResponse = assertResponse(
                 await sdk.playlist.insertTracks(
                     playlistRef,
-                    update.index,
+                    originalIndex,
                     [{ path: update.sourcePath, subsong: update.subsong }],
                     contentVersion
                 ),
-                'No se pudo restaurar la ruta original de la fila ' + update.index + '.'
+                'No se pudo restaurar la referencia ausente en la fila ' + originalIndex + '.'
             );
             if (typeof insertResponse.contentVersion !== 'string' || !insertResponse.contentVersion) {
-                throw new Error('El SDK no devolvió contentVersion al restaurar la fila ' + update.index + '.');
+                throw new Error('El SDK no devolvió contentVersion al restaurar la fila ' + originalIndex + '.');
             }
             contentVersion = insertResponse.contentVersion;
+            update.index = originalIndex;
             update.contentVersion = contentVersion;
             update.removed = false;
+            update.inserted = false;
         } catch (error) {
             errors.push({
-                index: update.index,
+                index: originalIndex,
                 message: error?.message || String(error)
             });
+            break;
         }
         notify(options.onProgress, {
             phase: 'rollback-playlist',
-            completed: index + 1,
-            total: ordered.length,
+            completed: ++completed,
+            total: pending.length,
             currentFile: update.sourcePath,
-            message: 'Restaurando la referencia original'
+            message: 'Reinsertando la referencia ausente en su posición original'
         });
+    }
+
+    // Do not touch surviving rows if any missing row could not be restored:
+    // their current indices would not yet match their original positions.
+    if (errors.length === 0) {
+        for (const update of presentRows) {
+            const originalIndex = Number(update.originalIndex ?? update.index);
+            try {
+                const removeResponse = assertResponse(
+                    await sdk.playlist.removeTracks(playlistRef, [originalIndex], contentVersion),
+                    'No se pudo retirar la nueva referencia de la fila ' + originalIndex + '.'
+                );
+                if (typeof removeResponse.contentVersion !== 'string' || !removeResponse.contentVersion) {
+                    throw new Error('El SDK no devolvió contentVersion durante la restauración de la fila ' + originalIndex + '.');
+                }
+                contentVersion = removeResponse.contentVersion;
+
+                const insertResponse = assertResponse(
+                    await sdk.playlist.insertTracks(
+                        playlistRef,
+                        originalIndex,
+                        [{ path: update.sourcePath, subsong: update.subsong }],
+                        contentVersion
+                    ),
+                    'No se pudo restaurar la ruta original de la fila ' + originalIndex + '.'
+                );
+                if (typeof insertResponse.contentVersion !== 'string' || !insertResponse.contentVersion) {
+                    throw new Error('El SDK no devolvió contentVersion al restaurar la fila ' + originalIndex + '.');
+                }
+                contentVersion = insertResponse.contentVersion;
+                update.index = originalIndex;
+                update.contentVersion = contentVersion;
+                update.removed = false;
+                update.inserted = false;
+            } catch (error) {
+                errors.push({
+                    index: originalIndex,
+                    message: error?.message || String(error)
+                });
+                break;
+            }
+            notify(options.onProgress, {
+                phase: 'rollback-playlist',
+                completed: ++completed,
+                total: pending.length,
+                currentFile: update.sourcePath,
+                message: 'Restaurando la referencia original'
+            });
+        }
     }
 
     if (errors.length > 0) {
@@ -468,5 +510,5 @@ export async function restoreEnumerationPlaylistRows(sdk, playlistRef, updates, 
         throw error;
     }
 
-    return { restoredRows: ordered.length };
+    return { restoredRows: completed };
 }
