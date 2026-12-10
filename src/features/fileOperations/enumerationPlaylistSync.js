@@ -224,12 +224,19 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
     const effectiveOriginalPlaylistTrackCount = hasOriginalPlaylistTrackCount
         ? originalPlaylistTrackCount
         : tracks.length + missingRows.length;
+
     if (allowMissing) {
         const expectedLiveCount = effectiveOriginalPlaylistTrackCount - missingRows.length;
-        if (expectedLiveCount < 0 || tracks.length !== expectedLiveCount) {
+        const externalTrackCountDelta = expectedLiveCount >= 0
+            ? tracks.length - expectedLiveCount
+            : tracks.length;
+
+        // Solo bloquea si faltan pistas en vivo respecto a lo esperado o si
+        // hay filas faltantes del manifiesto que no se pudieron ubicar.
+        if (expectedLiveCount >= 0 && tracks.length < expectedLiveCount) {
             throw new Error(
-                'La cantidad de filas de la playlist cambió de forma no explicada por los archivos renombrados. '
-                + 'Se esperaban ' + expectedLiveCount + ' filas y se encontraron ' + tracks.length
+                'La cantidad de filas de la playlist se redujo de forma no explicada por los archivos renombrados. '
+                + 'Se esperaban al menos ' + expectedLiveCount + ' filas y se encontraron ' + tracks.length
                 + '. No se modificarán filas ajenas.'
             );
         }
@@ -240,13 +247,21 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
                 if (row.missing) continue;
                 const removedBefore = missingIndices.filter((index) => index < row.index).length;
                 const predictedIndex = row.index - removedBefore;
-                if (missingRows.length > 0 && row.currentIndex !== predictedIndex) {
+
+                // Cuando no hubo pistas añadidas/movidas externas, exigimos el índice exacto.
+                // Si hubo pistas externas añadidas (delta > 0), usamos el índice real
+                // encontrado (`row.currentIndex`) en lugar de abortar por el desplazamiento.
+                if (externalTrackCountDelta === 0 && missingRows.length > 0 && row.currentIndex !== predictedIndex) {
                     throw new Error(
                         'La fila "' + String(file.originalName || file.sourcePath) + '" no coincide con el índice recalculado. '
                         + 'Se esperaba la posición ' + (predictedIndex + 1)
                         + ' y se encontró en ' + (row.currentIndex + 1)
                         + '. La playlist pudo cambiar fuera de la transacción; no se modificará ninguna fila ajena.'
                     );
+                }
+
+                if (externalTrackCountDelta > 0 && Number.isInteger(row.currentIndex) && row.currentIndex >= 0) {
+                    row.index = row.currentIndex;
                 }
             }
         }
