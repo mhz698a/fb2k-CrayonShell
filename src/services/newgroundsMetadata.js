@@ -34,6 +34,14 @@ export function normalizeNewgroundsId(value) {
     return /^\d{1,20}$/.test(id) ? id : '';
 }
 
+export function extractNewgroundsIdFromText(value) {
+    const text = String(value ?? '').trim();
+    return normalizeNewgroundsId(text)
+        || text.match(/\bID\s*[:#]\s*(\d{1,20})\b/i)?.[1]
+        || text.match(/newgrounds(?:\.com)?\/audio\/listen\/(\d+)/i)?.[1]
+        || '';
+}
+
 export function buildNewgroundsAudioUrl(value) {
     const id = normalizeNewgroundsId(value);
     if (!id) throw new TypeError('El ID de Newgrounds debe contener solo números.');

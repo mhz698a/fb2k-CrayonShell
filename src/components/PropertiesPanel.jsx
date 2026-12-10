@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../services/fooSdk.js';
 import { transformTagTextSelection, appendIdToTagTitle, formatCalendarDateForTag } from '../services/tagTextUtilities.js';
-import { fetchNewgroundsAudioMetadata, buildNewgroundsAudioUrl, normalizeNewgroundsId } from '../services/newgroundsMetadata.js';
+import { fetchNewgroundsAudioMetadata, buildNewgroundsAudioUrl, extractNewgroundsIdFromText, normalizeNewgroundsId } from '../services/newgroundsMetadata.js';
 import { runWithPreservedWindowsTimestamps } from '../services/fileMetadataPreservation.js';
 import { copyArtworkDataUrlToClipboard } from '../services/artworkClipboard.js';
 import { TRACK_PROPERTY_GROUPS } from '../services/trackProperties.js';
@@ -314,11 +314,12 @@ export default function PropertiesPanel({
     }
 
     function resolveTagNewgroundsId(menu) {
-        const value = String(menu?.selectedText || menu?.fieldText || '').trim();
-        return normalizeNewgroundsId(value)
-            || value.match(/\bID\s*[:#]\s*(\d{1,20})\b/i)?.[1]
-            || value.match(/newgrounds(?:\.com)?\/audio\/listen\/(\d+)/i)?.[1]
-            || '';
+        if (!menu) return '';
+        // Artist has no independent ID: take it from the current Title draft.
+        const value = menu.key === 'ARTIST'
+            ? getTagDraftText('TITLE')
+            : String(menu.selectedText || menu.fieldText || '');
+        return extractNewgroundsIdFromText(value);
     }
 
     async function openNewgroundsFromUtility() {

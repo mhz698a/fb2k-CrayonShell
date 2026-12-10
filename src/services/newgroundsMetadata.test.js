@@ -4,6 +4,7 @@ import {
     buildNewgroundsAudioUrl,
     clearNewgroundsAudioMetadataCache,
     fetchNewgroundsAudioMetadata,
+    extractNewgroundsIdFromText,
     normalizeNewgroundsId,
     parseNewgroundsAudioPage
 } from './newgroundsMetadata.js';
@@ -17,6 +18,15 @@ test('accepts only numeric Newgrounds audio IDs', () => {
     assert.equal(normalizeNewgroundsId(''), '');
     assert.equal(buildNewgroundsAudioUrl('12345'), 'https://www.newgrounds.com/audio/listen/12345');
     assert.throws(() => buildNewgroundsAudioUrl('abc'), /solo números/);
+});
+
+test('extracts the Newgrounds ID stored in Title for dependent Artist lookup', () => {
+    assert.equal(extractNewgroundsIdFromText('12345'), '12345');
+    assert.equal(extractNewgroundsIdFromText('A Track (ID: 12345)'), '12345');
+    assert.equal(extractNewgroundsIdFromText('A Track (id# 987654)'), '987654');
+    assert.equal(extractNewgroundsIdFromText('https://www.newgrounds.com/audio/listen/456789'), '456789');
+    assert.equal(extractNewgroundsIdFromText('A Track from 2024'), '');
+    assert.equal(extractNewgroundsIdFromText(''), '');
 });
 
 test('parses title, artist and canonical audio URL from Newgrounds HTML', () => {
