@@ -229,14 +229,14 @@ test('reconstructs two missing renamed rows at their original positions', async 
         { index: 1, path: 'C:\\\\Music\\\\Between.mp3', subsong: 0 }
     ]);
     const resolved = resolveEnumerationPlaylistRows([
-        { sourcePath: sourceA, targetPath: targetA, rows: [{ index: 25, subsong: 0 }] },
-        { sourcePath: sourceB, targetPath: targetB, rows: [{ index: 74, subsong: 0 }] }
+        { sourcePath: sourceA, targetPath: targetA, rows: [{ index: 1, subsong: 0 }] },
+        { sourcePath: sourceB, targetPath: targetB, rows: [{ index: 3, subsong: 0 }] }
     ], playlist.tracks.map((track, index) => ({ ...track, index })), {
         allowMissing: true,
         originalPlaylistTrackCount: 4
     });
 
-    assert.deepEqual(resolved.missingRows.map((row) => row.index), [25, 74]);
+    assert.deepEqual(resolved.missingRows.map((row) => row.index), [1, 3]);
     await replaceEnumerationPlaylistRows(playlist.sdk, 0, resolved.manifestItems, {
         contentVersion: 'v0',
         alreadyUpdatedIndices: resolved.alreadyUpdatedIndices
