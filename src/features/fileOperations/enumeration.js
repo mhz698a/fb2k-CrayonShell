@@ -196,6 +196,9 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
         'numbered-with-trailing-unnumbered',
         'numbered-with-gaps-and-unnumbered'
     ].includes(state.status);
+    // Either condition is sufficient: compact existing gaps, or number new
+    // unnumbered files already appended at the end of this folder's playlist.
+    const hasRegenerationWork = state.hasGaps || state.hasTrailingUnnumbered;
     const orderMismatch = uniformNumbering && state.parsed.some((file, index) => file.prefix.number !== index + 1);
     const hasUnsupportedFiles = skipped.length > 0;
     const invalidTarget = !folderPath;
@@ -227,8 +230,8 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
             ? 'Regenerar admite un máximo de 999 archivos por carpeta para conservar el formato de uno a tres dígitos.'
             : !regenerableNumbering
                 ? 'Regenerar requiere numeración uniforme y, cuando existan archivos sin prefijo, que estén al final de la playlist.'
-                : (!state.hasGaps && !state.hasTrailingUnnumbered)
-                    ? 'No se detectaron saltos ni archivos finales sin numeración.'
+                : !hasRegenerationWork
+                    ? 'Regenerar requiere saltos de numeración o archivos nuevos sin numerar al final; basta con que se cumpla una de las dos condiciones.'
                     : ''),
         remove: blockedReason || (uniformNumbering
             ? ''
@@ -251,7 +254,7 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
                 enabled: !hasUnsupportedFiles
                     && files.length <= 999
                     && regenerableNumbering
-                    && (state.hasGaps || state.hasTrailingUnnumbered),
+                    && hasRegenerationWork,
                 reason: reasons.regenerate
             }),
             remove: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering, reason: reasons.remove })
@@ -259,6 +262,15 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
     });
 }
 
+
+export function getFileNameWithoutEnumerationPrefix(path) {
+    const parts = getNativeFileNameParts(path);
+    const prefix = classifyFileName(parts.baseName);
+    if (prefix.kind !== 'numbered') {
+        throw new TypeError('El archivo no tiene un prefijo de enumeración reconocido.');
+    }
+    return prefix.baseName + parts.extension;
+}
 
 export function hasExpectedEnumerationPrefix(item) {
     const path = getLocalPath(item);
