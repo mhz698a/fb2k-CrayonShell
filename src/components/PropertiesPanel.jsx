@@ -794,10 +794,13 @@ export default function PropertiesPanel({
                                             rows={key === 'COMMENT' || value.includes('\n') ? 3 : 1}
                                             value={value}
                                             disabled={tagMetadataLoading || tagSaving}
-                                            onChange={(event) => setTagDrafts((current) => ({
-                                                ...current,
-                                                [key]: event.currentTarget.value
-                                            }))}
+                                            onChange={(event) => {
+                                                const nextValue = event.currentTarget.value;
+                                                setTagDrafts((current) => ({
+                                                    ...current,
+                                                    [key]: nextValue
+                                                }));
+                                            }}
                                             onContextMenu={(event) => openTagUtilityMenu(event, key)}
                                             aria-label={label}
                                         />
