@@ -490,6 +490,17 @@ function AppContent() {
         focusPlayingTrack
     } = usePlaylist({ internalBasePath: externalToolsConfig.internalBasePath });
 
+    const confirmFacetNavigation = useCallback(() => {
+        if (!playlistOrderModified) return true;
+        const accepted = window.confirm(
+            'El orden de la playlist fue cambiado manualmente y todavía no se ha aplicado a los nombres de los archivos. '
+            + 'Al cambiar la selección de ReFacets, este orden se descartará. ¿Descartar el cambio y continuar?'
+        );
+        if (!accepted) return false;
+        discardPlaylistOrderChanges();
+        return true;
+    }, [discardPlaylistOrderChanges, playlistOrderModified]);
+
     // Keep one native playback controller alive and expose its snapshot/actions to the bar.
     const playbackController = usePlaybackController();
     const shareYearFolder=async(folderPath)=>{
@@ -1712,6 +1723,7 @@ function AppContent() {
                     catalogRequested={spotlightOpen}
                     onDirectoryCatalogChange={handleDirectoryCatalogChange}
                     onReFacetsNavigationReady={handleReFacetsNavigationReady}
+                    onBeforeFacetChange={confirmFacetNavigation}
                     onShareYear={shareYearFolder}
                     onAssignFolderRule={(type, path) => setAutoPresetAssignment({ type, scope: 'folder', path })}
                 />
