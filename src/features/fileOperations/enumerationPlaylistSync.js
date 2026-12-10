@@ -33,7 +33,15 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
     const alreadyUpdatedIndices = [];
     const missingRows = [];
     const claimedIndices = new Set();
+    const originalPlaylistTrackCount = options.originalPlaylistTrackCount === null
+        || options.originalPlaylistTrackCount === undefined
+        || options.originalPlaylistTrackCount === ''
+        ? Number.NaN
+        : Number(options.originalPlaylistTrackCount);
     const allowMissing = options.allowMissing === true;
+    if (allowMissing && (!Number.isInteger(originalPlaylistTrackCount) || originalPlaylistTrackCount < 0)) {
+        throw new Error('No se pueden reconstruir filas ausentes sin conocer el tamaño original de la playlist.');
+    }
 
     for (const file of (Array.isArray(manifestItems) ? manifestItems : [])) {
         const sourcePath = String(file?.sourcePath || '');
@@ -139,11 +147,6 @@ export function resolveEnumerationPlaylistRows(manifestItems, playlistTracks, op
         });
     }
 
-    const originalPlaylistTrackCount = options.originalPlaylistTrackCount === null
-        || options.originalPlaylistTrackCount === undefined
-        || options.originalPlaylistTrackCount === ''
-        ? Number.NaN
-        : Number(options.originalPlaylistTrackCount);
     if (Number.isInteger(originalPlaylistTrackCount) && originalPlaylistTrackCount >= 0) {
         const expectedLiveCount = originalPlaylistTrackCount - missingRows.length;
         if (expectedLiveCount < 0 || tracks.length !== expectedLiveCount) {
