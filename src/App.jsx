@@ -2289,7 +2289,17 @@ function AppContent() {
                 <EnumerationPreviewDialog
                     open={Boolean(enumerationPreview)}
                     preview={enumerationPreview}
-                    onClose={() => setEnumerationPreview(null)}
+                    busy={enumerationBusy}
+                    progress={enumerationProgress}
+                    error={enumerationError}
+                    onClose={() => {
+                        if (!enumerationBusy) {
+                            setEnumerationPreview(null);
+                            setEnumerationProgress(null);
+                            setEnumerationError('');
+                        }
+                    }}
+                    onExecute={handleEnumerationExecute}
                 />
             </div>
             <WaveformSeekbar
