@@ -170,6 +170,14 @@ test('preview rejects actions that are not available for the analyzed folder', (
     assert.throws(() => buildEnumerationPreview(result, 'remove'), /mismo formato y ancho/);
 });
 
+test('Create is disabled when a folder contains more than 999 eligible files', () => {
+    const names = Array.from({ length: 1000 }, (_, index) => `Track ${index + 1}.mp3`);
+    const result = analyze(names);
+    assert.equal(result.actions.create.enabled, false);
+    assert.match(result.actions.create.reason, /máximo de 999/);
+    assert.throws(() => buildEnumerationPreview(result, 'create'), /máximo de 999/);
+});
+
 test('preview reports Windows filename length and path validation errors', () => {
     const longName = 'A'.repeat(245) + '.mp3';
     const result = analyze([longName]);
