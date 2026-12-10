@@ -112,7 +112,7 @@ function getEnumerationState(files) {
 
     const parsed = files.map((file) => ({
         ...file,
-        prefix: classifyFileName(file.fileName)
+        prefix: classifyFileName(file.baseName)
     }));
     const numbered = parsed.filter((file) => file.prefix.kind === 'numbered');
     const malformed = parsed.filter((file) => file.prefix.kind === 'malformed');
@@ -166,9 +166,11 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
             : '';
 
     const reasons = {
-        create: blockedReason || (state.status === 'unnumbered'
-            ? ''
-            : 'Crear solo está disponible cuando ningún archivo tiene una enumeración reconocible.'),
+        create: blockedReason || (files.length > 999
+            ? 'Crear enumeración admite un máximo de 999 archivos por carpeta en esta versión.'
+            : state.status === 'unnumbered'
+                ? ''
+                : 'Crear solo está disponible cuando ningún archivo tiene una enumeración reconocible.'),
         apply: blockedReason || (!orderModified
             ? 'Primero modifica el orden de la playlist con Drag and Drop.'
             : !uniformNumbering
@@ -196,7 +198,7 @@ export function analyzeFolderEnumeration(clickedItem, playlistItems, options = {
         files: state.parsed || [],
         skipped,
         actions: Object.freeze({
-            create: Object.freeze({ enabled: !hasUnsupportedFiles && state.status === 'unnumbered', reason: reasons.create }),
+            create: Object.freeze({ enabled: !hasUnsupportedFiles && files.length <= 999 && state.status === 'unnumbered', reason: reasons.create }),
             apply: Object.freeze({ enabled: !hasUnsupportedFiles && orderModified && uniformNumbering && orderMismatch, reason: reasons.apply }),
             regenerate: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering && state.hasGaps, reason: reasons.regenerate }),
             remove: Object.freeze({ enabled: !hasUnsupportedFiles && uniformNumbering, reason: reasons.remove })
