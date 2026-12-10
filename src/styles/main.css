@@ -8150,3 +8150,135 @@ button.play-btn {
     opacity: .48;
     cursor: not-allowed;
 }
+
+
+/* Interrupted enumeration transaction recovery */
+.enumeration-recovery-dialog {
+    box-sizing: border-box;
+    width: min(700px, calc(100vw - 28px));
+    max-width: 700px;
+    max-height: min(82vh, 720px);
+    padding: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+}
+.enumeration-recovery-dialog::backdrop {
+    background: rgba(0, 0, 0, .62);
+}
+.enumeration-recovery-layout {
+    display: flex;
+    max-height: min(82vh, 720px);
+    flex-direction: column;
+}
+.enumeration-recovery-layout > header,
+.enumeration-recovery-layout > footer {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+}
+.enumeration-recovery-layout > header {
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+.enumeration-recovery-layout > header > div {
+    display: grid;
+    gap: 4px;
+}
+.enumeration-recovery-layout > header strong {
+    font-size: var(--cs-font-size-md);
+}
+.enumeration-recovery-layout > header span,
+.enumeration-recovery-layout > footer > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+.enumeration-recovery-layout > header button,
+.enumeration-recovery-layout > footer button {
+    min-height: 32px;
+    padding: 6px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    cursor: pointer;
+}
+.enumeration-recovery-layout > header button {
+    width: 30px;
+    padding: 0;
+    font-size: 20px;
+}
+.enumeration-recovery-content {
+    display: grid;
+    min-height: 0;
+    gap: 12px;
+    padding: 14px 16px;
+    overflow: auto;
+}
+.enumeration-recovery-content > p {
+    margin: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-sm);
+}
+.enumeration-recovery-entry {
+    display: grid;
+    gap: 8px;
+    padding: 11px;
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-warning-border);
+    border-left: 3px solid var(--cs-warning);
+    border-radius: var(--cs-radius-sm);
+}
+.enumeration-recovery-entry-heading {
+    display: grid;
+    gap: 3px;
+}
+.enumeration-recovery-entry-heading strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+.enumeration-recovery-entry-heading span,
+.enumeration-recovery-entry > span,
+.enumeration-recovery-entry > p {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+.enumeration-recovery-entry > code {
+    overflow-wrap: anywhere;
+    color: var(--cs-text-secondary);
+    font-family: var(--cs-font-mono, Consolas, monospace);
+    font-size: var(--cs-font-size-xxs);
+}
+.enumeration-recovery-entry > p {
+    margin: 0;
+    color: var(--cs-warning);
+}
+.enumeration-recovery-entry > button {
+    justify-self: end;
+    min-height: 32px;
+    padding: 6px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    cursor: pointer;
+}
+.enumeration-recovery-note {
+    color: var(--cs-text-muted) !important;
+    font-size: var(--cs-font-size-xs) !important;
+}
+.enumeration-recovery-layout > footer {
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+.enumeration-recovery-dialog button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
