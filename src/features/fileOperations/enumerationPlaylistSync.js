@@ -1,6 +1,7 @@
 function assertResponse(response, fallback) {
     if (!response || response.success === false) {
-        const error = new Error(response?.error?.message || response?.error || response?.message || fallback);
+        const detail = response?.error?.message || response?.error || response?.message || '';
+        const error = new Error(detail && detail !== fallback ? fallback + ' ' + String(detail) : fallback);
         const code = response?.code || response?.error?.code;
         if (code) error.code = code;
         throw error;
