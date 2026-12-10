@@ -57,7 +57,7 @@ export default function EnumerationOrderDecisionDialog({
                         type="button"
                         className="is-primary"
                         disabled={!canRemove}
-                        title={!canRemove ? removeReason : 'Abrir la vista previa para quitar la numeración de la carpeta.'}
+                        title={!canRemove ? removeReason : 'Quitar el prefijo solo del archivo movido.'}
                         onClick={onRemove}
                     >
                         Quitar numeración
