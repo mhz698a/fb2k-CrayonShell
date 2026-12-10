@@ -52,6 +52,21 @@ export async function readFileOperationPlaybackSnapshot(sdk, fallback = {}) {
     });
 }
 
+export function findPlaybackPlaylistRow(items, path, subsong = 0, preferredIndex = -1) {
+    const expectedPath = normalizeMediaPath(path);
+    if (!expectedPath) return null;
+
+    const expectedSubsong = Number.isInteger(Number(subsong)) ? Number(subsong) : 0;
+    const matches = (Array.isArray(items) ? items : []).filter((item) => (
+        normalizeMediaPath(item?.absolutePath || item?.path || '') === expectedPath
+        && (Number(item?.subsong) || 0) === expectedSubsong
+    ));
+
+    const preferred = matches.find((item) => Number(item.index) === Number(preferredIndex));
+    if (preferred) return preferred;
+    return matches.length === 1 ? matches[0] : null;
+}
+
 export async function stopPlaybackAndWaitForRelease(sdk, options = {}) {
     if (typeof sdk?.player?.stop !== 'function'
         || typeof sdk?.player?.getState !== 'function') {
