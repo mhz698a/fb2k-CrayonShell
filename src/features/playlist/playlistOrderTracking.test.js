@@ -30,7 +30,7 @@ test('detects an actual manual reorder by comparing stable track handles in sequ
 
 test('uses a case-insensitive path fallback when a playlist row has no handle', () => {
     const first = { path: 'C:\\Music\\Track A.mp3', subsong: 0 };
-    const sameTrackDifferentCase = { path: 'c:\\\\music\\\\track a.mp3', subsong: 0 };
+    const sameTrackDifferentCase = { path: 'c:\\music\\track a.mp3', subsong: 0 };
     const renamedWithoutHandle = { path: 'C:\\Music\\Track A (No Number).mp3', subsong: 0 };
 
     assert.equal(getPlaylistOrderIdentity(first), getPlaylistOrderIdentity(sameTrackDifferentCase));
