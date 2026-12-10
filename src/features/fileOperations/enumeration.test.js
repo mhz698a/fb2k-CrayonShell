@@ -78,15 +78,17 @@ test('mixed widths, mixed names, duplicate numbers and malformed prefixes block 
 
 test('the analysis is scoped to the clicked file folder and deduplicates physical paths', () => {
     const clicked = track('01. Alpha.mp3');
+    const beta = track('02. Beta.mp3');
     const items = [
         clicked,
-        track('02. Beta.mp3'),
+        beta,
         track('01. Outside.mp3', 'C:\\Other'),
-        track('02. Alpha Duplicate.mp3', 'c:/music')
+        { ...beta, handle: 'duplicate-playlist-row' }
     ];
     const result = analyzeFolderEnumeration(clicked, items);
-    assert.equal(result.files.length, 3);
+    assert.equal(result.files.length, 2);
     assert.equal(result.folderPath, 'C:\\Music');
+    assert.equal(result.files[1].rows.length, 2);
     assert.equal(result.actions.remove.enabled, true);
 });
 
