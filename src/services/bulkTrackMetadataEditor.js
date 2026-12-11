@@ -15,7 +15,7 @@ function normalizeEventPath(value) {
 }
 
 function readSubsongSuffix(value) {
-    const match = String(value || '').match(/\\|subsong:(\\d+)$/i);
+    const match = String(value || '').match(/\|subsong:(\d+)$/i);
     return match ? Number(match[1]) : null;
 }
 
@@ -24,7 +24,11 @@ function targetKey(physicalPath, subsong) {
 }
 
 function eventKey(event) {
-    return targetKey(event?.path, event?.subsong);
+    const suffixSubsong = readSubsongSuffix(event?.path);
+    const eventSubsong = event?.subsong === null || event?.subsong === undefined
+        ? (suffixSubsong ?? 0)
+        : normalizePlaylistSubsong(event.subsong);
+    return targetKey(event?.path, eventSubsong);
 }
 
 function formatTargetPath(row, basePath, subsong) {
@@ -169,7 +173,11 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
     const consumeProgress = (event) => {
         if (!event || event.operationId !== operationId) return;
         for (const result of Array.isArray(event.results) ? event.results : []) {
-            resultsByPath.set(String(result.path || ''), result);
+            const suffixSubsong = readSubsongSuffix(result.path);
+            const subsong = result.subsong === null || result.subsong === undefined
+                ? (suffixSubsong ?? 0)
+                : normalizePlaylistSubsong(result.subsong);
+            resultsByPath.set(targetKey(result.path, subsong), result);
         }
         options.onProgress?.({
             phase: 'reading',
@@ -227,7 +235,7 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
 
         return entries.map((target) => mapReadResult(
             target,
-            resultsByPath.get(target.path) || {
+            resultsByPath.get(target.key) || {
                 success: false,
                 error: 'El host no devolvió un resultado para esta pista.'
             }
@@ -248,7 +256,7 @@ export function deriveBulkTagFieldStates(metadataRows) {
         const values = rows.map((row) => {
             const normalized = normalizeTrackTagMetadata(row.tags);
             const fieldValues = normalized[key] || [];
-            if (key === 'COMMENT') return fieldValues.length ? [fieldValues.join('\\n')] : [];
+            if (key === 'COMMENT') return fieldValues.length ? [fieldValues.join('\n')] : [];
             return fieldValues;
         });
         const first = values[0] || [];
@@ -264,7 +272,7 @@ export function deriveBulkTagFieldStates(metadataRows) {
                     ? first.length ? 'common' : 'empty'
                     : 'mixed',
             values: common ? first.slice() : [],
-            text: common ? (key === 'COMMENT' ? first[0] || '' : first.join('\\n')) : ''
+            text: common ? (key === 'COMMENT' ? first[0] || '' : first.join('\n')) : ''
         });
     });
 
@@ -299,7 +307,7 @@ export function buildBulkMetadataWritePlans(metadataRows, drafts = {}, transform
                 const previous = original[key] || [];
                 if (previous.length > 0) {
                     nextValues = key === 'COMMENT'
-                        ? [transformTagText(previous.join('\\n'), transforms[key])]
+                        ? [transformTagText(previous.join('\n'), transforms[key])]
                         : previous.map((value) => transformTagText(value, transforms[key]));
                     changed = true;
                 }
@@ -307,7 +315,7 @@ export function buildBulkMetadataWritePlans(metadataRows, drafts = {}, transform
 
             if (!changed) return;
             const previousValues = key === 'COMMENT'
-                ? (original[key]?.length ? [original[key].join('\\n')] : [])
+                ? (original[key]?.length ? [original[key].join('\n')] : [])
                 : normalizeTrackTagValues(original[key]);
             const equal = nextValues.length === previousValues.length
                 && nextValues.every((value, index) => value === previousValues[index]);
@@ -495,12 +503,10 @@ export async function writeBulkTrackMetadataPlans({
 
     const registry = createWriteEventRegistry(sdk, timeoutMs);
     const results = new Map();
-    let completedCount = 0;
     let processedCount = 0;
     const report = (plan, result) => {
         results.set(plan.key, result);
         processedCount += 1;
-        if (result.status === 'completed' || result.status === 'timestamp-failed') completedCount += 1;
         onProgress?.({
             phase: 'writing',
             completed: processedCount,
