@@ -49,7 +49,10 @@ export function buildBulkMetadataTargets(rows, playlistGuid, playlistIndex) {
         const sourcePath = String(row?.handle || row?.path || row?.absolutePath || '').trim();
         const physicalPath = getPlaylistPhysicalPath(row)
             || normalizeMediaPath(stripSubsongSuffix(sourcePath));
-        const rowIndex = Number(row?.index);
+        const rawIndex = row?.index;
+        const rowIndex = rawIndex === null || rawIndex === undefined || String(rawIndex).trim() === ''
+            ? NaN
+            : Number(rawIndex);
         const isLocalWindowsPath = /^[a-z]:[\\/]/i.test(String(physicalPath || ''))
             || /^\\\\/.test(String(physicalPath || ''));
         if (!sourcePath || !physicalPath || !isLocalWindowsPath
@@ -62,7 +65,12 @@ export function buildBulkMetadataTargets(rows, playlistGuid, playlistIndex) {
             return;
         }
 
-        const suffixSubsong = readSubsongSuffix(sourcePath);
+        const suffixSubsong = [
+            row?.handle,
+            row?.path,
+            row?.absolutePath,
+            sourcePath
+        ].map(readSubsongSuffix).find((value) => value !== null) ?? null;
         const itemSubsong = row?.subsong === null || row?.subsong === undefined
             ? (suffixSubsong ?? 0)
             : normalizePlaylistSubsong(row.subsong);
@@ -245,7 +253,11 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
             if (completed) return;
             completed = true;
             if (operationId && typeof sdk.metadata.cancelProbe === 'function') {
-                Promise.resolve(sdk.metadata.cancelProbe(operationId)).catch(() => {});
+                try {
+                    Promise.resolve(sdk.metadata.cancelProbe(operationId)).catch(() => {});
+                } catch {
+                    // Timeout remains authoritative if cancellation itself throws.
+                }
             }
             const error = new Error('La lectura masiva de etiquetas superó el tiempo permitido.');
             error.code = 'METADATA_PROBE_TIMEOUT';
@@ -497,10 +509,14 @@ function makeResult(plan, status, details = {}) {
 }
 
 function findBatchError(plan, errors) {
-    const exact = errors.find((entry) => (
-        normalizeEventPath(entry?.path) === normalizeEventPath(plan.path)
-        && (readSubsongSuffix(entry?.path) ?? plan.subsong) === plan.subsong
-    ));
+    const exact = errors.find((entry) => {
+        const suffixSubsong = readSubsongSuffix(entry?.path);
+        const eventSubsong = entry?.subsong === null || entry?.subsong === undefined
+            ? (suffixSubsong ?? plan.subsong)
+            : normalizePlaylistSubsong(entry.subsong);
+        return normalizeEventPath(entry?.path) === normalizeEventPath(plan.path)
+            && eventSubsong === plan.subsong;
+    });
     if (exact) return exact;
     const samePath = errors.filter((entry) => (
         normalizeEventPath(entry?.path) === normalizeEventPath(plan.path)
@@ -627,7 +643,7 @@ export async function writeBulkTrackMetadataPlans({
             if (batchError) {
                 registry.settle(plan, { cancelled: true });
                 report(plan, makeResult(plan, 'failed', {
-                    error: String(batchError.error || 'El SDK rechazó esta pista antes de despachar la escritura.')
+                    error: String(batchError.error?.message || batchError.error || 'El SDK rechazó esta pista antes de despachar la escritura.')
                 }));
             } else if (response?.success === false && errors.length === 0) {
                 registry.settle(plan, { cancelled: true });
