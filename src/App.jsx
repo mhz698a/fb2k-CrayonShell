@@ -1134,7 +1134,9 @@ function AppContent() {
     };
 
     const handleCutSelection=async(selectedRows)=>{
+        if(cutPasteBusyRef.current)return;
         const playlistIndex=getPlaylistIndex(activePlaylistGuid);
+        const volumeFailures=[];
         try{
             const sourcePlaylist=playlists.find(entry=>entry.guid===activePlaylistGuid);
             const nextCutItems=buildCutSelectionSnapshot(selectedRows,{
@@ -1203,7 +1205,13 @@ function AppContent() {
                     )));
                 }catch(error){
                     if(requestRevision!==cutSelectionRevisionRef.current)return;
-                    volumeFailures+=1;
+                    volumeFailures.push({
+                        path:source.path,
+                        itemIndex:source.itemIndex,
+                        code:error?.code||'VOLUME_LOOKUP_FAILED',
+                        message:error?.message||String(error),
+                        stack:error?.stack||''
+                    });
                     setCutItems(current=>current.map(entry=>(
                         entry.pathKey===source.pathKey
                             ? {...entry,volumeError:error?.message||String(error)}
@@ -1213,14 +1221,33 @@ function AppContent() {
             }
 
             if(requestRevision!==cutSelectionRevisionRef.current)return;
-            if(volumeFailures){
-                setActivityActionError(
-                    'Cut Selection quedó marcado, pero Windows no pudo verificar el volumen de '
-                    + volumeFailures + ' archivo(s). Paste permanecerá bloqueado para esos archivos.'
+            if(volumeFailures.length){
+                const failure=new Error(
+                    'Cut Selection se marcó, pero Windows no pudo verificar el volumen de '
+                    + volumeFailures.length + ' archivo(s). Paste permanece bloqueado para esos archivos.'
                 );
+                failure.code='CUT_SELECTION_VOLUME_LOOKUP_FAILED';
+                failure.details=volumeFailures;
+                reportFileOperationFailure('Cut Selection',failure,{
+                    playlistGuid:activePlaylistGuid,
+                    selectedRows:nextCutItems.map(source=>({
+                        path:source.path,
+                        rowCount:source.rows.length,
+                        volumeIdentity:source.volumeIdentity
+                    })),
+                    volumeFailures
+                });
             }
         }catch(error){
-            setActivityActionError(error?.message||String(error));
+            reportFileOperationFailure('Cut Selection',error,{
+                playlistGuid:activePlaylistGuid,
+                selectedRows:(Array.isArray(selectedRows)?selectedRows:[]).map(row=>({
+                    index:row?.index,
+                    handle:row?.handle||'',
+                    path:row?.absolutePath||row?.path||'',
+                    subsong:row?.subsong??0
+                }))
+            });
         }
     };
 
