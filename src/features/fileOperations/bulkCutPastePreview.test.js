@@ -78,6 +78,7 @@ test('blocks existing destinations and unverified destination states', () => {
     const files = [file('C:\\Music\\Alpha.flac'), file('C:\\Music\\Beta.flac')];
     const destinations = statesFor(files, 'C:\\Archive\\');
     destinations['c:\\archive\\alpha.flac'] = { exists: true };
+    delete destinations['c:\\archive\\beta.flac'];
 
     const preview = buildBulkCutPastePreview({
         files,
