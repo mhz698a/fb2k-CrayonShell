@@ -49,9 +49,9 @@ import {
     buildFolderRenameTarget,
     collectFolderPlaylistRows,
     isPathWithinDirectory,
-    mapFolderDescendantPath,
-    validateSubfolderName
+    mapFolderDescendantPath
 } from './features/folderOperations/folderRename.js';
+import { validateSubfolderName } from './features/folderOperations/verboseFolderName.js';
 import {
     analyzeFolderEnumeration,
     buildEnumerationPreview,
