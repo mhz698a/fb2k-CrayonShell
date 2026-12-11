@@ -1513,6 +1513,14 @@ function AppContent() {
                 Number(row.index) === Number(playingItemIndex)
                 && pathForRow(row) === sourceIdentity
             ));
+            const reportedPlayingSubsong = Number.isSafeInteger(
+                Number(playbackController.currentTrack?.subsong)
+            )
+                ? Number(playbackController.currentTrack.subsong)
+                : null;
+            const matchingPlayingSubsong = reportedPlayingSubsong === null
+                ? null
+                : matchingRows.find((row) => row.subsong === reportedPlayingSubsong);
             const targetIsPlaying = previousPlaybackState !== 'stopped'
                 && (
                     currentPlaybackPath === sourceIdentity
@@ -1528,8 +1536,9 @@ function AppContent() {
                     ? Math.max(0, Number(position.position))
                     : 0;
 
-                playbackRowIndex = currentPlayingRow?.index ?? focusedSourceRow.index;
-                playbackSubsong = currentPlayingRow?.subsong ?? focusedSourceRow.subsong;
+                const activeLogicalRow = currentPlayingRow || matchingPlayingSubsong || focusedSourceRow;
+                playbackRowIndex = activeLogicalRow.index;
+                playbackSubsong = activeLogicalRow.subsong;
                 await stopPlaybackAndWaitForRelease(sdk);
                 pausedForRename = true;
             }
