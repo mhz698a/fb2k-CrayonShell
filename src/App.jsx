@@ -4017,6 +4017,7 @@ function AppContent() {
                 sourceIsLibraryViewer,
                 sourcePlaylistTrackCount: sourcePlaylistSnapshot?.tracks?.length ?? null,
                 sourceFocusedIndex: Number(preview.sourceFocusedIndex),
+                sourceSelectedIndices: preview.sourceSelectedIndices,
                 readSourceVolumeIdentity,
                 readTargetVolumeIdentity,
                 validatePlaylistRows,
