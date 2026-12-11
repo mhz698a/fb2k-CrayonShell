@@ -1005,10 +1005,14 @@ function AppContent() {
         if(!item)return;
         const resolvedSelection=getSelectedPlaylistItems(items,contextSelectionIndices);
         const selectedRows=(resolvedSelection.length?resolvedSelection:[item]).map((entry)=>({...entry}));
+        const contextPlaylist=playlists.find((entry)=>entry.guid===activePlaylistGuid);
         setContextPopup({
             requestId,
             kind:'playlist',
             item,
+            playlistGuid:activePlaylistGuid,
+            playlistIndex:Number.isInteger(Number(contextPlaylist?.index))
+                ?Number(contextPlaylist.index):null,
             selectedItems:selectedRows,
             artworkAvailability:null,
             nodes:buildPlaylistContextItems(item,'',null,selectedRows),
@@ -2128,14 +2132,24 @@ function AppContent() {
                 case 'playlist.rename-file':
                     handleRequestRenameFile(item.index);
                     break;
-                case 'playlist.inspect-chapters':
+                case 'playlist.inspect-chapters': {
+                    const contextPlaylist=playlists.find(
+                        (entry)=>entry.guid===popup.playlistGuid
+                    );
+                    if(popup.playlistGuid!==activePlaylistGuid
+                        ||!contextPlaylist
+                        ||!Number.isInteger(Number(popup.playlistIndex))
+                        ||Number(contextPlaylist.index)!==Number(popup.playlistIndex)){
+                        throw new Error(
+                            'La playlist cambió después de abrir el menú. Vuelve a abrirlo sobre la pista que quieres inspeccionar.'
+                        );
+                    }
                     setChapterInspectorItem({
                         ...item,
-                        playlistIndex: Number.isInteger(Number(activePlaylist?.index))
-                            ? Number(activePlaylist.index)
-                            : null
+                        playlistIndex:Number(popup.playlistIndex)
                     });
                     break;
+                }
                 case 'playlist.enumeration.revert':
                     await revertPlaylistOrderChanges();
                     break;
