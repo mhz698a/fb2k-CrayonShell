@@ -54,7 +54,7 @@ function getResultLabel(status) {
 
 export default function BulkTagEditorDialog({
     open = false,
-    selection = [],
+    selection = EMPTY_SELECTION,
     playlistGuid = '',
     playlistIndex = -1,
     onClose,
