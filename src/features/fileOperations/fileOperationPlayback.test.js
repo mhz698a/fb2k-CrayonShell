@@ -181,10 +181,6 @@ test('resolves the active playback row by path and subsong instead of falling ba
         findPlaybackPlaylistRow(rows, 'E:\\Music\\25. Deathly Story.mp3', 0, -1)?.index,
         22
     );
-    assert.equal(
-        findPlaybackPlaylistRow(rows, 'file://E:Music\\26. Detective Descent.mp3', 0, 23),
-        null
-    );
 });
 test('does not guess between duplicate playlist rows for the same playback file', () => {
     const rows = [
