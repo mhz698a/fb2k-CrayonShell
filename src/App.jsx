@@ -1630,7 +1630,11 @@ function AppContent() {
                 }
             }
 
-            setCutItem((current) => isSameTrackIdentity(current, item) ? null : current);
+            setCutItem((current) => (
+                current && getPlaylistPhysicalPath(current) === sourceIdentity
+                    ? null
+                    : current
+            ));
             setRenameFileItem(null);
             setActivityActionError('');
         } catch (error) {
