@@ -1205,6 +1205,7 @@ function AppContent() {
 
         const sdk=getFooSdk();
         const sourcePlaylistIndex=getPlaylistIndex(selection.playlistGuid);
+        const sourceIsLibraryViewer=selection.playlistName===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME;
         const targetPlaylistIndex=getPlaylistIndex(targetPlaylistGuid);
         const targetPath=stripSubsongSuffix(targetItem?.absolutePath||targetItem?.path||'');
         const targetDirectory=getParentDirectory(targetPath);
@@ -1346,9 +1347,8 @@ function AppContent() {
                 }));
                 verified.forEach(([key,state])=>{destinationStates[key]=state;});
             }
-            if(bulkCutPasteValidationGenerationRef.current!==requestId)return;
-
             if(!isCurrentRequest())return;
+
 
             const finalTargetRows=await sdk.playlist.getTracksAt(targetPlaylistGuid,[Number(targetItem.index)]);
             const finalTargetRow=(Array.isArray(finalTargetRows?.tracks)?finalTargetRows.tracks:[])
