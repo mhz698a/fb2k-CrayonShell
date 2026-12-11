@@ -45,7 +45,7 @@ La Etapa 5 tendrá siete resultados funcionales:
 
 1. Selección múltiple nativa y contextual en la playlist.
 2. Renombrado rápido de la canción enfocada mediante **F2**, reutilizando el flujo individual existente.
-3. Renombrado de subcarpetas desde el menú contextual de ReFacets, con modo tradicional y modo detallado **Verbose** opcional.
+3. Renombrado de subcarpetas desde el menú contextual de ReFacets, con renombrado tradicional y opción **Verbose** semántica, basada en el diálogo real de NumHand.
 4. Edición masiva de metadatos.
 5. Copia y movimiento masivo de archivos seleccionados.
 6. Editor de capítulos y estructuras CUE/subsong.
@@ -106,12 +106,26 @@ El menú contextual de la columna **Subfolders** añadirá **Renombrar Subcarpet
 
 **API y límites del renombrado:** el SDK 2.2.0 expone `file.rename(path, newName)` para renombrar un archivo o directorio dentro de su directorio padre. `newName` es solo el nombre, no una ruta, y no admite separadores `/` ni `\\`. El diseño usará `file.getInfo` para comprobar el origen y el destino, y `file.list(path, { recursive: true })` para inventariar los descendientes que se verán afectados. No se usará `file.move` para cambiar el nombre de esta subcarpeta ni se moverá a otro padre.
 
-**Diálogo con dos modos:**
+**Diálogo Tradicional y opción Verbose:**
 
-- **Tradicional (predeterminado):** flujo breve, como el renombrado habitual de una carpeta. Presenta el nombre actual, un campo para el nombre nuevo, la vista previa de la ruta resultante y las acciones Cancelar/Renombrar.
-- **Verbose (opcional):** amplía el mismo diálogo con la ruta de origen y destino completas, año/padre, cantidad de archivos y subcarpetas descendientes, cantidad de filas de playlist afectadas, verificaciones de colisión, advertencias, progreso y resultado por paso. En caso de error muestra el diagnóstico detallado y permite copiar el informe.
+- **Tradicional (predeterminado):** mantiene el renombrado de texto libre. Presenta el nombre actual, permite editar el nombre de la carpeta y muestra la ruta destino. No necesita un catálogo de nombres descriptivos.
+- **Verbose (opcional):** reproduce el comportamiento semántico del diálogo de NumHand. No es una vista de diagnóstico ni un nivel de logging: ayuda a elegir un identificador corto de carpeta mediante su nombre descriptivo y permite completar el nombre con un sufijo libre. El usuario puede seguir usando el método Tradicional; Verbose no lo reemplaza.
 
-En esta propuesta **Verbose** significa un nivel de detalle de la interfaz y del informe; no es un parámetro de shell, una herramienta externa ni una capacidad que ya exista en el código actual. Se ofrecerá como opción, sin retirar el flujo tradicional. El `RenameFileDialog` existente seguirá disponible para renombrar canciones individuales.
+**Referencia verificada en NumHand:** el diálogo está implementado en `pyutils/verbose_folders.py` como `VerboseRenameDialog`, y se invoca desde `SubFolderController.rename_selected_subfolder` en `sub_controller.py`. Su funcionamiento real es:
+
+1. `verbose_architecture.json` y `verbose_business.json` contienen pares entre identificadores físicos abreviados y etiquetas descriptivas. Por ejemplo, en el mapa de arquitectura, el identificador `s.r` se presenta como `superdomainbase.registry`; en el mapa business, el mismo identificador se presenta como `library.registry`.
+2. El selector muestra la etiqueta descriptiva, pero guarda como dato interno el identificador abreviado. **La etiqueta descriptiva nunca se escribe en el nombre físico de la carpeta.**
+3. Un campo de texto separado recibe el sufijo/nombre final opcional. La combinación produce `<prefijo-numérico><identificador-real>[.<sufijo>]`.
+4. Al abrirse para renombrar, el diálogo analiza el nombre existente, selecciona el identificador correspondiente y precarga el sufijo. Al confirmar, conserva exactamente el prefijo numérico que ya tenía la carpeta.
+5. `split_prefixed_name` reconoce primero los identificadores más largos para evitar que un token corto capture parte de uno más largo; también contempla nombres que no coinciden con el mapa. CrayonShell deberá conservar nombres no reconocidos sin sustituirlos automáticamente por la primera opción del selector.
+
+**Ejemplo de comportamiento:** para `23. s.r.ballerina_night`, si está activo el mapa de arquitectura, el selector muestra `superdomainbase.registry`, el campo de sufijo contiene `ballerina_night` y el nombre guardado sigue siendo `23. s.r.ballerina_night` si no se modifica ningún campo. El texto largo es solo una ayuda para reconocer el código.
+
+**Fuente del mapa en CrayonShell:** NumHand tiene actualmente `enviroment = "architecture"` como selección fija y también incluye el mapa `business`. CrayonShell no debe copiar esa selección global fija. El proveedor de mapas debe resolver el esquema correspondiente a la raíz de biblioteca/directorio seleccionado desde la configuración de infraestructura o perfil que CrayonShell tenga como fuente de verdad. Si esa configuración no identifica el esquema, se deberá definir una configuración por raíz antes de habilitar Verbose. No se inferirá el mapa por el texto visible de la faceta ni se mezclará el contenido de ambos mapas. Los datos se mantendrán como recursos/configuración, no como etiquetas codificadas directamente en los componentes React.
+
+**Composición del diálogo:** el diálogo de subcarpeta tendrá un selector explícito Tradicional/Verbose, con Tradicional seleccionado por defecto. Tradicional seguirá permitiendo introducir el nombre manualmente. Verbose mostrará el selector descriptivo y el campo de sufijo; ambos modos terminarán entregando un único nombre físico al mismo validador y al mismo flujo transaccional. El prefijo numérico existente se conserva en ambos modos para que esta acción no se convierta en una operación de renumeración. Los detalles de progreso, colisiones y errores pertenecen al flujo común de operación y no definen el significado de Verbose.
+
+**Separación de responsabilidades:** CrayonShell reutilizará la semántica del selector y el formato de los mapas de NumHand, pero no copiará sin revisión su operación de disco basada en `Path.rename` ni su coordinación directa con Foobar2000. La mutación física, reconciliación de Media Library/playlist, reproducción y rollback seguirán usando las APIs y los coordinadores propios de CrayonShell.
 
 **Flujo transaccional:**
 
@@ -396,7 +410,7 @@ No se editarán bases de datos internas de foobar2000 ni se considerará válida
 |---|---|---|
 | 5.0 | Contrato y soporte nativo | Verificación del SDK, extensión del Bridge para trabajos multimedia, detección de herramientas, diagnósticos y recuperación base. |
 | 5.1 | Selección múltiple y F2 | Clic, Ctrl, Shift, ancla estable, menú contextual y F2 para renombrar únicamente la pista enfocada mediante el diálogo y motor existentes. |
-| 5.2 | Renombrado de subcarpetas | Acción en ReFacets, resolución inequívoca de ruta, diálogo Tradicional/Verbose, inventario descendiente, actualización de playlist/Media Library y rollback. |
+| 5.2 | Renombrado de subcarpetas | Acción en ReFacets, resolución inequívoca de ruta, diálogo Tradicional y selector Verbose con mapa descriptivo→identificador real, inventario descendiente, actualización de playlist/Media Library y rollback. |
 | 5.3 | Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration con pruebas de orden y repetidos. |
 | 5.4 | Edición masiva de tags | Valores comunes/mixtos, borradores, transformaciones, escritura por subsong, eventos de finalización y resultados parciales. |
 | 5.5 | Cut/Paste masivo | Prevalidación, GUID de volumen, prefijos, colisiones, transacción, rollback y resultados por archivo. |
@@ -436,7 +450,12 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - Renombrar un archivo con varios subsongs cambia el archivo físico una sola vez y reconcilia todas sus filas lógicas.
 - El menú **Renombrar Subcarpeta** aparece solo en la columna Subfolders.
 - Una etiqueta de subcarpeta repetida en varios años obliga a elegir una ruta concreta antes de renombrar; nunca renombra todos los directorios del mismo nombre.
-- El modo Tradicional permite completar el renombrado sin abrir el detalle verbose. El modo Verbose muestra rutas, descendientes, progreso, resultados y errores.
+- El diálogo Tradicional permite renombrar sin depender de los mapas Verbose y permanece como método predeterminado.
+- El modo Verbose muestra una etiqueta descriptiva para cada identificador abreviado, pero al guardar escribe el identificador real, nunca la etiqueta descriptiva.
+- El modo Verbose precarga correctamente el identificador y sufijo existentes; al confirmar conserva el prefijo numérico y permite modificar el sufijo opcional.
+- El análisis de nombres reconoce primero el identificador más largo; un identificador desconocido no selecciona ni escribe silenciosamente el primer elemento del catálogo.
+- El mapa architecture/business se determina por configuración de la raíz o infraestructura activa. Si el esquema no puede determinarse, Verbose no adivina ni reemplaza el mapa; Tradicional sigue disponible.
+- Se prueban al menos los mapas architecture y business, la conservación de prefijos, identificadores con prefijos similares, sufijos vacíos/con texto y nombres no reconocidos.
 - El renombrado de una subcarpeta cambia el directorio completo, no los nombres de sus archivos ni su enumeración.
 - Tras renombrar, ReFacets, Media Library y playlist vuelven a resolver la ruta nueva; la selección queda en la subcarpeta renombrada.
 - Si un archivo de la subcarpeta está reproduciéndose, se restaura su reproducción por la nueva ruta y subsong, no por el índice antiguo.
@@ -502,6 +521,13 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - [foo-webview-sdk 2.2.0 — parameters](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/types/generated/params.ts)
 - [foo-webview-sdk 2.2.0 — response and event types](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/types/generated/events.ts)
 - [foo_crayonshell_bridge — API HTTP v1](https://github.com/mhz698a/foo_crayonshell_bridge/blob/main/docs/http-api-v1.md)
+
+### NumHand — diálogo Verbose de subcarpetas
+
+- [NumHand — implementación de `VerboseRenameDialog` y parser de nombres](https://github.com/mhz698a/NumHand/blob/main/pyutils/verbose_folders.py)
+- [NumHand — uso del diálogo en el renombrado de subcarpetas](https://github.com/mhz698a/NumHand/blob/main/sub_controller.py)
+- [NumHand — mapa descriptivo architecture](https://github.com/mhz698a/NumHand/blob/main/__structure__/verbose_architecture.json)
+- [NumHand — mapa descriptivo business](https://github.com/mhz698a/NumHand/blob/main/__structure__/verbose_business.json)
 
 ### CUE y FLAC
 
