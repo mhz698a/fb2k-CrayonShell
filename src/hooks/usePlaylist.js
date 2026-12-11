@@ -7,7 +7,11 @@ import {
 } from '../services/foobarApi.js';
 import { addPlaylistYearToDetails, PLAYLIST_FORMATS } from '../services/playlistFormats.js';
 import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
-import { getPlaylistOrderIdentity } from '../features/playlist/playlistOrderTracking.js';
+import {
+    buildPlaylistOrderEntries,
+    findModifiedEnumeratedFolderPaths,
+    getPlaylistOrderIdentity
+} from '../features/playlist/playlistOrderTracking.js';
 import { resolvePlaylistTrackIndex } from '../features/spotlightGlobal/spotlightNavigationService.js';
 import { resolveCurrentTrackIndex, resolvePlayingTrackIndex } from '../utils/trackIdentity.js';
 import {
@@ -94,10 +98,7 @@ function getPlaylistFolderPath(item) {
 }
 
 function buildPlaylistOrderBaseline(playlistGuid, sourceItems) {
-    const entries = sourceItems.map((item) => ({
-        identity: getPlaylistOrderIdentity(item),
-        folderPath: getPlaylistFolderPath(item)
-    }));
+    const entries = buildPlaylistOrderEntries(sourceItems, getPlaylistFolderPath);
     return {
         playlistGuid: String(playlistGuid || ''),
         identities: entries.map((entry) => entry.identity),
@@ -141,6 +142,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const playlistsRef = useRef(playlists);
     const itemsRef = useRef(items);
     const playlistOrderBaselineRef = useRef({ playlistGuid: '', identities: [], folderEntries: [] });
+    const explicitlyModifiedFoldersRef = useRef(new Map());
     const pendingOrderBaselineResetRef = useRef(false);
     const focusedItemRef = useRef(focusedItem);
     const selectedIndicesRef = useRef(selectedIndices);
@@ -200,6 +202,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
                 nextItems
             );
             pendingOrderBaselineResetRef.current = false;
+            explicitlyModifiedFoldersRef.current.clear();
             setPlaylistOrderModified(false);
             setPlaylistOrderChangedPaths(new Set());
         }
@@ -207,6 +210,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
     const resetPlaylistOrderBaseline = useCallback((playlistGuid, sourceItems = []) => {
         playlistOrderBaselineRef.current = buildPlaylistOrderBaseline(playlistGuid, sourceItems);
+        explicitlyModifiedFoldersRef.current.clear();
         setPlaylistOrderModified(false);
         setPlaylistOrderChangedPaths(new Set());
     }, []);
@@ -216,14 +220,33 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         const playlistGuid = activePlaylistGuidRef.current;
         const folderPath = getPlaylistFolderPath(clickedItem);
         if (!folderPath || baseline.playlistGuid !== playlistGuid) return false;
+        if (explicitlyModifiedFoldersRef.current.has(folderPath)) return true;
 
-        const baselineOrder = baseline.folderEntries
-            .filter((entry) => entry.folderPath === folderPath)
-            .map((entry) => entry.identity);
-        const currentOrder = itemsRef.current
-            .filter((item) => getPlaylistFolderPath(item) === folderPath)
-            .map(getPlaylistOrderIdentity);
-        return !samePlaylistOrder(baselineOrder, currentOrder);
+        return findModifiedEnumeratedFolderPaths(
+            baseline.folderEntries,
+            itemsRef.current,
+            getPlaylistFolderPath
+        ).has(folderPath);
+    }, []);
+
+    const markFolderPlaylistOrderModified = useCallback((folderPath, changedPath = '') => {
+        const normalizedFolderPath = normalizeMediaPath(folderPath);
+        if (!normalizedFolderPath) return false;
+
+        explicitlyModifiedFoldersRef.current.set(
+            normalizedFolderPath,
+            normalizeMediaPath(changedPath)
+        );
+        setPlaylistOrderModified(true);
+        if (changedPath) {
+            const normalizedChangedPath = normalizeMediaPath(changedPath);
+            setPlaylistOrderChangedPaths((current) => {
+                const next = new Set(current);
+                if (normalizedChangedPath) next.add(normalizedChangedPath);
+                return next;
+            });
+        }
+        return true;
     }, []);
 
     const updatePlaylistOrderModified = useCallback((playlistGuid, sourceItems = []) => {
@@ -232,14 +255,32 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             resetPlaylistOrderBaseline(playlistGuid, sourceItems);
             return false;
         }
-        const currentIdentities = sourceItems.map(getPlaylistOrderIdentity);
-        const modified = !samePlaylistOrder(baseline.identities, currentIdentities);
+
+        const modifiedFolders = findModifiedEnumeratedFolderPaths(
+            baseline.folderEntries,
+            sourceItems,
+            getPlaylistFolderPath
+        );
+        for (const folderPath of explicitlyModifiedFoldersRef.current.keys()) {
+            modifiedFolders.add(folderPath);
+        }
+
         const changedPaths = new Set();
-        sourceItems.forEach((item, index) => {
-            if (baseline.identities[index] === currentIdentities[index]) return;
-            const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
-            if (path) changedPaths.add(path);
-        });
+        for (const folderPath of modifiedFolders) {
+            const baselineRows = baseline.folderEntries.filter((entry) => entry.folderPath === folderPath);
+            const currentRows = sourceItems.filter((item) => getPlaylistFolderPath(item) === folderPath);
+            const explicitPath = explicitlyModifiedFoldersRef.current.get(folderPath);
+            if (explicitPath) changedPaths.add(explicitPath);
+
+            currentRows.forEach((item, index) => {
+                if (explicitPath || baselineRows[index]?.identity !== getPlaylistOrderIdentity(item)) {
+                    const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
+                    if (path) changedPaths.add(path);
+                }
+            });
+        }
+
+        const modified = modifiedFolders.size > 0;
         setPlaylistOrderChangedPaths(changedPaths);
         setPlaylistOrderModified(modified);
         return modified;
@@ -1900,6 +1941,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         discardPlaylistOrderChanges,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
+        markFolderPlaylistOrderModified,
         changePlaylist,
         focusPlayingTrack,
         selectItem,
