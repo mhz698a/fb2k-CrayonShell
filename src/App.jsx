@@ -1772,7 +1772,7 @@ function AppContent() {
         if (renameSubfolderBusy || renameFileBusy || enumerationBusy || isDemoMode) return false;
 
         const candidates = Array.isArray(directories)
-            ? directories.filter((directory) => directory?.absolutePath && directory?.rootId !== undefined)
+            ? directories.filter((directory) => directory?.absolutePath && directory?.rootId != null && directory?.pathId != null)
             : [];
         if (candidates.length === 0) return false;
 
