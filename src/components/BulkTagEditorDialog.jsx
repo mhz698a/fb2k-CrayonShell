@@ -67,7 +67,6 @@ export default function BulkTagEditorDialog({
 }) {
     const dialogRef = useRef(null);
     const generationRef = useRef(0);
-    const busyRef = useRef(false);
     const [targets, setTargets] = useState([]);
     const [readFailures, setReadFailures] = useState([]);
     const [skippedRows, setSkippedRows] = useState([]);
@@ -104,7 +103,6 @@ export default function BulkTagEditorDialog({
     }, [open, embedded]);
 
     useEffect(() => {
-        if (busyRef.current) return undefined;
         if (!open) {
             generationRef.current += 1;
             setTargets([]);
@@ -210,7 +208,6 @@ export default function BulkTagEditorDialog({
 
     async function applyChanges() {
         if (loading || busy || requiresReview || !hasDraftChanges || writePlans.length === 0) return;
-        busyRef.current = true;
         onBusyChange?.(true);
         setBusy(true);
         setError('');
@@ -280,7 +277,6 @@ export default function BulkTagEditorDialog({
             setError(failure?.message || 'No se pudo completar la edición masiva de etiquetas.');
             setStatus('');
         } finally {
-            busyRef.current = false;
             setBusy(false);
             onBusyChange?.(false);
             setProgress(null);
