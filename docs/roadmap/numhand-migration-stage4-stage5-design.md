@@ -436,19 +436,15 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 
 | Orden | Subetapa | Entregable |
 |---|---|---|
-| 5.0 | Contrato y soporte nativo | Verificación del SDK, extensión del Bridge para trabajos multimedia, detección de herramientas, diagnósticos y recuperación base. |
-| 5.1 | Selección múltiple y F2 | Clic, Ctrl, Shift, ancla estable, menú contextual y F2 para renombrar únicamente la pista enfocada mediante el diálogo y motor existentes. |
-| 5.2 | Renombrado de subcarpetas | Acción en ReFacets, resolución inequívoca de ruta, diálogo Tradicional y selector Verbose con mapa descriptivo→identificador real, inventario descendiente, actualización de playlist/Media Library y rollback. |
-| 5.3 | Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration con pruebas de orden y repetidos. |
-| 5.4 | Edición masiva de tags | Valores comunes/mixtos, borradores, transformaciones, escritura por subsong, eventos de finalización y resultados parciales. |
-| 5.5.1 | Cut Selection múltiple | Instantánea de selección, agrupación por archivo físico, marca visual de sesión y verificación de fila/GUID de volumen. |
-| 5.5.2 | Paste Selection múltiple | Prevalidación completa, movimiento secuencial reutilizando el flujo individual, reconciliación de referencias y resultados por archivo; detener el lote ante el primer fallo sin rollback masivo automático. |
-| 5.6 | Detección y lectura de capítulos | Resolver fuente real, detectar CUE/FLAC/MKV/MP4, vista común de capítulos y restricciones de solo lectura. |
-| 5.7 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/times y edición de tags por subsong cuando el writer lo soporte. |
-| 5.8 | CUESHEET FLAC | Integración `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
+| 5.1–5.4 | Selección, renombrados y acciones múltiples | Integración descrita en las secciones anteriores; continúan sus criterios de validación correspondientes. |
+| 5.5 | Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
+| 5.6 | Detección y lectura de capítulos | Resolver la fila real, detectar CUE/FLAC/MKV/MP4, mostrar capítulos en una vista común y señalar restricciones de solo lectura. |
+| 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; desarrollarlo en paralelo con 5.6 y finalizarlo antes de las escrituras externas. |
+| 5.7 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/tiempos y edición de tags de subsongs cuando el writer lo soporte. |
+| 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
 | 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
 | 5.10 | Capítulos MP4/MOV | GPAC/MP4Box, preservación de señalización y salida temporal validada. |
-| 5.11 | Integración y estabilización | Pruebas por formato, lotes grandes, x86/x64, reproducción, actualización de playlist y recuperación tras fallo/interrupción. |
+| 5.11 | Integración y estabilización | Pruebas por formato, x86/x64, reproducción, actualización de playlist y recuperación ante fallos/interrupciones. |
 
 Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga siendo el trabajo de la migración. No se crearán PR adicionales por iniciativa propia.
 
