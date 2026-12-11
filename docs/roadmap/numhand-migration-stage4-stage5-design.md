@@ -416,8 +416,8 @@ No se editarán bases de datos internas de foobar2000 ni se considerará válida
 
 **Trabajo iniciado en la PR #27, rama `docs/numhand-migration-stage0-roadmap`.** Este avance no equivale todavía a una subetapa cerrada:
 
-- **5.1 Selección múltiple y F2:** integración de clic, Ctrl/Shift, selección conservada en menú contextual, ancla estable y F2 conectada al renombrado individual. Se añadió reconciliación de todas las filas/subsongs que comparten el archivo físico. Pendiente: CI completa y validación en foobar2000/WebView2.
-- **5.2 Renombrado de subcarpetas:** diálogo Tradicional/Verbose, lectura de los mapas junto a `infrastructure.json`, parser de identificadores, acción contextual de ReFacets y flujo de cambio de directorio con inventario, playlist, reproducción y rollback. En revisión técnica; pendiente validar la reconciliación ante cambios automáticos de playlist del host, CI y prueba en foobar2000/WebView2.
+- **5.1 Selección múltiple y F2:** integración de clic, Ctrl/Shift, selección conservada en menú contextual, ancla estable y F2 conectada al renombrado individual. Se añadió reconciliación de todas las filas/subsongs que comparten el archivo físico y resolución exacta de la fila activa para no confundir duplicados. Pendiente: CI completa y validación en foobar2000/WebView2.
+- **5.2 Renombrado de subcarpetas:** diálogo Tradicional/Verbose, lectura de los mapas junto a `infrastructure.json`, parser de identificadores, acción contextual de ReFacets, reselección por la nueva ruta y flujo transaccional con inventario, playlist, reproducción, rollback y manifiesto persistente. Se comprueba el resultado real cuando `file.rename` devuelve un error ambiguo. En revisión técnica; pendiente CI y prueba en foobar2000/WebView2.
 
 La selección explícita del mapa Architecture/Business se usa porque el esquema actual de `infrastructure.json` no define ese dato. No se considera terminada ninguna subetapa hasta cerrar la revisión, CI y prueba del host.
 
