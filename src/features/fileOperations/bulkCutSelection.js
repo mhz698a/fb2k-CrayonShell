@@ -1,7 +1,6 @@
 import { normalizeMediaPath, getNativeFileNameParts, stripSubsongSuffix } from './fileName.js';
 import {
     collectPlaylistPhysicalFileRows,
-    getPlaylistPhysicalPath,
     normalizePlaylistSubsong
 } from '../playlist/playlistFileReferences.js';
 
@@ -64,7 +63,7 @@ export function buildBulkCutSelectionSnapshot({
         const index = Number(row?.index);
         const sourceValue = String(row?.absolutePath || row?.path || '').trim();
         const sourcePath = stripSubsongSuffix(sourceValue);
-        const physicalPath = getPlaylistPhysicalPath(row) || sourcePath;
+        const physicalPath = sourcePath;
         const isLocalWindowsPath = /^[a-z]:[\\/]/i.test(sourcePath)
             || /^\\\\/.test(sourcePath);
 
