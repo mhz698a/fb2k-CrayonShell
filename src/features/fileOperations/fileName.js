@@ -5,23 +5,10 @@ export function stripSubsongSuffix(value) {
 }
 
 export function normalizeMediaPath(value) {
-    let path = stripSubsongSuffix(value).trim();
-    const isFileUrl = /^file:\/\//i.test(path);
-
-    if (isFileUrl) {
-        path = path.replace(/^file:\/\//i, '');
-
-        // foobar2000 may expose a drive URL as file://E:_Internal\...
-        // while playlist file paths use E:\_Internal\.... Treat the URL
-        // form as an absolute drive path, not a drive-relative Windows path.
-        path = path.replace(/^\/([a-z]:[\\/])/i, '$1');
-        if (/^[a-z]:(?![\\/])/i.test(path)) {
-            path = path.slice(0, 2) + '\\' + path.slice(2);
-        } else if (!/^[a-z]:[\\/]/i.test(path) && !/^\\\\/.test(path)) {
-            // file://server/share is the URI form of a UNC path.
-            path = '\\\\' + path.replace(/^[\\/]+/, '');
-        }
-    }
+    const path = stripSubsongSuffix(value).trim();
+    // foo_ui_webview2 does not provide file:// paths. Reject URI inputs rather
+    // than converting them into filesystem paths.
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return '';
 
     return path
         .replace(/\//g, '\\')
