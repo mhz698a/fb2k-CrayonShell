@@ -1,5 +1,5 @@
 function splitSubsongSuffix(value) {
-    const match = value.match(/\\|subsong:(\\d+)$/i);
+    const match = value.match(/\|subsong:(\d+)$/i);
     return match
         ? { path: value.slice(0, match.index), subsong: Number(match[1]) }
         : { path: value, subsong: null };
@@ -16,18 +16,18 @@ export function normalizeTrackPath(value) {
     const split = splitSubsongSuffix(input);
     const candidate = split.path.trim();
     const isDrivePath = /^[a-z]:[\\/]/i.test(candidate);
-    const isUncPath = /^(?:\\\\|\\/\\/)[^\\/]+[\\/][^\\/]+/.test(candidate);
+    const isUncPath = /^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+/.test(candidate);
     if (!isDrivePath && !isUncPath) return { path: '', subsong: null };
 
-    let path = candidate.replace(/\\//g, '\\\\');
-    if (path.startsWith('\\\\\\\\')) {
-        path = '\\\\' + path.slice(2).replace(/\\\\{2,}/g, '\\\\');
+    let path = candidate.replace(/\//g, '\\');
+    if (path.startsWith('\\\\')) {
+        path = '\\\\' + path.slice(2).replace(/\\{2,}/g, '\\');
     } else {
-        path = path.replace(/\\\\{2,}/g, '\\\\');
+        path = path.replace(/\\{2,}/g, '\\');
     }
 
     return {
-        path: path.replace(/\\\\+$/, '').toLocaleLowerCase('en-US'),
+        path: path.replace(/\\+$/, '').toLocaleLowerCase('en-US'),
         subsong: split.subsong
     };
 }
