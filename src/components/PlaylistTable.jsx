@@ -205,7 +205,7 @@ export default function PlaylistTable({
             onSelect?.(result.selectedIndices, result.focusedIndex)
         );
         if (selectionApplied === false) return;
-        onContextMenu?.(index, { x: event.clientX, y: event.clientY });
+        onContextMenu?.(index, { x: event.clientX, y: event.clientY }, result.selectedIndices.slice());
     }
 
     function handleDragStart(event, index) {
