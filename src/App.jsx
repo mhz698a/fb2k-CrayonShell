@@ -69,6 +69,7 @@ import {
 } from './features/fileOperations/playlistCopy.js';
 import {
     buildCutSelectionSnapshot,
+    buildCutPasteBatchPlan,
     getNativeWindowsFilePath,
     normalizeNativeWindowsFilePath,
     isCutSelectionSource,
@@ -78,6 +79,7 @@ import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx'
 import DuplicateEnumerationDialog from './components/DuplicateEnumerationDialog.jsx';
 import EnumerationOrderDecisionDialog from './components/EnumerationOrderDecisionDialog.jsx';
 import EnumerationRecoveryDialog from './components/EnumerationRecoveryDialog.jsx';
+import FileOperationErrorDialog from './components/FileOperationErrorDialog.jsx';
 import ConfirmationDialog from './components/ConfirmationDialog.jsx';
 import {
     executeEnumerationTransaction,
@@ -101,6 +103,7 @@ import {
     waitForSeekablePlaybackTrack
 } from './features/fileOperations/fileOperationPlayback.js';
 import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
+import { buildFileOperationTraceback } from './features/fileOperations/fileOperationError.js';
 import { copyArtworkDataUrlToClipboard } from './services/artworkClipboard.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
@@ -244,6 +247,9 @@ function AppContent() {
     const [cutItems, setCutItems] = useState([]);
     const cutItem = cutItems.length === 1 ? cutItems[0] : null;
     const cutSelectionRevisionRef = useRef(0);
+    const [cutPasteBusy, setCutPasteBusy] = useState(false);
+    const cutPasteBusyRef = useRef(false);
+    const [fileOperationError, setFileOperationError] = useState(null);
     const [renameFileItem, setRenameFileItem] = useState(null);
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
@@ -1090,6 +1096,38 @@ function AppContent() {
         const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
         return index<0?'':value.slice(0,index+1);
     };
+    const reportFileOperationFailure=(operation,error,context={})=>{
+        const failure=error instanceof Error?error:new Error(String(error||'Error no identificado.'));
+        const message=formatFileOperationError(failure,'La operación no se pudo completar.');
+        const traceback=buildFileOperationTraceback({
+            operation,
+            error:failure,
+            context,
+            url:typeof window!=='undefined'&&window.location
+                ? window.location.origin+window.location.pathname
+                : ''
+        });
+        setActivityActionError(message);
+        setFileOperationError({
+            title:operation==='Cut Selection'?'No se pudo marcar Cut Selection':'No se pudo completar el movimiento',
+            operation,
+            message,
+            traceback
+        });
+    };
+
+    const writeSystemClipboardText=async(text)=>{
+        const sdk=getFooSdk();
+        if(typeof sdk?.clipboard?.write!=='function'){
+            throw new Error('foo-webview-sdk no expone clipboard.write().');
+        }
+        const result=await sdk.clipboard.write(text);
+        if(result?.success===false){
+            throw new Error(result.error||'El SDK rechazó la escritura en el portapapeles.');
+        }
+        return true;
+    };
+
     const clearCutSelection=()=>{
         cutSelectionRevisionRef.current += 1;
         setCutItems([]);
