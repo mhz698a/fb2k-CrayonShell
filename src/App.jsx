@@ -1281,6 +1281,8 @@ function AppContent() {
         let failure=null;
         let failedFile=null;
         let refreshFailure=null;
+        let refreshAttempted=false;
+        let filesChanged=false;
         let playbackFailure=null;
         let playbackSnapshot=null;
         let playbackPlan=null;
@@ -1326,6 +1328,30 @@ function AppContent() {
                 }
             }
             return ready;
+        };
+
+        const refreshBatchChanges=async()=>{
+            if(!filesChanged||refreshAttempted||!sdk)return;
+            refreshAttempted=true;
+            try{
+                const refreshResult=await sdk.library.refresh();
+                if(refreshResult?.success===false){
+                    throw new Error(refreshResult.error||'Media Library no confirmó la actualización después del movimiento.');
+                }
+            }catch(error){
+                refreshFailure=refreshFailure||error;
+            }
+
+            try{
+                const refreshedItems=await refreshPlaylist();
+                const targetRow=refreshedItems.find(row=>isSameTrackIdentity(row,targetItem));
+                if(targetRow){
+                    await sdk.playlist.setSelection(targetPlaylistIndex,[targetRow.index],true);
+                    await sdk.playlist.setFocused(targetPlaylistIndex,targetRow.index);
+                }
+            }catch(error){
+                refreshFailure=refreshFailure||error;
+            }
         };
 
         try{
@@ -1551,6 +1577,7 @@ function AppContent() {
                         throw new Error(moveResult?.error||'Windows no pudo mover el archivo '+filePlan.sourcePath+'.');
                     }
                     moved=true;
+                    filesChanged=true;
 
                     if(!sourceIsLibraryViewer){
                         const descendingRows=filePlan.playlistRows.slice()
@@ -1635,27 +1662,7 @@ function AppContent() {
                 setCutItems(current=>current.filter(entry=>entry.pathKey!==filePlan.sourceKey));
             }
 
-            if(completed.length){
-                try{
-                    const refreshResult=await sdk.library.refresh();
-                    if(refreshResult?.success===false){
-                        throw new Error(refreshResult.error||'Media Library no confirmó la actualización después de mover los archivos.');
-                    }
-                }catch(error){
-                    refreshFailure=error;
-                }
-
-                try{
-                    const refreshedItems=await refreshPlaylist();
-                    const targetRow=refreshedItems.find(row=>isSameTrackIdentity(row,targetItem));
-                    if(targetRow){
-                        await sdk.playlist.setSelection(targetPlaylistIndex,[targetRow.index],true);
-                        await sdk.playlist.setFocused(targetPlaylistIndex,targetRow.index);
-                    }
-                }catch(error){
-                    refreshFailure=refreshFailure||error;
-                }
-            }
+            await refreshBatchChanges();
 
             if(playbackWasStopped){
                 try{
@@ -1698,6 +1705,7 @@ function AppContent() {
             }
         }catch(error){
             failure=error;
+            await refreshBatchChanges();
             if(playbackWasStopped){
                 try{
                     await restoreBatchPlayback();
@@ -1712,7 +1720,8 @@ function AppContent() {
                 completed:completed.map(entry=>({source:entry.sourcePath,destination:entry.destinationPath})),
                 pending:sources.filter(source=>!completed.some(entry=>entry.sourceKey===source.pathKey))
                     .map(source=>source.path),
-                playbackRestoreError:playbackFailure?.message||''
+                playbackRestoreError:playbackFailure?.message||'',
+                refreshError:refreshFailure?.message||''
             });
         }finally{
             cutPasteBusyRef.current=false;
