@@ -3733,6 +3733,9 @@ function AppContent() {
         let playbackWasStopped = false;
         let syncResult = null;
         let rollbackSucceeded = false;
+        const readyFiles = result.readyRows.map((row) => preview.files.find((file) =>
+            normalizeMediaPath(file.path) === normalizeMediaPath(row.sourcePath)
+        )).filter(Boolean);
 
         const reportProgress = (payload) => setBulkCutPasteProgress(payload);
         const readPlaylistSnapshot = async (playlistGuid) => {
@@ -3810,7 +3813,7 @@ function AppContent() {
             if (!cuePhaseChecks.has(phase)) {
                 cuePhaseChecks.set(phase, inspectBulkCutPasteCueDependencies(
                     sdk,
-                    preview.files,
+                    readyFiles,
                     { searchRoot: externalToolsConfig.internalBasePath }
                 ).then((inspection) => {
                     if (inspection.errors.size > 0) {
@@ -3890,11 +3893,6 @@ function AppContent() {
             }
             await validateTarget();
 
-            const readyFiles = result.readyRows.map((row) => preview.files.find((file) =>
-                normalizeMediaPath(file.path) === normalizeMediaPath(row.sourcePath)
-            )).filter(Boolean);
-            const readyPaths = new Set(readyFiles.map((file) => normalizeMediaPath(file.path)));
-
             const playbackSnapshot = await readFileOperationPlaybackSnapshot(sdk, playbackController);
             if (playbackSnapshot.state !== 'stopped') {
                 const position = await sdk.player.getPosition();
@@ -3903,6 +3901,10 @@ function AppContent() {
                 }
                 const playbackPath = String(position.path || playbackSnapshot.currentTrackPath || '');
                 const playbackKey = normalizeMediaPath(stripSubsongSuffix(playbackPath));
+                const snapshotPlaybackKey = normalizeMediaPath(stripSubsongSuffix(playbackSnapshot.currentTrackPath));
+                if (snapshotPlaybackKey && playbackKey !== snapshotPlaybackKey) {
+                    throw new Error('La pista activa cambió mientras se capturaba la posición. No se moverá ningún archivo.');
+                }
                 const movedFile = readyFiles.find((file) => normalizeMediaPath(file.path) === playbackKey);
                 if (movedFile) {
                     const [currentIndex, playingPlaylist] = await Promise.all([
@@ -5293,7 +5295,16 @@ function AppContent() {
                 />
                 <BulkCutPastePreviewDialog
                     preview={bulkCutPastePreview}
-                    onClose={() => setBulkCutPastePreview(null)}
+                    busy={bulkCutPasteBusy}
+                    progress={bulkCutPasteProgress}
+                    error={bulkCutPasteError}
+                    onExecute={handleExecuteBulkCutPastePreview}
+                    onClose={() => {
+                        if (!bulkCutPasteBusy) {
+                            setBulkCutPastePreview(null);
+                            setBulkCutPasteError('');
+                        }
+                    }}
                 />
                 <BulkCutPasteRecoveryDialog
                     open={bulkCutPasteRecoveryOpen && !enumerationRecoveryOpen}
