@@ -1,4 +1,11 @@
-import { stripSubsongSuffix } from './fileName.js';
+import {
+    getNativeFileNameParts,
+    stripSubsongSuffix
+} from './fileName.js';
+import {
+    getFileNameWithoutEnumerationPrefix,
+    hasExpectedEnumerationPrefix
+} from './enumeration.js';
 
 const DRIVE_PATH = /^[a-z]:[\\/]/i;
 const UNC_PATH = /^\\\\[^\\/]+[\\/][^\\/]+/;
@@ -98,4 +105,112 @@ export function isSameCutSelection(left, right) {
         String(entry?.playlistGuid || '') + String.fromCharCode(31) + (entry?.pathKey || '')
     )).sort();
     return leftKeys.every((key, index) => Boolean(key) && key === rightKeys[index]);
+}
+
+
+function getParentDirectory(path) {
+    const value = stripSubsongSuffix(path);
+    const index = Math.max(value.lastIndexOf('\\\\'), value.lastIndexOf('/'));
+    return index < 0 ? '' : value.slice(0, index + 1);
+}
+
+/**
+ * Builds a complete same-volume move plan without touching the filesystem.
+ * A numbering decision, when needed, is applied to every numbered file in the batch.
+ */
+export function buildCutPasteBatchPlan(cutItems, {
+    targetPath,
+    targetVolumeIdentity,
+    numberingDecision = ''
+} = {}) {
+    if (!Array.isArray(cutItems) || cutItems.length === 0) {
+        throw new TypeError('Cut Selection está vacío.');
+    }
+
+    const nativeTargetPath = getNativeWindowsFilePath(targetPath);
+    const targetDirectory = nativeTargetPath ? getParentDirectory(nativeTargetPath) : '';
+    if (!targetDirectory) {
+        throw new TypeError('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows.');
+    }
+    if (!targetVolumeIdentity) {
+        throw new Error('Windows no pudo verificar el GUID de volumen del destino.');
+    }
+
+    const requiresNumberingDecision = cutItems.some((source) => (
+        hasExpectedEnumerationPrefix({ path: source?.path || '' })
+    ));
+    if (requiresNumberingDecision && numberingDecision !== 'keep' && numberingDecision !== 'remove') {
+        return Object.freeze({
+            requiresNumberingDecision: true,
+            targetPath: nativeTargetPath,
+            targetDirectory,
+            files: []
+        });
+    }
+
+    const destinations = new Set();
+    const sources = new Set();
+    const files = [];
+
+    for (const source of cutItems) {
+        const nativeSourcePath = getNativeWindowsFilePath(source?.path || '');
+        const sourceKey = normalizeNativeWindowsFilePath(nativeSourcePath);
+        if (!sourceKey) {
+            throw new TypeError('Uno de los orígenes ya no tiene una ruta nativa de Windows válida.');
+        }
+        if (sources.has(sourceKey)) {
+            throw new Error('Cut Selection contiene el mismo archivo físico más de una vez.');
+        }
+        sources.add(sourceKey);
+
+        if (!source.volumeIdentity || source.volumeIdentity !== targetVolumeIdentity) {
+            throw new Error('El archivo ' + nativeSourcePath
+                + ' no tiene el mismo GUID de volumen verificado que el destino.');
+        }
+
+        const sourceDirectory = getParentDirectory(nativeSourcePath);
+        if (!sourceDirectory || normalizeNativeWindowsFilePath(sourceDirectory)
+            === normalizeNativeWindowsFilePath(targetDirectory)) {
+            throw new Error('El archivo ya está en la carpeta destino: ' + nativeSourcePath);
+        }
+
+        if (!Array.isArray(source.playlistRows) || source.playlistRows.length === 0) {
+            throw new Error('No hay referencias de playlist verificadas para ' + nativeSourcePath + '.');
+        }
+
+        let fileName = getNativeFileNameParts(nativeSourcePath).fileName;
+        const numbered = hasExpectedEnumerationPrefix({ path: nativeSourcePath });
+        if (numbered && numberingDecision === 'remove') {
+            fileName = getFileNameWithoutEnumerationPrefix(nativeSourcePath);
+        }
+
+        const destinationPath = targetDirectory + fileName;
+        const destinationKey = normalizeNativeWindowsFilePath(destinationPath);
+        if (!destinationKey) {
+            throw new TypeError('No se pudo construir una ruta nativa de destino para ' + nativeSourcePath + '.');
+        }
+        if (destinations.has(destinationKey)) {
+            throw new Error('Dos archivos del lote producirían el mismo destino: ' + destinationPath);
+        }
+        destinations.add(destinationKey);
+
+        files.push(Object.freeze({
+            source,
+            sourcePath: nativeSourcePath,
+            sourceKey,
+            destinationPath,
+            destinationKey,
+            fileName,
+            numbered,
+            playlistRows: source.playlistRows.slice().sort((left, right) => left.index - right.index)
+        }));
+    }
+
+    return Object.freeze({
+        requiresNumberingDecision: false,
+        targetPath: nativeTargetPath,
+        targetDirectory,
+        numberingDecision: numberingDecision || 'keep',
+        files: Object.freeze(files)
+    });
 }
