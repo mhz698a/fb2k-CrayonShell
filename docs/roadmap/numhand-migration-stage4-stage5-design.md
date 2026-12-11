@@ -424,12 +424,12 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [x] Buscar CUE externos en la carpeta y asociarlos mediante sus directivas FILE. Si varios CUE coinciden, marcarlos como ambiguos sin elegir uno automáticamente.
 - [x] Leer CUE en modo binario para generar una vista preliminar de TRACK, TITLE, PERFORMER, INDEX, PREGAP y POSTGAP. Detectar UTF-8, UTF-16LE/BE y Windows-1252. Este lector es de inspección y no sustituye el parser/serializador sin pérdida de 5.7.
 - [x] Leer capítulos MP4/MOV, Matroska y WebM mediante la API experimental media.getContainerInfo. Conservar el orden recibido y los datos de edición/subsong disponibles; distinguir una lista vacía de una estructura omitida.
-- [x] Añadir Inspeccionar capítulos al menú contextual de playlist y un visor de solo lectura.
+- [x] Leer capítulos MP3 almacenados en ID3v2.3/2.4 mediante CHAP y CTOC usando el Bridge nativo. Resolver la fila a través del índice real de playlist; leer solo la etiqueta ID3v2 inicial con límite de 16 MiB, devolver tiempos, offsets, títulos y jerarquía CTOC. No leer el audio MPEG ni aceptar rutas enviadas por JavaScript.
 - [x] Añadir pruebas unitarias para identidad, referencias y ambigüedad CUE, conversión exacta de frames a 75 Hz, capítulos de contenedor y errores de lectura.
 - [ ] Confirmar la presencia y leer el CUESHEET embebido de FLAC. Por ahora solo se identifica un candidato .flac; no se afirma que contenga un bloque CUESHEET. Requiere metaflac y el administrador de procesos del Bridge.
 - [ ] Validar lectura en el foobar2000/WebView2 instalado y ejecutar CI sobre estos cambios.
 
-**Límite actual:** 5.6 sigue en curso y no habilita escrituras. La lectura CUE externa es una vista preliminar, no un parser sin pérdida. FLAC embebido aún no está confirmado; MKV y MP4/MOV usan por ahora la lectura resumida del SDK. Las lecturas completas con herramientas y las escrituras se cerrarán en sus subetapas correspondientes.
+**Límite actual:** 5.6 sigue en curso y no habilita escrituras. La lectura CUE externa es una vista preliminar, no un parser sin pérdida. MP3 usa lectura ID3v2.3/2.4 de solo lectura mediante `foo_crayonshell_bridge` 0.1.4; requiere instalar esa versión para validación funcional. Solo se lee el tag ID3v2 inicial y se rechazan explícitamente etiquetas globalmente desincronizadas, malformadas o mayores de 16 MiB. FLAC embebido aún no está confirmado; MKV y MP4/MOV usan por ahora la lectura resumida del SDK. Las escrituras se cerrarán en sus subetapas correspondientes.
 
 
 ## 10. Secuencia de implementación de la Etapa 5
@@ -438,7 +438,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 |---|---|---|
 | 5.1–5.4 | Selección, renombrados y acciones múltiples | Integración descrita en las secciones anteriores; continúan sus criterios de validación correspondientes. |
 | 5.5 | Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
-| 5.6 | Detección y lectura de capítulos | Resolver la fila real, detectar CUE/FLAC/MKV/MP4, mostrar capítulos en una vista común y señalar restricciones de solo lectura. |
+| 5.6 | Detección y lectura de capítulos | Resolver la fila real, detectar CUE/FLAC/MP3/MKV/MP4, mostrar capítulos/CTOC en una vista común y señalar restricciones de solo lectura. |
 | 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; desarrollarlo en paralelo con 5.6 y finalizarlo antes de las escrituras externas. |
 | 5.7 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/tiempos y edición de tags de subsongs cuando el writer lo soporte. |
 | 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
