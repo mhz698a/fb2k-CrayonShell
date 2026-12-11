@@ -618,7 +618,18 @@ function AppContent() {
                 && bulkCutPasteRecoveryLookupRef.current.has(activePlaylistGuid))) return undefined;
         let current = true;
         const scan = async () => {
-            const sdk = getFooSdk();
+            let sdk;
+            try {
+                sdk = getFooSdk();
+            } catch (error) {
+                if (current) {
+                    setActivityActionError(
+                        'No se pudieron abrir los servicios de recuperación: '
+                        + formatFileOperationError(error)
+                    );
+                }
+                return;
+            }
             if (!enumerationRecoveryLookupRef.current.has(activePlaylistGuid)) {
                 try {
                     const entries = await listEnumerationRecoveryTransactions(sdk);
