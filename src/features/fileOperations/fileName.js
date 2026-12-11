@@ -4,10 +4,53 @@ export function stripSubsongSuffix(value) {
     return String(value || '').replace(/\|subsong:\d+$/i, '');
 }
 
+/**
+ * Convert the local file URI shapes emitted by foobar2000/WebView2 into
+ * native Windows paths. Other URI schemes remain unsupported.
+ */
+export function toNativeWindowsPath(value) {
+    const input = stripSubsongSuffix(value).trim();
+    if (!/^file:\/\//i.test(input)) return input;
+
+    let remainder = input.replace(/^file:\/\//i, '');
+    if (!remainder) return '';
+
+    // file:///E:/folder and file:/E:/folder.
+    if (/^\/[a-z]:(?:[\\/]|$)/i.test(remainder)) {
+        remainder = remainder.slice(1);
+    }
+
+    // file://E:\folder, file://E:/folder and foobar's file://E:folder form.
+    const driveMatch = remainder.match(/^([a-z]):(.*)$/i);
+    if (driveMatch) {
+        const tail = driveMatch[2].replace(/\//g, '\\');
+        return driveMatch[1].toUpperCase() + ':'
+            + (tail && !tail.startsWith('\\') ? '\\' : '')
+            + tail;
+    }
+
+    // file://localhost/E:/folder is another local-drive representation.
+    if (/^localhost[\\/]/i.test(remainder)) {
+        const localRemainder = remainder.replace(/^localhost[\\/]+/i, '');
+        const localDriveMatch = localRemainder.match(/^([a-z]):[\\/](.*)$/i);
+        if (localDriveMatch) {
+            return localDriveMatch[1].toUpperCase() + ':\\'
+                + localDriveMatch[2].replace(/\//g, '\\');
+        }
+    }
+
+    // A file URI with a host/share pair maps to a UNC path.
+    const uncRemainder = remainder.replace(/[\\/]+/g, '\\').replace(/^\\+/, '');
+    if (/^[^\\]+\\[^\\]+/.test(uncRemainder)) {
+        return '\\\\' + uncRemainder;
+    }
+
+    return '';
+}
+
 export function normalizeMediaPath(value) {
-    const path = stripSubsongSuffix(value).trim();
-    // This WebView2 flow accepts native Windows paths only; URI inputs are rejected.
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return '';
+    const path = toNativeWindowsPath(value);
+    if (!path || /^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return '';
 
     return path
         .replace(/\//g, '\\')
