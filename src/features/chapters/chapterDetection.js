@@ -3,6 +3,7 @@ import {
     stripSubsongSuffix,
     toNativeWindowsPath
 } from '../fileOperations/fileName.js';
+import { readMp3Id3Chapters } from '../../services/windowsFileMetadata.js';
 
 export const CHAPTER_CONTAINER_EXTENSIONS = Object.freeze([
     '.mp4', '.m4v', '.m4a', '.m4b', '.mov', '.mkv', '.mka', '.webm'
@@ -111,7 +112,8 @@ export function resolvePlaylistMediaIdentity(item) {
     }
 
     return Object.freeze({
-        playlistIndex: toNonNegativeSafeInteger(item?.index),
+        playlistIndex: toNonNegativeSafeInteger(item?.playlistIndex),
+        playlistItemIndex: toNonNegativeSafeInteger(item?.index),
         handle: String(item?.handle || ''),
         rawPath,
         path,
@@ -617,7 +619,8 @@ async function inspectMediaContainer(identity, sdk) {
 export async function inspectPlaylistChapterSource(item, {
     getSdk = () => {
         throw new Error('No se configuró el SDK de foobar2000.');
-    }
+    },
+    readMp3Chapters = readMp3Id3Chapters
 } = {}) {
     const identity = resolvePlaylistMediaIdentity(item);
     const sdk = getSdk();
@@ -642,6 +645,105 @@ export async function inspectPlaylistChapterSource(item, {
 
     const container = await inspectMediaContainer(identity, sdk);
     if (container) sources.push(container);
+
+    if (identity.extension === '.mp3') {
+        if (!Number.isSafeInteger(identity.playlistIndex)
+            || !Number.isSafeInteger(identity.playlistItemIndex)) {
+            sources.push(Object.freeze({
+                id: 'mp3-id3v2:' + identity.normalizedPath,
+                kind: 'mp3-id3v2',
+                label: 'Capítulos ID3v2 del MP3',
+                path: identity.path,
+                status: 'bridge-unavailable',
+                confirmed: false,
+                chapters: [],
+                tablesOfContents: [],
+                readOnly: true,
+                readOnlyReason: 'La inspección MP3 requiere el índice real de playlist y fila para consultar el Bridge.'
+            }));
+        } else {
+            try {
+                const response = await readMp3Chapters(
+                    identity.playlistIndex,
+                    identity.playlistItemIndex
+                );
+                const rawChapters = Array.isArray(response?.chapters)
+                    ? response.chapters
+                    : [];
+                const chapters = rawChapters.map((chapter, index) => {
+                    const startMs = toFiniteNumber(chapter?.startTimeMs);
+                    const endMs = toFiniteNumber(chapter?.endTimeMs);
+                    const startSeconds = startMs === null ? null : startMs / 1000;
+                    const endSeconds = endMs === null ? null : endMs / 1000;
+                    return Object.freeze({
+                        id: 'mp3-chapter-' + String(chapter?.elementId || index),
+                        elementId: String(chapter?.elementId || ''),
+                        order: index,
+                        title: String(chapter?.title || ''),
+                        description: String(chapter?.description || ''),
+                        language: '',
+                        startSeconds,
+                        endSeconds,
+                        durationSeconds: startSeconds === null || endSeconds === null
+                            || endSeconds < startSeconds
+                            ? null
+                            : endSeconds - startSeconds,
+                        timeBase: 'seconds',
+                        startOffsetBytes: toFiniteNumber(chapter?.startOffsetBytes),
+                        endOffsetBytes: toFiniteNumber(chapter?.endOffsetBytes)
+                    });
+                });
+                const tablesOfContents = Array.isArray(response?.tablesOfContents)
+                    ? response.tablesOfContents.map((toc, index) => Object.freeze({
+                        id: 'mp3-toc-' + String(toc?.elementId || index),
+                        elementId: String(toc?.elementId || ''),
+                        title: String(toc?.title || ''),
+                        description: String(toc?.description || ''),
+                        topLevel: toc?.topLevel === true,
+                        ordered: toc?.ordered === true,
+                        childElementIds: Object.freeze(
+                            Array.isArray(toc?.childElementIds)
+                                ? toc.childElementIds.map(String)
+                                : []
+                        )
+                    }))
+                    : [];
+                const status = String(response?.status || 'read-error');
+                const confirmed = status === 'chapters' || status === 'no-chapter-frames';
+                sources.push(Object.freeze({
+                    id: 'mp3-id3v2:' + identity.normalizedPath,
+                    kind: 'mp3-id3v2',
+                    label: 'Capítulos ID3v2 del MP3',
+                    path: identity.path,
+                    status,
+                    confirmed,
+                    id3MajorVersion: toNonNegativeSafeInteger(response?.id3MajorVersion),
+                    tagSizeBytes: toFiniteNumber(response?.tagSizeBytes),
+                    maximumTagSizeBytes: toFiniteNumber(response?.maximumTagSizeBytes),
+                    truncated: response?.truncated === true,
+                    chapters: Object.freeze(chapters),
+                    tablesOfContents: Object.freeze(tablesOfContents),
+                    readOnly: true,
+                    readOnlyReason: 'Los capítulos ID3v2 se muestran en modo solo lectura. La edición de CHAP/CTOC todavía no está habilitada.'
+                }));
+            } catch (error) {
+                sources.push(Object.freeze({
+                    id: 'mp3-id3v2:' + identity.normalizedPath,
+                    kind: 'mp3-id3v2',
+                    label: 'Capítulos ID3v2 del MP3',
+                    path: identity.path,
+                    status: 'bridge-unavailable',
+                    confirmed: false,
+                    chapters: [],
+                    tablesOfContents: [],
+                    error: error instanceof Error ? error.message : String(error),
+                    errorCode: typeof error?.code === 'string' ? error.code : 'MP3_CHAPTER_READ_FAILED',
+                    readOnly: true,
+                    readOnlyReason: 'No se confirmó la lectura ID3v2. El error no se interpreta como ausencia de capítulos.'
+                }));
+            }
+        }
+    }
 
     return Object.freeze({
         identity,
