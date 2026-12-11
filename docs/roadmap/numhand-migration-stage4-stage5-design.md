@@ -425,7 +425,8 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [x] Leer CUE en modo binario para generar una vista preliminar de TRACK, TITLE, PERFORMER, INDEX, PREGAP y POSTGAP. Detectar UTF-8, UTF-16LE/BE y Windows-1252. Este lector es de inspección y no sustituye el parser/serializador sin pérdida de 5.7.
 - [x] Leer capítulos MP4/MOV, Matroska y WebM mediante la API experimental media.getContainerInfo. Conservar el orden recibido y los datos de edición/subsong disponibles; distinguir una lista vacía de una estructura omitida.
 - [x] Leer capítulos MP3 almacenados en ID3v2.3/2.4 mediante CHAP y CTOC usando el Bridge nativo. Resolver la fila a través del índice real de playlist; leer solo la etiqueta ID3v2 inicial con límite de 16 MiB, devolver tiempos, offsets, títulos y jerarquía CTOC. No leer el audio MPEG ni aceptar rutas enviadas por JavaScript.
-- [x] Añadir pruebas unitarias para identidad, referencias y ambigüedad CUE, conversión exacta de frames a 75 Hz, capítulos de contenedor y errores de lectura.
+- [x] Añadir Inspeccionar capítulos al menú contextual de playlist y un visor de solo lectura.
+- [x] Añadir pruebas unitarias para identidad, referencias y ambigüedad CUE, conversión exacta de frames a 75 Hz, capítulos de contenedor, lectura MP3 ID3v2 y errores de Bridge.
 - [ ] Confirmar la presencia y leer el CUESHEET embebido de FLAC. Por ahora solo se identifica un candidato .flac; no se afirma que contenga un bloque CUESHEET. Requiere metaflac y el administrador de procesos del Bridge.
 - [ ] Validar lectura en el foobar2000/WebView2 instalado y ejecutar CI sobre estos cambios.
 
