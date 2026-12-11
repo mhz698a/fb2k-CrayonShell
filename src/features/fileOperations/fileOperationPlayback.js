@@ -18,6 +18,24 @@ function toOperationError(response, fallback) {
     return error;
 }
 
+function normalizePlaybackSubsong(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const subsong = Number(value);
+    return Number.isSafeInteger(subsong) && subsong >= 0 ? subsong : null;
+}
+
+/**
+ * Prefer the subsong reported by getCurrentTrack, then the position clock,
+ * and finally the verified playlist row. Missing values must not be coerced
+ * to zero because that would misidentify CUE/subsong entries.
+ */
+export function resolvePlaybackSubsong(positionResponse = {}, playbackSnapshot = {}, playlistRow = null) {
+    return normalizePlaybackSubsong(playbackSnapshot.currentTrackSubsong)
+        ?? normalizePlaybackSubsong(positionResponse.subsong)
+        ?? normalizePlaybackSubsong(playlistRow?.subsong)
+        ?? 0;
+}
+
 export async function readFileOperationPlaybackSnapshot(sdk, fallback = {}) {
     if (typeof sdk?.player?.getState !== 'function'
         || typeof sdk?.player?.getCurrentTrack !== 'function') {
@@ -72,11 +90,12 @@ export function findPlaybackPlaylistRow(
     const expectedPath = normalizeMediaPath(path);
     if (!expectedPath) return null;
 
-    const expectedSubsong = Number.isInteger(Number(subsong)) ? Number(subsong) : 0;
-    const matches = (Array.isArray(items) ? items : []).filter((item) => (
-        normalizeMediaPath(item?.absolutePath || item?.path || '') === expectedPath
-        && (Number(item?.subsong) || 0) === expectedSubsong
-    ));
+    const expectedSubsong = normalizePlaybackSubsong(subsong);
+    const matches = (Array.isArray(items) ? items : []).filter((item) => {
+        const itemSubsong = normalizePlaybackSubsong(item?.subsong) ?? 0;
+        return normalizeMediaPath(item?.absolutePath || item?.path || '') === expectedPath
+            && (expectedSubsong === null || itemSubsong === expectedSubsong);
+    });
 
     const preferred = matches.find((item) => Number(item.index) === Number(preferredIndex));
     if (preferred) return preferred;
