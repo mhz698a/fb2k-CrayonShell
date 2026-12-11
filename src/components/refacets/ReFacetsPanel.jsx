@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FacetColumn from './FacetColumn.jsx';
+import { normalizeMediaPath } from '../../features/fileOperations/fileName.js';
 import { useLibraryFacets } from '../../hooks/useLibraryFacets.js';
 import {
     DEFAULT_REFACETS_COLUMN_SPLIT as DEFAULT_YEARS_WIDTH,
@@ -83,6 +84,49 @@ export default function ReFacetsPanel({
         return true;
     }, [onBeforeFacetChange]);
 
+    const pendingDirectoryPathRef = useRef('');
+
+    const selectDirectoryByPath = useCallback((path) => {
+        const normalizedPath = normalizeMediaPath(path);
+        if (!normalizedPath) return { stale: true };
+
+        const directory = directories.find((entry) => (
+            normalizeMediaPath(entry.absolutePath) === normalizedPath
+            && Number(entry.trackCount) > 0
+        ));
+        if (directory) {
+            pendingDirectoryPathRef.current = '';
+            return selectFacetsProgrammatically({ directoryId: directory.id });
+        }
+
+        // The library tree may still be rebuilding after sdk.file.rename.
+        // Keep the exact path and let the next catalog publication resolve it.
+        pendingDirectoryPathRef.current = normalizedPath;
+        refresh();
+        return { pending: true };
+    }, [directories, refresh, selectFacetsProgrammatically]);
+
+    useEffect(() => {
+        const pendingPath = pendingDirectoryPathRef.current;
+        if (!pendingPath) return;
+
+        const directory = directories.find((entry) => (
+            normalizeMediaPath(entry.absolutePath) === pendingPath
+            && Number(entry.trackCount) > 0
+        ));
+        if (!directory) return;
+
+        pendingDirectoryPathRef.current = '';
+        Promise.resolve(selectFacetsProgrammatically({ directoryId: directory.id }))
+            .catch((error) => {
+                addDiagnostic(
+                    'error',
+                    'No se pudo volver a seleccionar la subcarpeta renombrada',
+                    error?.message || String(error)
+                );
+            });
+    }, [directories, selectFacetsProgrammatically, addDiagnostic]);
+
     const selectLocationProgrammatically = useCallback(async (target) => {
         if (typeof onBeforeFacetChange === 'function') {
             const allowed = await onBeforeFacetChange();
@@ -104,10 +148,11 @@ export default function ReFacetsPanel({
         if (!onNavigationReady) return undefined;
         onNavigationReady({
             selectLocation: selectLocationProgrammatically,
-            clearLocation: clearLocationProgrammatically
+            clearLocation: clearLocationProgrammatically,
+            selectDirectoryByPath
         });
         return () => onNavigationReady(null);
-    }, [onNavigationReady, selectLocationProgrammatically, clearLocationProgrammatically]);
+    }, [onNavigationReady, selectLocationProgrammatically, clearLocationProgrammatically, selectDirectoryByPath]);
 
     const [menu, setMenu] = useState(null);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
