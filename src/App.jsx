@@ -591,6 +591,7 @@ function AppContent() {
         playlistOrderChangedPaths,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
+        isFolderPlaylistOrderReordered,
         markFolderPlaylistOrderModified,
         reorderPlaylistItems,
         revertPlaylistOrderChanges,
@@ -929,8 +930,8 @@ function AppContent() {
                 createContextCommand(
                     'playlist.enumeration.revert',
                     'Revertir Cambios',
-                    isFolderPlaylistOrderModified(item),
-                    isFolderPlaylistOrderModified(item)
+                    isFolderPlaylistOrderReordered(item),
+                    isFolderPlaylistOrderReordered(item)
                         ? 'Restaura la playlist al orden exacto que tenía antes del primer movimiento manual.'
                         : 'No hay cambios de orden manual pendientes.'
                 ),
