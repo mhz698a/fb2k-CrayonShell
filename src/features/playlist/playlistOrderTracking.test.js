@@ -107,6 +107,23 @@ test('keeps a folder marked as enumerated after its last numeric prefix is renam
     );
 });
 
+test('marks a file rename in a numbered folder even when foobar2000 preserves its handle', () => {
+    const before = [
+        { handle: 'track-a', path: 'E:\\Music\\01. A.mp3' },
+        { handle: 'track-b', path: 'E:\\Music\\02. B.mp3' }
+    ];
+    const after = [
+        { handle: 'track-a', path: 'E:\\Music\\01. Renamed A.mp3' },
+        before[1]
+    ];
+    const baseline = buildPlaylistOrderEntries(before, folderPath);
+
+    assert.deepEqual(
+        Array.from(findModifiedEnumeratedFolderPaths(baseline, after, folderPath)),
+        ['e:/music']
+    );
+});
+
 test('detects a rename that adds numbering to a previously unnumbered folder', () => {
     const before = [
         { handle: 'track-a', path: 'E:\\\\Music\\\\A.mp3' }
