@@ -4,6 +4,7 @@ import {
     collectPlaylistPhysicalFileRows,
     getPlaylistPhysicalPath,
     normalizePlaylistSubsong,
+    playlistRowReferencesPhysicalPath,
     shouldHandlePlaylistRenameShortcut
 } from './playlistFileReferences.js';
 
@@ -55,4 +56,14 @@ test('F2 is accepted only without modifiers, repeats, prevented events or editab
         key: 'F2',
         target: { closest: (selector) => selector.includes('[role="dialog"]') ? {} : null }
     }), false);
+});
+
+test('matches a physical file when only the secondary playlist path is current', () => {
+    assert.equal(
+        playlistRowReferencesPhysicalPath({
+            absolutePath: 'C:\\Music\\old-name.cue',
+            path: 'C:\\Music\\album.cue'
+        }, 'C:\\Music\\album.cue'),
+        true
+    );
 });
