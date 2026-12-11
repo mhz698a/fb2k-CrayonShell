@@ -49,9 +49,13 @@ export function buildBulkMetadataTargets(rows, playlistGuid, playlistIndex) {
         const sourcePath = String(row?.handle || row?.path || row?.absolutePath || '').trim();
         const physicalPath = getPlaylistPhysicalPath(row)
             || normalizeMediaPath(stripSubsongSuffix(sourcePath));
-        if (!sourcePath || !physicalPath || !Number.isInteger(Number(row?.index)) || Number(row.index) < 0) {
+        const rowIndex = Number(row?.index);
+        const isLocalWindowsPath = /^[a-z]:[\\/]/i.test(String(physicalPath || ''))
+            || /^\\\\/.test(String(physicalPath || ''));
+        if (!sourcePath || !physicalPath || !isLocalWindowsPath
+            || !Number.isSafeInteger(rowIndex) || rowIndex < 0) {
             skipped.push({
-                index: Number.isInteger(Number(row?.index)) ? Number(row.index) : -1,
+                index: Number.isSafeInteger(rowIndex) ? rowIndex : -1,
                 path: sourcePath,
                 reason: 'No se pudo resolver una fila de playlist con ruta física válida.'
             });
@@ -67,7 +71,7 @@ export function buildBulkMetadataTargets(rows, playlistGuid, playlistIndex) {
         const physicalKey = normalizeEventPath(physicalPath);
         const key = targetKey(physicalPath, subsong);
         const playlistRow = Object.freeze({
-            index: Number(row.index),
+            index: rowIndex,
             handle: String(row.handle || ''),
             path: String(row.path || ''),
             absolutePath: String(row.absolutePath || ''),
@@ -209,7 +213,7 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
         timer = setTimeout(() => {
             if (completed) return;
             completed = true;
-            if (operationId) {
+            if (operationId && typeof sdk.metadata.cancelProbe === 'function') {
                 Promise.resolve(sdk.metadata.cancelProbe(operationId)).catch(() => {});
             }
             const error = new Error('La lectura masiva de etiquetas superó el tiempo permitido.');
