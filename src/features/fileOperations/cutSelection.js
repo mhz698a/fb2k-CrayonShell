@@ -13,11 +13,11 @@ export function normalizeNativeWindowsFilePath(value) {
     const path = getNativeWindowsFilePath(value);
     if (!path) return '';
 
-    const withWindowsSeparators = path.replace(/\\//g, '\\\\');
-    const isUnc = withWindowsSeparators.startsWith('\\\\\\\\');
+    const withWindowsSeparators = path.replace(/\//g, '\\');
+    const isUnc = withWindowsSeparators.startsWith('\\\\');
     const remainder = isUnc
-        ? withWindowsSeparators.slice(2).replace(/\\\\+/g, '\\\\')
-        : withWindowsSeparators.replace(/\\\\+/g, '\\\\');
+        ? withWindowsSeparators.slice(2).replace(/\\+/g, '\\')
+        : withWindowsSeparators.replace(/\\+/g, '\\');
 
     return (isUnc ? '\\\\' : '') + remainder.toLocaleLowerCase('en-US');
 }
@@ -85,7 +85,8 @@ export function isCutSelectionSource(cutItems, row) {
 }
 
 export function isSameCutSelection(left, right) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+    if (!Array.isArray(left) || !Array.isArray(right)
+        || left.length === 0 || left.length !== right.length) {
         return false;
     }
     const leftKeys = left.map((entry) => entry?.pathKey || '').sort();
