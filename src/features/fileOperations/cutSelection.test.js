@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     buildCutSelectionSnapshot,
+    buildCutPasteBatchPlan,
     getNativeWindowsFilePath,
     isCutSelectionSource,
     isSameCutSelection,
@@ -84,4 +85,88 @@ test('identifies rows by physical path and compares selected physical-file sets'
     assert.equal(isCutSelectionSource(selected, { path: 'c:/music/a.flac' }), true);
     assert.equal(isCutSelectionSource(selected, { path: 'C:\\Music\\C.flac' }), false);
     assert.equal(isSameCutSelection(selected, [...selected].reverse()), true);
+});
+
+
+const volume = '11111111-2222-3333-4444-555555555555';
+
+function cutFile(path, itemIndex = 0) {
+    return {
+        path,
+        pathKey: normalizeNativeWindowsFilePath(path),
+        playlistGuid: playlist.playlistGuid,
+        playlistIndex: playlist.playlistIndex,
+        volumeIdentity: volume,
+        playlistRows: [{ index: itemIndex, handle: 'handle-' + itemIndex, subsong: 0 }]
+    };
+}
+
+test('builds a same-volume batch plan without changing source filenames', () => {
+    const plan = buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\A.flac', 1),
+        cutFile('E:\\Music\\B.flac', 2)
+    ], {
+        targetPath: 'E:\\Music\\Destination\\Existing.mp3',
+        targetVolumeIdentity: volume
+    });
+
+    assert.equal(plan.requiresNumberingDecision, false);
+    assert.deepEqual(plan.files.map((file) => file.destinationPath), [
+        'E:\\Music\\Destination\\A.flac',
+        'E:\\Music\\Destination\\B.flac'
+    ]);
+});
+
+test('requests one numbering decision for the complete batch', () => {
+    const plan = buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\01. A.flac', 1),
+        cutFile('E:\\Music\\B.flac', 2)
+    ], {
+        targetPath: 'E:\\Music\\Destination\\Existing.mp3',
+        targetVolumeIdentity: volume
+    });
+
+    assert.equal(plan.requiresNumberingDecision, true);
+    assert.equal(plan.files.length, 0);
+});
+
+test('applies the remove-numbering decision only to numbered items', () => {
+    const plan = buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\01. A.flac', 1),
+        cutFile('E:\\Music\\B.flac', 2)
+    ], {
+        targetPath: 'E:\\Music\\Destination\\Existing.mp3',
+        targetVolumeIdentity: volume,
+        numberingDecision: 'remove'
+    });
+
+    assert.deepEqual(plan.files.map((file) => file.fileName), ['A.flac', 'B.flac']);
+});
+
+test('rejects a different or missing destination volume before any movement', () => {
+    assert.throws(() => buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\A.flac')
+    ], {
+        targetPath: 'E:\\Music\\Destination\\Existing.mp3',
+        targetVolumeIdentity: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    }), /GUID de volumen/);
+});
+
+test('rejects a destination in the same source folder', () => {
+    assert.throws(() => buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\A.flac')
+    ], {
+        targetPath: 'E:\\Music\\Other.flac',
+        targetVolumeIdentity: volume
+    }), /ya está en la carpeta destino/);
+});
+
+test('rejects duplicate final destinations before any movement', () => {
+    assert.throws(() => buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\A.flac', 1),
+        cutFile('F:\\Music\\A.flac', 2)
+    ], {
+        targetPath: 'E:\\Music\\Destination\\Existing.mp3',
+        targetVolumeIdentity: volume
+    }), /mismo GUID de volumen/);
 });
