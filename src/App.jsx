@@ -4461,6 +4461,62 @@ function AppContent() {
                 throw new Error('La recuperación no confirmó la restauración de las rutas originales.');
             }
 
+            if (manifest.sourceIsLibraryViewer !== true) {
+                const playlistGuid = String(manifest.sourcePlaylistGuid || '');
+                if (!playlistGuid) throw new Error('El manifiesto no conserva el GUID de la playlist de origen.');
+                const readRecoveryPlaylistSnapshot = async () => {
+                    const tracks = [];
+                    let start = 0;
+                    let total = 0;
+                    let contentVersion = '';
+                    do {
+                        const page = await invoke('playlist.getTracks', {
+                            playlistGuid,
+                            start,
+                            count: 200,
+                            formats: PLAYLIST_FORMATS
+                        });
+                        if (page.playlistGuid !== playlistGuid
+                            || !Array.isArray(page.tracks)
+                            || typeof page.contentVersion !== 'string'
+                            || !page.contentVersion) {
+                            throw new Error('No se pudo obtener una instantánea verificable para restaurar la playlist original.');
+                        }
+                        if (contentVersion && contentVersion !== page.contentVersion) {
+                            throw new Error('La playlist cambió durante la recuperación; no se utilizarán índices desactualizados.');
+                        }
+                        contentVersion = page.contentVersion;
+                        total = Math.max(0, Number(page.total) || 0);
+                        tracks.push(...page.tracks);
+                        if (page.tracks.length === 0) break;
+                        start += page.tracks.length;
+                    } while (start < total);
+                    if (tracks.length !== total) throw new Error('La instantánea de recuperación quedó incompleta.');
+                    return { tracks, contentVersion };
+                };
+                const restoredPlaylist = await restoreBulkCutPastePlaylist(sdk, manifest, {
+                    readPlaylistSnapshot: readRecoveryPlaylistSnapshot,
+                    onProgress: setBulkCutPasteRecoveryProgress
+                });
+                const restoredView = getBulkCutPasteRestoredSelection(manifest, restoredPlaylist.updates);
+                if (typeof sdk.playlist.setSelection === 'function') {
+                    const selectionResponse = await sdk.playlist.setSelection(
+                        playlistGuid,
+                        restoredView.selectedIndices,
+                        true
+                    );
+                    if (!selectionResponse || selectionResponse.success === false) {
+                        throw new Error(selectionResponse?.error || 'No se pudo restaurar la selección de la playlist original.');
+                    }
+                }
+                if (restoredView.focusedIndex >= 0 && typeof sdk.playlist.setFocused === 'function') {
+                    const focusResponse = await sdk.playlist.setFocused(playlistGuid, restoredView.focusedIndex);
+                    if (!focusResponse || focusResponse.success === false) {
+                        throw new Error(focusResponse?.error || 'No se pudo restaurar el foco de la playlist original.');
+                    }
+                }
+            }
+
             const libraryResult = await sdk.library.refresh();
             if (!libraryResult || libraryResult.success === false) {
                 throw new Error(libraryResult?.error || 'Los archivos se restauraron, pero Media Library no pudo actualizarse.');
@@ -4481,6 +4537,18 @@ function AppContent() {
                 setBulkCutPasteRecoveryOpen(false);
             }
         } catch (error) {
+            try {
+                const sdk = getFooSdk();
+                await markBulkCutPasteTransactionRecoveryRequired(sdk, entry.manifestPath, error, error);
+                const pending = await listBulkCutPasteRecoveryTransactions(sdk);
+                setBulkCutPasteRecoveryEntries(pending);
+            } catch (manifestError) {
+                error = new Error(
+                    formatFileOperationError(error)
+                    + ' Además, no se pudo conservar el estado de recuperación: '
+                    + formatFileOperationError(manifestError)
+                );
+            }
             setBulkCutPasteRecoveryError(formatFileOperationError(error, 'No se pudo recuperar la transacción Cut/Paste.'));
         } finally {
             setBulkCutPasteRecoveryBusy(false);
