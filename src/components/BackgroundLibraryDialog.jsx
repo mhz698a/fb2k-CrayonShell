@@ -6,6 +6,7 @@ import {
     toThemeBackgroundImageReference
 } from '../features/theme/themePresets.js';
 import '../styles/background-library.css';
+import { readClipboardImageAsBase64 } from '../features/backgrounds/clipboardImage.js';
 
 const DEFAULT_TARGET = '__default__';
 
@@ -164,6 +165,34 @@ export default function BackgroundLibraryDialog({
         }
     }
 
+    async function handleImportClipboard() {
+        if (busy) return;
+        // Start Clipboard API access in the direct button gesture, before awaiting anything.
+        const clipboardRead = readClipboardImageAsBase64();
+        setBusy(true);
+        setError('');
+        setMessage('');
+        try {
+            const image = await clipboardRead;
+            const result = await backgroundImageService.importClipboardImage(image.base64, image.size);
+            const next = await backgroundImageService.refreshLibrary();
+            setSnapshot(next);
+            const imported = result.imported[0];
+            if (imported) {
+                setSelectedReference(imported.reference);
+                setPendingDelete('');
+                setMessage('Imagen importada desde el portapapeles.');
+            }
+            if (result.failures.length) {
+                setError(result.failures.map((failure) => failure.message).join(' '));
+            }
+        } catch (failure) {
+            setError(failure?.message || 'No se pudo importar la imagen del portapapeles.');
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function handleAssign() {
         if (!selectedReference || busy) return;
         setBusy(true);
@@ -274,6 +303,14 @@ export default function BackgroundLibraryDialog({
             <div className="background-library-toolbar">
                 <button type="button" className="is-primary" onClick={() => void handleImport()} disabled={busy}>
                     <i className="fa fa-upload" aria-hidden="true" /> Importar imágenes
+                </button>
+                <button
+                    type="button"
+                    onClick={() => void handleImportClipboard()}
+                    disabled={busy}
+                    title="Importa la primera imagen PNG, JPEG o WebP disponible en el portapapeles"
+                >
+                    <i className="fa fa-clipboard" aria-hidden="true" /> Importar desde portapapeles
                 </button>
                 <button type="button" onClick={() => void refresh()} disabled={busy}>
                     <i className="fa fa-refresh" aria-hidden="true" /> Actualizar
