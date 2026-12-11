@@ -1,9 +1,9 @@
 import { normalizeMediaPath } from '../fileOperations/fileName.js';
 
 function normalizeSubsong(value) {
-    return Number.isInteger(Number(value)) && value !== null && value !== undefined
-        ? Number(value)
-        : null;
+    if (value === null || value === undefined || value === '') return null;
+    const normalized = Number(value);
+    return Number.isSafeInteger(normalized) && normalized >= 0 ? normalized : null;
 }
 
 function getItemIdentity(item) {
