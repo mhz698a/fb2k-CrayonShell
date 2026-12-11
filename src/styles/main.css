@@ -975,8 +975,14 @@ textarea {
     background: var(--cs-hover-overlay);
 }
 
+#PlaylistTable tbody tr.selected {
+    background: var(--cs-selection-background);
+}
+
 #PlaylistTable tbody tr.focused {
     background: var(--cs-selection-background);
+    outline: 1px solid var(--cs-selection-border, var(--cs-accent));
+    outline-offset: -1px;
 }
 
 #PlaylistTable tbody tr.playing .playlist-primary-line {
