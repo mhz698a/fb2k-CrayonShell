@@ -255,6 +255,8 @@ export default function ReFacetsPanel({
         const candidates = directories.filter((directory) => (
             directory.subfolderValue === value
             && directory.absolutePath
+            && directory.rootId != null
+            && directory.pathId != null
             && Number(directory.trackCount) > 0
         ));
         if (candidates.length === 0) {
