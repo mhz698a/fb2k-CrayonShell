@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 export default function EnumerationOrderDecisionDialog({
     open = false,
     fileName = '',
+    batchCount = 1,
     canRemove = false,
     removeReason = '',
     onKeep,
@@ -42,8 +43,9 @@ export default function EnumerationOrderDecisionDialog({
 
                 <div className="enumeration-order-decision-content">
                     <p>
-                        Vas a mover este archivo a otra subcarpeta y ya tiene un prefijo de numeración
-                        reconocido. ¿Deseas conservar el prefijo o quitarlo del archivo que estás moviendo?
+                        {Number(batchCount) > 1
+                            ? 'Uno o más archivos del lote tienen un prefijo de numeración reconocido. La decisión se aplicará a todos los archivos numerados del lote. ¿Deseas conservar los prefijos o quitarlos?'
+                            : 'Vas a mover este archivo a otra subcarpeta y ya tiene un prefijo de numeración reconocido. ¿Deseas conservar el prefijo o quitarlo del archivo que estás moviendo?'}
                     </p>
                     {removeReason && (
                         <p className="enumeration-order-decision-note">{removeReason}</p>
