@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
     buildPlaylistContextSelection,
     buildPlaylistSelectionForClick,
-    createPlaylistSelectionAnchor
+    createPlaylistSelectionAnchor,
+    shouldApplyPlaylistContextSelection
 } from './playlistSelection.js';
 
 const items = [
@@ -91,18 +92,16 @@ test('selection anchor follows its handle after playlist rows are reordered', ()
     assert.equal(result.anchor, anchor);
 });
 
-test('right-click preserves the multi-selection when its row is selected', () => {
-    assert.deepEqual(
-        buildPlaylistContextSelection({ selectedIndices: [0, 2, 4], clickedIndex: 2 }),
-        { selectedIndices: [0, 2, 4], focusedIndex: 2, preserve: true }
-    );
+test('right-click preserves an existing multi-selection without reapplying it to the host', () => {
+    const result = buildPlaylistContextSelection({ selectedIndices: [0, 2, 4], clickedIndex: 2 });
+    assert.deepEqual(result, { selectedIndices: [0, 2, 4], focusedIndex: 2, preserve: true });
+    assert.equal(shouldApplyPlaylistContextSelection(result), false);
 });
 
-test('right-click on an unselected row makes it the only selected row', () => {
-    assert.deepEqual(
-        buildPlaylistContextSelection({ selectedIndices: [0, 2, 4], clickedIndex: 3 }),
-        { selectedIndices: [3], focusedIndex: 3, preserve: false }
-    );
+test('right-click on an unselected row applies a single-row selection before opening its menu', () => {
+    const result = buildPlaylistContextSelection({ selectedIndices: [0, 2, 4], clickedIndex: 3 });
+    assert.deepEqual(result, { selectedIndices: [3], focusedIndex: 3, preserve: false });
+    assert.equal(shouldApplyPlaylistContextSelection(result), true);
 });
 
 test('a missing stable anchor does not fall back to a different row at its old index', () => {
