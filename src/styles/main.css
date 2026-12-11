@@ -7636,7 +7636,7 @@ button.play-btn {
     cursor: pointer;
 }
 .rename-file-dialog footer button.is-primary {
-    background: var(--cs-accent);
+    background: var(--cs-panel-raised);
     border-color: var(--cs-accent-strong);
 }
 .rename-file-dialog button:disabled,
