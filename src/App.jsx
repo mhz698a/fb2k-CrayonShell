@@ -1414,10 +1414,6 @@ function AppContent() {
                 if (!response || response.success === false) {
                     throw new Error(response?.error || 'No se pudo reconstruir una fila de subsong en su posición original.');
                 }
-                if (typeof response.contentVersion !== 'string' || !response.contentVersion) {
-                    throw new Error('foobar2000 no devolvió contentVersion después de insertar una fila.');
-                }
-                version = response.contentVersion;
                 if (Number(response.addedCount) !== 1) {
                     if (Number(response.addedCount) > 0) {
                         throw new Error('La inserción de una referencia de subsong produjo una cantidad inesperada de filas.');
@@ -1427,6 +1423,11 @@ function AppContent() {
                 if (normalizeMediaPath(physicalPath) === normalizeMediaPath(plan?.targetPath)) {
                     insertedTargetIndices.push(row.index);
                 }
+                if (typeof response.contentVersion !== 'string' || !response.contentVersion) {
+                    throw new Error('foobar2000 no devolvió contentVersion después de insertar una fila.');
+                }
+                version = response.contentVersion;
+                playlistContentVersion = version;
             }
             return version;
         };
