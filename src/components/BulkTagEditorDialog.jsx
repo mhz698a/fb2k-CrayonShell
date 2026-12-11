@@ -72,7 +72,6 @@ export default function BulkTagEditorDialog({
     const [readFailures, setReadFailures] = useState([]);
     const [skippedRows, setSkippedRows] = useState([]);
     const [drafts, setDrafts] = useState({});
-    const [transforms, setTransforms] = useState({});
     const [loading, setLoading] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -85,13 +84,13 @@ export default function BulkTagEditorDialog({
     const fieldStates = useMemo(() => deriveBulkTagFieldStates(targets), [targets]);
     const writableCount = targets.filter((target) => target.readSuccess).length;
     const selectedRowCount = Array.isArray(selection) ? selection.length : 0;
-    const hasDraftChanges = Object.keys(drafts).length > 0 || Object.keys(transforms).length > 0;
+    const hasDraftChanges = Object.keys(drafts).length > 0;
     const requiresReview = results.some((entry) => (
         entry.status === 'unknown' || entry.status === 'timestamp-failed'
     ));
     const writePlans = useMemo(
-        () => buildBulkMetadataWritePlans(targets, drafts, transforms),
-        [targets, drafts, transforms]
+        () => buildBulkMetadataWritePlans(targets, drafts),
+        [targets, drafts]
     );
 
     useEffect(() => {
@@ -112,7 +111,6 @@ export default function BulkTagEditorDialog({
             setReadFailures([]);
             setSkippedRows([]);
             setDrafts({});
-            setTransforms({});
             setLoading(false);
             setBusy(false);
             setError('');
@@ -128,7 +126,6 @@ export default function BulkTagEditorDialog({
         setReadFailures([]);
         setSkippedRows([]);
         setDrafts({});
-        setTransforms({});
         setError('');
         setStatus('');
         setProgress({ phase: 'reading', completed: 0, total: 0 });
@@ -175,12 +172,6 @@ export default function BulkTagEditorDialog({
 
     function updateDraft(key, value) {
         setDrafts((current) => ({ ...current, [key]: value }));
-        setTransforms((current) => {
-            if (!Object.hasOwn(current, key)) return current;
-            const next = { ...current };
-            delete next[key];
-            return next;
-        });
         setError('');
         setStatus('');
         setResults([]);
@@ -309,8 +300,7 @@ export default function BulkTagEditorDialog({
                 setTargets(reread);
                 setReadFailures(reread.filter((entry) => !entry.readSuccess));
                 setDrafts({});
-                setTransforms({});
-            }
+                }
         } catch (failure) {
             setError(failure?.message || 'No se pudo completar la edición masiva de etiquetas.');
             setStatus('');
