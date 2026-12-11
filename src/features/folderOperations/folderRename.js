@@ -82,6 +82,12 @@ export function buildFolderRenameTarget(sourceDirectory, newName) {
     const separator = source.includes('\\') ? '\\' : '/';
     const parent = source.slice(0, separatorIndex);
     const targetDirectory = parent + separator + name;
+    if (name.length > 255) {
+        throw new RangeError('El nombre de la subcarpeta supera los 255 caracteres.');
+    }
+    if (targetDirectory.length > 259) {
+        throw new RangeError('La ruta de destino supera los 259 caracteres admitidos por foobar2000.');
+    }
     if (normalizeMediaPath(source) === normalizeMediaPath(targetDirectory)) {
         throw new TypeError('El nombre de la subcarpeta no ha cambiado.');
     }
