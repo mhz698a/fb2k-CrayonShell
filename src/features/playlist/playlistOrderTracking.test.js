@@ -43,3 +43,81 @@ test('keeps different subsongs distinct even when the SDK reuses a track handle'
         getPlaylistOrderIdentity({ handle: 'shared-handle', subsong: 1 })
     );
 });
+
+import {
+    buildPlaylistOrderEntries,
+    findModifiedEnumeratedFolderPaths
+} from './playlistOrderTracking.js';
+
+const folderPath = (item) => {
+    const path = String(item?.path || '').replace(/\\/g, '/').toLowerCase();
+    return path.slice(0, path.lastIndexOf('/'));
+};
+
+test('does not mark rename or reorder changes in a folder without file enumeration', () => {
+    const before = [
+        { handle: 'track-a', path: 'E:\\\\Music\\\\A.mp3' },
+        { handle: 'track-b', path: 'E:\\\\Music\\\\B.mp3' }
+    ];
+    const renamedAndReordered = [
+        { handle: 'track-b', path: 'E:\\\\Music\\\\B.mp3' },
+        { handle: 'track-a', path: 'E:\\\\Music\\\\A renamed.mp3' }
+    ];
+    const baseline = buildPlaylistOrderEntries(before, folderPath);
+
+    assert.deepEqual(
+        Array.from(findModifiedEnumeratedFolderPaths(baseline, renamedAndReordered, folderPath)),
+        []
+    );
+});
+
+test('marks reorder changes only for a folder that has numbered filenames', () => {
+    const before = [
+        { handle: 'track-a', path: 'E:\\\\Music\\\\01. A.mp3' },
+        { handle: 'track-b', path: 'E:\\\\Music\\\\02. B.mp3' },
+        { handle: 'other-a', path: 'E:\\\\Other\\\\A.mp3' },
+        { handle: 'other-b', path: 'E:\\\\Other\\\\B.mp3' }
+    ];
+    const after = [
+        before[1],
+        before[0],
+        before[3],
+        before[2]
+    ];
+    const baseline = buildPlaylistOrderEntries(before, folderPath);
+
+    assert.deepEqual(
+        Array.from(findModifiedEnumeratedFolderPaths(baseline, after, folderPath)),
+        ['e:/music']
+    );
+});
+
+test('keeps a folder marked as enumerated after its last numeric prefix is renamed away', () => {
+    const before = [
+        { handle: 'track-a', path: 'E:\\\\Music\\\\01. A.mp3' }
+    ];
+    const after = [
+        { handle: 'track-a', path: 'E:\\\\Music\\\\A renamed.mp3' }
+    ];
+    const baseline = buildPlaylistOrderEntries(before, folderPath);
+
+    assert.deepEqual(
+        Array.from(findModifiedEnumeratedFolderPaths(baseline, after, folderPath)),
+        ['e:/music']
+    );
+});
+
+test('detects a rename that adds numbering to a previously unnumbered folder', () => {
+    const before = [
+        { handle: 'track-a', path: 'E:\\\\Music\\\\A.mp3' }
+    ];
+    const after = [
+        { handle: 'track-a', path: 'E:\\\\Music\\\\01. A.mp3' }
+    ];
+    const baseline = buildPlaylistOrderEntries(before, folderPath);
+
+    assert.deepEqual(
+        Array.from(findModifiedEnumeratedFolderPaths(baseline, after, folderPath)),
+        ['e:/music']
+    );
+});
