@@ -879,6 +879,7 @@ function AppContent() {
                 'Paste',
                 Boolean(cutItems.length === 1
                     && cutItem?.rows?.length === 1
+                    && cutItem?.playlistRows?.length === 1
                     && cutItem?.volumeIdentity
                     && localFile
                     && !isCutSource
@@ -1102,6 +1103,23 @@ function AppContent() {
                 playlistName:sourcePlaylist?.name||''
             });
 
+            for(const source of nextCutItems){
+                source.playlistRows=collectPlaylistPhysicalFileRows(items,source.path);
+                if(!source.playlistRows.length){
+                    throw new Error('No se encontraron referencias de playlist para uno de los archivos seleccionados.');
+                }
+                const currentRowsByIndex=new Map(source.playlistRows.map(row=>[row.index,row]));
+                for(const selectedRow of source.rows){
+                    const currentRow=currentRowsByIndex.get(selectedRow.itemIndex);
+                    if(!currentRow
+                        || (selectedRow.handle && currentRow.handle
+                            && selectedRow.handle!==currentRow.handle)
+                        || currentRow.subsong!==selectedRow.subsong){
+                        throw new Error('La selección cambió antes de marcar Cut Selection. Vuelve a seleccionar los archivos.');
+                    }
+                }
+            }
+
             if(isSameCutSelection(cutItems,nextCutItems)){
                 clearCutSelection();
                 setActivityActionError('');
@@ -1126,11 +1144,11 @@ function AppContent() {
                     }
                     const sourceRow=(Array.isArray(sourcePage.tracks)?sourcePage.tracks:[])
                         .find(row=>Number(row.index)===source.itemIndex);
-                    if(!sourceRow
-                        || normalizeNativeWindowsFilePath(sourceRow.absolutePath)
-                            && normalizeNativeWindowsFilePath(sourceRow.absolutePath)!==source.pathKey
-                        || (!normalizeNativeWindowsFilePath(sourceRow.absolutePath)
-                            && normalizeNativeWindowsFilePath(sourceRow.path)!==source.pathKey)){
+                    const sourceRowPath=sourceRow
+                        ? normalizeNativeWindowsFilePath(sourceRow.absolutePath)
+                            || normalizeNativeWindowsFilePath(sourceRow.path)
+                        : '';
+                    if(!sourceRow||sourceRowPath!==source.pathKey){
                         throw new Error('La playlist cambió desde Cut Selection. Vuelve a marcar los archivos antes de continuar.');
                     }
                     const identity=await readWindowsVolumeIdentity(
@@ -1167,7 +1185,9 @@ function AppContent() {
     };
 
     const pasteCutFileIntoFolder=async(targetItem,numberingDecision='')=>{
-        if(cutItems.length>1 || cutItems.some(entry=>(entry.rows?.length||0)>1)){
+        if(cutItems.length>1 || cutItems.some(entry=>(
+            (entry.rows?.length||0)>1 || (entry.playlistRows?.length||0)>1
+        ))){
             setActivityActionError('Paste Selection múltiple se implementará en la subetapa 5.5.2.');
             return;
         }
