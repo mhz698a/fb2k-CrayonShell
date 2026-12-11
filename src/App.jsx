@@ -62,8 +62,10 @@ import {
     hasExpectedEnumerationPrefix
 } from './features/fileOperations/enumeration.js';
 import {
+    buildEnumeratedPlaylistCopyText,
     buildPlaylistCopyText,
-    getPlaylistItemCopyValue
+    getPlaylistItemCopyValue,
+    getSelectedPlaylistItems
 } from './features/fileOperations/playlistCopy.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
 import DuplicateEnumerationDialog from './components/DuplicateEnumerationDialog.jsx';
@@ -660,6 +662,19 @@ function AppContent() {
         try{const r=await getFooSdk().clipboard.write(value);if(!r||r.success===false)throw Error(r?.error||'No se pudo escribir en el portapapeles.');setActivityActionError('');}
         catch(e){setActivityActionError('Copy: '+(e?.message||String(e)));}
     };
+    const copySelectedPlaylistItems=async(selection,kind)=>{
+        try{
+            const value=kind==='enumerated'
+                ?buildEnumeratedPlaylistCopyText(selection)
+                :buildPlaylistCopyText(selection,kind);
+            if(!value){setActivityActionError('Copy Selection: la selección no contiene rutas válidas.');return;}
+            const result=await getFooSdk().clipboard.write(value);
+            if(!result||result.success===false)throw Error(result?.error||'No se pudo escribir en el portapapeles.');
+            setActivityActionError('');
+        }catch(error){
+            setActivityActionError('Copy Selection: '+(error?.message||String(error)));
+        }
+    };
     const copyArtworkDataUrl=async(dataUrl,label='Artwork')=>{
         await copyArtworkDataUrlToClipboard(dataUrl);
         setActivityActionError('');
@@ -755,7 +770,7 @@ function AppContent() {
         const rightPath=normalizeMediaPath(right.absolutePath||right.path||'');
         return Boolean(leftPath&&rightPath&&leftPath===rightPath);
     };
-    const buildPlaylistContextItems=(item,newgroundsId='',artworkAvailability=null)=>{
+    const buildPlaylistContextItems=(item,newgroundsId='',artworkAvailability=null,selectedRows=[])=>{
         const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
         const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
         const isCutSource=isSameTrackIdentity(cutItem,item);
@@ -801,6 +816,11 @@ function AppContent() {
             createContextCommand('playlist.play','Play'),
             createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
             {type:'separator'},
+            ...(selectedRows.length>1 ? [createContextSubmenu('Copy Selection ('+selectedRows.length+')',[
+                createContextCommand('playlist.copy-selection-paths','Copy Paths'),
+                createContextCommand('playlist.copy-selection-filenames','Copy Filenames'),
+                createContextCommand('playlist.copy-selection-filenames-enumerated','Copy Filenames with Enumeration')
+            ])] : []),
             createContextSubmenu('Copy',[
                 createContextCommand('playlist.copy-filename','Filename'),
                 createContextCommand('playlist.copy-title-artist','Title + Artist'),
@@ -905,16 +925,19 @@ function AppContent() {
     };
 
     // Display immediately. Metadata and artwork availability are resolved in the background.
-    const openPlaylistContextMenu=(index,point)=>{
+    const openPlaylistContextMenu=(index,point,contextSelectionIndices=selectedIndices)=>{
         const requestId=++contextMenuRequestRef.current;
         const item=items.find(entry=>entry.index===index);
         if(!item)return;
+        const resolvedSelection=getSelectedPlaylistItems(items,contextSelectionIndices);
+        const selectedRows=(resolvedSelection.length?resolvedSelection:[item]).map((entry)=>({...entry}));
         setContextPopup({
             requestId,
             kind:'playlist',
             item,
+            selectedItems:selectedRows,
             artworkAvailability:null,
-            nodes:buildPlaylistContextItems(item),
+            nodes:buildPlaylistContextItems(item,'',null,selectedRows),
             position:{left:Number(point?.x)||0,top:Number(point?.y)||0}
         });
         void resolveNewgroundsId(item).then((newgroundsId)=>{
@@ -922,7 +945,7 @@ function AppContent() {
             setContextPopup(current=>{
                 if(current?.requestId!==requestId)return current;
                 const next={...current,newgroundsId:newgroundsId||''};
-                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId,next.artworkAvailability)};
+                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId,next.artworkAvailability,selectedRows)};
             });
         });
         void resolvePlaylistArtworkAvailability(item).then((artworkAvailability)=>{
@@ -930,7 +953,7 @@ function AppContent() {
             setContextPopup(current=>{
                 if(current?.requestId!==requestId)return current;
                 const next={...current,artworkAvailability};
-                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId||'',artworkAvailability)};
+                return {...next,nodes:buildPlaylistContextItems(item,next.newgroundsId||'',artworkAvailability,selectedRows)};
             });
         });
     };
@@ -1284,6 +1307,8 @@ function AppContent() {
         }
 
         const item=popup.item;
+        const selectedItems=Array.isArray(popup.selectedItems)&&popup.selectedItems.length
+            ?popup.selectedItems:[item];
         const newgroundsId=popup.newgroundsId||'';
         try{
             switch(node.actionId){
@@ -1294,6 +1319,9 @@ function AppContent() {
                 case 'playlist.copy-title-artist': await copyPlaylistItemValue(item,'title-artist'); break;
                 case 'playlist.copy-path': await copyPlaylistItemValue(item,'path'); break;
                 case 'playlist.copy-all-paths': await copyAllPlaylistItems('path'); break;
+                case 'playlist.copy-selection-paths': await copySelectedPlaylistItems(selectedItems,'path'); break;
+                case 'playlist.copy-selection-filenames': await copySelectedPlaylistItems(selectedItems,'filename'); break;
+                case 'playlist.copy-selection-filenames-enumerated': await copySelectedPlaylistItems(selectedItems,'enumerated'); break;
                 case 'playlist.copy-artwork-front': await copyPlaylistArtwork(item,'front'); break;
                 case 'playlist.copy-artwork-back': await copyPlaylistArtwork(item,'back'); break;
                 case 'playlist.copy-artwork-disc': await copyPlaylistArtwork(item,'disc'); break;
@@ -3941,8 +3969,8 @@ function AppContent() {
                                             setActivityActionError('Drag and Drop: ' + (error?.message || String(error)));
                                         }
                                     }}
-                                    onContextMenu={(index, point) => {
-                                        void openPlaylistContextMenu(index, point);
+                                    onContextMenu={(index, point, selectionIndices) => {
+                                        void openPlaylistContextMenu(index, point, selectionIndices);
                                     }}
                                 />
                             </div>
