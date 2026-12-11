@@ -3522,11 +3522,10 @@ function AppContent() {
             });
             playbackSnapshot = await readFileOperationPlaybackSnapshot(sdk, playbackController);
             const activePlayingRow = items.find((row) => Number(row.index) === Number(playingItemIndex));
-            const currentPlaybackPath = playbackSnapshot.currentTrackPath
-                || activePlayingRow?.absolutePath
-                || activePlayingRow?.path
-                || '';
-            const normalizedPlaybackPath = normalizeMediaPath(stripSubsongSuffix(currentPlaybackPath));
+            const currentPlaybackPath = getNativeWindowsFilePath(playbackSnapshot.currentTrackPath)
+                || getNativeWindowsFilePath(activePlayingRow?.absolutePath)
+                || getNativeWindowsFilePath(activePlayingRow?.path);
+            const normalizedPlaybackPath = normalizeMediaPath(currentPlaybackPath);
             const affectedPlaybackEntry = freshPreview.changes.find((entry) =>
                 normalizeMediaPath(entry.path) === normalizedPlaybackPath
             );
@@ -3536,9 +3535,8 @@ function AppContent() {
                 if (!positionResponse || positionResponse.success === false) {
                     throw new Error(positionResponse?.error || 'No se pudo guardar la posición de reproducción.');
                 }
-                const positionPath = normalizeMediaPath(stripSubsongSuffix(
-                    positionResponse.path || currentPlaybackPath
-                ));
+                const positionNativePath = getNativeWindowsFilePath(positionResponse.path);
+                const positionPath = normalizeMediaPath(positionNativePath || currentPlaybackPath);
                 if (normalizedPlaybackPath && positionPath && positionPath !== normalizedPlaybackPath) {
                     throw new Error(
                         'La pista activa cambió entre las consultas del reproductor. '
@@ -3552,7 +3550,7 @@ function AppContent() {
                 );
                 const playbackItem = findPlaybackPlaylistRow(
                     items,
-                    positionResponse.path || currentPlaybackPath,
+                    positionNativePath || currentPlaybackPath,
                     positionSubsong,
                     playingItemIndex,
                     playbackSnapshot.currentTrackHandle
