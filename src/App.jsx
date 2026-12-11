@@ -1823,9 +1823,7 @@ function AppContent() {
         let targetDirectory = '';
         let physicalRenameResponse = null;
         let physicalRenameCompleted = false;
-        let playlistRowsRemoved = false;
         let playlistContentVersion = '';
-        let insertedRows = [];
         let matchingRows = [];
         let savedSelection = [];
         let savedFocus = -1;
@@ -1871,9 +1869,6 @@ function AppContent() {
                 );
                 if (!inserted || inserted.success === false) {
                     throw new Error(inserted?.error || 'No se pudo reconstruir una referencia de playlist.');
-                }
-                if (Number(inserted.addedCount) === 1 && useTargetPaths) {
-                    insertedRows.push(row.index);
                 }
                 if (Number(inserted.addedCount) !== 1) {
                     throw new Error('foobar2000 no insertó exactamente una referencia de playlist.');
@@ -1987,6 +1982,7 @@ function AppContent() {
                 playbackRow = matchingRows.find((row) => (
                     row.index === Number(playingItemIndex)
                     && row.subsong === playbackSubsong
+                    && normalizeMediaPath(row.sourcePath) === normalizeMediaPath(position.path)
                 )) || matchingRows.find((row) => (
                     normalizeMediaPath(row.sourcePath) === normalizeMediaPath(position.path)
                     && row.subsong === playbackSubsong
@@ -2005,30 +2001,70 @@ function AppContent() {
             }
             physicalRenameCompleted = true;
 
-            if (matchingRows.length > 0) {
+            // A folder rename can update some playlist references automatically.
+            // Re-read the native playlist and replace only rows that still point to
+            // the old physical directory; do not blindly remove all captured indices.
+            const targetRoot = physicalRenameResponse.newPath || targetDirectory;
+            const postRenameSnapshot = await sdk.playlist.getTracks(
+                activePlaylistIndex,
+                0,
+                playlistSnapshot.total
+            );
+            if (
+                !postRenameSnapshot
+                || postRenameSnapshot.success === false
+                || !Array.isArray(postRenameSnapshot.tracks)
+                || postRenameSnapshot.total !== playlistSnapshot.total
+                || postRenameSnapshot.tracks.length !== playlistSnapshot.total
+                || typeof postRenameSnapshot.contentVersion !== 'string'
+                || !postRenameSnapshot.contentVersion
+            ) {
+                throw new Error('La playlist cambió durante el renombrado físico; no se puede reconciliar con una instantánea estable.');
+            }
+
+            const rowsNeedingReplacement = [];
+            for (const row of matchingRows) {
+                const current = postRenameSnapshot.tracks.find((entry) => Number(entry.index) === row.index);
+                if (
+                    !current
+                    || normalizePlaylistSubsong(current.subsong) !== row.subsong
+                    || (row.handle && current.handle && String(current.handle) !== row.handle)
+                ) {
+                    throw new Error('La identidad de una fila de playlist cambió durante el renombrado. Se canceló para no modificar otra pista.');
+                }
+
+                if (playlistRowReferencesPhysicalPath(current, targetRoot)) {
+                    continue;
+                }
+                if (playlistRowReferencesPhysicalPath(current, sourceDirectory)) {
+                    rowsNeedingReplacement.push(row);
+                    continue;
+                }
+                throw new Error('Una referencia de playlist dejó de apuntar al origen y tampoco coincide con el destino. Se requiere revisar la playlist.');
+            }
+
+            playlistContentVersion = postRenameSnapshot.contentVersion;
+            if (rowsNeedingReplacement.length > 0) {
                 const removed = await sdk.playlist.removeTracks(
                     activePlaylistIndex,
-                    matchingRows.map((row) => row.index),
+                    rowsNeedingReplacement.map((row) => row.index),
                     playlistContentVersion
                 );
                 if (!removed || removed.success === false) {
-                    throw new Error(removed?.error || 'El directorio cambió de nombre, pero no se pudieron retirar las referencias anteriores.');
+                    throw new Error(removed?.error || 'El directorio cambió de nombre, pero no se pudieron actualizar las referencias anteriores.');
                 }
-                playlistRowsRemoved = true;
                 if (typeof removed.contentVersion !== 'string' || !removed.contentVersion) {
                     throw new Error('foobar2000 no devolvió contentVersion después de retirar las referencias anteriores.');
                 }
                 playlistContentVersion = removed.contentVersion;
                 playlistContentVersion = await insertRows(
-                    matchingRows,
+                    rowsNeedingReplacement,
                     true,
                     playlistContentVersion
                 );
             }
 
             await refreshLibraryTree();
-
-            const targetRoot = physicalRenameResponse.newPath || targetDirectory;
             const verified = await sdk.playlist.getTracks(
                 activePlaylistIndex,
                 0,
@@ -2116,21 +2152,55 @@ function AppContent() {
 
             if (physicalRenameCompleted) {
                 try {
-                    // Remove any new references from highest to lowest index so earlier rows do not shift.
-                    for (const index of insertedRows.slice().sort((left, right) => right - left)) {
+                    const targetRoot = physicalRenameResponse?.newPath || targetDirectory;
+                    const rollbackSnapshot = await sdk.playlist.getTracks(
+                        activePlaylistIndex,
+                        0,
+                        playlistSnapshot.total
+                    );
+                    if (
+                        !rollbackSnapshot
+                        || rollbackSnapshot.success === false
+                        || !Array.isArray(rollbackSnapshot.tracks)
+                        || rollbackSnapshot.total !== playlistSnapshot.total
+                        || rollbackSnapshot.tracks.length !== playlistSnapshot.total
+                        || typeof rollbackSnapshot.contentVersion !== 'string'
+                        || !rollbackSnapshot.contentVersion
+                    ) {
+                        throw new Error('No se pudo obtener una instantánea estable de la playlist para revertir el renombrado.');
+                    }
+
+                    const rowsStillPointingToTarget = [];
+                    for (const row of matchingRows) {
+                        const current = rollbackSnapshot.tracks.find((entry) => Number(entry.index) === row.index);
+                        if (
+                            !current
+                            || normalizePlaylistSubsong(current.subsong) !== row.subsong
+                            || (row.handle && current.handle && String(current.handle) !== row.handle)
+                        ) {
+                            throw new Error('La playlist cambió de identidad durante el rollback; no se modificarán filas ajenas.');
+                        }
+
+                        if (playlistRowReferencesPhysicalPath(current, targetRoot)) {
+                            rowsStillPointingToTarget.push(row);
+                        } else if (!playlistRowReferencesPhysicalPath(current, sourceDirectory)) {
+                            throw new Error('Una referencia no coincide ni con el origen ni con el destino durante el rollback.');
+                        }
+                    }
+
+                    playlistContentVersion = rollbackSnapshot.contentVersion;
+                    if (rowsStillPointingToTarget.length > 0) {
                         const removed = await sdk.playlist.removeTracks(
                             activePlaylistIndex,
-                            [index],
+                            rowsStillPointingToTarget.map((row) => row.index),
                             playlistContentVersion
                         );
                         if (!removed || removed.success === false || !removed.contentVersion) {
-                            throw new Error(removed?.error || 'No se pudo retirar una referencia nueva durante el rollback.');
+                            throw new Error(removed?.error || 'No se pudieron retirar las referencias al destino durante el rollback.');
                         }
                         playlistContentVersion = removed.contentVersion;
                     }
-                    insertedRows = [];
 
-                    const targetRoot = physicalRenameResponse?.newPath || targetDirectory;
                     const originalName = sourceDirectory.split(/[\\/]/).filter(Boolean).pop();
                     const rollback = await sdk.file.rename(targetRoot, originalName);
                     if (!rollback || rollback.success === false) {
@@ -2138,9 +2208,9 @@ function AppContent() {
                     }
                     rollbackCompleted = true;
 
-                    if (playlistRowsRemoved) {
+                    if (rowsStillPointingToTarget.length > 0) {
                         playlistContentVersion = await insertRows(
-                            matchingRows,
+                            rowsStillPointingToTarget,
                             false,
                             playlistContentVersion
                         );
@@ -2148,6 +2218,30 @@ function AppContent() {
 
                     await refreshLibraryTree();
                     await refreshPlaylist();
+
+                    const restoredSnapshot = await sdk.playlist.getTracks(
+                        activePlaylistIndex,
+                        0,
+                        playlistSnapshot.total
+                    );
+                    if (
+                        !restoredSnapshot
+                        || restoredSnapshot.success === false
+                        || !Array.isArray(restoredSnapshot.tracks)
+                        || restoredSnapshot.tracks.length !== playlistSnapshot.total
+                    ) {
+                        throw new Error('No se pudo verificar la playlist después del rollback.');
+                    }
+                    for (const row of matchingRows) {
+                        const current = restoredSnapshot.tracks.find((entry) => Number(entry.index) === row.index);
+                        if (
+                            !current
+                            || !playlistRowReferencesPhysicalPath(current, sourceDirectory)
+                            || normalizePlaylistSubsong(current.subsong) !== row.subsong
+                        ) {
+                            throw new Error('El rollback no restauró todas las referencias originales de la subcarpeta.');
+                        }
+                    }
 
                     const restoreSelection = await sdk.playlist.setSelection(
                         activePlaylistIndex,
