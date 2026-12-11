@@ -110,7 +110,7 @@ export function isSameCutSelection(left, right) {
 
 function getParentDirectory(path) {
     const value = stripSubsongSuffix(path);
-    const index = Math.max(value.lastIndexOf('\\\\'), value.lastIndexOf('/'));
+    const index = Math.max(value.lastIndexOf('\\'), value.lastIndexOf('/'));
     return index < 0 ? '' : value.slice(0, index + 1);
 }
 
