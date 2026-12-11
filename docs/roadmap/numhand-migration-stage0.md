@@ -307,7 +307,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 ### Etapa 5 — Operaciones masivas, renombrado y edición de capítulos/subsongs
 
-**Estado de ejecución:** iniciada dentro de esta PR/branch. 5.1–5.4 permanecen integradas según el estado documentado en sus apartados. **5.5 Cut/Paste múltiple está terminada y probada funcionalmente por el usuario.** La enumeración de archivos también está implementada y estabilizada. **5.6 está iniciada** con detección y lectura de solo lectura; 5.7–5.11 siguen pendientes.
+**Estado de ejecución:** iniciada dentro de esta PR/branch. 5.1–5.4 permanecen integradas según el estado documentado en sus apartados. **5.5 Cut/Paste múltiple está terminada y probada funcionalmente por el usuario.** La enumeración de archivos también está implementada y estabilizada. **5.6 está cerrada y aceptada como estable por el usuario.** La falta de una muestra FLAC local no bloquea el cierre; cualquier incidencia futura se revisará cuando pueda reproducirse con un archivo real. **5.7 está iniciada** con la base del parser CUE sin pérdida; el editor y el guardado seguro continúan en las siguientes subetapas.
 
 | Subetapa | Estado actual |
 |---|---|
@@ -316,18 +316,18 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | 5.3 Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration integradas con snapshot de selección; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.5 Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
-| 5.6 Detección y lectura de capítulos | En implementación: visor de solo lectura, CUE externo, MP3 ID3v2.3/2.4 (CHAP/CTOC), MP4/MOV/MKV/WebM. MP3 requiere Bridge 0.1.4; FLAC embebido requiere metaflac. |
-| 5.7 CUE externo y tags CUE | Pendiente. |
+| 5.6 Detección y lectura de capítulos | Cerrada y aceptada como estable. Incluye el visor de solo lectura, lectura MP3 ID3v2.3/2.4 y la inspección de fuentes disponibles. El comportamiento FLAC actual queda aceptado sin requerir una muestra local; cualquier incidencia observada se tratará posteriormente. |
+| 5.7 CUE externo y tags CUE | En curso: parser/serializador sin pérdida integrado como base 5.7.1; editor, guardado seguro y tags de subsongs pendientes. |
 | 5.8 CUESHEET FLAC | Pendiente; requiere metaflac y Bridge. |
 | 5.9 Capítulos Matroska | Pendiente. |
 | 5.10 Capítulos MP4/MOV | Pendiente. |
 | 5.11 Integración y estabilización | Pendiente. |
 
-La implementación restante seguirá este orden, adelantando 5.6 y desarrollando 5.0 en paralelo:
+La secuencia continúa desde 5.6, ya cerrada por decisión del usuario, y desarrolla 5.0 en paralelo con las subetapas que no dependen de herramientas externas:
 
-1. **5.6 — Detección y lectura:** resolver la identidad de la fila, detectar CUE/FLAC/MP3/MKV/MP4, leer las estructuras disponibles y presentar el visor común de solo lectura. Para MP3, leer ID3v2.3/2.4 CHAP/CTOC mediante Bridge con tamaño limitado.
-2. **5.0 transversal — Bridge:** completar el administrador de procesos y validar metaflac, MKVToolNix y GPAC antes de habilitar las escrituras que dependen de herramientas externas.
-3. **5.7 — CUE externo:** implementar parser/serializador sin pérdida y edición de tags de subsongs compatibles.
+1. **5.7 — CUE externo:** completar el parser/serializador sin pérdida, el editor de índices/títulos/tiempos, el guardado transaccional y la edición de tags de subsongs compatibles. El CUE externo se gestiona mediante las APIs binarias del SDK 2.3.0; no requiere el administrador de procesos.
+2. **5.0 transversal — Bridge:** completar el administrador de procesos y verificar metaflac, MKVToolNix y GPAC antes de habilitar las escrituras que dependen de herramientas externas.
+3. **5.8 — CUESHEET FLAC:** usar metaflac, preservar bloques, seekpoints y fechas, con rollback.
 4. **5.8 — CUESHEET FLAC:** usar metaflac, preservar bloques, seekpoints y fechas, con rollback.
 5. **5.9 — Matroska/MKV:** editar el XML completo mediante MKVToolNix y validar ediciones y jerarquías.
 6. **5.10 — MP4/MOV:** editar mediante GPAC/MP4Box solo para variantes que superen la validación de preservación.
