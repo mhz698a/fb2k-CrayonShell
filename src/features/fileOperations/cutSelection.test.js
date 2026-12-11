@@ -163,8 +163,8 @@ test('rejects a destination in the same source folder', () => {
 
 test('rejects duplicate final destinations before any movement', () => {
     assert.throws(() => buildCutPasteBatchPlan([
-        cutFile('E:\\Music\\A.flac', 1),
-        cutFile('F:\\Music\\A.flac', 2)
+        cutFile('E:\\Music\\FolderA\\A.flac', 1),
+        cutFile('E:\\Music\\FolderB\\A.flac', 2)
     ], {
         targetPath: 'E:\\Music\\Destination\\Existing.mp3',
         targetVolumeIdentity: volume
