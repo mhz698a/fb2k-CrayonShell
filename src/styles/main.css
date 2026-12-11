@@ -678,7 +678,7 @@ textarea {
     min-height: var(--cs-control-height-md);
     padding: 5px 9px;
     color: var(--cs-text-primary);
-    background: var(--cs-dialog-button-background);
+    background: var(--cs-accent);
     border: var(--cs-border-width) solid var(--cs-border-strong);
     border-radius: var(--cs-radius-sm);
     cursor: pointer;
@@ -749,7 +749,7 @@ textarea {
 
 .activitybar-manager-footer button {
     min-width: 70px;
-    color: var(--cs-text-on-accent);
+    color: var(--cs-text-primary);
     background: var(--cs-accent-strong);
     border-color: var(--cs-accent);
 }
