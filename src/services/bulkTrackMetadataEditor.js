@@ -145,7 +145,7 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
             throw new Error('foo-webview-sdk no ofrece metadata.readBatch.');
         }
         const response = await sdk.metadata.readBatch(entries.map((entry) => entry.path));
-        if (!response || response.success === false) {
+        if (!response || (response.success === false && !Array.isArray(response.results))) {
             throw new Error(response?.error || 'No se pudieron leer las etiquetas seleccionadas.');
         }
         const results = Array.isArray(response.results) ? response.results : [];
