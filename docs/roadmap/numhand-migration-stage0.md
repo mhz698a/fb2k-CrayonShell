@@ -312,7 +312,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | Subetapa | Estado actual |
 |---|---|
 | 5.1 Selección múltiple y F2 | Código integrado; pendiente CI completa y validación en el host. |
-| 5.2 Renombrado de subcarpetas | Diálogo, mapas Verbose y flujo de renombrado integrados; pendiente revisión de sincronización, CI y validación en el host. |
+| 5.2 Renombrado de subcarpetas | Diálogo, mapas Verbose, transacción y manifiesto persistente integrados; pendiente CI y validación en el host. |
 | 5.3–5.11 | No iniciadas. |
 
 La implementación seguirá el orden del documento de diseño:
