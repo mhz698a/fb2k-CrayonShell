@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import BulkTagEditorDialog from './BulkTagEditorDialog.jsx';
 import { getFooSdk } from '../services/fooSdk.js';
 import { transformTagTextSelection, appendIdToTagTitle, formatCalendarDateForTag } from '../services/tagTextUtilities.js';
 import { fetchNewgroundsAudioMetadata, buildNewgroundsAudioUrl, extractNewgroundsIdFromText, normalizeNewgroundsId } from '../services/newgroundsMetadata.js';
@@ -60,9 +61,23 @@ export default function PropertiesPanel({
     fileMetadata,
     fileMetadataLoading,
     fileMetadataError,
+    playlistGuid = '',
     playlistIndex,
+    selectedItems = [],
+    bulkEditorBusy = false,
+    onBulkEditorBusyChange,
+    onValidateBulkSelection,
+    onRefreshBulkPlaylistRows,
     onRefreshPlaylistItem
 }) {
+    const selectionItems = Array.isArray(selectedItems) ? selectedItems : [];
+    const isMultiSelection = selectionItems.length > 1;
+    const showBulkEditor = isMultiSelection || bulkEditorBusy;
+    const bulkSelectionRef = useRef(selectionItems);
+    if (isMultiSelection && !bulkEditorBusy) {
+        bulkSelectionRef.current = selectionItems;
+    }
+    const activeBulkSelection = bulkEditorBusy ? bulkSelectionRef.current : selectionItems;
     const values = properties?.formats || {};
     const path = properties?.path || selectedItem?.absolutePath || selectedItem?.path || '';
     const metadataPath = properties?.handle || selectedItem?.handle || path;
@@ -90,7 +105,7 @@ export default function PropertiesPanel({
 
     useEffect(() => {
         let active = true;
-        if (!selectedItem || !path) {
+        if (!selectedItem || !path || showBulkEditor) {
             setArtwork(null);
             setArtworkLoading(false);
             setArtworkSaving(false);
@@ -123,11 +138,11 @@ export default function PropertiesPanel({
                 if (active) setArtworkLoading(false);
             });
         return () => { active = false; };
-    }, [selectedItem?.handle, path, artworkType]);
+    }, [selectedItem?.handle, path, artworkType, showBulkEditor]);
     useEffect(() => {
         let active = true;
         const requestKey = tagSelectionKey;
-        if (!selectedItem || !metadataPath) {
+        if (!selectedItem || !metadataPath || showBulkEditor) {
             setTagMetadata({});
             setTagDrafts({});
             setTagMetadataLoading(false);
@@ -167,7 +182,7 @@ export default function PropertiesPanel({
             });
 
         return () => { active = false; };
-    }, [selectedItem?.handle, metadataPath, tagSelectionKey]);
+    }, [selectedItem?.handle, metadataPath, tagSelectionKey, showBulkEditor]);
 
     useEffect(() => {
         setTagUtilityMenu(null);
@@ -710,21 +725,38 @@ export default function PropertiesPanel({
         || (path ? path.split(/[\\/]/).pop() : 'Pista seleccionada');
 
     return (
-        <aside className="properties-panel" aria-label="Propiedades de la pista">
+        <aside className="properties-panel" aria-label={showBulkEditor ? "Propiedades de la selección" : "Propiedades de la pista"}>
             <header className="properties-panel-heading">
                 <div>
                     <strong>PROPIEDADES</strong>
-                    <span>{selectedItem ? 'Pista seleccionada' : 'Sin selección'}</span>
+                    <span>{showBulkEditor
+                        ? activeBulkSelection.length + ' canciones seleccionadas'
+                        : selectedItem ? 'Pista seleccionada' : 'Sin selección'}</span>
                 </div>
             </header>
 
-            {!selectedItem && (
+            {!selectedItem && !showBulkEditor && (
                 <div className="properties-empty">
                     Selecciona una pista de la playlist para consultar sus propiedades
                 </div>
             )}
 
-            {selectedItem && (
+            {showBulkEditor && (
+                <div className="properties-panel-content properties-panel-content-bulk">
+                    <BulkTagEditorDialog
+                        open
+                        embedded
+                        selection={activeBulkSelection}
+                        playlistGuid={playlistGuid}
+                        playlistIndex={playlistIndex}
+                        onValidateSelection={onValidateBulkSelection}
+                        onRefreshPlaylistRows={onRefreshBulkPlaylistRows}
+                        onBusyChange={onBulkEditorBusyChange}
+                    />
+                </div>
+            )}
+
+            {selectedItem && !showBulkEditor && (
                 <div className="properties-panel-content">
                     <section className="properties-artwork-section" aria-label="Carátula de la canción">
                         <div className="properties-artwork-toolbar">
