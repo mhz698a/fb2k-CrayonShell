@@ -465,6 +465,7 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - F2 no interviene cuando hay un diálogo abierto, el usuario está escribiendo en un campo editable o no existe una pista local enfocada.
 - F2 conserva simultáneamente las reservas de atajos existentes, incluido Ctrl+P, y solo funciona con la ventana CrayonShell activa.
 - Renombrar un archivo con varios subsongs cambia el archivo físico una sola vez y reconcilia todas sus filas lógicas.
+- Al restaurar la reproducción, se elige la fila por índice del reproductor y path/subsong. Si el índice no está disponible, solo se acepta una coincidencia única; ante filas duplicadas ambiguas se cancela antes de detener o renombrar.
 - El menú **Renombrar Subcarpeta** aparece solo en la columna Subfolders.
 - Una etiqueta de subcarpeta repetida en varios años obliga a elegir una ruta concreta antes de renombrar; nunca renombra todos los directorios del mismo nombre.
 - El diálogo Tradicional permite renombrar sin depender de los mapas Verbose y permanece como método predeterminado.
@@ -476,6 +477,7 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - El renombrado de una subcarpeta cambia el directorio completo, no los nombres de sus archivos ni su enumeración.
 - Tras renombrar, ReFacets, Media Library y playlist vuelven a resolver la ruta nueva; la selección queda en la subcarpeta renombrada.
 - Si un archivo de la subcarpeta está reproduciéndose, se restaura su reproducción por la nueva ruta y subsong, no por el índice antiguo.
+- Si el mismo path/subsong aparece en varias filas, se usa el índice exacto del reproductor; sin índice y con más de una coincidencia, se cancela sin adivinar qué fila debe reanudarse.
 - Antes del cambio físico se persiste un manifiesto JSON atómico en `%profile%\\CrayonShell\\FolderRenameTransactions`, con rutas, identidad ReFacets, inventario descendiente, playlist/subsongs, selección, foco y estado de reproducción.
 - El manifiesto registra los estados `prepared`, `renamed`, `completed`, `rolling-back`, `rolled-back`, `cancelled` y `recovery-required`; no se marca `rolled-back` hasta verificar playlist, selección y foco.
 - Si `file.rename` devuelve un resultado ambiguo, se comprueba el estado físico de origen y destino. Si no se puede determinar, se conserva un manifiesto `recovery-required` y no se reanuda una pista cuya ruta sea incierta.
