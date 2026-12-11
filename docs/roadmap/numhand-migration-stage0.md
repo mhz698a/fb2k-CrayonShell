@@ -4,7 +4,7 @@
 
 **Proyecto:** fb2k-CrayonShell  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Etapas 1 y 2 implementadas en la PR #27; pruebas de CI aprobadas. Validación funcional dentro de foobar2000/WebView2 pendiente.  
+**Estado:** Las capacidades de las etapas 1–3 están integradas en la rama de trabajo de la PR #27. La Etapa 4 especifica la implementación de la Etapa 5 en [numhand-migration-stage4-stage5-design.md](./numhand-migration-stage4-stage5-design.md). La validación funcional en foobar2000/WebView2 se mantiene como criterio independiente de CI.  
 **Alcance inicial:** documentación y contratos de diseño; la implementación se está realizando incrementalmente en la misma PR #27.
 
 ---
@@ -280,21 +280,44 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 **Pendiente de validación en el host:** probar escritura y lectura real con foobar2000/WebView2, confirmar el comportamiento de copia/pegado de imágenes según los permisos de Clipboard API y validar compatibilidad por formato, incluidos MKV y WAV con texto no ASCII. La capacidad de reproducción de un formato no demuestra que su contenedor permita editar etiquetas o artwork.
 
-### Etapa 4 — Diseño de operaciones masivas
+### Etapa 4 — Diseño de la Etapa 5: operaciones masivas y capítulos/subsongs
 
-1. Definir edición de metadatos para varias canciones, campos mixtos, limpieza y restauración.
-2. Definir movimiento masivo, enumeración de origen/destino, colisiones y recuperación.
-3. Definir tratamiento de la canción activa y reproducción durante lotes.
-4. Añadir selección múltiple: clic, Ctrl+clic y Shift+clic, sin perder selección al abrir el menú contextual.
-5. Añadir menú múltiple: Copy Paths, Copy Filenames, Copy Filenames with Enumeration y Cut Selection.
+**Estado:** especificación funcional y técnica incorporada en [numhand-migration-stage4-stage5-design.md](./numhand-migration-stage4-stage5-design.md). No introduce todavía cambios funcionales.
 
-### Etapa 5 — Operaciones masivas
+La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
-1. Implementar metadatos masivos reutilizando el motor individual.
-2. Implementar movimiento masivo reutilizando validación, enumeración y recuperación.
-3. Informar resultado por archivo: éxito, omisión o error.
-4. Mantener responsive la UI y foobar2000, con progreso y cancelación cuando sea posible.
-5. Restaurar reproducción, posición, selección y foco.
+1. Selección múltiple nativa en playlist: clic, Ctrl+clic y Shift+clic; selección preservada al abrir el menú contextual.
+2. Menú múltiple: Copy Paths, Copy Filenames, Copy Filenames with Enumeration y Cut Selection.
+3. Edición masiva de metadatos: valores comunes/mixtos, limpieza, transformaciones, restauración del borrador y confirmación por pista/subsong.
+4. Movimiento masivo: prevalidación, GUID de volumen, colisiones, prefijos de enumeración, manifiesto, rollback y resultado por archivo.
+5. Reproducción durante lotes: detener solo cuando se modifica el archivo activo, reconciliar su identidad y restaurar el seek después de confirmar `canSeek: true`.
+6. Editor de estructura: CUE externo, CUESHEET embebido en FLAC, capítulos Matroska/MKV y capítulos MP4/MOV.
+7. Separación entre editar tags de un subsong y editar la estructura temporal que crea los capítulos.
+8. Arquitectura de procesos nativos, preservación de fechas, recuperación y compatibilidad x86/x64.
+
+**Decisiones técnicas principales:** usar el SDK 2.2.0 para selección, tags y operaciones de archivo; usar `file.read/write` binario y atómico para CUE externo; `metaflac` para CUESHEET FLAC; MKVToolNix para XML de capítulos Matroska; GPAC/MP4Box para capítulos MP4/MOV, condicionado a pruebas de preservación. Los procesos largos requerirán un administrador de trabajos verificables en el `foo_crayonshell_bridge` existente. No se creará un repositorio nuevo.
+
+**Límites de seguridad:** no mover CUE multi-archivo con referencias ambiguas; no editar subsongs genéricamente; no reescribir MP4/MOV si no se puede verificar que sus streams y contenido se preservan; no usar el índice de subsong anterior como identidad después de cambiar capítulos.
+
+**Entregable:** contrato aprobado para implementar la Etapa 5 por subetapas, con matriz de formatos, herramientas, transacciones, recuperación y criterios de aceptación.
+
+### Etapa 5 — Operaciones masivas y edición de capítulos/subsongs
+
+La implementación seguirá el orden del documento de diseño:
+
+1. Infraestructura: detección de formatos/herramientas y trabajos nativos verificables del Bridge.
+2. Selección múltiple y menú contextual.
+3. Copia múltiple de rutas y nombres, incluida la enumeración textual.
+4. Edición masiva de tags reutilizando el editor individual y esperando `metadata:writeComplete`.
+5. Cut/Paste masivo reutilizando las validaciones de volumen, nombres, prefijos y recuperación.
+6. Detección y lectura de estructuras de capítulos.
+7. Edición de CUE externo y tags de subsongs compatibles.
+8. Edición de CUESHEET embebido en FLAC mediante `metaflac`.
+9. Edición de capítulos Matroska/MKV mediante XML completo y MKVToolNix.
+10. Edición de capítulos MP4/MOV mediante GPAC/MP4Box, solo para variantes que superen la validación de preservación.
+11. Integración: resultados por archivo, progreso, cancelación segura, reproducción, selección, foco y recuperación.
+
+Cada operación se entregará por subetapa, con pruebas unitarias y validación en foobar2000/WebView2. Los archivos sin escritor compatible conservarán acceso de solo lectura. Las etapas 1–3 se reutilizan; no se reescriben los motores que ya están funcionando.
 
 ### Etapa 6 — Retiro de NumHand
 
