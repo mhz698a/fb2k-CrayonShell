@@ -71,7 +71,7 @@
 }
 
 .bulk-cut-paste-preview-summary > div strong {
-    font-size: var(--cs-font-size-xl);
+    font-size: var(--cs-font-size-lg);
     font-variant-numeric: tabular-nums;
 }
 
