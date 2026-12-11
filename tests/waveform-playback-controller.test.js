@@ -367,11 +367,11 @@ test('video containers are passed to the PCM decoder to extract their audio stre
 });
 
 
-test('resolves a native track path from handle before a file URL path', async () => {
+test('resolves a native track path from handle before an unsupported path value', async () => {
     const track = createTrack('native-handle');
     delete track.absolutePath;
     track.handle = 'C:\\Music\\native-handle.flac';
-    track.path = 'file:///C:/Music/native-handle.flac';
+    track.path = 'virtual://unsupported/native-handle.flac';
 
     const sdk = createFakeSdk(track);
     const engine = createFakeEngine();
@@ -458,11 +458,11 @@ test('refreshes seek capability when the active track changes', async () => {
 });
 
 
-test('converts a local file URL to a native Windows path when no native path is supplied', async () => {
+test('does not enable waveform decoding when the host provides no native Windows path', async () => {
     const track = createTrack('file-url');
     delete track.absolutePath;
     delete track.handle;
-    track.path = 'file:///C:/Music/file%20url.flac';
+    track.path = 'virtual://unsupported/file%20url.flac';
 
     const sdk = createFakeSdk(track);
     const engine = createFakeEngine();
@@ -470,11 +470,8 @@ test('converts a local file URL to a native Windows path when no native path is 
 
     await controller.start();
 
-    assert.equal(engine.setTrackCalls.length, 1);
-    assert.equal(
-        engine.setTrackCalls[0].track.absolutePath,
-        'C:\\Music\\file url.flac'
-    );
+    assert.equal(engine.setTrackCalls.length, 0);
+    assert.equal(controller.getSnapshot().trackKey, null);
     controller.dispose();
 });
 
@@ -527,10 +524,10 @@ test('seek remains usable when the SDK has no PCM decode API', async () => {
 });
 
 
-test('uses the normalized native path for PCM decoding when handle is a file URL', async () => {
+test('prefers the native absolute path over unsupported handle and path values', async () => {
     const track = createTrack('uri-handle');
-    track.handle = 'file:///C:/Music/uri-handle.flac';
-    track.path = 'file:///C:/Music/uri-handle.flac';
+    track.handle = 'virtual://unsupported/uri-handle.flac';
+    track.path = 'virtual://unsupported/uri-handle.flac';
 
     const sdk = createFakeSdk(track);
     const engine = createFakeEngine();
