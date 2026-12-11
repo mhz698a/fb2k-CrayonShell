@@ -877,29 +877,26 @@ function AppContent() {
                 isCurrentCutSelection
                     ? (cutItems.length > 1 ? 'Cancel Cut Selection (' + cutItems.length + ')' : 'Cancel Cut')
                     : (cutSelectionPreview.length > 1 ? 'Cut Selection (' + cutSelectionPreview.length + ')' : 'Cut'),
-                cutSelectionPreview.length > 0,
-                cutSelectionError
+                cutSelectionPreview.length > 0 && !cutPasteBusy,
+                cutPasteBusy?'Espera a que termine el movimiento actual.':cutSelectionError
             ),
             createContextCommand(
                 'playlist.paste',
                 'Paste',
-                Boolean(cutItems.length === 1
-                    && cutItem?.rows?.length === 1
-                    && cutItem?.playlistRows?.length === 1
-                    && cutItem?.volumeIdentity
+                Boolean(cutItems.length > 0
+                    && cutItems.every(entry=>Boolean(entry.volumeIdentity)&&!entry.volumeError)
                     && localFile
                     && !isCutSource
+                    && !cutPasteBusy
                     && isMediaLibrarySelectionPlaylist(activePlaylistGuid)),
                 !cutItems.length
                     ? 'Cut a track first.'
-                    : cutItems.length > 1 || cutItems.some(entry => (
-                        (entry.rows?.length || 0) > 1 || (entry.playlistRows?.length || 0) > 1
-                    ))
-                        ? 'Paste Selection múltiple se habilitará en la subetapa 5.5.2.'
-                        : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
-                            ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
-                            : !cutItem?.volumeIdentity
-                                ? 'Windows could not verify the source volume. Paste remains disabled for safety.'
+                    : cutPasteBusy
+                        ? 'Ya hay un movimiento en ejecución.'
+                        : cutItems.some(entry=>!entry.volumeIdentity||entry.volumeError)
+                            ? 'Windows no pudo verificar el volumen de todos los archivos de origen.'
+                            : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
+                                ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
                                 : !localFile
                                     ? 'Paste requires a target folder on a local Windows volume.'
                                     : isCutSource
@@ -909,7 +906,9 @@ function AppContent() {
             ...(cutItems.length ? [
                 createContextCommand(
                     'playlist.cancel-cut',
-                    cutItems.length > 1 ? 'Cancel Cut Selection (' + cutItems.length + ')' : 'Cancel Cut'
+                    cutItems.length > 1 ? 'Cancel Cut Selection (' + cutItems.length + ')' : 'Cancel Cut',
+                    !cutPasteBusy,
+                    cutPasteBusy?'Espera a que termine el movimiento actual.':''
                 )
             ] : []),
             {type:'separator'},
@@ -1576,7 +1575,9 @@ function AppContent() {
                             throw wrapped;
                         }
                     }
-                    throw fileError;
+                    failure=fileError;
+                    failedFile=filePlan;
+                    break;
                 }
 
                 completed.push(filePlan);
