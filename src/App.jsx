@@ -588,7 +588,6 @@ function AppContent() {
         isDemoMode,
         refreshPlaylist,
         refreshPlaylistItem,
-        playlistOrderModified,
         playlistOrderChangedPaths,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
@@ -639,9 +638,7 @@ function AppContent() {
         ...Array.from(playlistOrderChangedPaths || [])
     ]), [enumerationPreview, playlistOrderChangedPaths]);
 
-    const currentViewOrderModified = useMemo(() => (
-        items.some((item) => isFolderPlaylistOrderModified(item))
-    ), [items, isFolderPlaylistOrderModified]);
+    const currentViewOrderModified = items.some((item) => isFolderPlaylistOrderModified(item));
 
     const confirmFacetNavigation = useCallback(async () => {
         if(cutPasteBusyRef.current){
