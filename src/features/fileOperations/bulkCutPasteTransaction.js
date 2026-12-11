@@ -334,6 +334,8 @@ export async function executeBulkCutPasteTransaction(sdk, preview, result, optio
             && Number(options.sourcePlaylistTrackCount) >= 0 ? Number(options.sourcePlaylistTrackCount) : null,
         sourceFocusedIndex: Number.isInteger(Number(options.sourceFocusedIndex))
             ? Number(options.sourceFocusedIndex) : -1,
+        sourceSelectedIndices: (Array.isArray(options.sourceSelectedIndices) ? options.sourceSelectedIndices : [])
+            .map(Number).filter(index => Number.isInteger(index) && index >= 0),
         numberingDecision: result.numberingDecision,
         readyCount: items.length,
         blockedCount: Array.isArray(result.blockedRows) ? result.blockedRows.length : 0,
