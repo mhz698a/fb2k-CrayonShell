@@ -49,7 +49,8 @@ import {
     buildFolderRenameTarget,
     collectFolderPlaylistRows,
     isPathWithinDirectory,
-    mapFolderDescendantPath
+    mapFolderDescendantPath,
+    validateSubfolderName
 } from './features/folderOperations/folderRename.js';
 import {
     analyzeFolderEnumeration,
@@ -1871,14 +1872,16 @@ function AppContent() {
                 if (!inserted || inserted.success === false) {
                     throw new Error(inserted?.error || 'No se pudo reconstruir una referencia de playlist.');
                 }
-                if (typeof inserted.contentVersion !== 'string' || !inserted.contentVersion) {
-                    throw new Error('foobar2000 no devolvió contentVersion al insertar una referencia.');
+                if (Number(inserted.addedCount) === 1 && useTargetPaths) {
+                    insertedRows.push(row.index);
                 }
                 if (Number(inserted.addedCount) !== 1) {
                     throw new Error('foobar2000 no insertó exactamente una referencia de playlist.');
                 }
+                if (typeof inserted.contentVersion !== 'string' || !inserted.contentVersion) {
+                    throw new Error('foobar2000 no devolvió contentVersion al insertar una referencia.');
+                }
                 version = inserted.contentVersion;
-                if (useTargetPaths) insertedRows.push(row.index);
             }
             return version;
         };
@@ -1899,7 +1902,8 @@ function AppContent() {
                 throw new Error('La carpeta cambió desde que abriste el menú. Actualiza ReFacets y vuelve a intentarlo.');
             }
 
-            const renameTarget = buildFolderRenameTarget(sourceDirectory, newName);
+            const safeNewName = validateSubfolderName(newName);
+            const renameTarget = buildFolderRenameTarget(sourceDirectory, safeNewName);
             sourceDirectory = renameTarget.sourceDirectory;
             targetDirectory = renameTarget.targetDirectory;
 
@@ -2010,10 +2014,10 @@ function AppContent() {
                 if (!removed || removed.success === false) {
                     throw new Error(removed?.error || 'El directorio cambió de nombre, pero no se pudieron retirar las referencias anteriores.');
                 }
+                playlistRowsRemoved = true;
                 if (typeof removed.contentVersion !== 'string' || !removed.contentVersion) {
                     throw new Error('foobar2000 no devolvió contentVersion después de retirar las referencias anteriores.');
                 }
-                playlistRowsRemoved = true;
                 playlistContentVersion = removed.contentVersion;
                 playlistContentVersion = await insertRows(
                     matchingRows,
