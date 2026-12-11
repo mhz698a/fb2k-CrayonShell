@@ -592,12 +592,14 @@ function AppContent() {
         playlistOrderChangedPaths,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
+        markFolderPlaylistOrderModified,
         reorderPlaylistItems,
         revertPlaylistOrderChanges,
         discardPlaylistOrderChanges,
         changePlaylist,
         selectItem,
         selectItems,
+        selectAndCenterItem,
         playItem,
         playTrackByIdentity,
         focusPlayingTrack
@@ -637,12 +639,16 @@ function AppContent() {
         ...Array.from(playlistOrderChangedPaths || [])
     ]), [enumerationPreview, playlistOrderChangedPaths]);
 
+    const currentViewOrderModified = useMemo(() => (
+        items.some((item) => isFolderPlaylistOrderModified(item))
+    ), [items, isFolderPlaylistOrderModified]);
+
     const confirmFacetNavigation = useCallback(async () => {
         if(cutPasteBusyRef.current){
             setActivityActionError('No se puede cambiar de carpeta mientras Cut/Paste está moviendo archivos.');
             return false;
         }
-        if (!playlistOrderModified) {
+        if (!currentViewOrderModified) {
             discardPlaylistOrderChanges();
             return true;
         }
@@ -656,7 +662,7 @@ function AppContent() {
         if (!accepted) return false;
         discardPlaylistOrderChanges();
         return true;
-    }, [discardPlaylistOrderChanges, playlistOrderModified, requestConfirmation]);
+    }, [currentViewOrderModified, discardPlaylistOrderChanges, requestConfirmation]);
 
     // Keep one native playback controller alive and expose its snapshot/actions to the bar.
     const playbackController = usePlaybackController();
@@ -926,8 +932,8 @@ function AppContent() {
                 createContextCommand(
                     'playlist.enumeration.revert',
                     'Revertir Cambios',
-                    playlistOrderModified,
-                    playlistOrderModified
+                    isFolderPlaylistOrderModified(item),
+                    isFolderPlaylistOrderModified(item)
                         ? 'Restaura la playlist al orden exacto que tenía antes del primer movimiento manual.'
                         : 'No hay cambios de orden manual pendientes.'
                 ),
@@ -2185,6 +2191,11 @@ function AppContent() {
         const item = renameFileItem;
         const sourcePath = stripSubsongSuffix(item.absolutePath || item.path || '');
         const sourceIdentity = getPlaylistPhysicalPath({ path: sourcePath });
+        const sourceFolderAnalysis = analyzeFolderEnumeration(item, items);
+        const sourceFolderPath = sourceFolderAnalysis.folderPath;
+        const sourceFolderWasEnumerated = sourceFolderAnalysis.files.some(
+            (file) => file.prefix?.kind === 'numbered'
+        );
         const activeGuid = activePlaylistGuid;
         const activePlaylistIndex = getPlaylistIndex(activeGuid);
         const sdk = getFooSdk();
@@ -2419,19 +2430,35 @@ function AppContent() {
                 }
             }
 
-            const selectionResponse = await sdk.playlist.setSelection(
-                activePlaylistIndex,
-                savedSelection,
-                true
-            );
-            if (!selectionResponse || selectionResponse.success === false) {
-                throw new Error(selectionResponse?.error || 'No se pudo restaurar la selección nativa.');
+            const renamedFocusedRow = refreshedByIndex.get(focusedSourceRow.index);
+            if (!renamedFocusedRow) {
+                throw new Error('No se pudo resolver la fila de playlist de la canción renombrada.');
             }
+            const refreshedFolderAnalysis = analyzeFolderEnumeration(renamedFocusedRow, refreshedItems);
+            const folderIsEnumerated = sourceFolderWasEnumerated
+                || refreshedFolderAnalysis.files.some((file) => file.prefix?.kind === 'numbered');
 
-            const focusToRestore = savedFocus >= 0 ? savedFocus : focusedSourceRow.index;
-            const focusResponse = await sdk.playlist.setFocused(activePlaylistIndex, focusToRestore);
-            if (!focusResponse || focusResponse.success === false) {
-                throw new Error(focusResponse?.error || 'No se pudo restaurar el foco de la playlist.');
+            if (folderIsEnumerated) {
+                const selectionResponse = await sdk.playlist.setSelection(
+                    activePlaylistIndex,
+                    savedSelection,
+                    true
+                );
+                if (!selectionResponse || selectionResponse.success === false) {
+                    throw new Error(selectionResponse?.error || 'No se pudo restaurar la selección nativa.');
+                }
+
+                const focusToRestore = savedFocus >= 0 ? savedFocus : focusedSourceRow.index;
+                const focusResponse = await sdk.playlist.setFocused(activePlaylistIndex, focusToRestore);
+                if (!focusResponse || focusResponse.success === false) {
+                    throw new Error(focusResponse?.error || 'No se pudo restaurar el foco de la playlist.');
+                }
+                markFolderPlaylistOrderModified(sourceFolderPath, validated.targetPath);
+            } else {
+                const selected = await selectAndCenterItem(renamedFocusedRow.index);
+                if (!selected) {
+                    throw new Error('El archivo se renombró, pero no se pudo seleccionar y centrar la canción renombrada en la playlist.');
+                }
             }
 
             transactionCommitted = true;
@@ -4756,7 +4783,7 @@ function AppContent() {
                                     playlistGuid={activePlaylistGuid}
                                     scrollRequest={scrollRequest}
                                     cutItems={cutItems}
-                                    playlistOrderModified={playlistOrderModified}
+                                    playlistOrderModified={currentViewOrderModified}
                                     enumerationHighlightPaths={enumerationHighlightPaths}
                                     selectionLocked={bulkTagEditorBusy || cutPasteBusy}
                                     onSelect={selectItems}
