@@ -6,8 +6,7 @@ export function stripSubsongSuffix(value) {
 
 export function normalizeMediaPath(value) {
     const path = stripSubsongSuffix(value).trim();
-    // foo_ui_webview2 does not provide file:// paths. Reject URI inputs rather
-    // than converting them into filesystem paths.
+    // This WebView2 flow accepts native Windows paths only; URI inputs are rejected.
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return '';
 
     return path
