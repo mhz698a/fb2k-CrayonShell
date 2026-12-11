@@ -328,12 +328,12 @@ La implementación seguirá el orden del documento de diseño:
 5. Edición masiva de metadatos: campos comunes/mixtos, borrador de reemplazo o limpieza explícita, transformaciones por pista, deduplicación por ruta/subsong, escritura coordinada y preservación de fechas por archivo.
 6. Cut Selection múltiple: agrupar referencias por archivo físico, marcar la selección en la playlist y verificar la identidad de fila/volumen.
 7. Paste Selection múltiple: prevalidar todos los orígenes y el destino, reutilizar el movimiento individual secuencialmente, reconciliar referencias y detener el lote ante el primer error sin rollback masivo automático.
-7. Detección y lectura de estructuras de capítulos.
-8. Edición de CUE externo y tags de subsongs compatibles.
-9. Edición de CUESHEET embebido en FLAC mediante `metaflac`.
-10. Edición de capítulos Matroska/MKV mediante XML completo y MKVToolNix.
-11. Edición de capítulos MP4/MOV mediante GPAC/MP4Box, solo para variantes que superen la validación de preservación.
-12. Integración: resultados por archivo, progreso, cancelación segura, reproducción, selección, foco y recuperación.
+8. Detección y lectura de estructuras de capítulos.
+9. Edición de CUE externo y tags de subsongs compatibles.
+10. Edición de CUESHEET embebido en FLAC mediante `metaflac`.
+11. Edición de capítulos Matroska/MKV mediante XML completo y MKVToolNix.
+12. Edición de capítulos MP4/MOV mediante GPAC/MP4Box, solo para variantes que superen la validación de preservación.
+13. Integración: resultados por archivo, progreso, cancelación segura, reproducción, selección, foco y recuperación.
 
 Cada operación se entregará por subetapa, con pruebas unitarias y validación en foobar2000/WebView2. Los archivos sin escritor compatible conservarán acceso de solo lectura. Las etapas 1–3 se reutilizan; no se reescriben los motores que ya están funcionando.
 
