@@ -22,6 +22,13 @@ function getSourceStatus(source) {
     const labels = {
         chapters: 'Capítulos detectados',
         empty: 'Sin capítulos',
+        'no-chapter-frames': 'ID3v2 válido · sin capítulos',
+        'no-id3v2-tag': 'Sin etiqueta ID3v2',
+        'unsupported-version': 'Versión ID3v2 no compatible',
+        'unsupported-unsynchronisation': 'Unsynchronisation no compatible',
+        'tag-too-large': 'Etiqueta ID3v2 supera el límite',
+        'malformed-tag': 'Etiqueta ID3v2 malformada',
+        'bridge-unavailable': 'Bridge no disponible',
         'reader-pending': 'Lector pendiente',
         'structure-omitted': 'Estructura no disponible',
         'read-error': 'Error de lectura',
@@ -43,6 +50,7 @@ function getChapterTime(chapter, field) {
 function ChapterTable({ source }) {
     if (!Array.isArray(source.chapters) || source.chapters.length === 0) return null;
     const isCue = source.kind === 'external-cue';
+    const isMp3 = source.kind === 'mp3-id3v2';
 
     return (
         <div className="chapter-inspector-table-wrap">
@@ -52,6 +60,7 @@ function ChapterTable({ source }) {
                         <th>#</th>
                         <th>Título</th>
                         {isCue && <th>Archivo</th>}
+                        {isMp3 && <th>Elemento CHAP</th>}
                         <th>Inicio</th>
                         <th>Fin</th>
                         {isCue && <th>INDEX 00</th>}
@@ -59,16 +68,26 @@ function ChapterTable({ source }) {
                         {isCue && <th>PREGAP</th>}
                         {isCue && <th>POSTGAP</th>}
                         {isCue && <th>Tipo</th>}
-                        {!isCue && <th>Edición / Subsong</th>}
-                        {!isCue && <th>Idioma</th>}
+                        {isMp3 && <th>Offset inicial</th>}
+                        {isMp3 && <th>Offset final</th>}
+                        {!isCue && !isMp3 && <th>Edición / Subsong</th>}
+                        {!isCue && !isMp3 && <th>Idioma</th>}
                     </tr>
                 </thead>
                 <tbody>
                     {source.chapters.map((chapter) => (
                         <tr key={chapter.id}>
                             <td>{isCue ? chapter.trackNumber : chapter.order + 1}</td>
-                            <td>{chapter.title || '(sin título)'}</td>
+                            <td>
+                                {chapter.title || '(sin título)'}
+                                {isMp3 && chapter.description && (
+                                    <small className="chapter-inspector-chapter-description">
+                                        {chapter.description}
+                                    </small>
+                                )}
+                            </td>
                             {isCue && <td>{chapter.fileReference || '—'}</td>}
+                            {isMp3 && <td><code>{chapter.elementId || '—'}</code></td>}
                             <td>{getChapterTime(chapter, 'start')}</td>
                             <td>{getChapterTime(chapter, 'end')}</td>
                             {isCue && <td>{chapter.index00?.time || '—'}</td>}
@@ -81,7 +100,11 @@ function ChapterTable({ source }) {
                             {isCue && <td>{formatCueFrames(chapter.pregapFrames)}</td>}
                             {isCue && <td>{formatCueFrames(chapter.postgapFrames)}</td>}
                             {isCue && <td>{chapter.trackType || '—'}</td>}
-                            {!isCue && <td>
+                            {isMp3 && <td>{chapter.startOffsetBytes == null
+                                ? '—' : chapter.startOffsetBytes.toLocaleString('es-MX')}</td>}
+                            {isMp3 && <td>{chapter.endOffsetBytes == null
+                                ? '—' : chapter.endOffsetBytes.toLocaleString('es-MX')}</td>}
+                            {!isCue && !isMp3 && <td>
                                 {chapter.edition === null || chapter.edition === undefined
                                     ? '—'
                                     : chapter.edition + 1}
@@ -90,7 +113,7 @@ function ChapterTable({ source }) {
                                     ? '—'
                                     : chapter.subsong}
                             </td>}
-                            {!isCue && <td>{chapter.language || '—'}</td>}
+                            {!isCue && !isMp3 && <td>{chapter.language || '—'}</td>}
                         </tr>
                     ))}
                 </tbody>
@@ -138,6 +161,19 @@ function ChapterSource({ source }) {
                         </strong>
                     </div>
                 )}
+                {source.kind === 'mp3-id3v2' && (
+                    <div>
+                        <span>Etiqueta ID3v2</span>
+                        <strong>
+                            {source.id3MajorVersion == null
+                                ? 'Versión desconocida'
+                                : 'ID3v2.' + source.id3MajorVersion}
+                            {source.tagSizeBytes == null
+                                ? ''
+                                : ' · ' + source.tagSizeBytes.toLocaleString('es-MX') + ' bytes'}
+                        </strong>
+                    </div>
+                )}
             </div>
 
             {source.ambiguous && (
@@ -156,6 +192,44 @@ function ChapterSource({ source }) {
                 {source.sheetPerformer ? ' · ' + source.sheetPerformer : ''}
             </p>}
             <ChapterTable source={source} />
+            {source.kind === 'mp3-id3v2' && source.truncated && (
+                <p className="chapter-inspector-warning">
+                    El tag contiene más marcos CHAP de los que permite mostrar el límite de seguridad.
+                </p>
+            )}
+            {source.kind === 'mp3-id3v2' && source.tablesOfContents?.length > 0 && (
+                <details className="chapter-inspector-references">
+                    <summary>Tablas de contenido ID3 (CTOC): {source.tablesOfContents.length}</summary>
+                    <div className="chapter-inspector-toc-list">
+                        {source.tablesOfContents.map((toc) => (
+                            <section key={toc.id}>
+                                <strong>{toc.title || toc.elementId || 'Tabla sin título'}</strong>
+                                <span>
+                                    {toc.topLevel ? 'Nivel principal' : 'Nivel anidado'}
+                                    {' · '}
+                                    {toc.ordered ? 'Orden explícito' : 'Orden no declarado'}
+                                </span>
+                                <ol>
+                                    {toc.childElementIds.map((elementId) => {
+                                        const chapter = source.chapters.find(
+                                            (entry) => entry.elementId === elementId
+                                        );
+                                        const childToc = source.tablesOfContents.find(
+                                            (entry) => entry.elementId === elementId
+                                        );
+                                        return (
+                                            <li key={elementId}>
+                                                {chapter?.title || childToc?.title || elementId}
+                                                <code>{elementId}</code>
+                                            </li>
+                                        );
+                                    })}
+                                </ol>
+                            </section>
+                        ))}
+                    </div>
+                </details>
+            )}
             {source.fileReferences?.length > 0 && (
                 <details className="chapter-inspector-references">
                     <summary>Referencias FILE ({source.fileReferences.length})</summary>
