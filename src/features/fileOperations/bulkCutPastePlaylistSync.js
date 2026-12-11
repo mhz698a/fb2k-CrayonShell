@@ -178,12 +178,16 @@ export function getBulkCutPasteRestoredSelection(manifest, playlistUpdates = [])
         ])
     );
     const selected = new Set();
-    (Array.isArray(manifest?.items) ? manifest.items : []).forEach((item) => {
-        (Array.isArray(item.selectedRows) ? item.selectedRows : []).forEach((row) => {
-            const originalIndex = Number(row.index);
-            const currentIndex = updatesByOriginalIndex.get(originalIndex);
-            selected.add(Number.isInteger(currentIndex) && currentIndex >= 0 ? currentIndex : originalIndex);
-        });
+    const originalSelection = Array.isArray(manifest?.sourceSelectedIndices)
+        ? manifest.sourceSelectedIndices
+        : (Array.isArray(manifest?.items) ? manifest.items : []).flatMap((item) =>
+            (Array.isArray(item.selectedRows) ? item.selectedRows : []).map((row) => row.index)
+        );
+    originalSelection.forEach((rawIndex) => {
+        const originalIndex = Number(rawIndex);
+        if (!Number.isInteger(originalIndex) || originalIndex < 0) return;
+        const currentIndex = updatesByOriginalIndex.get(originalIndex);
+        selected.add(Number.isInteger(currentIndex) && currentIndex >= 0 ? currentIndex : originalIndex);
     });
     const focusedOriginalIndex = Number(manifest?.sourceFocusedIndex);
     const focusedIndex = Number.isInteger(focusedOriginalIndex) && focusedOriginalIndex >= 0
