@@ -81,6 +81,7 @@ export function createFolderRenameRecoveryService({
 
         const timestamp = Number(now());
         const manifest = {
+            ...details,
             format: FOLDER_RENAME_RECOVERY_FORMAT,
             version: FOLDER_RENAME_RECOVERY_VERSION,
             transactionId,
@@ -88,8 +89,7 @@ export function createFolderRenameRecoveryService({
             phase: 'prepared',
             createdAt: timestamp,
             updatedAt: timestamp,
-            manifestPath,
-            ...details
+            manifestPath
         };
 
         await persist(sdk, manifestPath, manifest);
