@@ -2408,17 +2408,6 @@ function AppContent() {
                         }
                     }
 
-                    recoveryManifest = await folderRenameRecoveryService.update(
-                        recoveryManifestPath,
-                        recoveryManifest,
-                        {
-                            state: 'rolled-back',
-                            phase: 'complete',
-                            physicalNewPath: sourceDirectory,
-                            playlistContentVersion
-                        }
-                    );
-
                     const restoreSelection = await sdk.playlist.setSelection(
                         activePlaylistIndex,
                         savedSelection,
@@ -2434,6 +2423,17 @@ function AppContent() {
                     if (!restoreFocus || restoreFocus.success === false) {
                         throw new Error(restoreFocus?.error || 'El directorio volvió a su nombre original, pero falló el foco.');
                     }
+
+                    recoveryManifest = await folderRenameRecoveryService.update(
+                        recoveryManifestPath,
+                        recoveryManifest,
+                        {
+                            state: 'rolled-back',
+                            phase: 'complete',
+                            physicalNewPath: sourceDirectory,
+                            playlistContentVersion
+                        }
+                    );
                 } catch (rollbackError) {
                     let manifestError = null;
                     try {
