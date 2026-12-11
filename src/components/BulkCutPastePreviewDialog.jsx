@@ -4,7 +4,11 @@ import '../styles/bulk-cut-paste-preview.css';
 
 export default function BulkCutPastePreviewDialog({
     preview = null,
-    onClose
+    busy = false,
+    progress = null,
+    error = '',
+    onClose,
+    onExecute
 }) {
     const dialogRef = useRef(null);
     const [numberingDecision, setNumberingDecision] = useState('keep');
@@ -45,7 +49,7 @@ export default function BulkCutPastePreviewDialog({
                     <strong id="BulkCutPastePreviewTitle">Paste Selection · Vista previa</strong>
                     <span>{result.targetDirectory}</span>
                 </div>
-                <button type="button" aria-label="Cerrar vista previa" onClick={onClose}>×</button>
+                <button type="button" aria-label="Cerrar vista previa" disabled={busy} onClick={onClose}>×</button>
             </header>
 
             <div className="bulk-cut-paste-preview-summary">
@@ -70,6 +74,7 @@ export default function BulkCutPastePreviewDialog({
                     <label>
                         <input
                             type="radio"
+                            disabled={busy}
                             name="bulk-cut-paste-numbering"
                             value="keep"
                             checked={numberingDecision === 'keep'}
@@ -129,11 +134,29 @@ export default function BulkCutPastePreviewDialog({
                 </table>
             </div>
 
+            {error && <div className="enumeration-preview-errors" role="alert">{error}</div>}
+            {busy && (
+                <div className="enumeration-progress" aria-live="polite">
+                    <strong>{progress?.message || 'Moviendo archivos seleccionados'}</strong>
+                    {progress?.currentFile && <code className="enumeration-progress-file">{progress.currentFile}</code>}
+                    <span>{Number(progress?.completed) || 0} / {Number(progress?.total) || 0}</span>
+                </div>
+            )}
+
             <footer className="bulk-cut-paste-preview-footer">
                 <span>
-                    La prevalidación no ha movido archivos. La ejecución transaccional se incorpora en el siguiente paso.
+                    Solo se moverán los archivos marcados como Listo. Los bloqueados permanecerán en origen.
+                    La operación usa manifiesto y rollback.
                 </span>
-                <button type="button" className="is-primary" onClick={onClose}>Cerrar</button>
+                <button type="button" disabled={busy} onClick={onClose}>Cerrar</button>
+                <button
+                    type="button"
+                    className="is-primary"
+                    disabled={busy || !result.canProceed}
+                    onClick={() => onExecute?.(result)}
+                >
+                    {busy ? 'Moviendo…' : 'Mover archivos'}
+                </button>
             </footer>
         </dialog>
     );
