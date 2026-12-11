@@ -27,22 +27,9 @@ test('normalizes drive paths for comparison', () => {
     assert.equal(normalizeMediaPath('E:\\Music\\Track.flac|subsong:1'), 'e:\\music\\track.flac');
 });
 
-test('normalizes foobar file URLs to the equivalent rooted Windows drive path', () => {
-    assert.equal(
-        normalizeMediaPath('file://E:_Internal\\2026\\23. music\\Track.mp3'),
-        normalizeMediaPath('E:\\_Internal\\2026\\23. music\\Track.mp3')
-    );
-    assert.equal(
-        normalizeMediaPath('file:///E:/_Internal/2026/Track.mp3'),
-        normalizeMediaPath('E:\\_Internal\\2026\\Track.mp3')
-    );
-});
-
-test('normalizes file URL network shares to UNC paths', () => {
-    assert.equal(
-        normalizeMediaPath('file://nas\\music\\Track.flac'),
-        normalizeMediaPath('\\\\nas\\music\\Track.flac')
-    );
+test('rejects unsupported URI paths instead of converting them into Windows paths', () => {
+    assert.equal(normalizeMediaPath('file://E:/Music/Track.flac'), '');
+    assert.equal(normalizeMediaPath('https://example.com/Track.flac'), '');
 });
 
 test('allows whitespace before an extension but never at the end of a filename', () => {
