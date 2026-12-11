@@ -4,7 +4,8 @@ import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
 import {
     buildPlaylistContextSelection,
     buildPlaylistSelectionForClick,
-    createPlaylistSelectionAnchor
+    createPlaylistSelectionAnchor,
+    shouldApplyPlaylistContextSelection
 } from '../features/playlist/playlistSelection.js';
 import { shouldHandlePlaylistRenameShortcut } from '../features/playlist/playlistFileReferences.js';
 
@@ -20,6 +21,7 @@ export default function PlaylistTable({
     cutItem = null,
     playlistOrderModified = false,
     enumerationHighlightPaths = null,
+    selectionLocked = false,
     onSelect,
     onPlay,
     onRename,
@@ -115,6 +117,10 @@ export default function PlaylistTable({
     }
 
     function handleClick(index, event) {
+        if (selectionLocked) {
+            event.preventDefault();
+            return;
+        }
         focusPlaylist();
         keyboardFocusRef.current = index;
 
@@ -140,6 +146,13 @@ export default function PlaylistTable({
     }
 
     function handleKeyDown(event) {
+        if (selectionLocked) {
+            if (['ArrowUp', 'ArrowDown', 'Enter', 'F2'].includes(event.key)) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            return;
+        }
         if (event.key === 'F2') {
             if (!shouldHandlePlaylistRenameShortcut(event)) return;
 
@@ -190,6 +203,7 @@ export default function PlaylistTable({
     async function handleContextMenu(event, index) {
         event.preventDefault();
         event.stopPropagation();
+        if (selectionLocked) return;
         focusPlaylist();
         keyboardFocusRef.current = index;
 
@@ -201,15 +215,19 @@ export default function PlaylistTable({
             selectionAnchorRef.current = createPlaylistSelectionAnchor(items, index);
         }
         localSelectionRef.current = result.selectedIndices;
-        const selectionApplied = await Promise.resolve(
-            onSelect?.(result.selectedIndices, result.focusedIndex)
-        );
-        if (selectionApplied === false) return;
+        if (shouldApplyPlaylistContextSelection(result)) {
+            const selectionApplied = await Promise.resolve(
+                onSelect?.(result.selectedIndices, result.focusedIndex)
+            );
+            if (selectionApplied === false) return;
+        }
+        // The clicked row already belongs to the native selection. Do not send
+        // a redundant setSelection request that can prevent the menu from opening.
         onContextMenu?.(index, { x: event.clientX, y: event.clientY }, result.selectedIndices.slice());
     }
 
     function handleDragStart(event, index) {
-        if (isReordering || typeof onReorder !== 'function') {
+        if (selectionLocked || isReordering || typeof onReorder !== 'function') {
             event.preventDefault();
             return;
         }
@@ -224,7 +242,7 @@ export default function PlaylistTable({
 
     function handleDragOver(event, index) {
         const dragged = draggedRowRef.current;
-        if (!dragged || dragged.playlistGuid !== playlistGuid || isReordering) return;
+        if (selectionLocked || !dragged || dragged.playlistGuid !== playlistGuid || isReordering) return;
         event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
         const bounds = event.currentTarget.getBoundingClientRect();
@@ -234,7 +252,7 @@ export default function PlaylistTable({
 
     async function handleDrop(event, targetIndex) {
         const dragged = draggedRowRef.current;
-        if (!dragged || dragged.playlistGuid !== playlistGuid || isReordering) return;
+        if (selectionLocked || !dragged || dragged.playlistGuid !== playlistGuid || isReordering) return;
         event.preventDefault();
         event.stopPropagation();
 
@@ -311,7 +329,7 @@ export default function PlaylistTable({
                             <tr
                                 key={playlistGuid + ':' + item.index}
                                 data-index={item.index}
-                                draggable={!isReordering && typeof onReorder === 'function' && items.length > 1}
+                                draggable={!selectionLocked && !isReordering && typeof onReorder === 'function' && items.length > 1}
                                 title="Arrastra para cambiar la posición de esta pista"
                                 aria-grabbed={draggedIndex === item.index}
                                 className={(isSelected ? 'selected ' : '') + (isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (isEnumerationAffected ? 'is-enumeration-affected ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
