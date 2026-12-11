@@ -6,7 +6,7 @@ import {
 } from './bulkCutPastePreview.js';
 
 function file(path, volumeIdentity = 'volume-a') {
-    const fileName = path.split('\\\\').pop();
+    const fileName = path.split('\\').pop();
     const normalizedPath = path.toLowerCase();
     return {
         path,
