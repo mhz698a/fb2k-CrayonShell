@@ -8,7 +8,7 @@ export function buildServiceDescriptorPath(profilePath) {
     }
 
     // misc.getProfilePath must return a native Windows path.
-    const normalized = profilePath.trim().replace(/\//g, '\\');
+    let normalized = profilePath.trim().replace(/\//g, '\\');
 
     const isDriveRoot = /^[A-Za-z]:\\+$/i.test(normalized);
     if (!isDriveRoot) normalized = normalized.replace(/\\+$/, '');
