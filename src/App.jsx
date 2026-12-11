@@ -1173,7 +1173,7 @@ function AppContent() {
             }
             if(bulkCutSelectionGenerationRef.current!==requestId)return;
 
-            const failures=checkedFiles.filter(file=>!file.volumeIdentity||!file.sourceFingerprint);
+            const failures=checkedFiles.filter(file=>!file.volumeIdentity||!file.sourceFingerprint||Boolean(file.volumeError));
             setCutSelection({
                 ...snapshot,
                 requestId,
