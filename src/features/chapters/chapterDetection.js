@@ -40,8 +40,15 @@ function isLocalWindowsPath(path) {
 }
 
 function toFiniteNumber(value) {
+    if (value === undefined || value === null || value === '') return null;
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
+}
+
+function toNonNegativeSafeInteger(value) {
+    if (value === undefined || value === null || value === '') return null;
+    const number = Number(value);
+    return Number.isSafeInteger(number) && number >= 0 ? number : null;
 }
 
 function buildFilePath(directory, name) {
@@ -86,13 +93,9 @@ export function resolvePlaylistMediaIdentity(item) {
     }
 
     const suffixMatch = rawPath.match(/\|subsong:(\d+)$/i);
-    const itemSubsong = Number(item?.subsong);
-    const suffixSubsong = suffixMatch ? Number(suffixMatch[1]) : NaN;
-    const subsong = Number.isSafeInteger(itemSubsong) && itemSubsong >= 0
-        ? itemSubsong
-        : Number.isSafeInteger(suffixSubsong) && suffixSubsong >= 0
-            ? suffixSubsong
-            : 0;
+    const itemSubsong = toNonNegativeSafeInteger(item?.subsong);
+    const suffixSubsong = suffixMatch ? toNonNegativeSafeInteger(suffixMatch[1]) : null;
+    const subsong = itemSubsong ?? suffixSubsong ?? 0;
     const path = toNativeWindowsPath(stripSubsongSuffix(rawPath));
 
     if (!isLocalWindowsPath(path)) {
@@ -108,7 +111,7 @@ export function resolvePlaylistMediaIdentity(item) {
     }
 
     return Object.freeze({
-        playlistIndex: Number.isSafeInteger(Number(item?.index)) ? Number(item.index) : null,
+        playlistIndex: toNonNegativeSafeInteger(item?.index),
         handle: String(item?.handle || ''),
         rawPath,
         path,
@@ -483,12 +486,8 @@ async function inspectExternalCueFiles(identity, sdk) {
 function normalizeContainerChapter(chapter, index) {
     const startSeconds = toFiniteNumber(chapter?.start);
     const endSeconds = toFiniteNumber(chapter?.end);
-    const edition = Number.isSafeInteger(Number(chapter?.edition))
-        ? Number(chapter.edition)
-        : null;
-    const subsong = Number.isSafeInteger(Number(chapter?.subsong))
-        ? Number(chapter.subsong)
-        : null;
+    const edition = toNonNegativeSafeInteger(chapter?.edition);
+    const subsong = toNonNegativeSafeInteger(chapter?.subsong);
 
     return Object.freeze({
         id: 'container-chapter-' + (edition === null ? 'single' : edition) + '-' + index,
