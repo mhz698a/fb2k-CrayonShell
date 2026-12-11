@@ -1136,22 +1136,34 @@ function AppContent() {
                 if(bulkCutSelectionGenerationRef.current!==requestId)return;
                 const batch=snapshot.files.slice(offset,offset+12);
                 const results=await Promise.all(batch.map(async(file)=>{
-                    const [identity,info]=await Promise.all([
+                    const [identity,info,rowResponse]=await Promise.all([
                         readWindowsVolumeIdentity(playlistIndex,file.representativeIndex)
                             .catch(error=>({error:error?.message||String(error)})),
                         sdk.file.getInfo(file.path)
+                            .catch(error=>({success:false,error:error?.message||String(error)})),
+                        sdk.playlist.getTracksAt(activePlaylistGuid,[file.representativeIndex])
                             .catch(error=>({success:false,error:error?.message||String(error)}))
                     ]);
                     const volumeIdentity=String(identity?.volumeIdentity||'').trim().toLowerCase();
                     const hasFingerprint=info?.success!==false&&info?.exists===true&&info?.isFile===true
                         &&Number.isFinite(Number(info.size))&&Number(info.size)>=0
                         &&Number.isFinite(Number(info.modified))&&Number(info.modified)>=0;
+                    const expectedRepresentative=file.playlistRows[0];
+                    const currentRepresentative=(Array.isArray(rowResponse?.tracks)?rowResponse.tracks:[])
+                        .find(row=>Number(row.index)===Number(file.representativeIndex));
+                    const representativeMatches=Boolean(currentRepresentative&&expectedRepresentative
+                        &&normalizeMediaPath(getPlaylistPhysicalPath(currentRepresentative))===file.normalizedPath
+                        &&normalizePlaylistSubsong(currentRepresentative.subsong)===normalizePlaylistSubsong(expectedRepresentative.subsong)
+                        &&(!expectedRepresentative.handle||!currentRepresentative.handle
+                            ||String(expectedRepresentative.handle)===String(currentRepresentative.handle)));
                     const volumeError=volumeIdentity?'':(identity?.error||'No se pudo verificar el GUID de volumen.');
                     const fingerprintError=hasFingerprint?'':(info?.error||'No se pudo capturar el tamaño y la fecha de modificación del archivo.');
+                    const rowError=representativeMatches?''
+                        :(rowResponse?.error||'La playlist cambió durante Cut; no se pudo vincular el GUID de volumen con el archivo físico marcado.');
                     return {
                         ...file,
                         volumeIdentity,
-                        volumeError:[volumeError,fingerprintError].filter(Boolean).join(' '),
+                        volumeError:[volumeError,fingerprintError,rowError].filter(Boolean).join(' '),
                         sourceFingerprint:hasFingerprint
                             ?{size:Number(info.size),modified:Number(info.modified)}
                             :null
