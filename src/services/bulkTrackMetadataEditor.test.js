@@ -343,3 +343,25 @@ test('keeps individual readBatch failures isolated from successful rows', async 
     assert.equal(result[1].readSuccess, false);
     assert.match(result[1].readError, /Unsupported format/);
 });
+
+
+test('rejects NUL-containing tag values before timestamp reads or writes', async () => {
+    const { sdk, calls } = makeSdk();
+    const target = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac')
+    ], 'guid', 0).targets[0];
+    let timestampReads = 0;
+
+    await assert.rejects(
+        writeBulkTrackMetadataPlans({
+            sdk,
+            plans: [{ ...target, tags: { TITLE: ['Invalid\\0Title'] } }],
+            readTimestamps: async () => { timestampReads += 1; return TIMESTAMPS; },
+            restoreTimestamps: async () => {}
+        }),
+        /carácter NUL/
+    );
+
+    assert.equal(timestampReads, 0);
+    assert.equal(calls.some((entry) => entry[0] === 'writeBatch' || entry[0] === 'write'), false);
+});
