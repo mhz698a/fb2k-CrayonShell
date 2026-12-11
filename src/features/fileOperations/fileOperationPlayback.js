@@ -45,11 +45,20 @@ export async function readFileOperationPlaybackSnapshot(sdk, fallback = {}) {
         || fallback.currentTrack?.path
         || ''
     );
+    const rawSubsong = track?.subsong
+        ?? fallback.currentTrack?.subsong
+        ?? fallback.currentTrackSubsong;
+    const currentTrackSubsong = rawSubsong !== null && rawSubsong !== undefined
+        && rawSubsong !== '' && Number.isSafeInteger(Number(rawSubsong))
+        && Number(rawSubsong) >= 0
+        ? Number(rawSubsong)
+        : null;
 
     return Object.freeze({
         state: stateResponse.state,
         currentTrackPath,
-        currentTrackHandle: String(track?.handle || fallback.currentTrack?.handle || '')
+        currentTrackHandle: String(track?.handle || fallback.currentTrack?.handle || ''),
+        currentTrackSubsong
     });
 }
 
