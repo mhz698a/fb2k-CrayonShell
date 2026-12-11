@@ -25,7 +25,6 @@ export default function PlaylistTable({
     onContextMenu,
     onReorder
 }) {
-    const clickTimerRef = useRef(null);
     const draggedRowRef = useRef(null);
     const [draggedIndex, setDraggedIndex] = useState(-1);
     const [dropTarget, setDropTarget] = useState(null);
@@ -41,12 +40,6 @@ export default function PlaylistTable({
         playlistGuid,
         scrollRequestVersion: scrollRequest.version
     });
-
-    useEffect(() => {
-        return () => {
-            window.clearTimeout(clickTimerRef.current);
-        };
-    }, []);
 
     useEffect(() => {
         keyboardFocusRef.current = focusedItem;
@@ -123,7 +116,6 @@ export default function PlaylistTable({
     function handleClick(index, event) {
         focusPlaylist();
         keyboardFocusRef.current = index;
-        window.clearTimeout(clickTimerRef.current);
 
         const result = buildPlaylistSelectionForClick({
             items,
@@ -137,14 +129,12 @@ export default function PlaylistTable({
         selectionAnchorRef.current = result.anchor;
         localSelectionRef.current = result.selectedIndices;
         // Apply every click immediately so rapid Ctrl-clicks cannot cancel one another.
-        void Promise.resolve(onSelect?.(result.selectedIndices, result.focusedIndex));
+        void Promise.resolve(onSelect?.(result.selectedIndices, result.focusedIndex)).catch(() => {});
     }
 
     function handleDoubleClick(index) {
         focusPlaylist();
         keyboardFocusRef.current = index;
-        window.clearTimeout(clickTimerRef.current);
-        clickTimerRef.current = null;
         onPlay(index);
     }
 
@@ -182,9 +172,7 @@ export default function PlaylistTable({
 
             event.preventDefault();
             event.stopPropagation();
-            window.clearTimeout(clickTimerRef.current);
-            clickTimerRef.current = null;
-            onPlay(selected.index);
+                    onPlay(selected.index);
             return;
         }
 
@@ -193,8 +181,6 @@ export default function PlaylistTable({
 
         event.preventDefault();
         event.stopPropagation();
-        window.clearTimeout(clickTimerRef.current);
-        clickTimerRef.current = null;
 
         const direction = event.key === 'ArrowDown' ? 1 : -1;
         const currentPosition = items.findIndex((item) => item.index === keyboardFocusRef.current);
@@ -216,8 +202,6 @@ export default function PlaylistTable({
         event.stopPropagation();
         focusPlaylist();
         keyboardFocusRef.current = index;
-        window.clearTimeout(clickTimerRef.current);
-        clickTimerRef.current = null;
 
         const result = buildPlaylistContextSelection({
             selectedIndices: localSelectionRef.current,
@@ -239,8 +223,6 @@ export default function PlaylistTable({
             event.preventDefault();
             return;
         }
-        window.clearTimeout(clickTimerRef.current);
-        clickTimerRef.current = null;
         draggedRowRef.current = { playlistGuid, index };
         setDraggedIndex(index);
         setDropTarget(null);
