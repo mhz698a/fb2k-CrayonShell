@@ -1420,6 +1420,51 @@ function AppContent() {
                 }
             }
             if(!isCurrentRequest())return;
+            const finalTargetVolume=await readWindowsVolumeIdentity(
+                targetPlaylistIndex,
+                Number(targetItem.index)
+            );
+            if(String(finalTargetVolume?.volumeIdentity||'').trim().toLowerCase()!==targetVolumeIdentity){
+                throw new Error('El volumen de destino cambió durante la prevalidación. Vuelve a abrir Paste Selection.');
+            }
+
+            for(let offset=0;offset<selection.files.length;offset+=12){
+                if(!isCurrentRequest())return;
+                const batch=selection.files.slice(offset,offset+12);
+                const finalStates=await Promise.all(batch.map(async(file)=>{
+                    const [info,volume]=await Promise.all([
+                        sdk.file.getInfo(file.path).catch(error=>({success:false,error:error?.message||String(error)})),
+                        sourceIsLibraryViewer
+                            ?Promise.resolve({volumeIdentity:file.volumeIdentity})
+                            :readWindowsVolumeIdentity(sourcePlaylistIndex,file.representativeIndex)
+                                .catch(error=>({error:error?.message||String(error)}))
+                    ]);
+                    const previous=sourceStates[file.normalizedPath]||{};
+                    const currentVolume=String(volume?.volumeIdentity||'').trim().toLowerCase();
+                    const fingerprint=file.sourceFingerprint;
+                    const errors=[previous.error].filter(Boolean);
+                    if(!info||info.success===false||info.exists!==true||info.isFile!==true){
+                        errors.push(info?.error||'El archivo de origen dejó de existir durante la prevalidación.');
+                    }
+                    if(!currentVolume){
+                        errors.push(volume?.error||'No se pudo confirmar el volumen de origen al finalizar la prevalidación.');
+                    }else if(file.volumeIdentity&&currentVolume!==String(file.volumeIdentity).trim().toLowerCase()){
+                        errors.push('El volumen de origen cambió durante la prevalidación.');
+                    }
+                    if(!fingerprint||Number(info?.size)!==fingerprint.size
+                        ||Number(info?.modified)!==fingerprint.modified){
+                        errors.push('La huella del archivo cambió durante la prevalidación.');
+                    }
+                    return [file.normalizedPath,{
+                        exists:info?.exists===true,
+                        isFile:info?.isFile===true,
+                        volumeIdentity:currentVolume,
+                        error:errors.join(' ')
+                    }];
+                }));
+                finalStates.forEach(([key,state])=>{sourceStates[key]=state;});
+            }
+            if(!isCurrentRequest())return;
             setBulkCutPastePreview({
                 files:selection.files,
                 targetDirectory,
