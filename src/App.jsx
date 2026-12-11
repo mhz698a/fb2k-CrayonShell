@@ -1066,14 +1066,30 @@ function AppContent() {
         const pending = moveEnumerationPrompt;
         setMoveEnumerationPrompt(null);
         if (!pending) return;
-        if (!cutItem || normalizeMediaPath(cutItem.path) !== pending.sourcePath
+
+        if (pending.bulk) {
+            const currentKeys=cutItems.map(entry=>entry.pathKey).sort();
+            const pendingKeys=(pending.cutPathKeys||[]).slice().sort();
+            if(currentKeys.length!==pendingKeys.length
+                || currentKeys.some((key,index)=>key!==pendingKeys[index])){
+                reportFileOperationFailure('Paste Selection',new Error(
+                    'La selección Cut cambió mientras se esperaba la decisión de numeración.'
+                ),{pendingCutPathKeys:pendingKeys,currentCutPathKeys:currentKeys});
+                return;
+            }
+        }else if (!cutItem || normalizeMediaPath(cutItem.path) !== pending.sourcePath
             || cutItem.playlistGuid !== pending.sourcePlaylistGuid) {
-            setActivityActionError('La pista marcada para mover cambió. Vuelve a marcarla con Cut.');
+            reportFileOperationFailure('Paste',new Error(
+                'La pista marcada para mover cambió. Vuelve a marcarla con Cut.'
+            ),{pendingSourcePath:pending.sourcePath});
             return;
         }
+
         const targetItem = resolvePendingMoveTarget(pending);
         if (!targetItem) {
-            setActivityActionError('La carpeta de destino cambió. Vuelve a seleccionar el destino con Paste.');
+            reportFileOperationFailure('Paste Selection',new Error(
+                'La carpeta de destino cambió. Vuelve a seleccionar el destino con Paste.'
+            ),{pendingTargetPath:pending.targetPath,targetPlaylistGuid:pending.targetPlaylistGuid});
             return;
         }
         void pasteCutFileIntoFolder(targetItem, decision);
@@ -1147,6 +1163,7 @@ function AppContent() {
 
             for(const source of nextCutItems){
                 source.playlistRows=collectPlaylistPhysicalFileRows(items,source.path);
+                source.playlistTrackCount=items.length;
                 if(!source.playlistRows.length){
                     throw new Error('No se encontraron referencias de playlist para uno de los archivos seleccionados.');
                 }
