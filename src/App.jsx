@@ -1299,8 +1299,11 @@ function AppContent() {
             }
             const movedPlaybackFile=completed.find(entry=>entry.sourceKey===playbackPlan.sourceKey);
             const resumePath=movedPlaybackFile?.destinationPath||playbackPlan.sourcePath;
+            const playbackSubsong=Number.isSafeInteger(playbackSnapshot.currentTrackSubsong)
+                ? playbackSnapshot.currentTrackSubsong
+                : (playbackPlan.source.subsong||0);
             const resume=await sdk.player.playPath(
-                buildPlaybackPath(resumePath,playbackPlan.source.subsong||0)
+                buildPlaybackPath(resumePath,playbackSubsong)
             );
             if(!resume||resume.success===false){
                 throw new Error(resume?.error||'No se pudo reanudar la pista después del movimiento.');
@@ -1308,7 +1311,7 @@ function AppContent() {
             const ready=await waitForSeekablePlaybackTrack(
                 sdk,
                 resumePath,
-                playbackPlan.source.subsong||0
+                playbackSubsong
             );
             if(previousPosition>0){
                 const seek=await sdk.player.seek(previousPosition);
