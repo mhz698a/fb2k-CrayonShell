@@ -37,7 +37,8 @@ export function buildCutSelectionSnapshot(rows, {
 
     const files = new Map();
     for (const row of rows) {
-        const path = getNativeWindowsFilePath(row?.absolutePath || row?.path || '');
+        const path = getNativeWindowsFilePath(row?.absolutePath)
+            || getNativeWindowsFilePath(row?.path || '');
         const pathKey = normalizeNativeWindowsFilePath(path);
         if (!pathKey) {
             throw new TypeError('Cut Selection solo admite archivos con rutas nativas de Windows. No se modificó la selección.');
@@ -79,7 +80,8 @@ export function buildCutSelectionSnapshot(rows, {
 }
 
 export function isCutSelectionSource(cutItems, row) {
-    const rowPath = normalizeNativeWindowsFilePath(row?.absolutePath || row?.path || '');
+    const rowPath = normalizeNativeWindowsFilePath(row?.absolutePath)
+        || normalizeNativeWindowsFilePath(row?.path || '');
     return Boolean(rowPath && Array.isArray(cutItems)
         && cutItems.some((entry) => entry?.pathKey === rowPath));
 }
@@ -89,7 +91,11 @@ export function isSameCutSelection(left, right) {
         || left.length === 0 || left.length !== right.length) {
         return false;
     }
-    const leftKeys = left.map((entry) => entry?.pathKey || '').sort();
-    const rightKeys = right.map((entry) => entry?.pathKey || '').sort();
+    const leftKeys = left.map((entry) => (
+        String(entry?.playlistGuid || '') + String.fromCharCode(31) + (entry?.pathKey || '')
+    )).sort();
+    const rightKeys = right.map((entry) => (
+        String(entry?.playlistGuid || '') + String.fromCharCode(31) + (entry?.pathKey || '')
+    )).sort();
     return leftKeys.every((key, index) => Boolean(key) && key === rightKeys[index]);
 }
