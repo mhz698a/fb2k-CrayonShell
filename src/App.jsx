@@ -2357,10 +2357,14 @@ function AppContent() {
             );
             const currentPlayingRow = matchingRows.find((row) => (
                 row.index === nativePlaybackIndex
-            )) || items.find((row) => (
-                Number(row.index) === Number(playingItemIndex)
-                && playlistRowReferencesPhysicalPath(row, sourceIdentity)
-            ));
+            )) || (
+                nativePlaybackLocation?.found !== true
+                    ? items.find((row) => (
+                        Number(row.index) === Number(playingItemIndex)
+                        && playlistRowReferencesPhysicalPath(row, sourceIdentity)
+                    ))
+                    : null
+            );
             const targetIsPlaying = previousPlaybackState !== 'stopped'
                 && (
                     currentPlaybackPath === sourceIdentity
