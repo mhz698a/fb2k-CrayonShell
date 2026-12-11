@@ -316,7 +316,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | 5.3 Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration integradas con snapshot de selección; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.5 Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
-| 5.6 Detección y lectura de capítulos | En implementación: visor de solo lectura, detección de CUE externo y lectura de capítulos MP4/MOV/MKV/WebM. FLAC embebido requiere lector nativo. |
+| 5.6 Detección y lectura de capítulos | En implementación: visor de solo lectura, CUE externo, MP3 ID3v2.3/2.4 (CHAP/CTOC), MP4/MOV/MKV/WebM. MP3 requiere Bridge 0.1.4; FLAC embebido requiere metaflac. |
 | 5.7 CUE externo y tags CUE | Pendiente. |
 | 5.8 CUESHEET FLAC | Pendiente; requiere metaflac y Bridge. |
 | 5.9 Capítulos Matroska | Pendiente. |
@@ -325,7 +325,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 La implementación restante seguirá este orden, adelantando 5.6 y desarrollando 5.0 en paralelo:
 
-1. **5.6 — Detección y lectura:** resolver la identidad de la fila, detectar CUE/FLAC/MKV/MP4, leer las estructuras disponibles y presentar el visor común de solo lectura.
+1. **5.6 — Detección y lectura:** resolver la identidad de la fila, detectar CUE/FLAC/MP3/MKV/MP4, leer las estructuras disponibles y presentar el visor común de solo lectura. Para MP3, leer ID3v2.3/2.4 CHAP/CTOC mediante Bridge con tamaño limitado.
 2. **5.0 transversal — Bridge:** completar el administrador de procesos y validar metaflac, MKVToolNix y GPAC antes de habilitar las escrituras que dependen de herramientas externas.
 3. **5.7 — CUE externo:** implementar parser/serializador sin pérdida y edición de tags de subsongs compatibles.
 4. **5.8 — CUESHEET FLAC:** usar metaflac, preservar bloques, seekpoints y fechas, con rollback.
