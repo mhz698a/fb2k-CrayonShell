@@ -139,3 +139,8 @@ export function buildPlaylistContextSelection({ selectedIndices = [], clickedInd
         preserve
     };
 }
+
+/** Reapply selection only when right-click changes which rows are selected. */
+export function shouldApplyPlaylistContextSelection(result) {
+    return result?.preserve !== true;
+}
