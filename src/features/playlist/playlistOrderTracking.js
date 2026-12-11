@@ -1,4 +1,5 @@
 import { getTrackIdentity } from '../../utils/playlistReconciliation.js';
+import { normalizeMediaPath } from '../fileOperations/fileName.js';
 import { hasExpectedEnumerationPrefix } from '../fileOperations/enumeration.js';
 
 /**
@@ -28,6 +29,7 @@ export function buildPlaylistOrderEntries(items, getFolderPath) {
 
     return rows.map(({ item, folderPath }) => ({
         identity: getPlaylistOrderIdentity(item),
+        path: normalizeMediaPath(item?.absolutePath || item?.path || ''),
         folderPath,
         enumerated: enumeratedFolders.has(folderPath)
     }));
@@ -47,7 +49,8 @@ export function findModifiedEnumeratedFolderPaths(
     const current = (Array.isArray(currentItems) ? currentItems : []).map((item) => ({
         item,
         folderPath: typeof getFolderPath === 'function' ? getFolderPath(item) : '',
-        identity: getPlaylistOrderIdentity(item)
+        identity: getPlaylistOrderIdentity(item),
+        path: normalizeMediaPath(item?.absolutePath || item?.path || '')
     }));
     const folders = new Set([
         ...baseline.map((entry) => entry.folderPath).filter(Boolean),
@@ -63,7 +66,10 @@ export function findModifiedEnumeratedFolderPaths(
         if (!wasOrIsEnumerated) continue;
 
         if (previousRows.length !== currentRows.length
-            || previousRows.some((entry, index) => entry.identity !== currentRows[index]?.identity)) {
+            || previousRows.some((entry, index) => (
+                entry.identity !== currentRows[index]?.identity
+                || entry.path !== currentRows[index]?.path
+            ))) {
             modified.add(folderPath);
         }
     }
