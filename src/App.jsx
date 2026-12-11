@@ -886,7 +886,9 @@ function AppContent() {
                     && isMediaLibrarySelectionPlaylist(activePlaylistGuid)),
                 !cutItems.length
                     ? 'Cut a track first.'
-                    : cutItems.length > 1 || cutItems.some(entry => (entry.rows?.length || 0) > 1)
+                    : cutItems.length > 1 || cutItems.some(entry => (
+                        (entry.rows?.length || 0) > 1 || (entry.playlistRows?.length || 0) > 1
+                    ))
                         ? 'Paste Selection múltiple se habilitará en la subetapa 5.5.2.'
                         : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
                             ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
