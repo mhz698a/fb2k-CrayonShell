@@ -3720,7 +3720,7 @@ function AppContent() {
             message: 'Comprobando playlist, reproducción y volumen'
         });
 
-        const sdk = getFooSdk();
+        let sdk;
         const sourcePlaylistGuid = String(preview.sourcePlaylistGuid || '');
         const sourceIsLibraryViewer = preview.sourceIsLibraryViewer === true;
         const sourcePlaylistIndex = getPlaylistIndex(sourcePlaylistGuid);
@@ -3930,6 +3930,7 @@ function AppContent() {
         };
 
         try {
+            sdk = getFooSdk();
             if (!sourcePlaylistGuid || sourcePlaylistIndex < 0 || targetPlaylistIndex < 0) {
                 throw new Error('No se pudo resolver la identidad actual de las playlists de origen y destino.');
             }
@@ -4147,6 +4148,10 @@ function AppContent() {
             });
         } catch (error) {
             let failure = error;
+            if (!transactionResult?.manifestPath && !error?.manifestPath) {
+                // No manifest means the transaction failed before the first physical move.
+                rollbackSucceeded = true;
+            }
             if (!transactionResult?.manifestPath
                 && error?.manifestPath
                 && error.code === 'BULK_CUT_PASTE_ROLLED_BACK') {
