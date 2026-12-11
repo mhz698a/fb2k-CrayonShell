@@ -3792,20 +3792,27 @@ function AppContent() {
         };
 
         const validateTarget = async () => {
-            const rows = await sdk.playlist.getTracksAt(targetPlaylistGuid, [Number(preview.targetRowIndex)]);
-            const row = (Array.isArray(rows?.tracks) ? rows.tracks : [])
-                .find((entry) => Number(entry.index) === Number(preview.targetRowIndex));
-            if (!rows || rows.success === false || !row
-                || normalizeMediaPath(getPlaylistPhysicalPath(row)) !== normalizeMediaPath(preview.targetPath)
-                || (preview.targetHandle && row.handle
-                    && String(preview.targetHandle) !== String(row.handle))) {
-                throw new Error('La fila que identifica la carpeta destino cambió; vuelve a generar la vista previa.');
+            const snapshot = await readPlaylistSnapshot(targetPlaylistGuid);
+            const matches = snapshot.tracks.filter((entry) => (
+                normalizeMediaPath(getPlaylistPhysicalPath(entry)) === normalizeMediaPath(preview.targetPath)
+                && (!preview.targetHandle || !entry.handle
+                    || String(preview.targetHandle) === String(entry.handle))
+            ));
+            const row = matches.length === 1
+                ? matches[0]
+                : snapshot.tracks.find((entry) => (
+                    Number(entry.index) === Number(preview.targetRowIndex)
+                    && normalizeMediaPath(getPlaylistPhysicalPath(entry)) === normalizeMediaPath(preview.targetPath)
+                ));
+            if (!row) {
+                throw new Error('La fila que identifica la carpeta destino cambió o ya no es única; vuelve a generar la vista previa.');
             }
             const directory = await sdk.file.getInfo(preview.targetDirectory);
             if (!directory || directory.success === false
                 || directory.exists !== true || directory.isDirectory !== true) {
                 throw new Error(directory?.error || 'La carpeta destino ya no existe.');
             }
+            return Number(row.index);
         };
 
         const cuePhaseChecks = new Map();
@@ -3829,35 +3836,74 @@ function AppContent() {
         const validatePlaylistRows = async (item, phase) => {
             await validateCueDependencies(phase);
             if (sourceIsLibraryViewer) return;
-            const indices = (item.playlistRows || []).map((row) => Number(row.index));
-            if (!indices.length) throw new Error('El manifiesto no conserva filas de playlist para ' + item.sourcePath);
-            const response = await sdk.playlist.getTracksAt(sourcePlaylistGuid, indices);
-            if (!response || response.success === false) {
-                throw new Error(response?.error || 'No se pudieron volver a validar las filas de origen.');
+            const snapshot = await readPlaylistSnapshot(sourcePlaylistGuid);
+            const expectedRows = Array.isArray(item.playlistRows) ? item.playlistRows : [];
+            if (!expectedRows.length) throw new Error('El manifiesto no conserva filas de playlist para ' + item.sourcePath);
+            const candidates = snapshot.tracks.filter((row) => (
+                normalizeMediaPath(getPlaylistPhysicalPath(row)) === normalizeMediaPath(item.sourcePath)
+            ));
+            if (candidates.length !== expectedRows.length) {
+                throw new Error(
+                    'La playlist ya no conserva todas las referencias de "' + item.sourcePath
+                    + '". Se esperaban ' + expectedRows.length + ' y se encontraron ' + candidates.length + '.'
+                );
             }
-            for (const expected of item.playlistRows) {
-                const actual = (Array.isArray(response.tracks) ? response.tracks : [])
-                    .find((row) => Number(row.index) === Number(expected.index));
-                if (!actual
-                    || normalizeMediaPath(getPlaylistPhysicalPath(actual)) !== normalizeMediaPath(item.sourcePath)
-                    || normalizePlaylistSubsong(actual.subsong) !== normalizePlaylistSubsong(expected.subsong)
-                    || (expected.handle && actual.handle
-                        && String(expected.handle) !== String(actual.handle))) {
-                    throw new Error('La identidad de playlist cambió en la fila ' + expected.index + ' de ' + item.sourcePath);
+            const claimed = new Set();
+            for (const expected of expectedRows) {
+                const expectedSubsong = normalizePlaylistSubsong(expected.subsong);
+                const sameSubsong = candidates.filter((row) => (
+                    normalizePlaylistSubsong(row.subsong) === expectedSubsong
+                    && !claimed.has(Number(row.index))
+                ));
+                let actual = expected.handle
+                    ? sameSubsong.find((row) => String(row.handle || '') === String(expected.handle))
+                    : null;
+                if (!actual) {
+                    actual = sameSubsong.find((row) => Number(row.index) === Number(expected.index)) || null;
                 }
+                if (!actual && sameSubsong.length === 1) actual = sameSubsong[0];
+                if (!actual) {
+                    throw new Error(
+                        'No se pudo vincular inequívocamente la fila de subsong '
+                        + expectedSubsong + ' de ' + item.sourcePath + '.'
+                    );
+                }
+                claimed.add(Number(actual.index));
             }
+        };
+
+        const resolveCurrentSourceRepresentative = async (item) => {
+            const snapshot = await readPlaylistSnapshot(sourcePlaylistGuid);
+            const expected = (item.playlistRows || []).find((row) =>
+                Number(row.index) === Number(item.representativeIndex)
+            ) || item.playlistRows?.[0];
+            if (!expected) throw new Error('No se encontró la fila representativa de ' + item.sourcePath);
+            const candidates = snapshot.tracks.filter((row) => (
+                normalizeMediaPath(getPlaylistPhysicalPath(row)) === normalizeMediaPath(item.sourcePath)
+                && normalizePlaylistSubsong(row.subsong) === normalizePlaylistSubsong(expected.subsong)
+            ));
+            const representative = (expected.handle
+                ? candidates.find((row) => String(row.handle || '') === String(expected.handle))
+                : null) || candidates.find((row) => Number(row.index) === Number(expected.index))
+                || (candidates.length === 1 ? candidates[0] : null);
+            if (!representative) {
+                throw new Error('No se pudo resolver la fila actual para consultar el volumen de ' + item.sourcePath);
+            }
+            return Number(representative.index);
         };
 
         const readSourceVolumeIdentity = async (item) => {
             if (sourceIsLibraryViewer) return item.volumeIdentity;
-            if (sourcePlaylistIndex < 0 || item.representativeIndex < 0) {
+            if (sourcePlaylistIndex < 0) {
                 throw new Error('No se pudo recuperar la identidad de playlist/volumen del origen.');
             }
-            return readWindowsVolumeIdentity(sourcePlaylistIndex, item.representativeIndex);
+            const currentIndex = await resolveCurrentSourceRepresentative(item);
+            return readWindowsVolumeIdentity(sourcePlaylistIndex, currentIndex);
         };
         const readTargetVolumeIdentity = async () => {
             if (targetPlaylistIndex < 0) throw new Error('No se pudo identificar la playlist de destino.');
-            return readWindowsVolumeIdentity(targetPlaylistIndex, Number(preview.targetRowIndex));
+            const currentIndex = await validateTarget();
+            return readWindowsVolumeIdentity(targetPlaylistIndex, currentIndex);
         };
 
         const restorePlayback = async (path, playlistGuid, rowIndex, subsong, state, position) => {
