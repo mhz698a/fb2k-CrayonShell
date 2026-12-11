@@ -44,6 +44,7 @@ import {
     getPlaylistPhysicalPath,
     normalizePlaylistSubsong,
     playlistRowReferencesPhysicalPath,
+    resolveActivePlaylistPlaybackIndex,
     resolvePlaylistPhysicalFilePlaybackRow
 } from './features/playlist/playlistFileReferences.js';
 import {
@@ -2343,7 +2344,20 @@ function AppContent() {
             );
             previousPlaybackState = playbackSnapshot.state;
 
-            const currentPlayingRow = items.find((row) => (
+            // React's playingItemIndex is an asynchronously synchronized view.
+            // Read foobar2000's native playback location again at commit time so
+            // duplicate playlist references can be disambiguated by their exact row.
+            const nativePlaybackLocation = previousPlaybackState !== 'stopped'
+                ? await invoke('playback.getCurrentTrackIndex', { includeTrackInfo: true })
+                    .catch(() => ({ found: false }))
+                : { found: false };
+            const nativePlaybackIndex = resolveActivePlaylistPlaybackIndex(
+                nativePlaybackLocation,
+                { activePlaylistGuid: activeGuid, playlists }
+            );
+            const currentPlayingRow = matchingRows.find((row) => (
+                row.index === nativePlaybackIndex
+            )) || items.find((row) => (
                 Number(row.index) === Number(playingItemIndex)
                 && playlistRowReferencesPhysicalPath(row, sourceIdentity)
             ));
