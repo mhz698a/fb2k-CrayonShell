@@ -69,6 +69,7 @@ import {
 } from './features/fileOperations/playlistCopy.js';
 import {
     buildCutSelectionSnapshot,
+    getNativeWindowsFilePath,
     isCutSelectionSource,
     isSameCutSelection
 } from './features/fileOperations/cutSelection.js';
@@ -779,8 +780,9 @@ function AppContent() {
         return Boolean(leftPath&&rightPath&&leftPath===rightPath);
     };
     const buildPlaylistContextItems=(item,newgroundsId='',artworkAvailability=null,selectedRows=[])=>{
-        const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
-        const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
+        const sourcePath=getNativeWindowsFilePath(item?.absolutePath)
+            || getNativeWindowsFilePath(item?.path || '');
+        const localFile=Boolean(sourcePath);
         const cutPlaylist = playlists.find((entry) => entry.guid === activePlaylistGuid);
         let cutSelectionPreview = [];
         let cutSelectionError = '';
@@ -874,11 +876,15 @@ function AppContent() {
             createContextCommand(
                 'playlist.paste',
                 'Paste',
-                Boolean(cutItems.length === 1 && cutItem?.volumeIdentity && localFile && !isCutSource
+                Boolean(cutItems.length === 1
+                    && cutItem?.rows?.length === 1
+                    && cutItem?.volumeIdentity
+                    && localFile
+                    && !isCutSource
                     && isMediaLibrarySelectionPlaylist(activePlaylistGuid)),
                 !cutItems.length
                     ? 'Cut a track first.'
-                    : cutItems.length > 1
+                    : cutItems.length > 1 || cutItems.some(entry => (entry.rows?.length || 0) > 1)
                         ? 'Paste Selection múltiple se habilitará en la subetapa 5.5.2.'
                         : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
                             ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
@@ -1142,7 +1148,7 @@ function AppContent() {
     };
 
     const pasteCutFileIntoFolder=async(targetItem,numberingDecision='')=>{
-        if(cutItems.length>1){
+        if(cutItems.length>1 || cutItems.some(entry=>(entry.rows?.length||0)>1)){
             setActivityActionError('Paste Selection múltiple se implementará en la subetapa 5.5.2.');
             return;
         }
