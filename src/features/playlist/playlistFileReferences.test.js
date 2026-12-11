@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     collectPlaylistPhysicalFileRows,
+    resolveActivePlaylistPlaybackIndex,
     getPlaylistPhysicalPath,
     normalizePlaylistSubsong,
     playlistRowReferencesPhysicalPath,
@@ -67,6 +68,45 @@ test('matches a physical file when only the secondary playlist path is current',
         }, 'C:\\Music\\album.cue'),
         true
     );
+});
+
+test('resolves the exact native playback index when the active playlist has duplicate references', () => {
+    const playlists = [
+        { index: 0, guid: 'other-playlist' },
+        { index: 3, guid: 'active-playlist' }
+    ];
+
+    assert.equal(resolveActivePlaylistPlaybackIndex({
+        found: true,
+        playlist: 3,
+        index: 5
+    }, {
+        activePlaylistGuid: 'active-playlist',
+        playlists
+    }), 5);
+});
+
+test('rejects playback locations from another playlist or without a confirmed native index', () => {
+    const options = {
+        activePlaylistGuid: 'active-playlist',
+        playlists: [{ index: 3, guid: 'active-playlist' }]
+    };
+
+    assert.equal(resolveActivePlaylistPlaybackIndex({
+        found: true,
+        playlist: 0,
+        index: 5
+    }, options), -1);
+    assert.equal(resolveActivePlaylistPlaybackIndex({
+        found: false,
+        playlist: 3,
+        index: 5
+    }, options), -1);
+    assert.equal(resolveActivePlaylistPlaybackIndex({
+        found: true,
+        playlist: 3,
+        index: null
+    }, options), -1);
 });
 
 test('resolves the playing physical file/subsong by preferred playlist index', () => {
