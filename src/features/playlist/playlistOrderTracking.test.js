@@ -109,7 +109,7 @@ test('keeps a folder marked as enumerated after its last numeric prefix is renam
     );
 });
 
-test('marks a file rename in a numbered folder even when foobar2000 preserves its handle', () => {
+test('does not mark a rename as an order change when the track keeps its position', () => {
     const before = [
         { handle: 'track-a', path: 'E:\\Music\\01. A.mp3' },
         { handle: 'track-b', path: 'E:\\Music\\02. B.mp3' }
@@ -122,7 +122,7 @@ test('marks a file rename in a numbered folder even when foobar2000 preserves it
 
     assert.deepEqual(
         Array.from(findModifiedEnumeratedFolderPaths(baseline, after, folderPath)),
-        ['e:/music']
+        []
     );
 });
 
