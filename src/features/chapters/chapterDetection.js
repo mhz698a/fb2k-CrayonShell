@@ -1,0 +1,649 @@
+import {
+    normalizeMediaPath,
+    stripSubsongSuffix,
+    toNativeWindowsPath
+} from '../fileOperations/fileName.js';
+
+export const CHAPTER_CONTAINER_EXTENSIONS = Object.freeze([
+    '.mp4', '.m4v', '.m4a', '.m4b', '.mov', '.mkv', '.mka', '.webm'
+]);
+export const MAX_CUE_CANDIDATES = 128;
+
+const CONTAINER_STAGE_BY_KIND = Object.freeze({
+    mp4: '5.10',
+    mov: '5.10',
+    matroska: '5.9',
+    webm: null
+});
+
+function createError(message, code = 'CHAPTER_INSPECTION_FAILED') {
+    const error = new Error(message);
+    error.code = code;
+    return error;
+}
+
+function getPathParts(path) {
+    const separator = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+    const directory = separator >= 0 ? path.slice(0, separator + 1) : '';
+    const fileName = separator >= 0 ? path.slice(separator + 1) : path;
+    const extensionIndex = fileName.lastIndexOf('.');
+    return {
+        directory,
+        fileName,
+        baseName: extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName,
+        extension: extensionIndex > 0 ? fileName.slice(extensionIndex).toLocaleLowerCase('en-US') : ''
+    };
+}
+
+function isLocalWindowsPath(path) {
+    return /^[a-z]:[\\/]/i.test(path) || /^\\\\/.test(path);
+}
+
+function toFiniteNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+}
+
+function buildFilePath(directory, name) {
+    const separator = directory.includes('/') && !directory.includes('\\') ? '/' : '\\';
+    return directory.endsWith('\\') || directory.endsWith('/')
+        ? directory + name
+        : directory + separator + name;
+}
+
+function normalizeForComparison(path) {
+    return normalizeMediaPath(path || '');
+}
+
+function resolveCueReferencePath(cuePath, reference) {
+    const value = String(reference || '').trim().replace(/\//g, '\\');
+    if (!value) return '';
+    if (isLocalWindowsPath(value)) return toNativeWindowsPath(value);
+    const cueDirectory = getPathParts(cuePath).directory;
+    return buildFilePath(cueDirectory, value);
+}
+
+function matchCueFileReference(cuePath, reference, targetPath) {
+    const resolved = resolveCueReferencePath(cuePath, reference);
+    if (!resolved) return null;
+
+    const normalizedResolved = normalizeForComparison(resolved);
+    const normalizedTarget = normalizeForComparison(targetPath);
+    if (normalizedResolved && normalizedResolved === normalizedTarget) return 'exact';
+
+    const referenceHasDirectory = /[\\/]/.test(String(reference || ''));
+    if (referenceHasDirectory) return null;
+
+    const referenceName = String(reference || '').split(/[\\/]/).pop().toLocaleLowerCase('en-US');
+    const targetName = getPathParts(targetPath).fileName.toLocaleLowerCase('en-US');
+    return referenceName && referenceName === targetName ? 'basename' : null;
+}
+
+export function resolvePlaylistMediaIdentity(item) {
+    const rawPath = String(item?.absolutePath || item?.path || '').trim();
+    if (!rawPath) {
+        throw createError('La fila seleccionada no contiene una ruta de archivo.', 'CHAPTER_PATH_MISSING');
+    }
+
+    const suffixMatch = rawPath.match(/\|subsong:(\d+)$/i);
+    const itemSubsong = Number(item?.subsong);
+    const suffixSubsong = suffixMatch ? Number(suffixMatch[1]) : NaN;
+    const subsong = Number.isSafeInteger(itemSubsong) && itemSubsong >= 0
+        ? itemSubsong
+        : Number.isSafeInteger(suffixSubsong) && suffixSubsong >= 0
+            ? suffixSubsong
+            : 0;
+    const path = toNativeWindowsPath(stripSubsongSuffix(rawPath));
+
+    if (!isLocalWindowsPath(path)) {
+        throw createError(
+            'La inspección de capítulos requiere una ruta local de Windows o UNC.',
+            'CHAPTER_PATH_UNSUPPORTED'
+        );
+    }
+
+    const parts = getPathParts(path);
+    if (!parts.fileName) {
+        throw createError('No se pudo identificar el archivo físico de la fila.', 'CHAPTER_PATH_INVALID');
+    }
+
+    return Object.freeze({
+        playlistIndex: Number.isSafeInteger(Number(item?.index)) ? Number(item.index) : null,
+        handle: String(item?.handle || ''),
+        rawPath,
+        path,
+        normalizedPath: normalizeForComparison(path),
+        subsong,
+        ...parts
+    });
+}
+
+export function decodeCueFileContent(base64Content) {
+    if (typeof base64Content !== 'string') {
+        throw createError('file.read no devolvió contenido Base64 para el CUE.', 'CUE_READ_INVALID');
+    }
+    if (typeof globalThis.atob !== 'function' || typeof TextDecoder !== 'function') {
+        throw createError('Este entorno no permite decodificar el contenido binario del CUE.', 'CUE_DECODER_UNAVAILABLE');
+    }
+
+    let binary;
+    try {
+        binary = globalThis.atob(base64Content.replace(/\s/g, ''));
+    } catch {
+        throw createError('El contenido binario del CUE no es Base64 válido.', 'CUE_BASE64_INVALID');
+    }
+
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.charCodeAt(index);
+    }
+
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+        return Object.freeze({
+            text: new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)),
+            encoding: 'UTF-16LE',
+            bom: 'FF FE'
+        });
+    }
+
+    if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+        const bigEndian = bytes.subarray(2);
+        const littleEndian = new Uint8Array(bigEndian.length);
+        for (let index = 0; index + 1 < bigEndian.length; index += 2) {
+            littleEndian[index] = bigEndian[index + 1];
+            littleEndian[index + 1] = bigEndian[index];
+        }
+        return Object.freeze({
+            text: new TextDecoder('utf-16le', { fatal: false }).decode(littleEndian),
+            encoding: 'UTF-16BE',
+            bom: 'FE FF'
+        });
+    }
+
+    if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+        return Object.freeze({
+            text: new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(3)),
+            encoding: 'UTF-8',
+            bom: 'EF BB BF'
+        });
+    }
+
+    try {
+        return Object.freeze({
+            text: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+            encoding: 'UTF-8',
+            bom: ''
+        });
+    } catch {
+        return Object.freeze({
+            text: new TextDecoder('windows-1252', { fatal: false }).decode(bytes),
+            encoding: 'Windows-1252',
+            bom: ''
+        });
+    }
+}
+
+export function parseCueFileReferences(text) {
+    const references = [];
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+
+    lines.forEach((line, index) => {
+        const match = line.match(/^\s*FILE\s+(?:"((?:[^"]|"")*)"|(\S+))\s+(\S+)\s*$/i);
+        if (!match) return;
+        const fileName = String(match[1] ?? match[2] ?? '').replace(/""/g, '"').trim();
+        if (!fileName) return;
+        references.push(Object.freeze({
+            fileName,
+            fileType: match[3],
+            line: index + 1,
+            raw: line
+        }));
+    });
+
+    return references;
+}
+
+export function parseCueTimeToFrames(value) {
+    const match = String(value || '').trim().match(/^(\d+):(\d{2}):(\d{2})$/);
+    if (!match) return null;
+    const minutes = Number(match[1]);
+    const seconds = Number(match[2]);
+    const frames = Number(match[3]);
+    if (!Number.isSafeInteger(minutes) || seconds > 59 || frames > 74) return null;
+    const total = (minutes * 60 + seconds) * 75 + frames;
+    return Number.isSafeInteger(total) ? total : null;
+}
+
+export function formatCueFrames(value) {
+    const frames = Number(value);
+    if (!Number.isSafeInteger(frames) || frames < 0) return '—';
+    const totalSeconds = Math.floor(frames / 75);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    const framePart = frames % 75;
+    return String(minutes).padStart(2, '0')
+        + ':' + String(seconds).padStart(2, '0')
+        + ':' + String(framePart).padStart(2, '0');
+}
+
+/**
+ * Read-only preview parser for Stage 5.6. Stage 5.7 will replace this with
+ * the lossless parser/serializer while keeping the same chapter model.
+ */
+export function parseCueChapterPreview(text, cuePath = '') {
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+    const chapters = [];
+    const fileReferences = [];
+    let currentFile = '';
+    let currentTrack = null;
+    let sheetTitle = '';
+    let sheetPerformer = '';
+
+    const finishTrack = () => {
+        if (!currentTrack) return;
+        chapters.push(currentTrack);
+        currentTrack = null;
+    };
+
+    lines.forEach((line, lineIndex) => {
+        const fileMatch = line.match(/^\s*FILE\s+(?:"((?:[^"]|"")*)"|(\S+))\s+(\S+)\s*$/i);
+        if (fileMatch) {
+            currentFile = String(fileMatch[1] ?? fileMatch[2] ?? '').replace(/""/g, '"').trim();
+            if (currentFile) {
+                fileReferences.push(Object.freeze({
+                    fileName: currentFile,
+                    fileType: fileMatch[3],
+                    line: lineIndex + 1
+                }));
+            }
+            return;
+        }
+
+        const trackMatch = line.match(/^\s*TRACK\s+(\d{1,3})\s+(\S+)\s*$/i);
+        if (trackMatch) {
+            finishTrack();
+            currentTrack = {
+                id: 'cue-track-' + String(chapters.length + 1),
+                order: chapters.length,
+                trackNumber: trackMatch[1],
+                trackType: trackMatch[2].toLocaleUpperCase('en-US'),
+                title: '',
+                performer: '',
+                fileReference: currentFile,
+                indexes: [],
+                pregapFrames: null,
+                postgapFrames: null,
+                line: lineIndex + 1
+            };
+            return;
+        }
+
+        const titleMatch = line.match(/^\s*TITLE\s+(?:"((?:[^"]|"")*)"|(.*?))\s*$/i);
+        if (titleMatch) {
+            const value = String(titleMatch[1] ?? titleMatch[2] ?? '').replace(/""/g, '"').trim();
+            if (currentTrack) currentTrack.title = value;
+            else sheetTitle = value;
+            return;
+        }
+
+        const performerMatch = line.match(/^\s*PERFORMER\s+(?:"((?:[^"]|"")*)"|(.*?))\s*$/i);
+        if (performerMatch) {
+            const value = String(performerMatch[1] ?? performerMatch[2] ?? '').replace(/""/g, '"').trim();
+            if (currentTrack) currentTrack.performer = value;
+            else sheetPerformer = value;
+            return;
+        }
+
+        if (!currentTrack) return;
+
+        const indexMatch = line.match(/^\s*INDEX\s+(\d{2})\s+(\d{2}:\d{2}:\d{2})\s*$/i);
+        if (indexMatch) {
+            currentTrack.indexes.push(Object.freeze({
+                number: indexMatch[1],
+                time: indexMatch[2],
+                frames: parseCueTimeToFrames(indexMatch[2]),
+                line: lineIndex + 1
+            }));
+            return;
+        }
+
+        const pregapMatch = line.match(/^\s*PREGAP\s+(\d{2}:\d{2}:\d{2})\s*$/i);
+        if (pregapMatch) {
+            currentTrack.pregapFrames = parseCueTimeToFrames(pregapMatch[1]);
+            return;
+        }
+
+        const postgapMatch = line.match(/^\s*POSTGAP\s+(\d{2}:\d{2}:\d{2})\s*$/i);
+        if (postgapMatch) currentTrack.postgapFrames = parseCueTimeToFrames(postgapMatch[1]);
+    });
+
+    finishTrack();
+
+    const preview = chapters.map((chapter, index) => {
+        const index00 = chapter.indexes.find((entry) => entry.number === '00') || null;
+        const index01 = chapter.indexes.find((entry) => entry.number === '01') || null;
+        const startFrames = index01?.frames ?? null;
+        const next = chapters.slice(index + 1).find((candidate) =>
+            candidate.fileReference === chapter.fileReference
+            && candidate.indexes.some((entry) => entry.number === '01' && entry.frames !== null)
+        );
+        const endFrames = next
+            ? next.indexes.find((entry) => entry.number === '01')?.frames ?? null
+            : null;
+
+        return Object.freeze({
+            id: chapter.id,
+            order: chapter.order,
+            title: chapter.title || ('Track ' + chapter.trackNumber),
+            language: '',
+            startSeconds: startFrames === null ? null : startFrames / 75,
+            endSeconds: endFrames === null ? null : endFrames / 75,
+            durationSeconds: startFrames === null || endFrames === null || endFrames < startFrames
+                ? null
+                : (endFrames - startFrames) / 75,
+            timeBase: 'cd-frames',
+            startFrames,
+            endFrames,
+            startTime: index01?.time || '',
+            endTime: endFrames === null ? '' : formatCueFrames(endFrames),
+            trackNumber: chapter.trackNumber,
+            trackType: chapter.trackType,
+            performer: chapter.performer || sheetPerformer,
+            fileReference: chapter.fileReference,
+            index00,
+            index01,
+            indexes: chapter.indexes,
+            pregapFrames: chapter.pregapFrames,
+            postgapFrames: chapter.postgapFrames,
+            line: chapter.line
+        });
+    });
+
+    return Object.freeze({
+        cuePath,
+        title: sheetTitle,
+        performer: sheetPerformer,
+        fileReferences: Object.freeze(fileReferences),
+        chapters: Object.freeze(preview)
+    });
+}
+
+async function readCueFile(sdk, cuePath) {
+    if (!sdk?.file || typeof sdk.file.read !== 'function') {
+        throw createError('El SDK no expone file.read para leer el CUE.', 'CUE_READ_UNAVAILABLE');
+    }
+
+    const response = await sdk.file.read(cuePath, { encoding: 'binary' });
+    if (!response || response.success === false || typeof response.content !== 'string') {
+        throw createError(
+            response?.error || 'No se pudo leer el archivo CUE.',
+            response?.code || 'CUE_READ_FAILED'
+        );
+    }
+
+    const decoded = decodeCueFileContent(response.content);
+    return {
+        ...decoded,
+        preview: parseCueChapterPreview(decoded.text, cuePath)
+    };
+}
+
+async function inspectExternalCueFiles(identity, sdk) {
+    const directCue = identity.extension === '.cue';
+    let paths = [];
+
+    if (directCue) {
+        paths = [identity.path];
+    } else {
+        if (!sdk?.file || typeof sdk.file.list !== 'function' || !identity.directory) {
+            return {
+                sources: [],
+                warnings: ['No está disponible file.list para buscar archivos CUE externos.']
+            };
+        }
+
+        try {
+            const response = await sdk.file.list(identity.directory, { pattern: '*.cue' });
+            if (!response || response.success === false) {
+                throw createError(
+                    response?.error || 'No se pudo listar la carpeta para buscar CUE.',
+                    response?.code || 'CUE_LIST_FAILED'
+                );
+            }
+            const files = Array.isArray(response.files)
+                ? response.files
+                : Array.isArray(response.items) ? response.items : [];
+            paths = files.slice(0, MAX_CUE_CANDIDATES).map((name) =>
+                isLocalWindowsPath(String(name))
+                    ? String(name)
+                    : buildFilePath(identity.directory, String(name))
+            );
+        } catch (error) {
+            return {
+                sources: [],
+                warnings: [error.message || String(error)]
+            };
+        }
+    }
+
+    const sources = [];
+    const warnings = [];
+    for (const cuePath of paths) {
+        try {
+            const read = await readCueFile(sdk, cuePath);
+            const references = read.preview.fileReferences;
+            const matchLevels = directCue
+                ? ['direct']
+                : references
+                    .map((reference) => matchCueFileReference(cuePath, reference.fileName, identity.path))
+                    .filter(Boolean);
+            if (!directCue && matchLevels.length === 0) continue;
+
+            const match = matchLevels.includes('exact') ? 'exact'
+                : matchLevels.includes('basename') ? 'basename'
+                    : 'direct';
+            sources.push(Object.freeze({
+                id: 'external-cue:' + normalizeForComparison(cuePath),
+                kind: 'external-cue',
+                label: 'CUE externo',
+                path: cuePath,
+                status: read.preview.chapters.length ? 'chapters' : 'empty',
+                encoding: read.encoding,
+                bom: read.bom,
+                match,
+                ambiguous: false,
+                sheetTitle: read.preview.title,
+                sheetPerformer: read.preview.performer,
+                fileReferences: references,
+                chapters: read.preview.chapters,
+                editableInStage: '5.7',
+                readOnly: true,
+                readOnlyReason: 'La escritura del CUE se habilitará en la etapa 5.7.'
+            }));
+        } catch (error) {
+            warnings.push(cuePath + ': ' + (error.message || String(error)));
+        }
+    }
+
+    const ambiguous = sources.length > 1;
+    return {
+        sources: sources.map((source) => Object.freeze({
+            ...source,
+            ambiguous
+        })),
+        warnings
+    };
+}
+
+function normalizeContainerChapter(chapter, index) {
+    const startSeconds = toFiniteNumber(chapter?.start);
+    const endSeconds = toFiniteNumber(chapter?.end);
+    const edition = Number.isSafeInteger(Number(chapter?.edition))
+        ? Number(chapter.edition)
+        : null;
+    const subsong = Number.isSafeInteger(Number(chapter?.subsong))
+        ? Number(chapter.subsong)
+        : null;
+
+    return Object.freeze({
+        id: 'container-chapter-' + (edition === null ? 'single' : edition) + '-' + index,
+        order: index,
+        title: String(chapter?.title || ''),
+        language: String(chapter?.language || ''),
+        startSeconds,
+        endSeconds,
+        durationSeconds: startSeconds === null || endSeconds === null || endSeconds < startSeconds
+            ? null
+            : endSeconds - startSeconds,
+        timeBase: 'seconds',
+        edition,
+        subsong,
+        raw: chapter
+    });
+}
+
+async function inspectMediaContainer(identity, sdk) {
+    if (!CHAPTER_CONTAINER_EXTENSIONS.includes(identity.extension)) return null;
+
+    if (!sdk?.media || typeof sdk.media.getContainerInfo !== 'function') {
+        return Object.freeze({
+            id: 'container:' + identity.normalizedPath,
+            kind: 'container',
+            label: 'Contenedor multimedia',
+            path: identity.path,
+            status: 'api-unavailable',
+            container: '',
+            chapters: [],
+            readOnly: true,
+            readOnlyReason: 'La versión activa del SDK no expone media.getContainerInfo().'
+        });
+    }
+
+    try {
+        const response = await sdk.media.getContainerInfo(identity.path);
+        if (!response || response.success === false) {
+            throw createError(
+                response?.error || 'No se pudo inspeccionar el contenedor multimedia.',
+                response?.code || 'CONTAINER_READ_FAILED'
+            );
+        }
+
+        if (response.recognized !== true) {
+            return Object.freeze({
+                id: 'container:' + identity.normalizedPath,
+                kind: 'container',
+                label: 'Contenedor multimedia',
+                path: identity.path,
+                status: 'unrecognized',
+                container: String(response.container || ''),
+                chapters: [],
+                readOnly: true,
+                readOnlyReason: 'El SDK no reconoció la estructura como un contenedor compatible.'
+            });
+        }
+
+        const chaptersDeclared = Object.prototype.hasOwnProperty.call(response, 'chapters')
+            && Array.isArray(response.chapters);
+        const chapters = chaptersDeclared
+            ? response.chapters.map(normalizeContainerChapter)
+            : [];
+        const container = String(response.container || '').toLocaleLowerCase('en-US');
+        const editableInStage = CONTAINER_STAGE_BY_KIND[container] || null;
+
+        let status = 'structure-omitted';
+        let reason = 'El SDK omitió chapters; puede tratarse de una estructura malformada o de capítulos que enlazan otros archivos.';
+        if (chaptersDeclared && chapters.length === 0) {
+            status = 'empty';
+            reason = 'El contenedor fue reconocido y no declara capítulos.';
+        } else if (chapters.length > 0) {
+            status = 'chapters';
+            reason = editableInStage
+                ? 'La lectura está disponible; la escritura se planifica para la etapa ' + editableInStage + '.'
+                : 'La lectura está disponible, pero no se ha definido un escritor seguro para este formato.';
+        }
+
+        return Object.freeze({
+            id: 'container:' + identity.normalizedPath,
+            kind: 'container',
+            label: container === 'matroska'
+                ? 'Capítulos Matroska'
+                : container === 'mp4' || container === 'mov'
+                    ? 'Capítulos MP4/QuickTime'
+                    : container === 'webm'
+                        ? 'Capítulos WebM'
+                        : 'Capítulos del contenedor',
+            path: identity.path,
+            status,
+            container,
+            mimeType: String(response.mimeType || ''),
+            durationSeconds: toFiniteNumber(response.duration),
+            trackCount: Array.isArray(response.tracks) ? response.tracks.length : 0,
+            attachmentCount: Array.isArray(response.attachments) ? response.attachments.length : 0,
+            chapters,
+            editableInStage,
+            readOnly: true,
+            readOnlyReason: reason
+        });
+    } catch (error) {
+        return Object.freeze({
+            id: 'container:' + identity.normalizedPath,
+            kind: 'container',
+            label: 'Contenedor multimedia',
+            path: identity.path,
+            status: 'read-error',
+            container: '',
+            chapters: [],
+            error: error.message || String(error),
+            errorCode: error.code || 'CONTAINER_READ_FAILED',
+            readOnly: true,
+            readOnlyReason: 'No se pudo confirmar la estructura del contenedor.'
+        });
+    }
+}
+
+/**
+ * Inspects the selected playlist row, not the currently playing track.
+ * This stage is read-only: it discovers CUE files and reads SDK container
+ * chapters, while marking embedded FLAC CUESHEET as awaiting the native reader.
+ */
+export async function inspectPlaylistChapterSource(item, {
+    getSdk = () => {
+        throw new Error('No se configuró el SDK de foobar2000.');
+    }
+} = {}) {
+    const identity = resolvePlaylistMediaIdentity(item);
+    const sdk = getSdk();
+    const externalCue = await inspectExternalCueFiles(identity, sdk);
+    const sources = [...externalCue.sources];
+    const warnings = [...externalCue.warnings];
+
+    if (identity.extension === '.flac') {
+        sources.push(Object.freeze({
+            id: 'flac-cuesheet:' + identity.normalizedPath,
+            kind: 'flac-embedded-cuesheet',
+            label: 'CUESHEET embebido en FLAC',
+            path: identity.path,
+            status: 'reader-pending',
+            confirmed: false,
+            chapters: [],
+            editableInStage: '5.8',
+            readOnly: true,
+            readOnlyReason: 'No se puede confirmar la presencia del bloque CUESHEET hasta integrar el lector metaflac en el Bridge.'
+        }));
+    }
+
+    const container = await inspectMediaContainer(identity, sdk);
+    if (container) sources.push(container);
+
+    return Object.freeze({
+        identity,
+        file: Object.freeze({
+            name: identity.fileName,
+            extension: identity.extension,
+            directory: identity.directory
+        }),
+        status: sources.length ? 'detected' : 'no-structure-found',
+        sources: Object.freeze(sources),
+        warnings: Object.freeze(warnings)
+    });
+}
