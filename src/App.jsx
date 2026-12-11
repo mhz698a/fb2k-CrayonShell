@@ -1252,7 +1252,7 @@ function AppContent() {
                     actualRowsByIndex.set(Number(row.index),row);
                 }
             }
-            if(bulkCutPasteValidationGenerationRef.current!==requestId)return;
+            if(!isCurrentRequest())return;
 
             const sourceStates={};
             for(let offset=0;offset<selection.files.length;offset+=12){
