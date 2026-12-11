@@ -26,7 +26,8 @@ export default function Sidebar({
     onReFacetsNavigationReady,
     onBeforeFacetChange,
     onShareYear,
-    onAssignFolderRule
+    onAssignFolderRule,
+    onRenameSubfolder
 }) {
     const sidebarRef = useRef(null);
     const draggingRef = useRef(false);
@@ -119,6 +120,7 @@ export default function Sidebar({
                                 onBeforeFacetChange={onBeforeFacetChange}
                                 onShareYear={onShareYear}
                                 onAssignFolderRule={onAssignFolderRule}
+                                onRenameSubfolder={onRenameSubfolder}
                             />
                         </section>
 
