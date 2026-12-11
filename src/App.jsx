@@ -73,6 +73,7 @@ import {
     getNativeWindowsFilePath,
     normalizeNativeWindowsFilePath,
     isCutSelectionSource,
+    isLibraryViewerSelectionSource,
     isSameCutSelection
 } from './features/fileOperations/cutSelection.js';
 import EnumerationPreviewDialog from './components/EnumerationPreviewDialog.jsx';
@@ -1424,38 +1425,47 @@ function AppContent() {
             if(sources.some(source=>source.playlistGuid!==sourcePlaylistGuid)){
                 throw new Error('Cut Selection contiene archivos de playlists de origen diferentes. Marca los archivos desde una sola playlist.');
             }
+            if(sources.some(source=>source.playlistName!==sources[0].playlistName)){
+                throw new Error('Cut Selection contiene nombres de playlist de origen inconsistentes. Vuelve a marcar los archivos.');
+            }
             const sourcePlaylistIndex=getPlaylistIndex(sourcePlaylistGuid);
             if(sourcePlaylistIndex<0){
                 throw new Error('La playlist de origen ya no está disponible.');
             }
 
-            const expectedTrackCount=Number(sources[0].playlistTrackCount);
-            if(!Number.isSafeInteger(expectedTrackCount)||expectedTrackCount<0
-                ||sources.some(source=>Number(source.playlistTrackCount)!==expectedTrackCount)){
-                throw new Error('La instantánea de la playlist de origen no es coherente. Vuelve a marcar los archivos con Cut Selection.');
-            }
-
+            const sourceIsLibraryViewer=isLibraryViewerSelectionSource(
+                sources[0].playlistName,
+                LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME
+            );
             const currentPlaylistRows=[];
-            const pageSize=200;
-            let start=0;
-            while(start<expectedTrackCount){
-                const count=Math.min(pageSize,expectedTrackCount-start);
-                const page=await sdk.playlist.getTracks(sourcePlaylistIndex,start,count);
-                if(!page||page.success===false){
-                    throw new Error(page?.error||'No se pudo volver a leer la playlist de origen.');
+            if(!sourceIsLibraryViewer){
+                const expectedTrackCount=Number(sources[0].playlistTrackCount);
+                if(!Number.isSafeInteger(expectedTrackCount)||expectedTrackCount<0
+                    ||sources.some(source=>Number(source.playlistTrackCount)!==expectedTrackCount)){
+                    throw new Error('La instantánea de la playlist de origen no es coherente. Vuelve a marcar los archivos con Cut Selection.');
                 }
-                if(Number.isFinite(Number(page.total))&&Number(page.total)!==expectedTrackCount){
-                    throw new Error('La cantidad de filas de la playlist cambió desde Cut Selection.');
+
+                const pageSize=200;
+                let start=0;
+                while(start<expectedTrackCount){
+                    const count=Math.min(pageSize,expectedTrackCount-start);
+                    const page=await sdk.playlist.getTracks(sourcePlaylistIndex,start,count);
+                    if(!page||page.success===false){
+                        throw new Error(page?.error||'No se pudo volver a leer la playlist de origen.');
+                    }
+                    if(Number.isFinite(Number(page.total))&&Number(page.total)!==expectedTrackCount){
+                        throw new Error('La cantidad de filas de la playlist cambió desde Cut Selection.');
+                    }
+                    const pageRows=Array.isArray(page.tracks)?page.tracks:[];
+                    if(!pageRows.length){
+                        throw new Error('La lectura de la playlist de origen quedó incompleta.');
+                    }
+                    currentPlaylistRows.push(...pageRows);
+                    start+=pageRows.length;
                 }
-                const pageRows=Array.isArray(page.tracks)?page.tracks:[];
-                if(!pageRows.length){
-                    throw new Error('La lectura de la playlist de origen quedó incompleta.');
+                if(currentPlaylistRows.length!==expectedTrackCount){
+                    throw new Error('La playlist de origen cambió durante la validación del lote.');
                 }
-                currentPlaylistRows.push(...pageRows);
-                start+=pageRows.length;
-            }
-            if(currentPlaylistRows.length!==expectedTrackCount){
-                throw new Error('La playlist de origen cambió durante la validación del lote.');
             }
 
             // Revalidate every physical-file reference, source volume and destination collision
@@ -1489,41 +1499,62 @@ function AppContent() {
                     cueScannedDirectories.add(sourceDirectoryKey);
                 }
 
-                const currentReferences=collectPlaylistPhysicalFileRows(
-                    currentPlaylistRows,
-                    filePlan.sourcePath
-                );
-                const expectedReferences=filePlan.playlistRows;
-                if(currentReferences.length!==expectedReferences.length){
-                    throw new Error('Las referencias de playlist de '+filePlan.sourcePath+' cambiaron desde Cut Selection.');
-                }
-                for(let index=0;index<expectedReferences.length;index+=1){
-                    const expected=expectedReferences[index];
-                    const actual=currentReferences[index];
-                    if(actual.index!==expected.index
-                        ||actual.subsong!==expected.subsong
-                        ||(expected.handle&&actual.handle&&expected.handle!==actual.handle)){
-                        throw new Error('La referencia de playlist en la fila '+(expected.index+1)
-                            +' cambió desde Cut Selection. No se movió ningún archivo.');
+                if(sourceIsLibraryViewer){
+                    // Its rows are intentionally replaced when the user navigates
+                    // from the source subfolder to the destination subfolder. The
+                    // old indices no longer identify source rows. Cut already
+                    // captured the source references and volume; Paste verifies
+                    // that the physical source still exists and matches the
+                    // destination volume before any move.
+                    const selectedReference=source.playlistRows.find(row=>(
+                        Number(row.index)===Number(source.itemIndex)
+                    ));
+                    if(!selectedReference
+                        ||(source.handle&&selectedReference.handle
+                            &&String(source.handle)!==String(selectedReference.handle))
+                        ||Number(selectedReference.subsong||0)!==Number(source.subsong||0)){
+                        throw new Error('La instantánea original de Cut Selection no conserva la referencia de la fila seleccionada.');
                     }
-                }
+                    if(!source.volumeIdentity||source.volumeIdentity!==targetVolumeIdentity){
+                        throw new Error('El GUID de volumen guardado al marcar Cut Selection no coincide con el destino: '+filePlan.sourcePath);
+                    }
+                }else{
+                    const currentReferences=collectPlaylistPhysicalFileRows(
+                        currentPlaylistRows,
+                        filePlan.sourcePath
+                    );
+                    const expectedReferences=filePlan.playlistRows;
+                    if(currentReferences.length!==expectedReferences.length){
+                        throw new Error('Las referencias de playlist de '+filePlan.sourcePath+' cambiaron desde Cut Selection.');
+                    }
+                    for(let index=0;index<expectedReferences.length;index+=1){
+                        const expected=expectedReferences[index];
+                        const actual=currentReferences[index];
+                        if(actual.index!==expected.index
+                            ||actual.subsong!==expected.subsong
+                            ||(expected.handle&&actual.handle&&expected.handle!==actual.handle)){
+                            throw new Error('La referencia de playlist en la fila '+(expected.index+1)
+                                +' cambió desde Cut Selection. No se movió ningún archivo.');
+                        }
+                    }
 
-                const sourceRow=currentPlaylistRows.find(row=>Number(row.index)===source.itemIndex);
-                const sourceRowPath=sourceRow
-                    ? normalizeNativeWindowsFilePath(sourceRow.absolutePath)
-                        || normalizeNativeWindowsFilePath(sourceRow.path)
-                    : '';
-                if(!sourceRow||sourceRowPath!==source.pathKey){
-                    throw new Error('La fila de origen cambió desde Cut Selection. Vuelve a marcar los archivos.');
-                }
+                    const sourceRow=currentPlaylistRows.find(row=>Number(row.index)===source.itemIndex);
+                    const sourceRowPath=sourceRow
+                        ? normalizeNativeWindowsFilePath(sourceRow.absolutePath)
+                            || normalizeNativeWindowsFilePath(sourceRow.path)
+                        : '';
+                    if(!sourceRow||sourceRowPath!==source.pathKey){
+                        throw new Error('La fila de origen cambió desde Cut Selection. Vuelve a marcar los archivos.');
+                    }
 
-                const currentVolume=await readWindowsVolumeIdentity(
-                    sourcePlaylistIndex,
-                    source.itemIndex
-                );
-                if(currentVolume.volumeIdentity!==source.volumeIdentity
-                    ||currentVolume.volumeIdentity!==targetVolumeIdentity){
-                    throw new Error('El GUID de volumen del archivo cambió desde Cut Selection o no coincide con el destino: '+filePlan.sourcePath);
+                    const currentVolume=await readWindowsVolumeIdentity(
+                        sourcePlaylistIndex,
+                        source.itemIndex
+                    );
+                    if(currentVolume.volumeIdentity!==source.volumeIdentity
+                        ||currentVolume.volumeIdentity!==targetVolumeIdentity){
+                        throw new Error('El GUID de volumen del archivo cambió desde Cut Selection o no coincide con el destino: '+filePlan.sourcePath);
+                    }
                 }
 
                 const sourceInfo=await sdk.file.getInfo(filePlan.sourcePath);
@@ -1566,7 +1597,6 @@ function AppContent() {
                     break;
                 }
 
-                const sourceIsLibraryViewer=source.playlistName===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME;
                 const removedRows=[];
                 const insertedRows=[];
                 let moved=false;
