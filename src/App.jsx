@@ -28,7 +28,6 @@ import PlaybackBar from './components/PlaybackBar.jsx';
 import FoobarMenuBar, { FoobarMenuActions, FoobarMenuPopup } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
-import BulkTagEditorDialog from './components/BulkTagEditorDialog.jsx';
 import RenameFileDialog from './components/RenameFileDialog.jsx';
 import RenameSubfolderDialog from './components/RenameSubfolderDialog.jsx';
 import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
@@ -234,7 +233,7 @@ function AppContent() {
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
     const [contextPopup, setContextPopup] = useState(null);
-    const [bulkTagEditor, setBulkTagEditor] = useState(null);
+    const [bulkTagEditorBusy, setBulkTagEditorBusy] = useState(false);
     const [cutItem, setCutItem] = useState(null);
     const [renameFileItem, setRenameFileItem] = useState(null);
     const [renameFileBusy, setRenameFileBusy] = useState(false);
@@ -819,12 +818,12 @@ function AppContent() {
             createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
             {type:'separator'},
             ...(selectedRows.length>1 ? [
-                createContextCommand('playlist.edit-tags-selection','Edit Tags ('+selectedRows.length+')'),
                 createContextSubmenu('Copy Selection ('+selectedRows.length+')',[
-                createContextCommand('playlist.copy-selection-paths','Copy Paths'),
-                createContextCommand('playlist.copy-selection-filenames','Copy Filenames'),
-                createContextCommand('playlist.copy-selection-filenames-enumerated','Copy Filenames with Enumeration')
-            ])] : []),
+                    createContextCommand('playlist.copy-selection-paths','Copy Paths'),
+                    createContextCommand('playlist.copy-selection-filenames','Copy Filenames'),
+                    createContextCommand('playlist.copy-selection-filenames-enumerated','Copy Filenames with Enumeration')
+                ])
+            ] : []),
             createContextSubmenu('Copy',[
                 createContextCommand('playlist.copy-filename','Filename'),
                 createContextCommand('playlist.copy-title-artist','Title + Artist'),
@@ -1323,17 +1322,6 @@ function AppContent() {
                 case 'playlist.copy-title-artist': await copyPlaylistItemValue(item,'title-artist'); break;
                 case 'playlist.copy-path': await copyPlaylistItemValue(item,'path'); break;
                 case 'playlist.copy-all-paths': await copyAllPlaylistItems('path'); break;
-                case 'playlist.edit-tags-selection':
-                    if (selectedItems.length < 2) {
-                        setActivityActionError('Edit Tags: selecciona al menos dos pistas.');
-                        break;
-                    }
-                    setBulkTagEditor({
-                        selection: selectedItems.map((entry) => ({ ...entry })),
-                        playlistGuid: activePlaylistGuid,
-                        playlistIndex: activePlaylist?.index
-                    });
-                    break;
                 case 'playlist.copy-selection-paths': await copySelectedPlaylistItems(selectedItems,'path'); break;
                 case 'playlist.copy-selection-filenames': await copySelectedPlaylistItems(selectedItems,'filename'); break;
                 case 'playlist.copy-selection-filenames-enumerated': await copySelectedPlaylistItems(selectedItems,'enumerated'); break;
@@ -3552,11 +3540,27 @@ function AppContent() {
     const selectedItemIndex = focusedItem >= 0 ? focusedItem : playingItemIndex;
     const selectedItem = items.find((item) => item.index === selectedItemIndex) || null;
     const playingItem = items.find((item) => item.index === playingItemIndex) || null;
+    const selectedPlaylistIdentitySignature = selectedIndices.map((index) => {
+        const item = items.find((entry) => Number(entry.index) === Number(index));
+        if (!item) return 'missing:' + String(index);
+        return [
+            Number(item.index),
+            String(item.handle || ''),
+            String(item.absolutePath || item.path || ''),
+            String(item.subsong ?? 0)
+        ].join(String.fromCharCode(31));
+    }).join(String.fromCharCode(30));
+    const selectedPlaylistItems = useMemo(
+        () => getSelectedPlaylistItems(items, selectedIndices).map((entry) => ({ ...entry })),
+        [selectedPlaylistIdentitySignature]
+    );
+    const hasMultiSelection = selectedPlaylistItems.length > 1;
+    const individualPropertiesEnabled = !propertiesCollapsed && !hasMultiSelection && !bulkTagEditorBusy;
     const {
         properties: trackProperties,
         loading: propertiesLoading,
         error: propertiesError
-    } = useTrackProperties(activePlaylistGuid, selectedItemIndex, !propertiesCollapsed);
+    } = useTrackProperties(activePlaylistGuid, selectedItemIndex, individualPropertiesEnabled);
     const {
         metadata: windowsFileMetadata,
         loading: windowsFileMetadataLoading,
@@ -3564,7 +3568,7 @@ function AppContent() {
     } = useWindowsFileMetadata(
         activePlaylist?.index,
         selectedItemIndex,
-        !propertiesCollapsed && Boolean(selectedItem)
+        individualPropertiesEnabled && Boolean(selectedItem)
     );
 
     const activityBarContext = useMemo(() => ({
@@ -3973,6 +3977,7 @@ function AppContent() {
                                     cutItem={cutItem}
                                     playlistOrderModified={playlistOrderModified}
                                     enumerationHighlightPaths={enumerationHighlightPaths}
+                                    selectionLocked={bulkTagEditorBusy}
                                     onSelect={selectItems}
                                     onPlay={playItem}
                                     onRename={handleRequestRenameFile}
@@ -4024,23 +4029,19 @@ function AppContent() {
 
                 <PropertiesPanel
                     selectedItem={selectedItem}
+                    selectedItems={selectedPlaylistItems}
                     properties={trackProperties}
                     loading={propertiesLoading}
                     error={propertiesError}
                     fileMetadata={windowsFileMetadata}
                     fileMetadataLoading={windowsFileMetadataLoading}
                     fileMetadataError={windowsFileMetadataError}
+                    playlistGuid={activePlaylistGuid}
                     playlistIndex={activePlaylist?.index}
+                    bulkEditorBusy={bulkTagEditorBusy}
+                    onBulkEditorBusyChange={setBulkTagEditorBusy}
                     onRefreshPlaylistItem={refreshPlaylistItem}
-                />
-
-                <BulkTagEditorDialog
-                    open={Boolean(bulkTagEditor)}
-                    selection={bulkTagEditor?.selection}
-                    playlistGuid={bulkTagEditor?.playlistGuid || ''}
-                    playlistIndex={bulkTagEditor?.playlistIndex}
-                    onClose={() => setBulkTagEditor(null)}
-                    onValidateSelection={({ selection, playlistGuid, playlistIndex }) => {
+                    onValidateBulkSelection={({ selection, playlistGuid, playlistIndex }) => {
                         if (activePlaylistGuid !== playlistGuid) {
                             return 'La playlist activa cambió desde que abriste el editor.';
                         }
@@ -4062,7 +4063,7 @@ function AppContent() {
                         }
                         return true;
                     }}
-                    onRefreshPlaylistRows={async (changedResults, plans) => {
+                    onRefreshBulkPlaylistRows={async (changedResults, plans) => {
                         const changedKeys = new Set(changedResults.map((entry) => entry.key));
                         const completedPlans = plans.filter((plan) => changedKeys.has(plan.key));
                         const rowsToRefresh = new Map();
