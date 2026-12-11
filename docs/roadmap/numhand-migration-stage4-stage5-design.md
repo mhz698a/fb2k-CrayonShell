@@ -418,19 +418,34 @@ No se editarán bases de datos internas de foobar2000 ni se considerará válida
 
 La selección explícita del mapa Architecture/Business se usa porque el esquema actual de `infrastructure.json` no define ese dato. El usuario confirmó el cierre funcional y las pruebas de 5.5. La ausencia de CI en commits posteriores se registra por separado y no invalida esa confirmación del host.
 
-### 5.6 — Estado inicial de implementación (11 de diciembre de 2026)
+### 5.6 — Detección y lectura de capítulos (11 de diciembre de 2026)
+
+**Estado: cerrada y aceptada como estable por el usuario.** No se exige una muestra FLAC local para mantener este cierre. El comportamiento FLAC incluido en el alcance actual queda aceptado; cualquier fallo futuro se tratará como una incidencia puntual y se revisará con el archivo que lo reproduzca.
 
 - [x] Resolver la fila contextual a ruta física local, handle, índice y subsong; no inspeccionar implícitamente la pista que está sonando.
 - [x] Buscar CUE externos en la carpeta y asociarlos mediante sus directivas FILE. Si varios CUE coinciden, marcarlos como ambiguos sin elegir uno automáticamente.
-- [x] Leer CUE en modo binario para generar una vista preliminar de TRACK, TITLE, PERFORMER, INDEX, PREGAP y POSTGAP. Detectar UTF-8, UTF-16LE/BE y Windows-1252. Este lector es de inspección y no sustituye el parser/serializador sin pérdida de 5.7.
-- [x] Leer capítulos MP4/MOV, Matroska y WebM mediante la API experimental media.getContainerInfo. Conservar el orden recibido y los datos de edición/subsong disponibles; distinguir una lista vacía de una estructura omitida.
-- [x] Leer capítulos MP3 almacenados en ID3v2.3/2.4 mediante CHAP y CTOC usando el Bridge nativo. Resolver la fila a través del índice real de playlist; leer solo la etiqueta ID3v2 inicial con límite de 16 MiB, devolver tiempos, offsets, títulos y jerarquía CTOC. No leer el audio MPEG ni aceptar rutas enviadas por JavaScript.
-- [x] Añadir Inspeccionar capítulos al menú contextual de playlist y un visor de solo lectura.
-- [x] Añadir pruebas unitarias para identidad, referencias y ambigüedad CUE, conversión exacta de frames a 75 Hz, capítulos de contenedor, lectura MP3 ID3v2 y errores de Bridge.
-- [ ] Confirmar la presencia y leer el CUESHEET embebido de FLAC. Por ahora solo se identifica un candidato .flac; no se afirma que contenga un bloque CUESHEET. Requiere metaflac y el administrador de procesos del Bridge.
-- [ ] Validar lectura en el foobar2000/WebView2 instalado y ejecutar CI sobre estos cambios.
+- [x] Añadir una vista preliminar de CUE externo para inspeccionar TRACK, TITLE, PERFORMER, INDEX, PREGAP y POSTGAP.
+- [x] Leer capítulos MP4/MOV, Matroska y WebM mediante media.getContainerInfo, conservando el orden recibido y distinguiendo una lista vacía de una estructura omitida.
+- [x] Leer capítulos MP3 ID3v2.3/2.4 mediante CHAP y CTOC a través de foo_crayonshell_bridge 0.1.4. La consulta usa la identidad real de playlist/fila, lee solo el tag ID3v2 inicial con límite de 16 MiB y devuelve tiempos, offsets, títulos y jerarquía; no lee el audio MPEG ni acepta rutas arbitrarias desde JavaScript.
+- [x] Añadir Inspeccionar capítulos al menú contextual y un visor común de solo lectura.
+- [x] Añadir pruebas unitarias para identidad de fila, referencias/ambigüedad CUE, frames CD a 75 Hz, capítulos de contenedor, lectura MP3 y errores del Bridge.
 
-**Límite actual:** 5.6 sigue en curso y no habilita escrituras. La lectura CUE externa es una vista preliminar, no un parser sin pérdida. MP3 usa lectura ID3v2.3/2.4 de solo lectura mediante `foo_crayonshell_bridge` 0.1.4; requiere instalar esa versión para validación funcional. Solo se lee el tag ID3v2 inicial y se rechazan explícitamente etiquetas globalmente desincronizadas, malformadas o mayores de 16 MiB. FLAC embebido aún no está confirmado; MKV y MP4/MOV usan por ahora la lectura resumida del SDK. Las escrituras se cerrarán en sus subetapas correspondientes.
+**Alcance aceptado:** la inspección de FLAC se mantiene con el comportamiento actualmente integrado. No se afirma que el bloque CUESHEET embebido haya sido exportado o validado con metaflac; esa integración pertenece a 5.8. La falta de un archivo de muestra no bloquea esta etapa. MKV y MP4/MOV usan la lectura resumida actualmente disponible en el SDK. La inspección permanece de solo lectura: la escritura de estructuras se implementa por formato en las etapas siguientes.
+
+### 5.7.1 — Núcleo CUE sin pérdida (11 de diciembre de 2026)
+
+- [x] Crear un modelo estructural que conserva el texto de cada línea, su terminador, orden, BOM y codificación.
+- [x] Reconocer FILE, TRACK, TITLE, PERFORMER, SONGWRITER, ISRC, CATALOG, FLAGS, REM, INDEX, PREGAP y POSTGAP; conservar las directivas y líneas desconocidas sin interpretarlas ni eliminarlas.
+- [x] Representar todos los tiempos CUE como enteros de frames CD a 75 Hz, sin redondear a milisegundos.
+- [x] Decodificar UTF-8, UTF-16LE/BE con BOM y Windows-1252 sin BOM; exigir confirmación explícita antes de escribir en Windows-1252 y rechazar caracteres que no se puedan representar.
+- [x] Añadir una transformación de borrador para editar directivas existentes o insertar/eliminar campos de título e índices sin reconstruir el resto del archivo.
+- [x] Conectar la inspección CUE con el modelo estructural nuevo y usar file.readBinary del SDK 2.3.0, con compatibilidad de lectura heredada.
+- [ ] Integrar el editor visual, la comparación original/propuesta y la validación interactiva antes de guardar.
+- [ ] Implementar escritura binaria atómica, control de cambios externos y verificación posterior al guardado.
+- [ ] Integrar la edición de tags de subsongs mediante metadata.write solo para campos y formatos confirmados por el componente.
+- [ ] Ejecutar los tests añadidos y validar la lectura/escritura en foobar2000/WebView2.
+
+**Límite de 5.7.1:** el editor aún no está habilitado y el inspector sigue siendo de solo lectura. La base del parser/serializador permite generar propuestas conservando el texto no modificado; no se escribe sobre CUE en esta subetapa.
 
 
 ## 10. Secuencia de implementación de la Etapa 5
