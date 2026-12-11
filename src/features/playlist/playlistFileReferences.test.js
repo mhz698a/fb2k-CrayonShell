@@ -21,9 +21,9 @@ test('collects every subsong row for a physical file without collecting adjacent
     assert.deepEqual(
         collectPlaylistPhysicalFileRows(rows, 'C:\\Music\\album.cue'),
         [
-            { index: 1, handle: 'cue-1', subsong: 1 },
-            { index: 3, handle: 'cue-2', subsong: 2 },
-            { index: 4, handle: 'cue-3', subsong: 3 }
+            { index: 1, handle: 'cue-1', subsong: 1, sourcePath: 'c:\\music\\album.cue' },
+            { index: 3, handle: 'cue-2', subsong: 2, sourcePath: 'c:\\music\\album.cue' },
+            { index: 4, handle: 'cue-3', subsong: 3, sourcePath: 'c:\\music\\album.cue' }
         ]
     );
 });
