@@ -229,7 +229,9 @@ Elementos que se deben reconocer y preservar:
 
 Los tiempos CUE son enteros de frames CD expresados como `MM:SS:FF`, con 75 frames por segundo. No son milisegundos. La representación interna será un entero de frames; se prohíbe calcular los puntos mediante coma flotante o redondeo a milisegundos.
 
-La lectura binaria debe detectar BOM y codificación. Se preservará la codificación original cuando se pueda identificar y escribir correctamente. Ante una codificación desconocida o texto que no pueda decodificarse sin pérdida, se bloqueará la escritura o se requerirá una conversión explícita; nunca se reemplazarán silenciosamente caracteres.
+El parser se implementará como un módulo de CrayonShell, sin reemplazar líneas mediante regex. Cada línea conservará su texto crudo, terminador y posición; solo se regenerarán las directivas editadas. Las directivas desconocidas permanecerán intactas. Se reconocerán BOM UTF-8/UTF-16; sin BOM se probará UTF-8 estricto y, si falla, se requerirá confirmar una codificación compatible como Windows-1252. No se hará autodetección destructiva.
+
+La lectura usará `file.read` en modo binario para conservar los bytes originales. La escritura usará `file.write` en modo binario y atómico, con el texto codificado de nuevo en la misma codificación. Si una codificación no puede preservarse sin pérdida, se bloqueará la escritura o se requerirá una conversión explícita; nunca se reemplazarán silenciosamente caracteres.
 
 ### 7.4 CUESHEET embebido en FLAC
 
@@ -436,7 +438,7 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 
 - [GNU ccd2cue — CUE sheet format](https://www.gnu.org/software/ccd2cue/manual/ccd2cue.html)
 - [libodraw — CUE sheet format reference](https://github.com/libyal/libodraw/blob/main/documentation/CUE%20sheet%20format.asciidoc)
-- [FLAC — metaflac documentation](https://github.com/flac-website/documentation_tools_metaflac.md)
+- [FLAC — metaflac documentation](https://github.com/flac-website/flac-website/blob/main/documentation_tools_metaflac.md)
 - [FLAC — CUESHEET metadata and command-line source](https://github.com/xiph/flac/blob/master/src/metaflac/usage.c)
 
 ### Matroska y MP4
