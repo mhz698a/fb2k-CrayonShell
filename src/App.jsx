@@ -47,6 +47,7 @@ import {
 } from './features/playlist/playlistFileReferences.js';
 import {
     buildFolderRenameTarget,
+    classifyFolderPlaylistRowPath,
     collectFolderPlaylistRows,
     isPathWithinDirectory,
     mapFolderDescendantPath
@@ -2033,10 +2034,13 @@ function AppContent() {
                     throw new Error('La identidad de una fila de playlist cambió durante el renombrado. Se canceló para no modificar otra pista.');
                 }
 
-                if (playlistRowReferencesPhysicalPath(current, targetRoot)) {
-                    continue;
-                }
-                if (playlistRowReferencesPhysicalPath(current, sourceDirectory)) {
+                const pathState = classifyFolderPlaylistRowPath(
+                    current,
+                    sourceDirectory,
+                    targetRoot
+                );
+                if (pathState === 'target') continue;
+                if (pathState === 'source') {
                     rowsNeedingReplacement.push(row);
                     continue;
                 }
@@ -2181,9 +2185,14 @@ function AppContent() {
                             throw new Error('La playlist cambió de identidad durante el rollback; no se modificarán filas ajenas.');
                         }
 
-                        if (playlistRowReferencesPhysicalPath(current, targetRoot)) {
+                        const pathState = classifyFolderPlaylistRowPath(
+                            current,
+                            sourceDirectory,
+                            targetRoot
+                        );
+                        if (pathState === 'target') {
                             rowsStillPointingToTarget.push(row);
-                        } else if (!playlistRowReferencesPhysicalPath(current, sourceDirectory)) {
+                        } else if (pathState !== 'source') {
                             throw new Error('Una referencia no coincide ni con el origen ni con el destino durante el rollback.');
                         }
                     }
