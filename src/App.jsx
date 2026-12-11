@@ -3485,6 +3485,7 @@ function AppContent() {
                     onBeforeFacetChange={confirmFacetNavigation}
                     onShareYear={shareYearFolder}
                     onAssignFolderRule={(type, path) => setAutoPresetAssignment({ type, scope: 'folder', path })}
+                    onRenameSubfolder={handleRequestRenameSubfolder}
                 />
 
                 <div
@@ -3625,6 +3626,17 @@ function AppContent() {
                     error={renameFileError}
                     onClose={() => { if (!renameFileBusy) { setRenameFileItem(null); setRenameFileError(''); } }}
                     onSubmit={handleRenameFileSubmit}
+                />
+                <RenameSubfolderDialog
+                    open={Boolean(renameSubfolderRequest)}
+                    directories={renameSubfolderRequest?.directories || []}
+                    maps={renameSubfolderMaps}
+                    mapErrors={renameSubfolderMapErrors}
+                    mapsLoading={renameSubfolderMapsLoading}
+                    busy={renameSubfolderBusy}
+                    error={renameSubfolderError}
+                    onClose={handleCloseRenameSubfolder}
+                    onSubmit={handleRenameSubfolderSubmit}
                 />
                 <EnumerationOrderDecisionDialog
                     open={Boolean(moveEnumerationPrompt)}
