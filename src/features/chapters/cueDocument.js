@@ -397,6 +397,8 @@ export function parseCueDocument(text, metadata = {}) {
                 };
                 fileReferences.push(currentFile);
                 node.fileId = currentFile.id;
+            } else {
+                currentFile = null;
             }
             currentTrack = null;
             return;
