@@ -1443,6 +1443,12 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         }
     }, [activePlaylistGuid, setSelectedItems, setStatusMessage]);
 
+    const selectAndCenterItem = useCallback(async (index) => {
+        const selected = await selectItems([index], index);
+        if (selected) requestScroll('focused-center');
+        return selected;
+    }, [requestScroll, selectItems]);
+
     // Backwards-compatible single-row selector retained for existing callers.
     const selectItem = useCallback(async (index) => {
         if (!activePlaylistGuid) return false;
@@ -1946,6 +1952,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         focusPlayingTrack,
         selectItem,
         selectItems,
+        selectAndCenterItem,
         playItem,
         playTrackByIdentity,
         openNativeContextMenu
