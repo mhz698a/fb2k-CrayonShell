@@ -4036,7 +4036,7 @@ function AppContent() {
 
                 <BulkTagEditorDialog
                     open={Boolean(bulkTagEditor)}
-                    selection={bulkTagEditor?.selection || []}
+                    selection={bulkTagEditor?.selection}
                     playlistGuid={bulkTagEditor?.playlistGuid || ''}
                     playlistIndex={bulkTagEditor?.playlistIndex}
                     onClose={() => setBulkTagEditor(null)}
