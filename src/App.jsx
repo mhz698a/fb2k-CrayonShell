@@ -28,6 +28,7 @@ import PlaybackBar from './components/PlaybackBar.jsx';
 import FoobarMenuBar, { FoobarMenuActions, FoobarMenuPopup } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
+import BulkTagEditorDialog from './components/BulkTagEditorDialog.jsx';
 import RenameFileDialog from './components/RenameFileDialog.jsx';
 import RenameSubfolderDialog from './components/RenameSubfolderDialog.jsx';
 import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
@@ -233,6 +234,7 @@ function AppContent() {
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
     const [contextPopup, setContextPopup] = useState(null);
+    const [bulkTagEditor, setBulkTagEditor] = useState(null);
     const [cutItem, setCutItem] = useState(null);
     const [renameFileItem, setRenameFileItem] = useState(null);
     const [renameFileBusy, setRenameFileBusy] = useState(false);
@@ -816,7 +818,9 @@ function AppContent() {
             createContextCommand('playlist.play','Play'),
             createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
             {type:'separator'},
-            ...(selectedRows.length>1 ? [createContextSubmenu('Copy Selection ('+selectedRows.length+')',[
+            ...(selectedRows.length>1 ? [
+                createContextCommand('playlist.edit-tags-selection','Edit Tags ('+selectedRows.length+')'),
+                createContextSubmenu('Copy Selection ('+selectedRows.length+')',[
                 createContextCommand('playlist.copy-selection-paths','Copy Paths'),
                 createContextCommand('playlist.copy-selection-filenames','Copy Filenames'),
                 createContextCommand('playlist.copy-selection-filenames-enumerated','Copy Filenames with Enumeration')
@@ -1319,6 +1323,17 @@ function AppContent() {
                 case 'playlist.copy-title-artist': await copyPlaylistItemValue(item,'title-artist'); break;
                 case 'playlist.copy-path': await copyPlaylistItemValue(item,'path'); break;
                 case 'playlist.copy-all-paths': await copyAllPlaylistItems('path'); break;
+                case 'playlist.edit-tags-selection':
+                    if (selectedItems.length < 2) {
+                        setActivityActionError('Edit Tags: selecciona al menos dos pistas.');
+                        break;
+                    }
+                    setBulkTagEditor({
+                        selection: selectedItems.map((entry) => ({ ...entry })),
+                        playlistGuid: activePlaylistGuid,
+                        playlistIndex: activePlaylist?.index
+                    });
+                    break;
                 case 'playlist.copy-selection-paths': await copySelectedPlaylistItems(selectedItems,'path'); break;
                 case 'playlist.copy-selection-filenames': await copySelectedPlaylistItems(selectedItems,'filename'); break;
                 case 'playlist.copy-selection-filenames-enumerated': await copySelectedPlaylistItems(selectedItems,'enumerated'); break;
@@ -4017,6 +4032,62 @@ function AppContent() {
                     fileMetadataError={windowsFileMetadataError}
                     playlistIndex={activePlaylist?.index}
                     onRefreshPlaylistItem={refreshPlaylistItem}
+                />
+
+                <BulkTagEditorDialog
+                    open={Boolean(bulkTagEditor)}
+                    selection={bulkTagEditor?.selection || []}
+                    playlistGuid={bulkTagEditor?.playlistGuid || ''}
+                    playlistIndex={bulkTagEditor?.playlistIndex}
+                    onClose={() => setBulkTagEditor(null)}
+                    onValidateSelection={({ selection, playlistGuid, playlistIndex }) => {
+                        if (activePlaylistGuid !== playlistGuid) {
+                            return 'La playlist activa cambió desde que abriste el editor.';
+                        }
+                        if (Number(activePlaylist?.index) !== Number(playlistIndex)) {
+                            return 'El índice de la playlist activa cambió. Vuelve a abrir el editor.';
+                        }
+                        for (const original of selection) {
+                            const current = items.find((entry) => Number(entry.index) === Number(original.index));
+                            if (!current) return 'Ya no existe la fila ' + (Number(original.index) + 1) + ' de la selección.';
+                            if (String(current.handle || '') !== String(original.handle || '')) {
+                                return 'Cambió la identidad de la fila ' + (Number(original.index) + 1) + '.';
+                            }
+                            const originalPath = normalizeMediaPath(stripSubsongSuffix(original.absolutePath || original.path || ''));
+                            const currentPath = normalizeMediaPath(stripSubsongSuffix(current.absolutePath || current.path || ''));
+                            if (!originalPath || originalPath !== currentPath
+                                || normalizePlaylistSubsong(original.subsong) !== normalizePlaylistSubsong(current.subsong)) {
+                                return 'Cambió la ruta o subsong de la fila ' + (Number(original.index) + 1) + '.';
+                            }
+                        }
+                        return true;
+                    }}
+                    onRefreshPlaylistRows={async (changedResults, plans) => {
+                        const changedKeys = new Set(changedResults.map((entry) => entry.key));
+                        const completedPlans = plans.filter((plan) => changedKeys.has(plan.key));
+                        const rowsToRefresh = new Map();
+                        completedPlans.forEach((plan) => {
+                            collectPlaylistPhysicalFileRows(items, plan.physicalPath).forEach((row) => {
+                                rowsToRefresh.set(String(row.index) + '|' + String(row.handle), row);
+                            });
+                        });
+                        const failures = [];
+                        for (const row of rowsToRefresh.values()) {
+                            try {
+                                const refreshed = await refreshPlaylistItem({
+                                    index: row.index,
+                                    handle: row.handle
+                                });
+                                if (refreshed !== true) {
+                                    failures.push('Fila ' + (row.index + 1) + ': no se confirmó la actualización.');
+                                }
+                            } catch (failure) {
+                                failures.push('Fila ' + (row.index + 1) + ': '
+                                    + (failure?.message || String(failure)));
+                            }
+                        }
+                        if (failures.length) throw new Error(failures.join(' '));
+                    }}
                 />
 
                 {contextPopup && (
