@@ -5,6 +5,7 @@ import {
     buildCutPasteBatchPlan,
     getNativeWindowsFilePath,
     isCutSelectionSource,
+    isLibraryViewerSelectionSource,
     isSameCutSelection,
     normalizeNativeWindowsFilePath
 } from './cutSelection.js';
@@ -65,6 +66,12 @@ test('uses the native path field when the alternate path field is not a filesyst
         { index: 7, absolutePath: 'virtual://unavailable', path: 'F:\\Music\\Track.flac' }
     ], playlist);
     assert.equal(result[0].path, 'F:\\Music\\Track.flac');
+});
+
+test('recognizes Library Viewer Selection as a dynamic source playlist', () => {
+    assert.equal(isLibraryViewerSelectionSource('Library Viewer Selection', 'Library Viewer Selection'), true);
+    assert.equal(isLibraryViewerSelectionSource('Default Playlist', 'Library Viewer Selection'), false);
+    assert.equal(isLibraryViewerSelectionSource('', 'Library Viewer Selection'), false);
 });
 
 test('does not treat the same path from another playlist as the same Cut selection', () => {
