@@ -837,9 +837,9 @@ function AppContent() {
                     createContextCommand('playlist.copy-selection-filenames-enumerated','Copy Filenames with Enumeration')
                 ]),
                 createContextCommand(
-                    isCurrentBulkCutSelection?'playlist.cancel-cut-selection':'playlist.cut-selection',
-                    isCurrentBulkCutSelection?'Cancel Cut Selection':'Cut Selection ('+selectedRows.length+')',
-                    isCurrentBulkCutSelection||canCutSelectedRows,
+                    'playlist.cut-selection',
+                    (isCurrentBulkCutSelection?'Replace Cut Selection (':'Cut Selection (')+selectedRows.length+')',
+                    canCutSelectedRows,
                     canCutSelectedRows?'':'Every selected item must be a local Windows file.'
                 )
             ] : []),
@@ -868,9 +868,11 @@ function AppContent() {
                     'playlist.paste-selection',
                     'Paste Selection',
                     false,
-                    cutSelection.status==='blocked'
-                        ? 'At least one source volume could not be verified. Cancel Cut Selection and retry after resolving the error.'
-                        : 'Bulk Paste will be enabled after the batch prevalidation and transaction steps are implemented.'
+                    cutSelection.status==='checking-volumes'
+                        ? 'Verifying the source volume of every physical file…'
+                        : cutSelection.status==='blocked'
+                            ? 'At least one source volume could not be verified. Cancel Cut Selection and retry after resolving the error.'
+                            : 'Bulk Paste will be enabled after the batch prevalidation and transaction steps are implemented.'
                 ),
                 createContextCommand('playlist.cancel-cut-selection','Cancel Cut Selection')
             ] : [
