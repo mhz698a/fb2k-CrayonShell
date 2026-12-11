@@ -213,55 +213,46 @@ Cancelar detendrá el despacho de entradas todavía no enviadas. Las escrituras 
 
 La vista de resultados mostrará archivo, subsong, campos aplicados, estado y error. Un fallo parcial nunca se presentará como éxito total.
 
-## 6. Movimiento masivo y Cut/Paste
+## 6. Cut/Paste múltiple
 
-### 6.1 Prevalidación
+El objetivo de 5.5 es extender el Cut/Paste individual existente para admitir varios archivos. No se crea un segundo motor de movimiento ni un sistema paralelo de transacciones.
 
-Antes de mover el primer archivo se validará el lote completo:
+### 6.1 Cut Selection
 
-- Cada origen debe resolverse desde la playlist y ser un archivo local.
-- El destino debe ser una carpeta válida de Media Library.
-- El origen y destino deben pertenecer al mismo GUID de volumen físico. Si no se puede demostrar, se bloquea el movimiento.
-- No se permite pegar en la misma carpeta de origen.
-- No se sobrescriben destinos existentes.
-- Se detectan colisiones entre los propios archivos del lote.
-- La ruta destino, el nombre propuesto y la extensión se muestran en una vista previa.
-- Los prefijos numéricos siguen la decisión ya implementada de conservarlos o quitarlos. En el lote se pregunta una sola vez y la decisión se aplica a todos los archivos del conjunto que tengan un prefijo reconocido. No se renumeran automáticamente los demás archivos de las carpetas de origen o destino.
+- El menú contextual utiliza la instantánea de selección múltiple que ya entrega la playlist.
+- Solo se aceptan rutas nativas de Windows obtenidas mediante los datos/API del host. Una URI o ruta no resuelta se rechaza; nunca se convierte a una ruta nativa.
+- Las filas que apuntan al mismo archivo físico se agrupan en una sola entrada de Cut. Se conservan sus handles, índices y subsongs para reconciliar sus referencias.
+- La marca visual se mantiene durante la navegación entre playlists/facetas y vive únicamente en el estado de sesión. No se escribe en la configuración, temas, fondos ni datos persistentes del perfil.
+- Se valida el índice seleccionado contra la ruta nativa que devuelve la playlist antes de confiar en el GUID de volumen consultado al Bridge.
+- Una selección inválida se rechaza completa; no se marca parcialmente.
 
-La vista previa permitirá cancelar todo el lote o continuar únicamente con los elementos válidos, dejando claramente identificados los omitidos por colisión o incompatibilidad. Nunca se aplicará sobrescritura automática.
+### 6.2 Paste Selection
 
-### 6.2 Subsongs y archivos físicos
+- Se conserva el destino actual de Library Viewer Selection de la Media Library y el mismo criterio de carpeta destino del Paste individual.
+- Antes del primer movimiento se validan todos los orígenes, sus referencias de playlist, el destino, las colisiones y los GUID de volumen.
+- Solo se permite mover dentro del mismo volumen. Un GUID ausente o diferente bloquea el lote completo.
+- No se sobrescriben archivos y no se utiliza `file.moveAsync` ni su fallback de copia/eliminación entre volúmenes.
+- Se reutiliza `sdk.file.move` y el flujo de sincronización ya usado por Paste individual.
+- Los archivos se procesan secuencialmente. Si uno falla, se detiene el lote: los ya completados permanecen completados y los restantes no se intentan. Se informa el resultado por archivo; no se ejecuta un rollback masivo automático.
+- Las referencias lógicas del mismo archivo físico deben actualizarse de forma coherente. Si no se puede reconciliar un subsong o una fila duplicada sin ambigüedad, ese archivo se bloquea antes de moverlo.
+- La decisión existente de conservar o quitar prefijos numéricos se mantiene. No se renumeran los demás archivos de las carpetas de origen o destino.
 
-Una fila subsong no representa un archivo separable. Si varias filas seleccionadas corresponden al mismo archivo físico, el movimiento de ese archivo se ejecuta una sola vez y la reconciliación considera todas sus filas de playlist.
+### 6.3 Reproducción
 
-En el primer alcance, los CUE externos que referencien varios archivos, rutas relativas no resolubles, archivos en distintos volúmenes o dependencias incompletas se bloquearán para Cut/Paste masivo. El diálogo indicará la causa. No se moverá solamente el contenedor CUE dejando rotas sus referencias, ni se moverá el audio sin actualizar una referencia CUE que dependa de su ubicación.
+- Si la pista activa no pertenece a los archivos que se van a mover, no se detiene la reproducción.
+- Si pertenece al lote, se captura una sola instantánea de reproducción antes de comenzar y se detiene únicamente cuando sea necesario liberar el archivo.
+- Después del movimiento se vuelve a resolver la pista por ruta nativa, subsong e identidad de fila. El seek solo se restaura después de confirmar la pista correcta y `canSeek: true`.
+- La implementación reutiliza la coordinación de reproducción existente. No añade un coordinador paralelo ni modifica el almacenamiento del perfil.
 
-El editor de capítulos podrá modificar esas estructuras, pero no habilitará por sí mismo el movimiento de conjuntos CUE complejos. Ese movimiento requiere una operación de paquete separada y explícita.
+### 6.4 Alcance y entrega
 
-### 6.3 Ejecución y recuperación
+5.5 se divide únicamente en dos entregas:
 
-- Reutilizar `file.move`, nunca el fallback de copia/eliminación entre volúmenes.
-- Ejecutar los movimientos de manera controlada y registrar cada paso.
-- No iniciar el lote si la prevalidación detecta cambios inesperados en las identidades de origen o el destino.
-- Si falla un movimiento durante la ejecución, detener el despacho siguiente y revertir en orden inverso los movimientos ya completados.
-- Si el rollback no puede completar, conservar el manifiesto de recuperación e informar exactamente qué quedó en origen, destino o pendiente.
-- Actualizar Media Library y playlist mediante APIs del SDK. No editar archivos de bases de datos de foobar2000.
-- Restaurar selección y foco usando identidades estables, no índices guardados antes del movimiento.
+1. **5.5.1 — Cut Selection múltiple:** selección, deduplicación por archivo físico, estado visual y consulta/verificación de volumen.
+2. **5.5.2 — Paste Selection múltiple:** prevalidación del lote, movimiento secuencial, sincronización de referencias y resultados por archivo.
 
-### 6.4 Estado de reproducción
+La primera entrega no habilita Paste múltiple. Hasta completar 5.5.2, el Paste individual continúa disponible únicamente cuando la selección representa un único archivo físico y una sola referencia de playlist sin ambigüedad.
 
-Se captura una sola instantánea antes del lote. Si la pista activa no pertenece a ninguno de los archivos que se modificarán, la reproducción continúa.
-
-Si la pista activa está incluida:
-
-1. Se captura estado, posición, playlist GUID, handle, ruta y subsong.
-2. Se detiene una sola vez y se espera la liberación efectiva del archivo.
-3. Se ejecutan los movimientos y la reconciliación.
-4. Se vuelve a resolver la pista mediante su nueva ruta y subsong.
-5. Se reanuda únicamente si originalmente estaba reproduciéndose; se conserva el estado pausado o detenido cuando corresponda.
-6. El seek se restaura solo cuando foobar2000 confirma la pista correcta y `canSeek: true`.
-
-No se reproducirá una fila sustituta por defecto cuando la identidad original no pueda resolverse.
 
 ## 7. Editor de capítulos, CUE y subsongs
 
@@ -433,7 +424,8 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 | 5.2 | Renombrado de subcarpetas | Acción en ReFacets, resolución inequívoca de ruta, diálogo Tradicional y selector Verbose con mapa descriptivo→identificador real, inventario descendiente, actualización de playlist/Media Library y rollback. |
 | 5.3 | Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration con pruebas de orden y repetidos. |
 | 5.4 | Edición masiva de tags | Valores comunes/mixtos, borradores, transformaciones, escritura por subsong, eventos de finalización y resultados parciales. |
-| 5.5 | Cut/Paste masivo | Prevalidación, GUID de volumen, prefijos, colisiones, transacción, rollback y resultados por archivo. |
+| 5.5.1 | Cut Selection múltiple | Instantánea de selección, agrupación por archivo físico, marca visual de sesión y verificación de fila/GUID de volumen. |
+| 5.5.2 | Paste Selection múltiple | Prevalidación completa, movimiento secuencial reutilizando el flujo individual, reconciliación de referencias y resultados por archivo; detener el lote ante el primer fallo sin rollback masivo automático. |
 | 5.6 | Detección y lectura de capítulos | Resolver fuente real, detectar CUE/FLAC/MKV/MP4, vista común de capítulos y restricciones de solo lectura. |
 | 5.7 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/times y edición de tags por subsong cuando el writer lo soporte. |
 | 5.8 | CUESHEET FLAC | Integración `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
@@ -487,13 +479,15 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - Un fallo después del cambio físico intenta rollback del directorio; si no se puede, queda un manifiesto recuperable con las rutas, el árbol de archivos/directorios y el detalle de los errores original y de rollback.
 - Se rechaza un componente de más de 255 caracteres o una ruta de destino superior a 259 caracteres antes de llamar a `sdk.file.rename`.
 
-### Movimiento masivo
-- No se permite mover entre volúmenes ni cuando el GUID no se puede verificar.
-- No hay sobrescritura de archivos.
-- Un archivo físico seleccionado mediante varias filas se mueve una sola vez.
-- CUE externos con dependencias ambiguas quedan bloqueados, sin movimiento parcial.
-- Se puede identificar y recuperar cada movimiento completado, omitido o fallido.
-- La pista activa solo se detiene cuando uno de sus archivos realmente será modificado.
+### Cut/Paste masivo
+- Solo se aceptan rutas nativas de Windows obtenidas mediante APIs/datos del host; rutas no resueltas y URI no se convierten ni se usan para mover.
+- El lote se bloquea antes de comenzar si algún origen, referencia o GUID de volumen no puede verificarse.
+- No se permite mover entre volúmenes y no hay sobrescritura.
+- Un archivo físico seleccionado mediante varias filas se mueve una sola vez; todas sus referencias deben poder reconciliarse.
+- CUE externos con dependencias ambiguas quedan bloqueados.
+- Los movimientos son secuenciales. Al primer fallo se detiene el lote, se conservan los movimientos ya completados y se informa qué quedó pendiente. No hay rollback masivo automático.
+- Cut Selection vive solo en la sesión; no modifica configuración, temas, fondos ni otros datos persistentes.
+- La pista activa solo se detiene cuando uno de sus archivos realmente será modificado y solo se restaura seek después de confirmar `canSeek: true`.
 
 ### Capítulos y subsongs
 
