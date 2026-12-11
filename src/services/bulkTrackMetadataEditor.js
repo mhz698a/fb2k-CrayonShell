@@ -535,8 +535,10 @@ export async function writeBulkTrackMetadataPlans({
         } catch (failure) {
             singletonPlans.forEach((plan) => {
                 registry.settle(plan, { cancelled: true });
-                report(plan, makeResult(plan, 'failed', {
-                    error: failure?.message || String(failure)
+                report(plan, makeResult(plan, 'unknown', {
+                    dispatched: true,
+                    error: 'El SDK no confirmó si el lote llegó a despacharse: '
+                        + (failure?.message || String(failure))
                 }));
             });
             return;
