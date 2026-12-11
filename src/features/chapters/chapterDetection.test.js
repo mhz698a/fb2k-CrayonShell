@@ -1,0 +1,282 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    decodeCueFileContent,
+    formatCueFrames,
+    inspectPlaylistChapterSource,
+    parseCueChapterPreview,
+    parseCueFileReferences,
+    parseCueTimeToFrames,
+    resolvePlaylistMediaIdentity
+} from './chapterDetection.js';
+
+function toBase64(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+    return btoa(binary);
+}
+
+function createSdk({
+    cueFiles = [],
+    cueContents = {},
+    containerInfo = null
+} = {}) {
+    const calls = {
+        listedPaths: [],
+        readPaths: [],
+        containerPaths: []
+    };
+    return {
+        calls,
+        sdk: {
+            file: {
+                async list(path, options) {
+                    calls.listedPaths.push({ path, options });
+                    return { success: true, files: cueFiles };
+                },
+                async read(path, options) {
+                    calls.readPaths.push({ path, options });
+                    const text = cueContents[path];
+                    if (typeof text !== 'string') {
+                        return { success: false, code: 'NOT_FOUND', error: 'Missing CUE' };
+                    }
+                    return { success: true, encoding: 'base64', content: toBase64(text) };
+                }
+            },
+            media: {
+                async getContainerInfo(path) {
+                    calls.containerPaths.push(path);
+                    return containerInfo || {
+                        success: true,
+                        recognized: false,
+                        tracks: []
+                    };
+                }
+            }
+        }
+    };
+}
+
+test('resolves local file URI to physical path and keeps the playlist subsong identity', () => {
+    const identity = resolvePlaylistMediaIdentity({
+        index: 7,
+        handle: 'handle-7',
+        path: 'file://E:\\Music\\Album.flac|subsong:3'
+    });
+
+    assert.equal(identity.path, 'E:\\Music\\Album.flac');
+    assert.equal(identity.subsong, 3);
+    assert.equal(identity.playlistIndex, 7);
+    assert.equal(identity.handle, 'handle-7');
+    assert.equal(identity.extension, '.flac');
+});
+
+test('rejects network and virtual paths instead of passing them to local file APIs', () => {
+    assert.throws(
+        () => resolvePlaylistMediaIdentity({ path: 'https://example.test/video.mp4' }),
+        { code: 'CHAPTER_PATH_UNSUPPORTED' }
+    );
+    assert.throws(
+        () => resolvePlaylistMediaIdentity({ path: 'foobar://library/item' }),
+        { code: 'CHAPTER_PATH_UNSUPPORTED' }
+    );
+});
+
+test('parses CUE FILE references with quoted names and exact line numbers', () => {
+    const references = parseCueFileReferences([
+        'REM COMMENT "header"',
+        'FILE "Disc One.flac" WAVE',
+        'FILE Disc02.wav WAVE'
+    ].join('\r\n'));
+
+    assert.deepEqual(references.map((entry) => ({
+        fileName: entry.fileName,
+        fileType: entry.fileType,
+        line: entry.line
+    })), [
+        { fileName: 'Disc One.flac', fileType: 'WAVE', line: 2 },
+        { fileName: 'Disc02.wav', fileType: 'WAVE', line: 3 }
+    ]);
+});
+
+test('parses CUE times as exact 75 Hz frames without millisecond rounding', () => {
+    assert.equal(parseCueTimeToFrames('00:01:01'), 76);
+    assert.equal(parseCueTimeToFrames('12:34:74'), (12 * 60 + 34) * 75 + 74);
+    assert.equal(parseCueTimeToFrames('00:60:00'), null);
+    assert.equal(parseCueTimeToFrames('00:00:75'), null);
+    assert.equal(formatCueFrames(76), '00:01:01');
+});
+
+test('creates a read-only CUE chapter preview grouped by source file', () => {
+    const cue = [
+        'TITLE "Album"',
+        'PERFORMER "Artist"',
+        'FILE "disc-a.flac" WAVE',
+        '  TRACK 01 AUDIO',
+        '    TITLE "Opening"',
+        '    INDEX 00 00:00:00',
+        '    INDEX 01 00:00:12',
+        '  TRACK 02 AUDIO',
+        '    TITLE "Second"',
+        '    INDEX 01 03:10:00',
+        'FILE "disc-b.flac" WAVE',
+        '  TRACK 03 AUDIO',
+        '    TITLE "Closing"',
+        '    INDEX 01 00:00:00'
+    ].join('\n');
+
+    const preview = parseCueChapterPreview(cue, 'E:\\Music\\album.cue');
+    assert.equal(preview.title, 'Album');
+    assert.equal(preview.performer, 'Artist');
+    assert.equal(preview.chapters.length, 3);
+    assert.equal(preview.chapters[0].title, 'Opening');
+    assert.equal(preview.chapters[0].startFrames, 12);
+    assert.equal(preview.chapters[0].index00.frames, 0);
+    assert.equal(preview.chapters[0].endFrames, 14250);
+    assert.equal(preview.chapters[1].endFrames, null);
+    assert.equal(preview.chapters[2].fileReference, 'disc-b.flac');
+});
+
+test('decodes UTF-8 binary CUE data returned as Base64', () => {
+    const decoded = decodeCueFileContent(toBase64('TITLE "Música"'));
+    assert.equal(decoded.text, 'TITLE "Música"');
+    assert.equal(decoded.encoding, 'UTF-8');
+    assert.equal(decoded.bom, '');
+});
+
+test('detects a sibling CUE by its FILE reference and reads its chapter preview', async () => {
+    const cuePath = 'E:\\Music\\album.cue';
+    const cue = [
+        'FILE "album.flac" WAVE',
+        '  TRACK 01 AUDIO',
+        '    TITLE "Intro"',
+        '    INDEX 01 00:00:00',
+        '  TRACK 02 AUDIO',
+        '    TITLE "Main"',
+        '    INDEX 01 01:00:00'
+    ].join('\n');
+    const { sdk, calls } = createSdk({
+        cueFiles: ['album.cue'],
+        cueContents: { [cuePath]: cue }
+    });
+
+    const result = await inspectPlaylistChapterSource({
+        index: 4,
+        handle: 'flac-handle',
+        path: 'E:\\Music\\album.flac|subsong:1',
+        subsong: 1
+    }, { getSdk: () => sdk });
+
+    assert.equal(result.status, 'detected');
+    assert.equal(result.identity.subsong, 1);
+    assert.equal(result.sources.length, 1);
+    assert.equal(result.sources[0].kind, 'external-cue');
+    assert.equal(result.sources[0].match, 'exact');
+    assert.equal(result.sources[0].chapters.length, 2);
+    assert.equal(result.sources[0].chapters[1].title, 'Main');
+    assert.equal(result.sources[0].editableInStage, '5.7');
+    assert.equal(calls.listedPaths.length, 1);
+    assert.equal(calls.readPaths[0].options.encoding, 'binary');
+});
+
+test('keeps multiple matching CUE files marked as ambiguous', async () => {
+    const first = 'E:\\Music\\first.cue';
+    const second = 'E:\\Music\\second.cue';
+    const cue = 'FILE "track.flac" WAVE\n TRACK 01 AUDIO\n INDEX 01 00:00:00';
+    const { sdk } = createSdk({
+        cueFiles: ['first.cue', 'second.cue'],
+        cueContents: { [first]: cue, [second]: cue }
+    });
+
+    const result = await inspectPlaylistChapterSource({
+        path: 'E:\\Music\\track.flac'
+    }, { getSdk: () => sdk });
+
+    assert.equal(result.sources.length, 2);
+    assert.ok(result.sources.every((source) => source.ambiguous));
+});
+
+test('marks embedded FLAC CUESHEET as unconfirmed until the native reader exists', async () => {
+    const { sdk } = createSdk();
+    const result = await inspectPlaylistChapterSource({
+        path: 'E:\\Music\\album.flac'
+    }, { getSdk: () => sdk });
+
+    const source = result.sources.find((entry) => entry.kind === 'flac-embedded-cuesheet');
+    assert.ok(source);
+    assert.equal(source.status, 'reader-pending');
+    assert.equal(source.confirmed, false);
+    assert.equal(source.editableInStage, '5.8');
+});
+
+test('reads MP4/MKV chapters from the selected path, preserving source order and editions', async () => {
+    const { sdk, calls } = createSdk({
+        containerInfo: {
+            success: true,
+            recognized: true,
+            container: 'matroska',
+            duration: 180,
+            tracks: [{ id: '1', type: 'video' }],
+            chapters: [
+                { title: 'Second in timeline order', start: 90, end: 120, edition: 1, subsong: 2 },
+                { title: 'First in timeline order', start: 0, end: 90, edition: 0, subsong: 1 }
+            ]
+        }
+    });
+
+    const result = await inspectPlaylistChapterSource({
+        index: 2,
+        path: 'E:\\Video\\movie.mkv|subsong:1',
+        subsong: 1
+    }, { getSdk: () => sdk });
+
+    const source = result.sources.find((entry) => entry.kind === 'container');
+    assert.equal(calls.containerPaths[0], 'E:\\Video\\movie.mkv');
+    assert.equal(source.container, 'matroska');
+    assert.equal(source.status, 'chapters');
+    assert.deepEqual(source.chapters.map((chapter) => chapter.title), [
+        'Second in timeline order',
+        'First in timeline order'
+    ]);
+    assert.equal(source.chapters[0].edition, 1);
+    assert.equal(source.chapters[0].subsong, 2);
+    assert.equal(source.editableInStage, '5.9');
+});
+
+test('distinguishes a valid container with no chapters from an omitted chapter structure', async () => {
+    const emptySdk = createSdk({
+        containerInfo: { success: true, recognized: true, container: 'mp4', chapters: [], tracks: [] }
+    }).sdk;
+    const omittedSdk = createSdk({
+        containerInfo: { success: true, recognized: true, container: 'mp4', tracks: [] }
+    }).sdk;
+
+    const empty = await inspectPlaylistChapterSource({
+        path: 'E:\\Video\\empty.mp4'
+    }, { getSdk: () => emptySdk });
+    const omitted = await inspectPlaylistChapterSource({
+        path: 'E:\\Video\\omitted.mp4'
+    }, { getSdk: () => omittedSdk });
+
+    assert.equal(empty.sources[0].status, 'empty');
+    assert.equal(omitted.sources[0].status, 'structure-omitted');
+});
+
+test('does not treat a malformed container response as a container without chapters', async () => {
+    const { sdk } = createSdk({
+        containerInfo: {
+            success: false,
+            recognized: true,
+            code: 'OPERATION_FAILED',
+            error: 'Malformed chapter structure'
+        }
+    });
+
+    const result = await inspectPlaylistChapterSource({
+        path: 'E:\\Video\\broken.mp4'
+    }, { getSdk: () => sdk });
+
+    assert.equal(result.sources[0].status, 'read-error');
+    assert.equal(result.sources[0].errorCode, 'OPERATION_FAILED');
+});
