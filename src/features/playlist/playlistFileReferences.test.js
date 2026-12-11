@@ -51,4 +51,8 @@ test('F2 is accepted only without modifiers, repeats, prevented events or editab
         key: 'F2',
         target: { closest: () => ({}) }
     }), false);
+    assert.equal(shouldHandlePlaylistRenameShortcut({
+        key: 'F2',
+        target: { closest: (selector) => selector.includes('[role="dialog"]') ? {} : null }
+    }), false);
 });
