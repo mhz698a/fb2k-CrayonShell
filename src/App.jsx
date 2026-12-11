@@ -29,6 +29,7 @@ import FoobarMenuBar, { FoobarMenuActions, FoobarMenuPopup } from './components/
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import BulkCutPastePreviewDialog from './components/BulkCutPastePreviewDialog.jsx';
+import BulkCutPasteRecoveryDialog from './components/BulkCutPasteRecoveryDialog.jsx';
 import RenameFileDialog from './components/RenameFileDialog.jsx';
 import RenameSubfolderDialog from './components/RenameSubfolderDialog.jsx';
 import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
@@ -45,6 +46,10 @@ import {
     getBulkCutPasteDestinationCandidates
 } from './features/fileOperations/bulkCutPastePreview.js';
 import { inspectBulkCutPasteCueDependencies } from './features/fileOperations/bulkCutPasteCue.js';
+import {
+    listBulkCutPasteRecoveryTransactions,
+    recoverBulkCutPasteTransaction
+} from './features/fileOperations/bulkCutPasteTransaction.js';
 import {
     collectPlaylistPhysicalFileRows,
     getPlaylistPhysicalPath,
@@ -246,6 +251,11 @@ function AppContent() {
     const [bulkCutPasteValidationBusy, setBulkCutPasteValidationBusy] = useState(false);
     const bulkCutSelectionGenerationRef = useRef(0);
     const bulkCutPasteValidationGenerationRef = useRef(0);
+    const [bulkCutPasteRecoveryEntries, setBulkCutPasteRecoveryEntries] = useState([]);
+    const [bulkCutPasteRecoveryOpen, setBulkCutPasteRecoveryOpen] = useState(false);
+    const [bulkCutPasteRecoveryBusy, setBulkCutPasteRecoveryBusy] = useState(false);
+    const [bulkCutPasteRecoveryProgress, setBulkCutPasteRecoveryProgress] = useState(null);
+    const [bulkCutPasteRecoveryError, setBulkCutPasteRecoveryError] = useState('');
     const [renameFileItem, setRenameFileItem] = useState(null);
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
@@ -280,6 +290,7 @@ function AppContent() {
         resolve?.(accepted === true);
     }, []);
     const enumerationRecoveryLookupRef = useRef(new Set());
+    const bulkCutPasteRecoveryLookupRef = useRef(new Set());
     const enumerationOperationRef = useRef(false);
     const contextMenuRequestRef = useRef(0);
     const renameSubfolderRequestRef = useRef(0);
@@ -602,25 +613,48 @@ function AppContent() {
     cutSelectionRef.current = cutSelection;
 
     useEffect(() => {
-        if (!activePlaylistGuid || enumerationRecoveryLookupRef.current.has(activePlaylistGuid)) return undefined;
+        if (!activePlaylistGuid
+            || (enumerationRecoveryLookupRef.current.has(activePlaylistGuid)
+                && bulkCutPasteRecoveryLookupRef.current.has(activePlaylistGuid))) return undefined;
         let current = true;
         const scan = async () => {
-            try {
-                const sdk = getFooSdk();
-                const entries = await listEnumerationRecoveryTransactions(sdk);
-                if (!current) return;
-                enumerationRecoveryLookupRef.current.add(activePlaylistGuid);
-                if (entries.length > 0) {
-                    setEnumerationRecoveryEntries(entries);
-                    setEnumerationRecoveryOpen(true);
-                    setEnumerationRecoveryError('');
+            const sdk = getFooSdk();
+            if (!enumerationRecoveryLookupRef.current.has(activePlaylistGuid)) {
+                try {
+                    const entries = await listEnumerationRecoveryTransactions(sdk);
+                    if (!current) return;
+                    enumerationRecoveryLookupRef.current.add(activePlaylistGuid);
+                    if (entries.length > 0) {
+                        setEnumerationRecoveryEntries(entries);
+                        setEnumerationRecoveryOpen(true);
+                        setEnumerationRecoveryError('');
+                    }
+                } catch (error) {
+                    if (current) {
+                        setActivityActionError(
+                            'No se pudieron revisar los manifiestos de recuperación de enumeración: '
+                            + formatFileOperationError(error)
+                        );
+                    }
                 }
-            } catch (error) {
-                if (current) {
-                    setActivityActionError(
-                        'No se pudieron revisar los manifiestos de recuperación de enumeración: '
-                        + formatFileOperationError(error)
-                    );
+            }
+            if (!bulkCutPasteRecoveryLookupRef.current.has(activePlaylistGuid)) {
+                try {
+                    const entries = await listBulkCutPasteRecoveryTransactions(sdk);
+                    if (!current) return;
+                    bulkCutPasteRecoveryLookupRef.current.add(activePlaylistGuid);
+                    if (entries.length > 0) {
+                        setBulkCutPasteRecoveryEntries(entries);
+                        setBulkCutPasteRecoveryOpen(true);
+                        setBulkCutPasteRecoveryError('');
+                    }
+                } catch (error) {
+                    if (current) {
+                        setActivityActionError(
+                            'No se pudieron revisar los manifiestos de recuperación de Cut/Paste masivo: '
+                            + formatFileOperationError(error)
+                        );
+                    }
                 }
             }
         };
@@ -3824,6 +3858,91 @@ function AppContent() {
         }
     };
 
+    const handleRecoverBulkCutPasteTransaction = async (entry) => {
+        if (!entry || bulkCutPasteRecoveryBusy) return;
+        if (entry.state === 'invalid-manifest') {
+            setBulkCutPasteRecoveryError('El manifiesto no se puede interpretar. No se modificó ningún archivo.');
+            return;
+        }
+
+        const confirmation = await requestConfirmation({
+            title: 'Confirmar recuperación de Cut/Paste masivo',
+            message: 'Se devolverán los archivos de esta transacción a sus rutas originales. Si una ruta está ocupada o la ubicación física es ambigua, la recuperación se detendrá sin sobrescribir.',
+            details: entry.manifestPath,
+            confirmLabel: 'Restaurar archivos originales',
+            cancelLabel: 'Cancelar',
+            danger: true
+        });
+        if (!confirmation) return;
+
+        setBulkCutPasteRecoveryBusy(true);
+        setBulkCutPasteRecoveryError('');
+        setBulkCutPasteRecoveryProgress({
+            phase: 'validating',
+            completed: 0,
+            total: entry.totalFiles,
+            message: 'Verificando las ubicaciones físicas'
+        });
+
+        try {
+            const sdk = getFooSdk();
+            const response = await sdk.file.read(entry.manifestPath);
+            if (!response || response.success === false) {
+                throw new Error(response?.error || 'No se pudo leer el manifiesto Cut/Paste.');
+            }
+            let manifest;
+            try {
+                manifest = JSON.parse(response.content || '');
+            } catch {
+                throw new Error('El manifiesto Cut/Paste contiene JSON inválido.');
+            }
+            if (!Array.isArray(manifest.items) || manifest.items.length === 0) {
+                throw new Error('El manifiesto no contiene los archivos necesarios para recuperar la transacción.');
+            }
+
+            const playback = await readFileOperationPlaybackSnapshot(sdk, playbackController);
+            const activePath = normalizeMediaPath(stripSubsongSuffix(playback.currentTrackPath));
+            const playbackAffected = manifest.items.some((item) => (
+                [item.sourcePath, item.stagingPath, item.destinationPath]
+                    .some((path) => normalizeMediaPath(stripSubsongSuffix(path)) === activePath)
+            ));
+            if (playback.state !== 'stopped' && playbackAffected) {
+                throw new Error('Una pista incluida en esta transacción sigue reproduciéndose. Detén la reproducción antes de recuperar los archivos.');
+            }
+
+            const recovered = await recoverBulkCutPasteTransaction(sdk, entry.manifestPath, {
+                onProgress: setBulkCutPasteRecoveryProgress
+            });
+            if (recovered.state !== 'rolled-back' && recovered.state !== 'completed') {
+                throw new Error('La recuperación no confirmó la restauración de las rutas originales.');
+            }
+
+            const libraryResult = await sdk.library.refresh();
+            if (!libraryResult || libraryResult.success === false) {
+                throw new Error(libraryResult?.error || 'Los archivos se restauraron, pero Media Library no pudo actualizarse.');
+            }
+            await refreshPlaylist();
+
+            setBulkCutPasteRecoveryEntries((current) => (
+                current.filter((candidate) => candidate.manifestPath !== entry.manifestPath)
+            ));
+            setBulkCutPasteRecoveryProgress({
+                phase: 'complete',
+                completed: entry.totalFiles,
+                total: entry.totalFiles,
+                message: 'Archivos originales restaurados'
+            });
+            setBulkCutPasteRecoveryError('');
+            if (bulkCutPasteRecoveryEntries.length <= 1) {
+                setBulkCutPasteRecoveryOpen(false);
+            }
+        } catch (error) {
+            setBulkCutPasteRecoveryError(formatFileOperationError(error, 'No se pudo recuperar la transacción Cut/Paste.'));
+        } finally {
+            setBulkCutPasteRecoveryBusy(false);
+        }
+    };
+
     const handleViewerArtworkContextMenu=(point,artwork)=>{
         const dataUrl=String(artwork?.dataUrl||'');
         const available=Boolean(artwork?.available&&dataUrl.startsWith('data:image/'));
@@ -4633,6 +4752,17 @@ function AppContent() {
                 <BulkCutPastePreviewDialog
                     preview={bulkCutPastePreview}
                     onClose={() => setBulkCutPastePreview(null)}
+                />
+                <BulkCutPasteRecoveryDialog
+                    open={bulkCutPasteRecoveryOpen}
+                    entries={bulkCutPasteRecoveryEntries}
+                    busy={bulkCutPasteRecoveryBusy}
+                    progress={bulkCutPasteRecoveryProgress}
+                    error={bulkCutPasteRecoveryError}
+                    onClose={() => {
+                        if (!bulkCutPasteRecoveryBusy) setBulkCutPasteRecoveryOpen(false);
+                    }}
+                    onRecover={handleRecoverBulkCutPasteTransaction}
                 />
                 <ConfirmationDialog
                     request={confirmationRequest}
