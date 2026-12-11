@@ -43,7 +43,8 @@ import {
     collectPlaylistPhysicalFileRows,
     getPlaylistPhysicalPath,
     normalizePlaylistSubsong,
-    playlistRowReferencesPhysicalPath
+    playlistRowReferencesPhysicalPath,
+    resolvePlaylistPhysicalFilePlaybackRow
 } from './features/playlist/playlistFileReferences.js';
 import {
     buildFolderRenameTarget,
@@ -1550,15 +1551,14 @@ function AppContent() {
                 previousPosition = Number.isFinite(Number(position.position))
                     ? Math.max(0, Number(position.position))
                     : 0;
-                const reportedPlayingSubsong = normalizePlaylistSubsong(position.subsong);
-                const matchingPlayingSubsong = matchingRows.find(
-                    (row) => row.subsong === reportedPlayingSubsong
-                );
-
-                const snapshotPlayingRow = currentPlayingRow
-                    ? matchingRows.find((row) => row.index === Number(currentPlayingRow.index))
-                    : null;
-                const activeLogicalRow = snapshotPlayingRow || matchingPlayingSubsong || focusedSourceRow;
+                const activeLogicalRow = resolvePlaylistPhysicalFilePlaybackRow(matchingRows, {
+                    path: position.path,
+                    subsong: position.subsong,
+                    preferredIndex: currentPlayingRow?.index ?? playingItemIndex
+                });
+                if (!activeLogicalRow) {
+                    throw new Error('Hay varias referencias iguales al mismo archivo/subsong y foobar2000 no identificó cuál está reproduciéndose. No se renombró el archivo.');
+                }
                 playbackRowIndex = activeLogicalRow.index;
                 playbackSubsong = activeLogicalRow.subsong;
                 await stopPlaybackAndWaitForRelease(sdk);
@@ -1990,14 +1990,11 @@ function AppContent() {
                 playbackPosition = Math.max(0, Number(position.position) || 0);
                 playbackSubsong = normalizePlaylistSubsong(position.subsong);
 
-                playbackRow = matchingRows.find((row) => (
-                    row.index === Number(playingItemIndex)
-                    && row.subsong === playbackSubsong
-                    && normalizeMediaPath(row.sourcePath) === normalizeMediaPath(position.path)
-                )) || matchingRows.find((row) => (
-                    normalizeMediaPath(row.sourcePath) === normalizeMediaPath(position.path)
-                    && row.subsong === playbackSubsong
-                ));
+                playbackRow = resolvePlaylistPhysicalFilePlaybackRow(matchingRows, {
+                    path: position.path,
+                    subsong: playbackSubsong,
+                    preferredIndex: playingItemIndex
+                });
                 if (!playbackRow) {
                     throw new Error('La pista en reproducción está dentro de la carpeta, pero no se encontró una fila equivalente en la playlist activa. Se canceló para no perder la reproducción.');
                 }
