@@ -502,7 +502,23 @@ export async function rollbackBulkCutPasteTransaction(sdk, path, options = {}) {
     if (!['files-moved', 'recovery-required', 'running', 'rolling-back'].includes(manifest.state)) {
         throw new Error('La transacción no está en un estado que admita rollback.');
     }
-    for (const item of manifest.items) item.currentLocation = await inferLocation(sdk, item);
-    await rollbackItems(sdk, manifest, options.onProgress);
-    return { transactionId: manifest.transactionId, state: manifest.state, manifestPath: path };
+    try {
+        for (const item of manifest.items) item.currentLocation = await inferLocation(sdk, item);
+        await rollbackItems(sdk, manifest, options.onProgress);
+        return { transactionId: manifest.transactionId, state: manifest.state, manifestPath: path };
+    } catch (error) {
+        manifest.state = 'recovery-required';
+        manifest.phase = 'recovery-required';
+        manifest.rollbackError = error?.message || String(error);
+        manifest.updatedAt = Date.now();
+        try { await persist(sdk, path, manifest); } catch { /* preserve the last durable manifest if storage is unavailable */ }
+        const failure = fail(
+            'No se pudo completar el rollback de Cut/Paste masivo. La transacción requiere recuperación: '
+                + manifest.rollbackError,
+            'BULK_CUT_PASTE_RECOVERY_REQUIRED'
+        );
+        failure.manifestPath = path;
+        failure.cause = error;
+        throw failure;
+    }
 }
