@@ -207,6 +207,7 @@ test('marks embedded FLAC CUESHEET as unconfirmed until the native reader exists
     assert.ok(source);
     assert.equal(source.status, 'reader-pending');
     assert.equal(source.confirmed, false);
+    assert.equal(result.status, 'candidate-only');
     assert.equal(source.editableInStage, '5.8');
 });
 
