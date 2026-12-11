@@ -4754,7 +4754,7 @@ function AppContent() {
                     onClose={() => setBulkCutPastePreview(null)}
                 />
                 <BulkCutPasteRecoveryDialog
-                    open={bulkCutPasteRecoveryOpen}
+                    open={bulkCutPasteRecoveryOpen && !enumerationRecoveryOpen}
                     entries={bulkCutPasteRecoveryEntries}
                     busy={bulkCutPasteRecoveryBusy}
                     progress={bulkCutPasteRecoveryProgress}
