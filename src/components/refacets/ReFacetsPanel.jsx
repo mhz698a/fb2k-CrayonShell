@@ -23,7 +23,8 @@ export default function ReFacetsPanel({
     onNavigationReady,
     onBeforeFacetChange,
     onShareYear,
-    onAssignFolderRule
+    onAssignFolderRule,
+    onRenameSubfolder
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -249,6 +250,23 @@ export default function ReFacetsPanel({
         setMenu(null);
     }
 
+    function requestRenameSubfolder() {
+        const value = menu?.value;
+        const candidates = directories.filter((directory) => (
+            directory.subfolderValue === value
+            && directory.absolutePath
+            && Number(directory.trackCount) > 0
+        ));
+        if (candidates.length === 0) {
+            addDiagnostic('error', 'No se encontró una ruta física para la subcarpeta seleccionada.');
+            setMenu(null);
+            return;
+        }
+
+        setMenu(null);
+        void runFacetChange(() => onRenameSubfolder?.(candidates));
+    }
+
     function updatePref(key, value) {
         setPrefs((current) => ({ ...current, [key]: value }));
     }
@@ -424,6 +442,14 @@ export default function ReFacetsPanel({
                     )}
                     {menu.column === 'subfolder' && (
                         <>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                disabled={!menu.value || !onRenameSubfolder}
+                                onClick={requestRenameSubfolder}
+                            >
+                                Renombrar Subcarpeta
+                            </button>
                             <div className="refacets-menu-separator" />
                             <div className="refacets-menu-heading">Asignar Auto Preset</div>
                             <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('theme')}>Asignar Tema</button>
