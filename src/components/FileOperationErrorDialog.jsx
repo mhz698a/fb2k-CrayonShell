@@ -13,9 +13,12 @@ export default function FileOperationErrorDialog({
     useEffect(() => {
         const dialog = dialogRef.current;
         if (!dialog) return undefined;
-        if (error && !dialog.open) dialog.showModal();
-        else if (!error && dialog.open) dialog.close();
-        if (!error) {
+        if (error) {
+            if (!dialog.open) dialog.showModal();
+            setCopying(false);
+            setCopyStatus('');
+        } else {
+            if (dialog.open) dialog.close();
             setCopying(false);
             setCopyStatus('');
         }
