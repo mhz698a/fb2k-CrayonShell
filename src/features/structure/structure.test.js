@@ -325,8 +325,8 @@ test('deriva los dos mapas Verbose desde el mismo directorio de infrastructure.j
     assert.deepEqual(
         getVerboseFolderMapPaths(paths.infrastructure),
         {
-            architecture: '%profile%\\\\CrayonShell\\\\data\\\\verbose_architecture.json',
-            business: '%profile%\\\\CrayonShell\\\\data\\\\verbose_business.json'
+            architecture: '%profile%\\CrayonShell\\data\\verbose_architecture.json',
+            business: '%profile%\\CrayonShell\\data\\verbose_business.json'
         }
     );
     assert.deepEqual(VERBOSE_FOLDER_MAP_FILES, {
