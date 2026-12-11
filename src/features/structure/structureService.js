@@ -107,3 +107,140 @@ export function createStructureService({
         }
     });
 }
+
+
+
+export const VERBOSE_FOLDER_MAP_FILES = Object.freeze({
+    architecture: 'verbose_architecture.json',
+    business: 'verbose_business.json'
+});
+
+/** Derive both Verbose map paths from the actual infrastructure.json path. */
+export function getVerboseFolderMapPaths(infrastructurePath = CRAYONSHELL_INFRASTRUCTURE_PATH) {
+    const sourcePath = String(infrastructurePath || '').trim();
+    const separatorIndex = Math.max(sourcePath.lastIndexOf('\\\\'), sourcePath.lastIndexOf('/'));
+    if (!sourcePath || separatorIndex < 0) {
+        throw new TypeError('La ruta de infrastructure.json debe incluir su directorio.'); 
+    }
+    const directory = sourcePath.slice(0, separatorIndex);
+    return Object.freeze({
+        architecture: directory + (directory.endsWith('\\\\') || directory.endsWith('/') ? '' : '\\\\')
+            + VERBOSE_FOLDER_MAP_FILES.architecture,
+        business: directory + (directory.endsWith('\\\\') || directory.endsWith('/') ? '' : '\\\\')
+            + VERBOSE_FOLDER_MAP_FILES.business
+    });
+}
+
+export function normalizeVerboseFolderMap(value, label = 'Verbose') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new TypeError(label + ' debe contener un objeto JSON de identificadores y etiquetas.');
+    }
+
+    const entries = Object.entries(value);
+    if (entries.length === 0) {
+        throw new TypeError(label + ' no contiene identificadores.');
+    }
+
+    const normalized = Object.create(null);
+    const labels = new Set();
+    for (const [rawValue, displayValue] of entries) {
+        const raw = rawValue.trim();
+        const display = typeof displayValue === 'string' ? displayValue.trim() : '';
+        if (!raw || !display) {
+            throw new TypeError(label + ' contiene un identificador o etiqueta descriptiva vacíos.');
+        }
+        const normalizedDisplay = display.toLocaleLowerCase('es-MX');
+        if (labels.has(normalizedDisplay)) {
+            throw new TypeError(label + ' contiene etiquetas descriptivas duplicadas: ' + display + '.');
+        }
+        labels.add(normalizedDisplay);
+        normalized[raw] = display;
+    }
+
+    return Object.freeze(normalized);
+}
+
+/**
+ * Loads the two optional Verbose maps next to infrastructure.json.
+ * One missing/bad map does not hide the other map or disable Traditional mode.
+ */
+export function createVerboseFolderMapsService({
+    getInfrastructurePath = () => getStructureSourcePaths().infrastructure,
+    getSdk = getFooSdk
+} = {}) {
+    let lastSnapshot = null;
+    let lastErrors = Object.freeze({});
+
+    async function load() {
+        try {
+            const infrastructurePath = String(getInfrastructurePath() || '').trim();
+            const paths = getVerboseFolderMapPaths(infrastructurePath);
+            const sdk = getSdk();
+            const types = ['architecture', 'business'];
+            const results = await Promise.all(types.map(async (type) => {
+                try {
+                    const text = await readTextFile(sdk, paths[type], VERBOSE_FOLDER_MAP_FILES[type]);
+                    let parsed;
+                    try {
+                        parsed = JSON.parse(text);
+                    } catch {
+                        throw new TypeError(VERBOSE_FOLDER_MAP_FILES[type] + ' no contiene JSON válido.');
+                    }
+                    return { type, map: normalizeVerboseFolderMap(parsed, VERBOSE_FOLDER_MAP_FILES[type]), error: null };
+                } catch (error) {
+                    return {
+                        type,
+                        map: null,
+                        error: error instanceof Error ? error.message : String(error)
+                    };
+                }
+            }));
+
+            const maps = Object.create(null);
+            const errors = Object.create(null);
+            results.forEach(({ type, map, error }) => {
+                maps[type] = map;
+                if (error) errors[type] = error;
+            });
+
+            if (!maps.architecture && !maps.business) {
+                throw new Error(
+                    'No se pudo cargar ningún mapa Verbose junto a infrastructure.json. '
+                    + Object.values(errors).join(' · ')
+                );
+            }
+
+            lastSnapshot = Object.freeze({
+                infrastructurePath,
+                paths,
+                maps: Object.freeze(maps),
+                errors: Object.freeze(errors)
+            });
+            lastErrors = Object.freeze(errors);
+            return Object.freeze({
+                success: true,
+                stale: false,
+                snapshot: lastSnapshot,
+                errors: lastErrors
+            });
+        } catch (error) {
+            return Object.freeze({
+                success: false,
+                stale: Boolean(lastSnapshot),
+                snapshot: lastSnapshot,
+                errors: lastErrors,
+                error: error instanceof Error ? error.message : String(error)
+            });
+        }
+    }
+
+    return Object.freeze({
+        load,
+        getSnapshot: () => lastSnapshot,
+        getErrors: () => lastErrors,
+        clearCache() {
+            lastSnapshot = null;
+            lastErrors = Object.freeze({});
+        }
+    });
+}
