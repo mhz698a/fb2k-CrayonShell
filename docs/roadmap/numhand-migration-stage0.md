@@ -139,7 +139,7 @@ Reglas:
 
 1. Si la pista activa no forma parte de la operación, no interrumpir la reproducción.
 2. Si la operación modifica la pista activa, detenerla cuando sea necesario liberar el archivo y esperar a que foobar2000 confirme el estado detenido.
-3. Al finalizar, localizarla mediante ruta normalizada, subsong e identidad de fila; volver a resolver el índice después de sincronizar la playlist o revertirla. No sustituir una fila no identificada por la primera fila del archivo. Las URI `file://` de foobar2000 deben normalizarse a rutas Windows equivalentes antes de comparar.
+3. Al finalizar, localizarla mediante ruta nativa de Windows, subsong e identidad de fila; volver a resolver el índice después de sincronizar la playlist o revertirla. No sustituir una fila no identificada por la primera fila del archivo. No se consumen ni convierten URI; las operaciones requieren rutas nativas obtenidas mediante las APIs del host.
 4. Reanudar solo si originalmente estaba reproduciéndose. Mantener pausada si estaba pausada y detenida si estaba detenida.
 5. Restaurar selección y foco por identidad estable; el índice será el último recurso.
 6. Ante un error, no dejar a foobar2000 intentando reproducir una ruta inexistente.
@@ -266,7 +266,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 - **Copy Artwork:** el portapapeles recibe bytes PNG como imagen, no un fragmento HTML. Las opciones de cada tipo se deshabilitan cuando la pista no contiene ese artwork.
 - **Enumeración de archivos:** diseño acordado e implementación incremental en curso en esta misma etapa. El formato reconocido inicialmente usa uno, dos o tres dígitos seguidos de punto y espacio.
 
-1. [x] **Enumeración de archivos:** Drag and Drop, detección de cambios, confirmación de descarte en ReFacets/Spotlight, análisis por carpeta, vista previa, validación de nombres/destinos, resaltado de filas, búsqueda manual de duplicados, motor transaccional de dos fases, manifiesto, rollback, recuperación, sincronización de playlist/Media Library y diálogo de progreso están implementados. La reproducción se detiene y restaura con ruta, subsong y fila verificados. Las URI `file://` se normalizan antes de comparar rutas Windows. Después del renombrado, las referencias afectadas se localizan en una instantánea completa y estable de la playlist por ruta de origen/destino y subsong; no se reutilizan índices anteriores que puedan apuntar a canciones ajenas si foobar2000 reindexa filas. El rollback vuelve a reconciliar solo las referencias que sigan apuntando a destinos de la transacción, y la pista activa conserva su handle como identidad adicional al índice. Pendiente: validación funcional final en foobar2000/WebView2 instalado.
+1. [x] **Enumeración de archivos:** Drag and Drop, detección de cambios, confirmación de descarte en ReFacets/Spotlight, análisis por carpeta, vista previa, validación de nombres/destinos, resaltado de filas, búsqueda manual de duplicados, motor transaccional de dos fases, manifiesto, rollback, recuperación, sincronización de playlist/Media Library y diálogo de progreso están implementados. La reproducción se detiene y restaura con ruta nativa, subsong y fila verificados. Después del renombrado, las referencias afectadas se localizan en una instantánea completa y estable de la playlist por ruta de origen/destino y subsong; no se reutilizan índices anteriores que puedan apuntar a canciones ajenas si foobar2000 reindexa filas. El rollback vuelve a reconciliar solo las referencias que sigan apuntando a destinos de la transacción, y la pista activa conserva su handle como identidad adicional al índice. Pendiente: validación funcional final en foobar2000/WebView2 instalado.
 2. [x] Habilitar edición de Title, Artist, Album, Album Artist, Date/Year, Track, Disc, Genre, Composer y Comment en Properties.
 3. [x] Incorporar utilidades de texto de NumHand: limpiar guiones y guiones bajos, formato oración, minúsculas, mayúsculas, Title Case, sufijo `(η)`, enviar selección a otros campos, añadir ID a Title y convertir fecha.
 4. [x] Incorporar Newgrounds: abrir la página de un ID numérico y obtener Title/Artist para añadir el bloque original de metadatos a Comment. Los datos se añaden al borrador; el usuario debe pulsar Aplicar para escribirlos.
@@ -307,7 +307,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 ### Etapa 5 — Operaciones masivas, renombrado y edición de capítulos/subsongs
 
-**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 y 5.2 están integradas y pendientes de cierre de CI/prueba del host; la 5.3 y 5.4 están integradas en código y pendientes de CI/prueba funcional en foobar2000/WebView2. No marcar ninguna subetapa como terminada antes de completar esas validaciones.
+**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 y 5.2 están integradas y pendientes de cierre de CI/prueba del host; la 5.3 y 5.4 están integradas en código y pendientes de CI/prueba funcional en foobar2000/WebView2. 5.5.1 está integrada en código y pendiente de CI/revisión/prueba en el host; 5.5.2 sigue pendiente. No marcar ninguna subetapa como terminada antes de completar esas validaciones.
 
 | Subetapa | Estado actual |
 |---|---|
@@ -315,7 +315,9 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | 5.2 Renombrado de subcarpetas | Diálogo, mapas Verbose, transacción y manifiesto persistente integrados; pendiente CI y validación en el host. |
 | 5.3 Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration integradas con snapshot de selección; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |
-| 5.5–5.11 | No iniciadas. |
+| 5.5.1 Cut Selection múltiple | Código integrado; pendiente CI, revisión y prueba en foobar2000/WebView2. |
+| 5.5.2 Paste Selection múltiple | Pendiente. |
+| 5.6–5.11 | No iniciadas. |
 
 La implementación seguirá el orden del documento de diseño:
 
@@ -324,7 +326,8 @@ La implementación seguirá el orden del documento de diseño:
 3. Renombrado de subcarpetas desde ReFacets: resolución de ruta exacta, diálogo Tradicional y opción Verbose semántica (mapa descriptivo→identificador físico más sufijo), inventario descendiente, reconciliación de playlist/Media Library y rollback.
 4. Copia múltiple de rutas y nombres de las filas seleccionadas, incluida la enumeración textual; preserva orden y repeticiones, y no modifica archivos.
 5. Edición masiva de metadatos: campos comunes/mixtos, borrador de reemplazo o limpieza explícita, transformaciones por pista, deduplicación por ruta/subsong, escritura coordinada y preservación de fechas por archivo.
-6. Cut/Paste masivo reutilizando las validaciones de volumen, nombres, prefijos y recuperación.
+6. Cut Selection múltiple: agrupar referencias por archivo físico, marcar la selección en la playlist y verificar la identidad de fila/volumen.
+7. Paste Selection múltiple: prevalidar todos los orígenes y el destino, reutilizar el movimiento individual secuencialmente, reconciliar referencias y detener el lote ante el primer error sin rollback masivo automático.
 7. Detección y lectura de estructuras de capítulos.
 8. Edición de CUE externo y tags de subsongs compatibles.
 9. Edición de CUESHEET embebido en FLAC mediante `metaflac`.
