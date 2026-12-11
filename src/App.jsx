@@ -877,7 +877,7 @@ function AppContent() {
                 isCurrentCutSelection
                     ? (cutItems.length > 1 ? 'Cancel Cut Selection (' + cutItems.length + ')' : 'Cancel Cut')
                     : (cutSelectionPreview.length > 1 ? 'Cut Selection (' + cutSelectionPreview.length + ')' : 'Cut'),
-                cutSelectionPreview.length > 0 && !cutPasteBusy,
+                selectedRows.length > 0 && !cutPasteBusy,
                 cutPasteBusy?'Espera a que termine el movimiento actual.':cutSelectionError
             ),
             createContextCommand(
