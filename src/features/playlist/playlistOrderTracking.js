@@ -5,10 +5,9 @@ import { hasExpectedEnumerationPrefix } from '../fileOperations/enumeration.js';
 /**
  * Identity used only for comparing playlist order over time.
  *
- * A file rename changes its path but does not change the track's playlist
- * identity when foobar2000 exposes a handle. Use the handle first so
- * enumeration operations cannot be mistaken for a manual drag-and-drop.
- * Paths remain the fallback for rows without a handle.
+ * A file rename must not count as an order change. Use the track identity
+ * sequence to detect movement; the current path is retained only for
+ * highlighting and diagnostics, never as an order-change signal.
  */
 export function getPlaylistOrderIdentity(item) {
     const trackIdentity = getTrackIdentity(item);
@@ -68,7 +67,6 @@ export function findModifiedEnumeratedFolderPaths(
         if (previousRows.length !== currentRows.length
             || previousRows.some((entry, index) => (
                 entry.identity !== currentRows[index]?.identity
-                || entry.path !== currentRows[index]?.path
             ))) {
             modified.add(folderPath);
         }
