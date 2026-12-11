@@ -144,16 +144,21 @@ async function readBulkTrackMetadataInChunks(sdk, entries, options = {}) {
 
     for (let offset = 0; offset < entries.length; offset += chunkSize) {
         const chunk = entries.slice(offset, offset + chunkSize);
-        const response = await sdk.metadata.readBatch(chunk.map((entry) => entry.path));
-        if (!response || (response.success === false && !Array.isArray(response.results))) {
-            throw new Error(response?.error || 'No se pudo leer un bloque de metadatos.');
+        let response = null;
+        let chunkError = null;
+        try {
+            response = await sdk.metadata.readBatch(chunk.map((entry) => entry.path));
+        } catch (failure) {
+            chunkError = failure?.message || String(failure);
         }
-        const chunkResults = Array.isArray(response.results) ? response.results : [];
+
+        const chunkResults = Array.isArray(response?.results) ? response.results : [];
         chunk.forEach((target, index) => {
             results.push(chunkResults[index] || {
                 success: false,
                 path: target.path,
-                error: 'El host no devolvió un resultado para esta ruta.'
+                error: String(response?.error || chunkError
+                    || 'El host no devolvió un resultado para esta ruta.')
             });
         });
         options.onProgress?.({
