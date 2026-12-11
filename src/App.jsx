@@ -1529,14 +1529,6 @@ function AppContent() {
                 Number(row.index) === Number(playingItemIndex)
                 && playlistRowReferencesPhysicalPath(row, sourceIdentity)
             ));
-            const reportedPlayingSubsong = Number.isSafeInteger(
-                Number(playbackController.currentTrack?.subsong)
-            )
-                ? Number(playbackController.currentTrack.subsong)
-                : null;
-            const matchingPlayingSubsong = reportedPlayingSubsong === null
-                ? null
-                : matchingRows.find((row) => row.subsong === reportedPlayingSubsong);
             const targetIsPlaying = previousPlaybackState !== 'stopped'
                 && (
                     currentPlaybackPath === sourceIdentity
@@ -1548,9 +1540,17 @@ function AppContent() {
                 if (!position || position.success === false) {
                     throw new Error(position?.error || 'No se pudo consultar la posición de reproducción.');
                 }
+                const positionPath = normalizeMediaPath(stripSubsongSuffix(position.path || ''));
+                if (positionPath && positionPath !== sourceIdentity) {
+                    throw new Error('La pista activa cambió mientras se preparaba el renombrado. Vuelve a intentarlo.');
+                }
                 previousPosition = Number.isFinite(Number(position.position))
                     ? Math.max(0, Number(position.position))
                     : 0;
+                const reportedPlayingSubsong = normalizePlaylistSubsong(position.subsong);
+                const matchingPlayingSubsong = matchingRows.find(
+                    (row) => row.subsong === reportedPlayingSubsong
+                );
 
                 const snapshotPlayingRow = currentPlayingRow
                     ? matchingRows.find((row) => row.index === Number(currentPlayingRow.index))
