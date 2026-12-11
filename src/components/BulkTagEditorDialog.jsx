@@ -61,10 +61,13 @@ export default function BulkTagEditorDialog({
     playlistIndex = -1,
     onClose,
     onValidateSelection,
-    onRefreshPlaylistRows
+    onRefreshPlaylistRows,
+    embedded = false,
+    onBusyChange
 }) {
     const dialogRef = useRef(null);
     const generationRef = useRef(0);
+    const busyRef = useRef(false);
     const [targets, setTargets] = useState([]);
     const [readFailures, setReadFailures] = useState([]);
     const [skippedRows, setSkippedRows] = useState([]);
@@ -91,12 +94,17 @@ export default function BulkTagEditorDialog({
 
     useEffect(() => {
         const dialog = dialogRef.current;
+        if (embedded) {
+            if (dialog?.open) dialog.close();
+            return;
+        }
         if (!dialog) return;
         if (open && !dialog.open) dialog.showModal();
         else if (!open && dialog.open) dialog.close();
-    }, [open]);
+    }, [open, embedded]);
 
     useEffect(() => {
+        if (busyRef.current) return undefined;
         if (!open) {
             generationRef.current += 1;
             setTargets([]);
@@ -160,7 +168,7 @@ export default function BulkTagEditorDialog({
     }, [open, selection, playlistGuid, playlistIndex]);
 
     function closeDialog() {
-        if (loading || busy) return;
+        if (embedded || loading || busy) return;
         onClose?.();
     }
 
@@ -202,6 +210,8 @@ export default function BulkTagEditorDialog({
 
     async function applyChanges() {
         if (loading || busy || requiresReview || !hasDraftChanges || writePlans.length === 0) return;
+        busyRef.current = true;
+        onBusyChange?.(true);
         setBusy(true);
         setError('');
         setStatus('Comprobando que la selección siga siendo la misma…');
@@ -270,7 +280,9 @@ export default function BulkTagEditorDialog({
             setError(failure?.message || 'No se pudo completar la edición masiva de etiquetas.');
             setStatus('');
         } finally {
+            busyRef.current = false;
             setBusy(false);
+            onBusyChange?.(false);
             setProgress(null);
         }
     }
@@ -278,17 +290,18 @@ export default function BulkTagEditorDialog({
     const progressPercent = progress && Number(progress.total) > 0
         ? Math.max(0, Math.min(100, Math.round((Number(progress.completed) / Number(progress.total)) * 100)))
         : 0;
+    const EditorRoot = embedded ? 'section' : 'dialog';
 
     return (
-        <dialog
-            ref={dialogRef}
-            className="bulk-tag-editor-dialog"
+        <EditorRoot
+            ref={embedded ? undefined : dialogRef}
+            className={embedded ? 'bulk-tag-editor-embedded' : 'bulk-tag-editor-dialog'}
             aria-labelledby="BulkTagEditorTitle"
-            onCancel={(event) => {
+            onCancel={embedded ? undefined : (event) => {
                 event.preventDefault();
                 closeDialog();
             }}
-            onClick={(event) => {
+            onClick={embedded ? undefined : (event) => {
                 if (event.target === dialogRef.current) closeDialog();
             }}
         >
@@ -298,7 +311,9 @@ export default function BulkTagEditorDialog({
                         <strong id="BulkTagEditorTitle">Editar etiquetas de selección</strong>
                         <span>{selectedRowCount} fila(s) seleccionada(s) · {targets.length} pista(s) lógica(s) únicas</span>
                     </div>
-                    <button type="button" aria-label="Cerrar" disabled={loading || busy} onClick={closeDialog}>×</button>
+                    {!embedded && (
+                        <button type="button" aria-label="Cerrar" disabled={loading || busy} onClick={closeDialog}>×</button>
+                    )}
                 </header>
 
                 <div className="bulk-tag-editor-body" aria-busy={loading || busy}>
@@ -438,7 +453,9 @@ export default function BulkTagEditorDialog({
                 <footer className="bulk-tag-editor-footer">
                     <span>{writePlans.length} pista(s) lógica(s) con cambios detectados.</span>
                     <div>
-                        <button type="button" disabled={loading || busy} onClick={closeDialog}>Cerrar</button>
+                        {!embedded && (
+                            <button type="button" disabled={loading || busy} onClick={closeDialog}>Cerrar</button>
+                        )}
                         <button
                             type="button"
                             className="is-primary"
@@ -450,6 +467,6 @@ export default function BulkTagEditorDialog({
                     </div>
                 </footer>
             </div>
-        </dialog>
+        </EditorRoot>
     );
 }
