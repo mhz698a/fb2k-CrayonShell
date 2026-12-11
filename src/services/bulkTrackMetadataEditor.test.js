@@ -199,6 +199,7 @@ test('large reads use probeBatchAsync and collect progress batches', async () =>
     assert.equal(calls[0][0], 'probeBatchAsync');
     assert.deepEqual(progress[0], { phase: 'reading', completed: 2, total: 2 });
     assert.equal(result.every((entry) => entry.readSuccess), true);
+    assert.equal(result[0].tags.TITLE, targets[0].path);
 });
 
 test('independent physical files use one writeBatch and preserve each file timestamp once', async () => {
@@ -273,4 +274,16 @@ test('refuses to write if timestamp preflight fails for any file', async () => {
         (error) => error.code === 'TIMESTAMP_SNAPSHOT_UNAVAILABLE'
     );
     assert.equal(calls.some((entry) => entry[0] === 'writeBatch' || entry[0] === 'write'), false);
+});
+
+
+test('skips remote playlist entries before batch probing', () => {
+    const result = buildBulkMetadataTargets([
+        row(0, 'https://example.test/stream.mp3'),
+        row(1, 'C:\\Music\\local.flac')
+    ], 'guid', 0);
+
+    assert.equal(result.targets.length, 1);
+    assert.equal(result.targets[0].path, 'C:\\Music\\local.flac');
+    assert.equal(result.skipped.length, 1);
 });
