@@ -16,14 +16,15 @@ test('reads live playback state and track path from the SDK', async () => {
             getCurrentTrack: async () => ({
                 success: true,
                 found: true,
-                track: { path: 'E:\\Music\\Current.flac', handle: 'current-handle' }
+                track: { path: 'E:\\Music\\Current.flac', handle: 'current-handle', subsong: 2 }
             })
         }
     });
     assert.deepEqual(snapshot, {
         state: 'playing',
         currentTrackPath: 'E:\\Music\\Current.flac',
-        currentTrackHandle: 'current-handle'
+        currentTrackHandle: 'current-handle',
+        currentTrackSubsong: 2
     });
 });
 
@@ -39,6 +40,7 @@ test('uses the controller snapshot only when the SDK track omits its path', asyn
     assert.equal(snapshot.state, 'paused');
     assert.equal(snapshot.currentTrackPath, 'E:\\Music\\Fallback.flac');
     assert.equal(snapshot.currentTrackHandle, '');
+    assert.equal(snapshot.currentTrackSubsong, null);
 });
 
 test('waits for foobar2000 to report stopped before releasing the file operation', async () => {
@@ -172,12 +174,16 @@ test('resolves the active playback row by path and subsong instead of falling ba
     ];
 
     assert.equal(
-        findPlaybackPlaylistRow(rows, 'file://E:Music\\26. Detective Descent.mp3', 0, 23)?.index,
+        findPlaybackPlaylistRow(rows, 'E:\\Music\\26. Detective Descent.mp3', 0, 23)?.index,
         23
     );
     assert.equal(
         findPlaybackPlaylistRow(rows, 'E:\\Music\\25. Deathly Story.mp3', 0, -1)?.index,
         22
+    );
+    assert.equal(
+        findPlaybackPlaylistRow(rows, 'file://E:Music\\26. Detective Descent.mp3', 0, 23),
+        null
     );
 });
 test('does not guess between duplicate playlist rows for the same playback file', () => {
@@ -191,13 +197,13 @@ test('does not guess between duplicate playlist rows for the same playback file'
 });
 
 
-test('matches foobar file URLs with the rooted destination path before restoring seek', async () => {
+test('restores seek using a native Windows playback path', async () => {
     const result = await waitForSeekablePlaybackTrack({
         player: {
             getState: async () => ({ success: true, state: 'playing', canSeek: true }),
             getPosition: async () => ({
                 success: true,
-                path: 'file://E:_Internal\\2026\\23. music\\25. Deathly Story.mp3',
+                path: 'E:\\_Internal\\2026\\23. music\\25. Deathly Story.mp3',
                 subsong: 0,
                 position: 34
             })
