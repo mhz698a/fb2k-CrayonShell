@@ -4903,7 +4903,10 @@ function AppContent() {
                 />
                 <FileOperationErrorDialog
                     error={fileOperationError}
-                    onClose={() => setFileOperationError(null)}
+                    onClose={() => {
+                        setFileOperationError(null);
+                        setActivityActionError('');
+                    }}
                     writeSystemClipboard={writeSystemClipboardText}
                 />
                 <ConfirmationDialog
