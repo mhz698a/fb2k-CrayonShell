@@ -1364,8 +1364,9 @@ function AppContent() {
                     try{
                         const info=await sdk.file.getInfo(path);
                         return [normalizeMediaPath(path),info&&info.success!==false
-                            ?{exists:info.exists===true}
-                            :{error:info?.error||'El host no confirmó la verificación del destino.'}];
+                            &&typeof info.exists==='boolean'
+                            ?{exists:info.exists}
+                            :{error:info?.error||'El host no devolvió un estado de existencia válido para el destino.'}];
                     }catch(error){
                         return [normalizeMediaPath(path),{error:error?.message||String(error)}];
                     }
