@@ -22,6 +22,9 @@ function createSdk() {
                 calls.mkdir.push(path);
                 return { success: true, created: true };
             },
+            async getInfo() {
+                return { success: true, exists: false };
+            },
             async write(path, content, options) {
                 calls.write.push({ path, manifest: JSON.parse(content), options });
                 return { success: true, bytesWritten: content.length };
@@ -80,7 +83,11 @@ test('updates the same manifest with a durable recovery-required state', async (
 test('fails before a filesystem transaction when profile storage is unavailable', async () => {
     const sdk = {
         misc: { async getProfilePath() { return { success: false, error: 'profile unavailable' }; } },
-        file: { async mkdir() { throw new Error('must not run'); }, async write() {} }
+        file: {
+            async mkdir() { throw new Error('must not run'); },
+            async getInfo() { throw new Error('must not run'); },
+            async write() {}
+        }
     };
     const service = createFolderRenameRecoveryService({ getSdk: () => sdk });
     await assert.rejects(service.create({}), /profile unavailable/);
