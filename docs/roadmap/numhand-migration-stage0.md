@@ -235,7 +235,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 ### Etapa 1 — Interfaz y herramientas contextuales
 
 1. Mostrar el tema actual en Windows Color Auto-Presets.
-2. Abrir Background Library desde el menú contextual de ajustes.
+2. Abrir Background Library desde el menú contextual de ajustes. La biblioteca admite importar imágenes desde archivos y desde el portapapeles; la importación del portapapeles acepta PNG, JPEG y WebP y aplica los mismos límites de validación que la importación por archivo.
 3. Añadir al panel de propiedades visor de Artwork y selector Front Cover, Back Cover, Disc, Icon y Artist.
 4. Añadir Compartir con SMB al menú de Years.
 5. Añadir Asignar Tema, Asignar Fondo y Asignar DSP al menú de Subfolders.
@@ -307,7 +307,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 ### Etapa 5 — Operaciones masivas, renombrado y edición de capítulos/subsongs
 
-**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 está implementada en código y pendiente de CI/prueba del host; la 5.2 está integrada parcialmente y continúa en revisión técnica. No marcar como terminadas hasta validar CI y foobar2000/WebView2.
+**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 y 5.2 están integradas y pendientes de cierre de CI/prueba del host; la 5.3 está implementada en código y pendiente de CI/prueba funcional en foobar2000/WebView2. No marcar ninguna subetapa como terminada antes de completar esas validaciones.
 
 | Subetapa | Estado actual |
 |---|---|
@@ -320,7 +320,7 @@ La implementación seguirá el orden del documento de diseño:
 1. Infraestructura: detección de formatos/herramientas y trabajos nativos verificables del Bridge.
 2. Selección múltiple y F2: clic, Ctrl, Shift, menú contextual y renombrado de una sola canción enfocada mediante el diálogo existente.
 3. Renombrado de subcarpetas desde ReFacets: resolución de ruta exacta, diálogo Tradicional y opción Verbose semántica (mapa descriptivo→identificador físico más sufijo), inventario descendiente, reconciliación de playlist/Media Library y rollback.
-4. Copia múltiple de rutas y nombres, incluida la enumeración textual.
+4. Copia múltiple de rutas y nombres de las filas seleccionadas, incluida la enumeración textual; preserva orden y repeticiones, y no modifica archivos.
 5. Edición masiva de metadatos reutilizando el editor individual y esperando `metadata:writeComplete`.
 6. Cut/Paste masivo reutilizando las validaciones de volumen, nombres, prefijos y recuperación.
 7. Detección y lectura de estructuras de capítulos.
