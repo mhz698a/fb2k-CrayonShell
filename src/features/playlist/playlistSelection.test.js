@@ -120,3 +120,10 @@ test('a missing stable anchor does not fall back to a different row at its old i
     assert.deepEqual(result.selectedIndices, [2]);
     assert.equal(result.focusedIndex, 2);
 });
+
+test('empty or invalid subsong values normalize to no subsong identity', () => {
+    const anchor = createPlaylistSelectionAnchor([
+        { index: 0, handle: 'a', path: 'C:\\Music\\a.flac', subsong: '' }
+    ], 0);
+    assert.equal(anchor.subsong, null);
+});
