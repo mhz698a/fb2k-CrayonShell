@@ -355,7 +355,7 @@ test('rejects NUL-containing tag values before timestamp reads or writes', async
     await assert.rejects(
         writeBulkTrackMetadataPlans({
             sdk,
-            plans: [{ ...target, tags: { TITLE: ['Invalid\\0Title'] } }],
+            plans: [{ ...target, tags: { TITLE: ['Invalid' + String.fromCharCode(0) + 'Title'] } }],
             readTimestamps: async () => { timestampReads += 1; return TIMESTAMPS; },
             restoreTimestamps: async () => {}
         }),
