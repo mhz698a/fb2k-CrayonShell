@@ -9,10 +9,22 @@ export function normalizePlaylistSubsong(value) {
     return Number.isSafeInteger(normalized) && normalized >= 0 ? normalized : 0;
 }
 
+export function getPlaylistPhysicalPaths(row) {
+    return Array.from(new Set(
+        [row?.absolutePath, row?.path]
+            .filter((value) => typeof value === 'string' && value.trim())
+            .map((value) => normalizeMediaPath(stripSubsongSuffix(value)))
+            .filter(Boolean)
+    ));
+}
+
 export function getPlaylistPhysicalPath(row) {
-    return normalizeMediaPath(
-        stripSubsongSuffix(row?.absolutePath || row?.path || '')
-    );
+    return getPlaylistPhysicalPaths(row)[0] || '';
+}
+
+export function playlistRowReferencesPhysicalPath(row, physicalPath) {
+    const targetPath = normalizeMediaPath(stripSubsongSuffix(physicalPath || ''));
+    return Boolean(targetPath && getPlaylistPhysicalPaths(row).includes(targetPath));
 }
 
 /**
@@ -24,7 +36,7 @@ export function collectPlaylistPhysicalFileRows(tracks, sourcePath) {
     if (!targetPath || !Array.isArray(tracks)) return [];
 
     return tracks
-        .filter((row) => getPlaylistPhysicalPath(row) === targetPath)
+        .filter((row) => playlistRowReferencesPhysicalPath(row, targetPath))
         .map((row) => ({
             index: Number(row.index),
             handle: String(row.handle || ''),
