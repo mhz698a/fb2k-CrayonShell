@@ -81,7 +81,7 @@ function makeSdk() {
                     items.forEach((item) => sdk.emit('metadata:writeComplete', {
                         operation: 'write',
                         path: item.path,
-                        subsong: Number(item.path.match(/\\|subsong:(\\d+)$/i)?.[1] || 0),
+                        subsong: Number(item.path.match(/\|subsong:(\d+)$/i)?.[1] || 0),
                         success: true,
                         status: 'success',
                         code: 0
