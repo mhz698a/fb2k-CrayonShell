@@ -2193,6 +2193,7 @@ function AppContent() {
         const sourceIdentity = getPlaylistPhysicalPath({ path: sourcePath });
         const sourceFolderAnalysis = analyzeFolderEnumeration(item, items);
         const sourceFolderPath = sourceFolderAnalysis.folderPath;
+        const sourceFolderOrderWasReordered = isFolderPlaylistOrderReordered(item);
         const sourceFolderWasEnumerated = sourceFolderAnalysis.files.some(
             (file) => file.prefix?.kind === 'numbered'
         );
@@ -2507,7 +2508,9 @@ function AppContent() {
                 if (!focusResponse || focusResponse.success === false) {
                     throw new Error(focusResponse?.error || 'No se pudo restaurar el foco de la playlist.');
                 }
-                markFolderPlaylistOrderModified(sourceFolderPath, validated.targetPath);
+                if (sourceFolderOrderWasReordered) {
+                    markFolderPlaylistOrderModified(sourceFolderPath, validated.targetPath);
+                }
             } else {
                 const selected = await selectAndCenterItem(renamedFocusedRow.index);
                 if (!selected) {
