@@ -525,7 +525,7 @@ test('seek remains usable when the SDK has no PCM decode API', async () => {
 
 
 test('prefers the native absolute path over unsupported handle and path values', async () => {
-    const track = createTrack('uri-handle');
+    const track = createTrack('unsupported-handle');
     track.handle = 'virtual://unsupported/uri-handle.flac';
     track.path = 'virtual://unsupported/uri-handle.flac';
 
