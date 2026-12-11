@@ -280,42 +280,47 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 
 **Pendiente de validación en el host:** probar escritura y lectura real con foobar2000/WebView2, confirmar el comportamiento de copia/pegado de imágenes según los permisos de Clipboard API y validar compatibilidad por formato, incluidos MKV y WAV con texto no ASCII. La capacidad de reproducción de un formato no demuestra que su contenedor permita editar etiquetas o artwork.
 
-### Etapa 4 — Diseño de la Etapa 5: operaciones masivas y capítulos/subsongs
+### Etapa 4 — Diseño de la Etapa 5: operaciones masivas, renombrado y capítulos/subsongs
 
-**Estado:** especificación funcional y técnica incorporada en [numhand-migration-stage4-stage5-design.md](./numhand-migration-stage4-stage5-design.md). No introduce todavía cambios funcionales.
+**Estado:** especificación funcional y técnica ampliada en [numhand-migration-stage4-stage5-design.md](./numhand-migration-stage4-stage5-design.md). No introduce todavía cambios funcionales.
 
 La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 1. Selección múltiple nativa en playlist: clic, Ctrl+clic y Shift+clic; selección preservada al abrir el menú contextual.
-2. Menú múltiple: Copy Paths, Copy Filenames, Copy Filenames with Enumeration y Cut Selection.
-3. Edición masiva de metadatos: valores comunes/mixtos, limpieza, transformaciones, restauración del borrador y confirmación por pista/subsong.
-4. Movimiento masivo: prevalidación, GUID de volumen, colisiones, prefijos de enumeración, manifiesto, rollback y resultado por archivo.
-5. Reproducción durante lotes: detener solo cuando se modifica el archivo activo, reconciliar su identidad y restaurar el seek después de confirmar `canSeek: true`.
-6. Editor de estructura: CUE externo, CUESHEET embebido en FLAC, capítulos Matroska/MKV y capítulos MP4/MOV.
-7. Separación entre editar tags de un subsong y editar la estructura temporal que crea los capítulos.
-8. Arquitectura de procesos nativos, preservación de fechas, recuperación y compatibilidad x86/x64.
+2. Atajo F2 para renombrar la canción enfocada, reutilizando `RenameFileDialog` y el motor individual existente; F2 no ejecuta un renombrado masivo.
+3. Menú contextual de Subfolders en ReFacets con **Renombrar Subcarpeta**. El diálogo conserva el modo Tradicional y ofrece un modo **Verbose** opcional para mostrar rutas, descendientes, progreso y diagnósticos. Una faceta agregada debe resolverse a una única ruta física antes de renombrar.
+4. Menú múltiple: Copy Paths, Copy Filenames, Copy Filenames with Enumeration y Cut Selection.
+5. Edición masiva de metadatos: valores comunes/mixtos, limpieza, transformaciones, restauración del borrador y confirmación por pista/subsong.
+6. Movimiento masivo: prevalidación, GUID de volumen, colisiones, prefijos de enumeración, manifiesto, rollback y resultado por archivo.
+7. Reproducción durante lotes y renombrados de directorio: detener solo cuando se modifica el archivo activo, reconciliar identidad/ruta y restaurar seek después de confirmar `canSeek: true`.
+8. Editor de estructura: CUE externo, CUESHEET embebido en FLAC, capítulos Matroska/MKV y capítulos MP4/MOV.
+9. Separación entre editar tags de un subsong y editar la estructura temporal que crea los capítulos.
+10. Arquitectura de procesos nativos, preservación de fechas, recuperación y compatibilidad x86/x64.
 
-**Decisiones técnicas principales:** usar el SDK 2.2.0 para selección, tags y operaciones de archivo; usar `file.read/write` binario y atómico para CUE externo; `metaflac` para CUESHEET FLAC; MKVToolNix para XML de capítulos Matroska; GPAC/MP4Box para capítulos MP4/MOV, condicionado a pruebas de preservación. Los procesos largos requerirán un administrador de trabajos verificables en el `foo_crayonshell_bridge` existente. No se creará un repositorio nuevo.
+**Decisiones técnicas principales:** usar el SDK 2.2.0 para selección, tags, `file.rename` de archivos/directorios y `file.list` recursivo para inventariar los descendientes de una subcarpeta; reutilizar el motor de renombrado de canción; usar `file.read/write` binario y atómico para CUE externo; `metaflac` para CUESHEET FLAC; MKVToolNix para XML de capítulos Matroska; GPAC/MP4Box para capítulos MP4/MOV, condicionado a pruebas de preservación. Los procesos largos requerirán un administrador de trabajos verificables en el `foo_crayonshell_bridge` existente. No se creará un repositorio nuevo.
 
-**Límites de seguridad:** no mover CUE multi-archivo con referencias ambiguas; no editar subsongs genéricamente; no reescribir MP4/MOV si no se puede verificar que sus streams y contenido se preservan; no usar el índice de subsong anterior como identidad después de cambiar capítulos.
+**Decisiones del diálogo de subcarpeta:** Tradicional será el modo breve predeterminado; Verbose será una opción, no un reemplazo. La etiqueta de subcarpeta no se tomará como identidad: cuando el mismo nombre aparezca bajo varios años, el usuario elegirá la ruta concreta y no se renombrarán coincidencias en bloque.
 
-**Entregable:** contrato aprobado para implementar la Etapa 5 por subetapas, con matriz de formatos, herramientas, transacciones, recuperación y criterios de aceptación.
+**Límites de seguridad:** no mover CUE multi-archivo con referencias ambiguas; no renombrar subcarpetas a partir de una etiqueta ambigua; no editar subsongs genéricamente; no reescribir MP4/MOV si no se puede verificar que sus streams y contenido se preservan; no usar el índice de subsong anterior como identidad después de cambiar capítulos.
 
-### Etapa 5 — Operaciones masivas y edición de capítulos/subsongs
+**Entregable:** contrato aprobado para implementar la Etapa 5 por subetapas, con selección, renombrado F2, renombrado de subcarpetas, operaciones masivas, matriz de formatos, herramientas, transacciones, recuperación y criterios de aceptación.
+
+### Etapa 5 — Operaciones masivas, renombrado y edición de capítulos/subsongs
 
 La implementación seguirá el orden del documento de diseño:
 
 1. Infraestructura: detección de formatos/herramientas y trabajos nativos verificables del Bridge.
-2. Selección múltiple y menú contextual.
-3. Copia múltiple de rutas y nombres, incluida la enumeración textual.
-4. Edición masiva de tags reutilizando el editor individual y esperando `metadata:writeComplete`.
-5. Cut/Paste masivo reutilizando las validaciones de volumen, nombres, prefijos y recuperación.
-6. Detección y lectura de estructuras de capítulos.
-7. Edición de CUE externo y tags de subsongs compatibles.
-8. Edición de CUESHEET embebido en FLAC mediante `metaflac`.
-9. Edición de capítulos Matroska/MKV mediante XML completo y MKVToolNix.
-10. Edición de capítulos MP4/MOV mediante GPAC/MP4Box, solo para variantes que superen la validación de preservación.
-11. Integración: resultados por archivo, progreso, cancelación segura, reproducción, selección, foco y recuperación.
+2. Selección múltiple y F2: clic, Ctrl, Shift, menú contextual y renombrado de una sola canción enfocada mediante el diálogo existente.
+3. Renombrado de subcarpetas desde ReFacets: resolución de ruta exacta, diálogo Tradicional/Verbose, inventario descendiente, reconciliación de playlist/Media Library y rollback.
+4. Copia múltiple de rutas y nombres, incluida la enumeración textual.
+5. Edición masiva de metadatos reutilizando el editor individual y esperando `metadata:writeComplete`.
+6. Cut/Paste masivo reutilizando las validaciones de volumen, nombres, prefijos y recuperación.
+7. Detección y lectura de estructuras de capítulos.
+8. Edición de CUE externo y tags de subsongs compatibles.
+9. Edición de CUESHEET embebido en FLAC mediante `metaflac`.
+10. Edición de capítulos Matroska/MKV mediante XML completo y MKVToolNix.
+11. Edición de capítulos MP4/MOV mediante GPAC/MP4Box, solo para variantes que superen la validación de preservación.
+12. Integración: resultados por archivo, progreso, cancelación segura, reproducción, selección, foco y recuperación.
 
 Cada operación se entregará por subetapa, con pruebas unitarias y validación en foobar2000/WebView2. Los archivos sin escritor compatible conservarán acceso de solo lectura. Las etapas 1–3 se reutilizan; no se reescriben los motores que ya están funcionando.
 
