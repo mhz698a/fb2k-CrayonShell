@@ -72,6 +72,33 @@ test('resolves local file URI to physical path and keeps the playlist subsong id
     assert.equal(identity.extension, '.flac');
 });
 
+test('does not coerce omitted playlist identity or chapter fields to zero', async () => {
+    const identity = resolvePlaylistMediaIdentity({
+        index: null,
+        path: 'E:\\Video\\movie.mkv|subsong:4',
+        subsong: null
+    });
+    assert.equal(identity.playlistIndex, null);
+    assert.equal(identity.subsong, 4);
+
+    const { sdk } = createSdk({
+        containerInfo: {
+            success: true,
+            recognized: true,
+            container: 'matroska',
+            tracks: [],
+            attachments: [],
+            chapters: [{ start: 0, title: 'Opening' }]
+        }
+    });
+    const result = await inspectPlaylistChapterSource({
+        path: 'E:\\Video\\movie.mkv'
+    }, { getSdk: () => sdk });
+    const chapter = result.sources.find((source) => source.kind === 'container').chapters[0];
+    assert.equal(chapter.edition, null);
+    assert.equal(chapter.subsong, null);
+});
+
 test('rejects network and virtual paths instead of passing them to local file APIs', () => {
     assert.throws(
         () => resolvePlaylistMediaIdentity({ path: 'https://example.test/video.mp4' }),
