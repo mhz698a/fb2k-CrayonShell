@@ -41,15 +41,17 @@ La implementación actual y el estado de validación permanecen documentados en 
 
 ## 3. Objetivo y alcance de la Etapa 5
 
-La Etapa 5 tendrá cinco resultados funcionales:
+La Etapa 5 tendrá siete resultados funcionales:
 
 1. Selección múltiple nativa y contextual en la playlist.
-2. Edición masiva de metadatos.
-3. Copia y movimiento masivo de archivos seleccionados.
-4. Editor de capítulos y estructuras CUE/subsong.
-5. Coordinación de operaciones, progreso, resultados por archivo, recuperación y continuidad de reproducción.
+2. Renombrado rápido de la canción enfocada mediante **F2**, reutilizando el flujo individual existente.
+3. Renombrado de subcarpetas desde el menú contextual de ReFacets, con modo tradicional y modo detallado **Verbose** opcional.
+4. Edición masiva de metadatos.
+5. Copia y movimiento masivo de archivos seleccionados.
+6. Editor de capítulos y estructuras CUE/subsong.
+7. Coordinación de operaciones, progreso, resultados por archivo, recuperación y continuidad de reproducción.
 
-La selección múltiple se implementará primero porque es la dependencia de las acciones masivas.
+La selección múltiple se implementará primero porque es la dependencia de las acciones masivas. F2 se incluirá en esa subetapa como operación de una sola pista; el renombrado de subcarpeta será una operación de directorio independiente.
 
 ## 4. Selección múltiple y menú contextual
 
@@ -77,6 +79,53 @@ La selección se sincronizará mediante `playlist.getSelection`, `playlist.getSe
 - **Cut Selection:** guarda la selección como un lote de operaciones pendientes, identifica físicamente cada archivo y aplica la misma marca visual de Cut que ya existe en la operación individual.
 
 Las acciones de copia no cambian la playlist. El texto se genera a partir de una instantánea de selección para evitar mezclar filas si la playlist cambia durante la operación.
+
+### 4.3 Atajo F2 para renombrar la canción enfocada
+
+F2 abrirá el diálogo de renombrado del elemento enfocado en la playlist. No será una operación masiva: aunque existan varias filas seleccionadas, F2 actuará únicamente sobre la fila enfocada y no renombrará automáticamente toda la selección. Si no hay una fila local válida enfocada, el atajo no hará nada y no abrirá un diálogo ambiguo.
+
+**Reutilización:** se conservarán `RenameFileDialog`, `buildRenameTarget`, `getNativeFileNameParts` y `handleRenameFileSubmit`. No se creará un segundo motor de renombrado. El flujo actual ya valida el nombre destino, conserva la extensión, comprueba colisiones, usa `sdk.file.rename`, sincroniza la playlist y restaura selección, foco y reproducción.
+
+**Reglas del atajo:**
+
+- Capturar F2 solo cuando la ventana de CrayonShell esté activa y la playlist sea el contexto operativo.
+- Integrarlo con el controlador de atajos existente. La lista reservada deberá mantener conjuntamente `Ctrl+P` y `F2`; no se llamará a `keyboard.setReservedKeys` desde controladores independientes que puedan borrar las reservas de los demás.
+- No registrar F2 como hotkey global del sistema. Debe funcionar solo cuando CrayonShell tenga el foco.
+- Ignorar el evento si ya fue cancelado, si se mantiene Alt/Ctrl/Shift/Meta, si es una repetición de tecla, si hay un diálogo modal abierto o si el foco está en un `input`, `textarea`, `select` o elemento editable.
+- No ejecutar F2 durante una operación de renombrado, movimiento o recuperación.
+
+**Identidad física y subsongs:** F2 renombra el archivo físico al que pertenece la fila. Si varias filas de playlist representan subsongs del mismo archivo, se renombra el contenedor una sola vez y se actualizan/reconcilian todas las referencias de playlist que apuntan a esa ruta física. No se intentará renombrar un subsong como si fuera un archivo independiente. Para CUE externos con referencias múltiples o ambiguas se aplican las restricciones del apartado de movimiento: el flujo debe preservar las referencias CUE o bloquear el renombrado.
+
+**Resultado:** después del renombrado se vuelve a resolver la pista por identidad estable y ruta nueva, se restaura la selección/foco de la fila correcta y, si estaba reproduciéndose, se recuperan estado y posición después de confirmar que el destino está cargado y permite seek.
+
+### 4.4 Renombrar Subcarpeta desde ReFacets
+
+El menú contextual de la columna **Subfolders** añadirá **Renombrar Subcarpeta**. La acción no aparecerá en la columna Years y no debe confundirse con renombrar una canción ni con mover una carpeta a otra ubicación.
+
+**Resolución de la carpeta física:** ReFacets agrega subcarpetas por su nombre visible, por lo que una misma etiqueta puede existir bajo varios años. El valor textual de la faceta no es una identidad de directorio. Antes de habilitar la escritura se deben resolver candidatos concretos usando `absolutePath`, `rootId` y `pathId`. Si existen varios directorios con el mismo nombre, el diálogo debe permitir escoger una única ruta física, mostrando año y ruta completa; nunca se renombrarán todas las carpetas coincidentes por inferencia.
+
+**API y límites del renombrado:** el SDK 2.2.0 expone `file.rename(path, newName)` para renombrar un archivo o directorio dentro de su directorio padre. `newName` es solo el nombre, no una ruta, y no admite separadores `/` ni `\\`. El diseño usará `file.getInfo` para comprobar el origen y el destino, y `file.list(path, { recursive: true })` para inventariar los descendientes que se verán afectados. No se usará `file.move` para cambiar el nombre de esta subcarpeta ni se moverá a otro padre.
+
+**Diálogo con dos modos:**
+
+- **Tradicional (predeterminado):** flujo breve, como el renombrado habitual de una carpeta. Presenta el nombre actual, un campo para el nombre nuevo, la vista previa de la ruta resultante y las acciones Cancelar/Renombrar.
+- **Verbose (opcional):** amplía el mismo diálogo con la ruta de origen y destino completas, año/padre, cantidad de archivos y subcarpetas descendientes, cantidad de filas de playlist afectadas, verificaciones de colisión, advertencias, progreso y resultado por paso. En caso de error muestra el diagnóstico detallado y permite copiar el informe.
+
+En esta propuesta **Verbose** significa un nivel de detalle de la interfaz y del informe; no es un parámetro de shell, una herramienta externa ni una capacidad que ya exista en el código actual. Se ofrecerá como opción, sin retirar el flujo tradicional. El `RenameFileDialog` existente seguirá disponible para renombrar canciones individuales.
+
+**Flujo transaccional:**
+
+1. Resolver un único directorio concreto y capturar su `rootId`, `pathId`, ruta canónica, nombre, ruta padre y selección actual de ReFacets.
+2. Enumerar los archivos y subdirectorios descendientes antes de modificar nada. Capturar todas las filas de playlist situadas bajo la ruta, con handle, subsong e índice actual, además del estado de reproducción si la pista activa pertenece al árbol.
+3. Validar que el nombre nuevo sea un solo componente, que no exista el destino y que la operación siga apuntando al mismo directorio desde la vista previa. No se aceptan colisiones ni sobrescrituras.
+4. Si la reproducción activa usa un archivo descendiente, guardar estado, posición y subsong, detener y esperar la liberación del archivo. Si la pista activa no pertenece a la subcarpeta, no detener la reproducción.
+5. Ejecutar una sola operación `sdk.file.rename(oldPath, newName)`. El sistema de archivos renombra el directorio completo y conserva sus archivos y subdirectorios; CrayonShell no renombra individualmente cada archivo.
+6. Actualizar Media Library/cachés mediante las APIs soportadas y volver a leer el árbol y la playlist. Recalcular las rutas descendientes con el prefijo nuevo y reconciliar únicamente las referencias de playlist que el host no haya actualizado automáticamente.
+7. Mantener la navegación de ReFacets sobre el directorio renombrado: actualizar el valor de subcarpeta y volver a resolver el nuevo `pathId`/ruta. No conservar un filtro que apunte al nombre anterior.
+8. Si falla una etapa posterior al cambio físico, intentar renombrar el directorio de vuelta al nombre original, actualizar nuevamente Media Library y verificar las rutas. Si no puede completarse el rollback, conservar un informe de recuperación con las rutas antiguas/nuevas y los elementos pendientes.
+9. Reanudar la pista que estaba dentro de la subcarpeta solo después de resolver su nueva ruta y subsong. Restaurar seek únicamente después de confirmar la pista correcta y `canSeek: true`.
+
+**Lo que no hará esta acción:** no renumerará archivos, no cambiará tags, no moverá el directorio a otro padre, no consolidará subcarpetas de distintos años y no editará las referencias de paquetes CUE multi-archivo de forma implícita.
 
 ## 5. Edición masiva de metadatos
 
@@ -346,16 +395,17 @@ No se editarán bases de datos internas de foobar2000 ni se considerará válida
 | Orden | Subetapa | Entregable |
 |---|---|---|
 | 5.0 | Contrato y soporte nativo | Verificación del SDK, extensión del Bridge para trabajos multimedia, detección de herramientas, diagnósticos y recuperación base. |
-| 5.1 | Selección múltiple | Clic, Ctrl, Shift, ancla estable, sincronización nativa, menú contextual que conserva selección. |
-| 5.2 | Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration con pruebas de orden y repetidos. |
-| 5.3 | Edición masiva de tags | Valores comunes/mixtos, borradores, transformaciones, escritura por subsong, eventos de finalización y resultados parciales. |
-| 5.4 | Cut/Paste masivo | Prevalidación, GUID de volumen, prefijos, colisiones, transacción, rollback y resultados por archivo. |
-| 5.5 | Detección y lectura de capítulos | Resolver fuente real, detectar CUE/FLAC/MKV/MP4, vista común de capítulos y restricciones de solo lectura. |
-| 5.6 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/times y edición de tags por subsong cuando el writer lo soporte. |
-| 5.7 | CUESHEET FLAC | Integración `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
-| 5.8 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
-| 5.9 | Capítulos MP4/MOV | GPAC/MP4Box, preservación de señalización y salida temporal validada. |
-| 5.10 | Integración y estabilización | Pruebas por formato, lotes grandes, x86/x64, reproducción, actualización de playlist y recuperación tras fallo/interrupción. |
+| 5.1 | Selección múltiple y F2 | Clic, Ctrl, Shift, ancla estable, menú contextual y F2 para renombrar únicamente la pista enfocada mediante el diálogo y motor existentes. |
+| 5.2 | Renombrado de subcarpetas | Acción en ReFacets, resolución inequívoca de ruta, diálogo Tradicional/Verbose, inventario descendiente, actualización de playlist/Media Library y rollback. |
+| 5.3 | Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration con pruebas de orden y repetidos. |
+| 5.4 | Edición masiva de tags | Valores comunes/mixtos, borradores, transformaciones, escritura por subsong, eventos de finalización y resultados parciales. |
+| 5.5 | Cut/Paste masivo | Prevalidación, GUID de volumen, prefijos, colisiones, transacción, rollback y resultados por archivo. |
+| 5.6 | Detección y lectura de capítulos | Resolver fuente real, detectar CUE/FLAC/MKV/MP4, vista común de capítulos y restricciones de solo lectura. |
+| 5.7 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/times y edición de tags por subsong cuando el writer lo soporte. |
+| 5.8 | CUESHEET FLAC | Integración `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
+| 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
+| 5.10 | Capítulos MP4/MOV | GPAC/MP4Box, preservación de señalización y salida temporal validada. |
+| 5.11 | Integración y estabilización | Pruebas por formato, lotes grandes, x86/x64, reproducción, actualización de playlist y recuperación tras fallo/interrupción. |
 
 Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga siendo el trabajo de la migración. No se crearán PR adicionales por iniciativa propia.
 
@@ -378,8 +428,21 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - Un archivo con varias filas subsong no recibe escrituras concurrentes que compitan sobre el mismo contenedor.
 - Las fechas se restauran una vez por archivo físico y se verifican.
 
-### Movimiento masivo
+### Renombrado de canción y subcarpeta
 
+- F2 abre el `RenameFileDialog` existente para la fila enfocada; no renombra todos los elementos seleccionados.
+- F2 no interviene cuando hay un diálogo abierto, el usuario está escribiendo en un campo editable o no existe una pista local enfocada.
+- F2 conserva simultáneamente las reservas de atajos existentes, incluido Ctrl+P, y solo funciona con la ventana CrayonShell activa.
+- Renombrar un archivo con varios subsongs cambia el archivo físico una sola vez y reconcilia todas sus filas lógicas.
+- El menú **Renombrar Subcarpeta** aparece solo en la columna Subfolders.
+- Una etiqueta de subcarpeta repetida en varios años obliga a elegir una ruta concreta antes de renombrar; nunca renombra todos los directorios del mismo nombre.
+- El modo Tradicional permite completar el renombrado sin abrir el detalle verbose. El modo Verbose muestra rutas, descendientes, progreso, resultados y errores.
+- El renombrado de una subcarpeta cambia el directorio completo, no los nombres de sus archivos ni su enumeración.
+- Tras renombrar, ReFacets, Media Library y playlist vuelven a resolver la ruta nueva; la selección queda en la subcarpeta renombrada.
+- Si un archivo de la subcarpeta está reproduciéndose, se restaura su reproducción por la nueva ruta y subsong, no por el índice antiguo.
+- Un fallo después del cambio físico intenta rollback del directorio; si no se puede, queda un informe recuperable con el árbol de rutas.
+
+### Movimiento masivo
 - No se permite mover entre volúmenes ni cuando el GUID no se puede verificar.
 - No hay sobrescritura de archivos.
 - Un archivo físico seleccionado mediante varias filas se mueve una sola vez.
@@ -426,6 +489,12 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 
 ### CrayonShell y foo-webview-sdk
 
+- [foo-webview-sdk 2.2.0 — file namespace (rename/list/getInfo)](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/file.ts)
+- [foo-webview-sdk 2.2.0 — file rename parameters](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/types/generated/params.ts)
+- [foo-webview-sdk 2.2.0 — keyboard namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/keyboard.ts)
+- [CrayonShell — RenameFileDialog](https://github.com/mhz698a/fb2k-CrayonShell/blob/docs/numhand-migration-stage0-roadmap/src/components/RenameFileDialog.jsx)
+- [CrayonShell — ReFacetsPanel](https://github.com/mhz698a/fb2k-CrayonShell/blob/docs/numhand-migration-stage0-roadmap/src/components/refacets/ReFacetsPanel.jsx)
+- [CrayonShell — useLibraryFacets](https://github.com/mhz698a/fb2k-CrayonShell/blob/docs/numhand-migration-stage0-roadmap/src/hooks/useLibraryFacets.js)
 - [foo-webview-sdk 2.2.0 — metadata namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/metadata.ts)
 - [foo-webview-sdk 2.2.0 — playlist namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/playlist.ts)
 - [foo-webview-sdk 2.2.0 — file namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/file.ts)
