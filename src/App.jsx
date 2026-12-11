@@ -1268,13 +1268,418 @@ function AppContent() {
         }
     };
 
+    const pasteCutSelectionIntoFolder=async(targetItem,numberingDecision='')=>{
+        if(cutPasteBusyRef.current)return;
+        cutPasteBusyRef.current=true;
+        setCutPasteBusy(true);
+
+        const sources=cutItems.map(entry=>({...entry}));
+        const completed=[];
+        let failure=null;
+        let failedFile=null;
+        let refreshFailure=null;
+        let playbackFailure=null;
+        let playbackSnapshot=null;
+        let playbackPlan=null;
+        let playbackWasStopped=false;
+        let previousPosition=0;
+        let ambiguousPlaybackPathKey='';
+        let sdk=null;
+        let targetPath='';
+        let targetPlaylistIndex=-1;
+        let batchPlan=null;
+
+        const restoreBatchPlayback=async()=>{
+            if(!playbackWasStopped||!playbackPlan)return;
+            if(ambiguousPlaybackPathKey===playbackPlan.sourceKey){
+                throw new Error('No se reanudó la reproducción porque el estado físico del archivo activo requiere revisión manual.');
+            }
+            const movedPlaybackFile=completed.find(entry=>entry.sourceKey===playbackPlan.sourceKey);
+            const resumePath=movedPlaybackFile?.destinationPath||playbackPlan.sourcePath;
+            const resume=await sdk.player.playPath(
+                buildPlaybackPath(resumePath,playbackPlan.source.subsong||0)
+            );
+            if(!resume||resume.success===false){
+                throw new Error(resume?.error||'No se pudo reanudar la pista después del movimiento.');
+            }
+            const ready=await waitForSeekablePlaybackTrack(
+                sdk,
+                resumePath,
+                playbackPlan.source.subsong||0
+            );
+            if(previousPosition>0){
+                const seek=await sdk.player.seek(previousPosition);
+                if(!seek||seek.success===false){
+                    throw new Error(seek?.error||'La pista se reanudó, pero no se pudo restaurar la posición.');
+                }
+            }
+            if(playbackSnapshot.state==='paused'){
+                const pause=await sdk.player.pause();
+                if(!pause||pause.success===false){
+                    throw new Error(pause?.error||'La pista se reanudó, pero no se pudo restaurar el estado pausado.');
+                }
+            }
+            return ready;
+        };
+
+        try{
+            if(!sources.length)throw new Error('Cut Selection está vacío.');
+            if(!isMediaLibrarySelectionPlaylist(activePlaylistGuid)){
+                throw new Error('Paste solo está disponible sobre una carpeta representada por Library Viewer Selection de la Media Library.');
+            }
+
+            targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
+            targetPath=getNativeWindowsFilePath(targetItem?.absolutePath)
+                || getNativeWindowsFilePath(targetItem?.path||'');
+            if(targetPlaylistIndex<0||!targetPath){
+                throw new Error('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows.');
+            }
+
+            const targetIdentity=await readWindowsVolumeIdentity(
+                targetPlaylistIndex,
+                Number(targetItem.index)
+            );
+            const targetVolumeIdentity=targetIdentity.volumeIdentity;
+            batchPlan=buildCutPasteBatchPlan(sources,{
+                targetPath,
+                targetVolumeIdentity,
+                numberingDecision
+            });
+
+            if(batchPlan.requiresNumberingDecision){
+                const numbered=sources.filter(source=>hasExpectedEnumerationPrefix({path:source.path}));
+                setMoveEnumerationPrompt({
+                    bulk:true,
+                    batchCount:sources.length,
+                    fileName:numbered.slice(0,3).map(source=>getNativeFileNameParts(source.path).fileName).join(', ')
+                        +(numbered.length>3?' …':''),
+                    sourcePlaylistGuid:sources[0].playlistGuid,
+                    cutPathKeys:sources.map(source=>source.pathKey),
+                    targetPlaylistGuid:activePlaylistGuid,
+                    playlistGuid:activePlaylistGuid,
+                    targetIndex:Number(targetItem.index),
+                    targetPath:normalizeMediaPath(targetPath),
+                    targetHandle:String(targetItem.handle||'')
+                });
+                return;
+            }
+
+            const sourcePlaylistGuid=sources[0].playlistGuid;
+            if(sources.some(source=>source.playlistGuid!==sourcePlaylistGuid)){
+                throw new Error('Cut Selection contiene archivos de playlists de origen diferentes. Marca los archivos desde una sola playlist.');
+            }
+            const sourcePlaylistIndex=getPlaylistIndex(sourcePlaylistGuid);
+            if(sourcePlaylistIndex<0){
+                throw new Error('La playlist de origen ya no está disponible.');
+            }
+
+            const expectedTrackCount=Number(sources[0].playlistTrackCount);
+            if(!Number.isSafeInteger(expectedTrackCount)||expectedTrackCount<0
+                ||sources.some(source=>Number(source.playlistTrackCount)!==expectedTrackCount)){
+                throw new Error('La instantánea de la playlist de origen no es coherente. Vuelve a marcar los archivos con Cut Selection.');
+            }
+
+            sdk=getFooSdk();
+            const currentPlaylistRows=[];
+            const pageSize=200;
+            let start=0;
+            while(start<expectedTrackCount){
+                const count=Math.min(pageSize,expectedTrackCount-start);
+                const page=await sdk.playlist.getTracks(sourcePlaylistIndex,start,count);
+                if(!page||page.success===false){
+                    throw new Error(page?.error||'No se pudo volver a leer la playlist de origen.');
+                }
+                if(Number.isFinite(Number(page.total))&&Number(page.total)!==expectedTrackCount){
+                    throw new Error('La cantidad de filas de la playlist cambió desde Cut Selection.');
+                }
+                const pageRows=Array.isArray(page.tracks)?page.tracks:[];
+                if(!pageRows.length){
+                    throw new Error('La lectura de la playlist de origen quedó incompleta.');
+                }
+                currentPlaylistRows.push(...pageRows);
+                start+=pageRows.length;
+            }
+            if(currentPlaylistRows.length!==expectedTrackCount){
+                throw new Error('La playlist de origen cambió durante la validación del lote.');
+            }
+
+            // Revalidate every physical-file reference, source volume and destination collision
+            // before stopping playback or moving the first file.
+            for(const filePlan of batchPlan.files){
+                const source=filePlan.source;
+                if(/\.cue$/i.test(filePlan.sourcePath)){
+                    throw new Error('Los archivos CUE externos no se mueven en este lote porque sus referencias requieren una operación de paquete.');
+                }
+
+                const currentReferences=collectPlaylistPhysicalFileRows(
+                    currentPlaylistRows,
+                    filePlan.sourcePath
+                );
+                const expectedReferences=filePlan.playlistRows;
+                if(currentReferences.length!==expectedReferences.length){
+                    throw new Error('Las referencias de playlist de '+filePlan.sourcePath+' cambiaron desde Cut Selection.');
+                }
+                for(let index=0;index<expectedReferences.length;index+=1){
+                    const expected=expectedReferences[index];
+                    const actual=currentReferences[index];
+                    if(actual.index!==expected.index
+                        ||actual.subsong!==expected.subsong
+                        ||(expected.handle&&actual.handle&&expected.handle!==actual.handle)){
+                        throw new Error('La referencia de playlist en la fila '+(expected.index+1)
+                            +' cambió desde Cut Selection. No se movió ningún archivo.');
+                    }
+                }
+
+                const sourceRow=currentPlaylistRows.find(row=>Number(row.index)===source.itemIndex);
+                const sourceRowPath=sourceRow
+                    ? normalizeNativeWindowsFilePath(sourceRow.absolutePath)
+                        || normalizeNativeWindowsFilePath(sourceRow.path)
+                    : '';
+                if(!sourceRow||sourceRowPath!==source.pathKey){
+                    throw new Error('La fila de origen cambió desde Cut Selection. Vuelve a marcar los archivos.');
+                }
+
+                const currentVolume=await readWindowsVolumeIdentity(
+                    sourcePlaylistIndex,
+                    source.itemIndex
+                );
+                if(currentVolume.volumeIdentity!==source.volumeIdentity
+                    ||currentVolume.volumeIdentity!==targetVolumeIdentity){
+                    throw new Error('El GUID de volumen del archivo cambió desde Cut Selection o no coincide con el destino: '+filePlan.sourcePath);
+                }
+
+                const sourceInfo=await sdk.file.getInfo(filePlan.sourcePath);
+                if(!sourceInfo||sourceInfo.success===false||!sourceInfo.exists||!sourceInfo.isFile){
+                    throw new Error(sourceInfo?.error||'El archivo de origen ya no existe: '+filePlan.sourcePath);
+                }
+                const destinationInfo=await sdk.file.getInfo(filePlan.destinationPath);
+                if(!destinationInfo||destinationInfo.success===false){
+                    throw new Error(destinationInfo?.error||'No se pudo verificar el destino: '+filePlan.destinationPath);
+                }
+                if(destinationInfo.exists){
+                    throw new Error('Ya existe un archivo en el destino: '+filePlan.destinationPath);
+                }
+            }
+
+            playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
+            const playbackPathKey=normalizeNativeWindowsFilePath(playbackSnapshot.currentTrackPath);
+            if(playbackSnapshot.state!=='stopped'&&!playbackPathKey){
+                throw new Error('No se puede identificar la pista activa mediante una ruta nativa de Windows. No se movió ningún archivo para evitar modificar una pista que podría estar reproduciéndose.');
+            }
+            playbackPlan=batchPlan.files.find(file=>file.sourceKey===playbackPathKey)||null;
+            if(playbackPlan){
+                const position=await sdk.player.getPosition();
+                if(!position||position.success===false){
+                    throw new Error(position?.error||'No se pudo leer la posición de reproducción antes del movimiento.');
+                }
+                previousPosition=Number.isFinite(Number(position.position))
+                    ?Math.max(0,Number(position.position)):0;
+                await stopPlaybackAndWaitForRelease(sdk);
+                playbackWasStopped=true;
+            }
+
+            for(const filePlan of batchPlan.files){
+                const source=filePlan.source;
+                const currentSourcePlaylistIndex=getPlaylistIndex(source.playlistGuid);
+                if(currentSourcePlaylistIndex<0){
+                    failure=new Error('La playlist de origen dejó de estar disponible durante el lote.');
+                    failedFile=filePlan;
+                    break;
+                }
+
+                const sourceIsLibraryViewer=source.playlistName===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME;
+                const removedRows=[];
+                const insertedRows=[];
+                let moved=false;
+
+                try{
+                    const moveResult=await sdk.file.move(
+                        filePlan.sourcePath,
+                        filePlan.destinationPath
+                    );
+                    if(!moveResult||moveResult.success===false){
+                        throw new Error(moveResult?.error||'Windows no pudo mover el archivo '+filePlan.sourcePath+'.');
+                    }
+                    moved=true;
+
+                    if(!sourceIsLibraryViewer){
+                        const descendingRows=filePlan.playlistRows.slice()
+                            .sort((left,right)=>right.index-left.index);
+                        for(const row of descendingRows){
+                            const removeResult=await sdk.playlist.removeTracks(
+                                currentSourcePlaylistIndex,
+                                [row.index]
+                            );
+                            if(!removeResult||removeResult.success===false){
+                                throw new Error(removeResult?.error||'No se pudo retirar la referencia original de la fila '+(row.index+1)+'.');
+                            }
+                            removedRows.push(row);
+                        }
+
+                        for(const row of filePlan.playlistRows){
+                            const insertResult=await sdk.playlist.insertTracks(
+                                currentSourcePlaylistIndex,
+                                row.index,
+                                [{path:filePlan.destinationPath,subsong:row.subsong||0}]
+                            );
+                            if(!insertResult||insertResult.success===false){
+                                throw new Error(insertResult?.error||'No se pudo actualizar la referencia de playlist en la fila '+(row.index+1)+'.');
+                            }
+                            insertedRows.push(row);
+                        }
+                    }
+                }catch(fileError){
+                    if(moved){
+                        try{
+                            if(!sourceIsLibraryViewer){
+                                for(const row of insertedRows.slice().sort((left,right)=>right.index-left.index)){
+                                    const removeNew=await sdk.playlist.removeTracks(
+                                        currentSourcePlaylistIndex,
+                                        [row.index]
+                                    );
+                                    if(!removeNew||removeNew.success===false){
+                                        throw new Error(removeNew?.error||'No se pudo retirar una referencia nueva durante la reversión local.');
+                                    }
+                                }
+                            }
+
+                            const rollback=await sdk.file.move(
+                                filePlan.destinationPath,
+                                filePlan.sourcePath
+                            );
+                            if(!rollback||rollback.success===false){
+                                throw new Error(rollback?.error||'Windows no pudo devolver el archivo a su ubicación original.');
+                            }
+
+                            if(!sourceIsLibraryViewer){
+                                for(const row of removedRows.slice().sort((left,right)=>left.index-right.index)){
+                                    const restore=await sdk.playlist.insertTracks(
+                                        currentSourcePlaylistIndex,
+                                        row.index,
+                                        [{path:filePlan.sourcePath,subsong:row.subsong||0}]
+                                    );
+                                    if(!restore||restore.success===false){
+                                        throw new Error(restore?.error||'No se pudo restaurar una referencia original de playlist.');
+                                    }
+                                }
+                            }
+                        }catch(rollbackError){
+                            ambiguousPlaybackPathKey=filePlan.sourceKey;
+                            const wrapped=new Error(
+                                'Falló el movimiento de '+filePlan.sourcePath
+                                +' y también falló la reversión local. Se requiere revisión manual. '
+                                +(rollbackError?.message||String(rollbackError))
+                            );
+                            wrapped.code='BULK_MOVE_ROLLBACK_FAILED';
+                            wrapped.cause=fileError;
+                            wrapped.rollbackError=rollbackError;
+                            throw wrapped;
+                        }
+                    }
+                    throw fileError;
+                }
+
+                completed.push(filePlan);
+                setCutItems(current=>current.filter(entry=>entry.pathKey!==filePlan.sourceKey));
+            }
+
+            if(completed.length){
+                try{
+                    const refreshResult=await sdk.library.refresh();
+                    if(refreshResult?.success===false){
+                        throw new Error(refreshResult.error||'Media Library no confirmó la actualización después de mover los archivos.');
+                    }
+                }catch(error){
+                    refreshFailure=error;
+                }
+
+                try{
+                    const refreshedItems=await refreshPlaylist();
+                    const targetRow=refreshedItems.find(row=>isSameTrackIdentity(row,targetItem));
+                    if(targetRow){
+                        await sdk.playlist.setSelection(targetPlaylistIndex,[targetRow.index],true);
+                        await sdk.playlist.setFocused(targetPlaylistIndex,targetRow.index);
+                    }
+                }catch(error){
+                    refreshFailure=refreshFailure||error;
+                }
+            }
+
+            if(playbackWasStopped){
+                try{
+                    await restoreBatchPlayback();
+                }catch(error){
+                    playbackFailure=error;
+                }
+            }
+
+            if(failure||refreshFailure||playbackFailure){
+                const primary=failure||refreshFailure||playbackFailure;
+                const summary=new Error(
+                    failure
+                        ? 'El lote se detuvo después de completar '+completed.length+' de '+batchPlan.files.length
+                            +' archivos. El primer archivo que falló fue '+(failedFile?.sourcePath||'no identificado')+'.'
+                        : refreshFailure
+                            ? 'Los archivos se movieron, pero la actualización de Media Library o playlist no terminó.'
+                            : 'Los archivos se movieron, pero no se pudo restaurar por completo la reproducción.'
+                );
+                summary.code=failure?.code||refreshFailure?.code||playbackFailure?.code||'BULK_PASTE_PARTIAL_FAILURE';
+                summary.cause=primary;
+                summary.details={
+                    completed:completed.map(entry=>({source:entry.sourcePath,destination:entry.destinationPath})),
+                    failed:failedFile?{source:failedFile.sourcePath,destination:failedFile.destinationPath}:null,
+                    pending:batchPlan.files.filter(entry=>!completed.some(done=>done.sourceKey===entry.sourceKey))
+                        .map(entry=>entry.sourcePath),
+                    targetPath,
+                    refreshError:refreshFailure?.message||'',
+                    playbackError:playbackFailure?.message||''
+                };
+                reportFileOperationFailure('Paste Selection',summary,{
+                    targetPath,
+                    sourcePlaylistGuid:sources[0]?.playlistGuid||'',
+                    completed:summary.details.completed,
+                    failed:summary.details.failed,
+                    pending:summary.details.pending
+                });
+            }else{
+                setActivityActionError('');
+            }
+        }catch(error){
+            failure=error;
+            if(playbackWasStopped){
+                try{
+                    await restoreBatchPlayback();
+                }catch(restoreError){
+                    playbackFailure=restoreError;
+                    error.cause=error.cause||restoreError;
+                }
+            }
+            reportFileOperationFailure('Paste Selection',error,{
+                targetPath,
+                sourcePlaylistGuid:sources[0]?.playlistGuid||'',
+                completed:completed.map(entry=>({source:entry.sourcePath,destination:entry.destinationPath})),
+                pending:sources.filter(source=>!completed.some(entry=>entry.sourceKey===source.pathKey))
+                    .map(source=>source.path),
+                playbackRestoreError:playbackFailure?.message||''
+            });
+        }finally{
+            cutPasteBusyRef.current=false;
+            setCutPasteBusy(false);
+        }
+    };
+
     const pasteCutFileIntoFolder=async(targetItem,numberingDecision='')=>{
-        if(cutItems.length>1 || cutItems.some(entry=>(
-            (entry.rows?.length||0)>1 || (entry.playlistRows?.length||0)>1
-        ))){
-            setActivityActionError('Paste Selection múltiple se implementará en la subetapa 5.5.2.');
+        const requiresBatch=cutItems.length>1||cutItems.some(entry=>(
+            (entry.rows?.length||0)>1||(entry.playlistRows?.length||0)>1
+        ));
+        if(requiresBatch){
+            await pasteCutSelectionIntoFolder(targetItem,numberingDecision);
             return;
         }
+        await pasteCutSingleFileIntoFolder(targetItem,numberingDecision);
+    };
+
+    const pasteCutSingleFileIntoFolder=async(targetItem,numberingDecision='')=>{
         const source=cutItem;
         if(!source||!source.volumeIdentity){
             setActivityActionError(source?.volumeError||'Paste requiere una identidad de volumen de origen verificada.');
