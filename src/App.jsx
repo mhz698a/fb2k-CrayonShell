@@ -1130,24 +1130,38 @@ function AppContent() {
             });
             setActivityActionError('');
 
-            const checkedFiles=await Promise.all(snapshot.files.map(async(file)=>{
-                try{
-                    const identity=await readWindowsVolumeIdentity(
-                        playlistIndex,
-                        file.representativeIndex
-                    );
-                    return {...file,volumeIdentity:identity.volumeIdentity,volumeError:''};
-                }catch(error){
+            const sdk=getFooSdk();
+            const checkedFiles=[];
+            for(let offset=0;offset<snapshot.files.length;offset+=12){
+                if(bulkCutSelectionGenerationRef.current!==requestId)return;
+                const batch=snapshot.files.slice(offset,offset+12);
+                const results=await Promise.all(batch.map(async(file)=>{
+                    const [identity,info]=await Promise.all([
+                        readWindowsVolumeIdentity(playlistIndex,file.representativeIndex)
+                            .catch(error=>({error:error?.message||String(error)})),
+                        sdk.file.getInfo(file.path)
+                            .catch(error=>({success:false,error:error?.message||String(error)}))
+                    ]);
+                    const volumeIdentity=String(identity?.volumeIdentity||'').trim().toLowerCase();
+                    const hasFingerprint=info?.success!==false&&info?.exists===true&&info?.isFile===true
+                        &&Number.isFinite(Number(info.size))&&Number(info.size)>=0
+                        &&Number.isFinite(Number(info.modified))&&Number(info.modified)>=0;
+                    const volumeError=volumeIdentity?'':(identity?.error||'No se pudo verificar el GUID de volumen.');
+                    const fingerprintError=hasFingerprint?'':(info?.error||'No se pudo capturar el tamaño y la fecha de modificación del archivo.');
                     return {
                         ...file,
-                        volumeIdentity:'',
-                        volumeError:error?.message||String(error)
+                        volumeIdentity,
+                        volumeError:[volumeError,fingerprintError].filter(Boolean).join(' '),
+                        sourceFingerprint:hasFingerprint
+                            ?{size:Number(info.size),modified:Number(info.modified)}
+                            :null
                     };
-                }
-            }));
+                }));
+                checkedFiles.push(...results);
+            }
             if(bulkCutSelectionGenerationRef.current!==requestId)return;
 
-            const failures=checkedFiles.filter(file=>!file.volumeIdentity);
+            const failures=checkedFiles.filter(file=>!file.volumeIdentity||!file.sourceFingerprint);
             setCutSelection({
                 ...snapshot,
                 requestId,
@@ -1156,8 +1170,8 @@ function AppContent() {
             });
             if(failures.length){
                 setActivityActionError(
-                    'Cut Selection quedó marcado, pero no se pudo verificar el volumen de '
-                    +failures.length+' archivo(s). Paste permanecerá deshabilitado. '
+                    'Cut Selection quedó marcado, pero no se pudo verificar el volumen o la huella del archivo de '
+                    +failures.length+' elemento(s). Paste permanecerá deshabilitado. '
                     +failures.map(file=>file.fileName+': '+file.volumeError).join(' · ')
                 );
             }else{
