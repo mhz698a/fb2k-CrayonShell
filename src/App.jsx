@@ -1498,8 +1498,8 @@ function AppContent() {
                 }
                 previousPosition=Number.isFinite(Number(position.position))
                     ?Math.max(0,Number(position.position)):0;
-                await stopPlaybackAndWaitForRelease(sdk);
                 playbackWasStopped=true;
+                await stopPlaybackAndWaitForRelease(sdk);
             }
 
             for(const filePlan of batchPlan.files){
