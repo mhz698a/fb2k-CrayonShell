@@ -87,3 +87,23 @@ test('includes rollback failures and error details in traceback', () => {
     assert.match(report, /pending/);
     assert.match(report, /native file rollback failed/);
 });
+
+
+test('preserves structured SDK error details when the error is not an Error instance', () => {
+    const report = buildFileOperationTraceback({
+        operation: 'Paste Selection',
+        error: {
+            message: 'SDK move failed',
+            code: 'ACCESS_DENIED',
+            reason: 'sharing-violation',
+            details: { win32Error: 32 },
+            rollbackError: { message: 'rollback also failed', code: 'ROLLBACK_FAILED' }
+        }
+    });
+
+    assert.match(report, /ACCESS_DENIED/);
+    assert.match(report, /sharing-violation/);
+    assert.match(report, /win32Error/);
+    assert.match(report, /rollback also failed/);
+    assert.match(report, /ROLLBACK_FAILED/);
+});
