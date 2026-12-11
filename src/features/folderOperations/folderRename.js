@@ -27,6 +27,14 @@ function getRelativePath(path, directoryPath) {
     return normalizedPath.slice(normalizedDirectory.length).replace(/^[\\]+/, '');
 }
 
+export function classifyFolderPlaylistRowPath(row, sourceDirectory, targetDirectory) {
+    const paths = [row?.absolutePath, row?.path]
+        .filter((value) => typeof value === 'string' && value.trim());
+    if (paths.some((path) => isPathWithinDirectory(path, targetDirectory))) return 'target';
+    if (paths.some((path) => isPathWithinDirectory(path, sourceDirectory))) return 'source';
+    return 'other';
+}
+
 export function mapFolderDescendantPath(path, sourceDirectory, targetDirectory) {
     const relativePath = getRelativePath(path, sourceDirectory);
     if (!relativePath) return '';
