@@ -44,6 +44,7 @@ export function createFolderRenameRecoveryService({
         if (
             typeof sdk?.misc?.getProfilePath !== 'function'
             || typeof sdk?.file?.mkdir !== 'function'
+            || typeof sdk?.file?.getInfo !== 'function'
             || typeof sdk?.file?.write !== 'function'
         ) {
             throw new Error('foo-webview-sdk no ofrece almacenamiento persistente para la recuperación de carpetas.');
@@ -62,8 +63,22 @@ export function createFolderRenameRecoveryService({
             'No se pudo crear la carpeta de manifiestos de renombrado.'
         );
 
-        const transactionId = createTransactionId(now, random);
-        const manifestPath = joinWindowsPath(directoryPath, transactionId + '.json');
+        let transactionId = '';
+        let manifestPath = '';
+        let manifestExists = true;
+        for (let attempt = 0; attempt < 4 && manifestExists; attempt += 1) {
+            transactionId = createTransactionId(now, random);
+            manifestPath = joinWindowsPath(directoryPath, transactionId + '.json');
+            const info = assertResponse(
+                await sdk.file.getInfo(manifestPath),
+                'No se pudo comprobar el nombre del manifiesto de recuperación.'
+            );
+            manifestExists = info.exists === true;
+        }
+        if (manifestExists) {
+            throw new Error('No se pudo reservar un nombre único para el manifiesto de recuperación.');
+        }
+
         const timestamp = Number(now());
         const manifest = {
             format: FOLDER_RENAME_RECOVERY_FORMAT,
