@@ -789,12 +789,25 @@ function AppContent() {
         const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
         const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
         const isCutSource=isSameTrackIdentity(cutItem,item);
-        const bulkSelectionPathKeys=Array.from(new Set(selectedRows
-            .map((row)=>normalizeMediaPath(row.absolutePath||row.path||''))
-            .filter(Boolean)));
-        const isCurrentBulkCutSelection=Boolean(cutSelection?.files?.length
-            && cutSelection.files.length===bulkSelectionPathKeys.length
-            && cutSelection.files.every((file)=>bulkSelectionPathKeys.includes(file.normalizedPath)));
+        const selectedIdentityKeys=selectedRows
+            .map((row)=>[
+                Number(row.index),
+                String(row.handle||''),
+                normalizeMediaPath(row.absolutePath||row.path||''),
+                normalizePlaylistSubsong(row.subsong)
+            ].join('|'))
+            .sort();
+        const cutIdentityKeys=(Array.isArray(cutSelection?.selectedRows)?cutSelection.selectedRows:[])
+            .map((row)=>[
+                Number(row.index),
+                String(row.handle||''),
+                normalizeMediaPath(row.absolutePath||row.path||''),
+                normalizePlaylistSubsong(row.subsong)
+            ].join('|'))
+            .sort();
+        const isCurrentBulkCutSelection=selectedIdentityKeys.length>1
+            && selectedIdentityKeys.length===cutIdentityKeys.length
+            && selectedIdentityKeys.every((key,index)=>key===cutIdentityKeys[index]);
         const canCutSelectedRows=selectedRows.length>1&&selectedRows.every((row)=>{
             const path=stripSubsongSuffix(row.absolutePath||row.path||'');
             return /^[a-z]:[\\/]/i.test(path)||/^\\\\/.test(path);
