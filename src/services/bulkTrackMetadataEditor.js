@@ -356,7 +356,7 @@ function validateBulkMetadataWritePlans(plans) {
             if (value === null) continue;
             const values = Array.isArray(value) ? value : [value];
             if (values.some((entry) => typeof entry !== 'string'
-                || entry.length === 0 || entry.includes('\\0'))) {
+                || entry.length === 0 || entry.includes(String.fromCharCode(0)))) {
                 throw new TypeError('El campo ' + field
                     + ' contiene un valor vacío o un carácter NUL no admitido.');
             }
