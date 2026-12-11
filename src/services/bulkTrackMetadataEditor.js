@@ -127,6 +127,37 @@ function mapReadResult(target, result) {
     });
 }
 
+async function readBulkTrackMetadataInChunks(sdk, entries, options = {}) {
+    if (typeof sdk?.metadata?.readBatch !== 'function') {
+        throw new Error('El SDK no ofrece metadata.readBatch para recuperar las rutas rechazadas por el sondeo.');
+    }
+    const chunkSize = 40;
+    const results = [];
+
+    for (let offset = 0; offset < entries.length; offset += chunkSize) {
+        const chunk = entries.slice(offset, offset + chunkSize);
+        const response = await sdk.metadata.readBatch(chunk.map((entry) => entry.path));
+        if (!response || (response.success === false && !Array.isArray(response.results))) {
+            throw new Error(response?.error || 'No se pudo leer un bloque de metadatos.');
+        }
+        const chunkResults = Array.isArray(response.results) ? response.results : [];
+        chunk.forEach((target, index) => {
+            results.push(chunkResults[index] || {
+                success: false,
+                path: target.path,
+                error: 'El host no devolvió un resultado para esta ruta.'
+            });
+        });
+        options.onProgress?.({
+            phase: 'reading-fallback',
+            completed: results.length,
+            total: entries.length
+        });
+    }
+
+    return entries.map((target, index) => mapReadResult(target, results[index]));
+}
+
 /**
  * Uses readBatch for small selections and the cancellable worker-thread probe
  * for larger ones, keeping large selections off the host UI thread.
@@ -153,7 +184,7 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
     }
 
     if (typeof sdk.metadata.probeBatchAsync !== 'function' || typeof sdk.on !== 'function') {
-        throw new Error('Este SDK no ofrece lectura asíncrona por lotes para selecciones grandes.');
+        return readBulkTrackMetadataInChunks(sdk, entries, options);
     }
 
     const timeoutMs = Number.isFinite(options.timeoutMs)
@@ -226,7 +257,9 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
             { includeTags: true }
         );
         if (!receipt || receipt.success === false || !receipt.operationId) {
-            throw new Error(receipt?.error || 'No se pudo iniciar la lectura masiva de metadatos.');
+            const error = new Error(receipt?.error || 'No se pudo iniciar la lectura masiva de metadatos.');
+            if (receipt?.code) error.code = receipt.code;
+            throw error;
         }
         operationId = String(receipt.operationId);
 
@@ -244,6 +277,11 @@ export async function readBulkTrackMetadata(sdk, targets, options = {}) {
                 error: 'El host no devolvió un resultado para esta pista.'
             }
         ));
+    } catch (failure) {
+        if (!operationId && ['PERMISSION_DENIED', 'INVALID_PARAMS'].includes(failure?.code)) {
+            return readBulkTrackMetadataInChunks(sdk, entries, options);
+        }
+        throw failure;
     } finally {
         if (timer !== null) clearTimeout(timer);
         if (typeof unsubscribeProgress === 'function') unsubscribeProgress();
