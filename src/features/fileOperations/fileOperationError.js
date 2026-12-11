@@ -45,9 +45,22 @@ function appendErrorChain(lines, error, label = 'Error', seen = new Set()) {
     if (normalized.code) lines.push('Código: ' + String(normalized.code));
     if (normalized.reason) lines.push('Motivo: ' + String(normalized.reason));
     if (normalized.stack) lines.push('Stack:\n' + normalized.stack);
+    if (normalized.details) {
+        lines.push('Detalles:');
+        try {
+            lines.push(JSON.stringify(redactDiagnosticValue(normalized.details), null, 2));
+        } catch (serializationError) {
+            lines.push('No se pudieron serializar los detalles: '
+                + String(serializationError?.message || serializationError));
+        }
+    }
     if (normalized.cause) {
         lines.push('');
         appendErrorChain(lines, normalized.cause, 'Causa', seen);
+    }
+    if (normalized.rollbackError) {
+        lines.push('');
+        appendErrorChain(lines, normalized.rollbackError, 'Error durante rollback', seen);
     }
 }
 
