@@ -7,16 +7,8 @@ export function buildServiceDescriptorPath(profilePath) {
         throw new Error('foobar2000 devolvió una ruta de perfil vacía.');
     }
 
-    let normalized = profilePath.trim();
-
-    // misc.getProfilePath normally returns a native path. Accept the file://
-    // spelling as well because foobar2000 SDK paths can use that prefix.
-    if (/^file:\/\//i.test(normalized)) {
-        normalized = normalized.replace(/^file:\/\//i, '');
-        normalized = normalized.replace(/^\/(?=[A-Za-z]:[\\/])/i, '');
-    }
-
-    normalized = normalized.replace(/\//g, '\\');
+    // misc.getProfilePath must return a native Windows path.
+    const normalized = profilePath.trim().replace(/\//g, '\\');
 
     const isDriveRoot = /^[A-Za-z]:\\+$/i.test(normalized);
     if (!isDriveRoot) normalized = normalized.replace(/\\+$/, '');
