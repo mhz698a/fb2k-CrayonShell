@@ -1286,7 +1286,8 @@ function AppContent() {
         let playbackFailure=null;
         let playbackSnapshot=null;
         let playbackPlan=null;
-        let playbackWasStopped=false;
+        let playbackStopAttempted=false;
+        let playbackStopConfirmed=false;
         let previousPosition=0;
         let ambiguousPlaybackPathKey='';
         let sdk=null;
@@ -1295,7 +1296,7 @@ function AppContent() {
         let batchPlan=null;
 
         const restoreBatchPlayback=async()=>{
-            if(!playbackWasStopped||!playbackPlan)return;
+            if(!playbackStopConfirmed||!playbackPlan)return;
             if(ambiguousPlaybackPathKey===playbackPlan.sourceKey){
                 throw new Error('No se reanudó la reproducción porque el estado físico del archivo activo requiere revisión manual.');
             }
@@ -1550,8 +1551,9 @@ function AppContent() {
                 }
                 previousPosition=Number.isFinite(Number(position.position))
                     ?Math.max(0,Number(position.position)):0;
-                playbackWasStopped=true;
+                playbackStopAttempted=true;
                 await stopPlaybackAndWaitForRelease(sdk);
+                playbackStopConfirmed=true;
             }
 
             for(const filePlan of batchPlan.files){
@@ -1664,7 +1666,7 @@ function AppContent() {
 
             await refreshBatchChanges();
 
-            if(playbackWasStopped){
+            if(playbackStopConfirmed){
                 try{
                     await restoreBatchPlayback();
                 }catch(error){
@@ -1706,7 +1708,7 @@ function AppContent() {
         }catch(error){
             failure=error;
             await refreshBatchChanges();
-            if(playbackWasStopped){
+            if(playbackStopConfirmed){
                 try{
                     await restoreBatchPlayback();
                 }catch(restoreError){
@@ -1720,6 +1722,8 @@ function AppContent() {
                 completed:completed.map(entry=>({source:entry.sourcePath,destination:entry.destinationPath})),
                 pending:sources.filter(source=>!completed.some(entry=>entry.sourceKey===source.pathKey))
                     .map(source=>source.path),
+                playbackStopAttempted,
+                playbackStopConfirmed,
                 playbackRestoreError:playbackFailure?.message||'',
                 refreshError:refreshFailure?.message||''
             });
