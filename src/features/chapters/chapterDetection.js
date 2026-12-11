@@ -381,7 +381,7 @@ function decodeCueBase64Bytes(base64Content) {
     }
     let binary;
     try {
-        binary = globalThis.atob(base64Content.replace(/\\s/g, ''));
+        binary = globalThis.atob(base64Content.replace(/\s/g, ''));
     } catch {
         throw createError('El contenido binario del CUE no es Base64 válido.', 'CUE_BASE64_INVALID');
     }
