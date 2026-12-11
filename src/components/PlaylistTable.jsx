@@ -8,6 +8,7 @@ import {
     shouldApplyPlaylistContextSelection
 } from '../features/playlist/playlistSelection.js';
 import { shouldHandlePlaylistRenameShortcut } from '../features/playlist/playlistFileReferences.js';
+import { isCutSelectionSource } from '../features/fileOperations/cutSelection.js';
 
 export default function PlaylistTable({
     items,
@@ -18,7 +19,7 @@ export default function PlaylistTable({
     playbackState,
     playlistGuid,
     scrollRequest = { version: 0, target: 'playing' },
-    cutItem = null,
+    cutItems = [],
     playlistOrderModified = false,
     enumerationHighlightPaths = null,
     selectionLocked = false,
@@ -314,11 +315,7 @@ export default function PlaylistTable({
                         const isFocused = item.index === focusedItem;
                         const isSelected = selectedIndices.includes(Number(item.index));
                         const isPlaying = item.index === playingItemIndex;
-                        const isCutPending = Boolean(cutItem && (
-                            (cutItem.handle && item.handle && String(cutItem.handle) === String(item.handle))
-                            || normalizeMediaPath(cutItem.absolutePath || cutItem.path)
-                                === normalizeMediaPath(item.absolutePath || item.path)
-                        ));
+                        const isCutPending = isCutSelectionSource(cutItems,item);
                         const isEnumerationAffected = Boolean(
                             enumerationHighlightPaths?.has(normalizeMediaPath(item.absolutePath || item.path))
                         );
