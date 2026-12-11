@@ -1122,7 +1122,7 @@ function AppContent() {
         const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
         return index<0?'':value.slice(0,index+1);
     };
-    const reportFileOperationFailure=(operation,error,context={})=>{
+    const reportFileOperationFailure=(operation,error,context={},title='')=>{
         const failure=error instanceof Error?error:new Error(String(error||'Error no identificado.'));
         const message=formatFileOperationError(failure,'La operación no se pudo completar.');
         const traceback=buildFileOperationTraceback({
@@ -1135,7 +1135,7 @@ function AppContent() {
         });
         setActivityActionError(message);
         setFileOperationError({
-            title:operation==='Cut Selection'?'No se pudo marcar Cut Selection':'No se pudo completar el movimiento',
+            title:title||(operation==='Cut Selection'?'No se pudo marcar Cut Selection':operation==='Rename File'?'No se pudo renombrar el archivo':'No se pudo completar el movimiento'),
             operation,
             message,
             traceback
@@ -2513,11 +2513,27 @@ function AppContent() {
             setActivityActionError('');
         } catch (error) {
             if (renamed && transactionCommitted) {
-                setRenameFileItem(null);
-                setActivityActionError(
+                const playbackFailureMessage = (
                     'El archivo se renombró y las referencias de playlist se actualizaron, pero no se pudo restaurar la reproducción: '
                     + formatFileOperationError(error)
                 );
+                setRenameFileItem(null);
+                reportFileOperationFailure(
+                    'Rename File',
+                    error,
+                    {
+                        sourcePath,
+                        targetPath: plan?.targetPath || '',
+                        phase: 'playback-restoration',
+                        transactionCommitted,
+                        previousPlaybackState,
+                        previousPosition,
+                        playbackRowIndex,
+                        playbackSubsong
+                    },
+                    'El archivo se renombró, pero falló la restauración de reproducción'
+                );
+                setActivityActionError(playbackFailureMessage);
                 return;
             }
 
@@ -2577,7 +2593,20 @@ function AppContent() {
                         throw new Error(restoreFocus?.error || 'El archivo volvió a su nombre original, pero no se pudo recuperar el foco.');
                     }
                 } catch (rollbackError) {
-                    setRenameFileError(
+                    const recoveryFailure = new Error(
+                        'El renombrado falló y no se pudo revertir completamente. Se requiere recuperación manual.'
+                    );
+                    recoveryFailure.cause = error;
+                    recoveryFailure.rollbackError = rollbackError;
+                    recoveryFailure.details = {
+                        sourcePath,
+                        targetPath: validated.targetPath,
+                        renamed,
+                        rowsRemoved,
+                        insertedTargetIndices,
+                        playlistContentVersion
+                    };
+                    const recoveryMessage = (
                         'El renombrado requirió recuperación manual. Origen: '
                         + sourcePath
                         + '. Destino: '
@@ -2585,6 +2614,23 @@ function AppContent() {
                         + '. Detalle: '
                         + formatFileOperationError(rollbackError)
                     );
+                    setRenameFileError(recoveryMessage);
+                    reportFileOperationFailure(
+                        'Rename File',
+                        recoveryFailure,
+                        {
+                            sourcePath,
+                            targetPath: validated.targetPath,
+                            phase: 'rollback',
+                            renamed,
+                            rowsRemoved,
+                            insertedTargetIndices,
+                            playlistContentVersion,
+                            rollbackSucceeded: false
+                        },
+                        'Error al renombrar; rollback incompleto'
+                    );
+                    setActivityActionError(recoveryMessage);
                     return;
                 }
             }
@@ -2614,7 +2660,39 @@ function AppContent() {
                 }
             }
 
-            setRenameFileError(formatFileOperationError(error, 'No se pudo renombrar el archivo.'));
+            const renameFailureMessage = formatFileOperationError(
+                error,
+                'No se pudo renombrar el archivo.'
+            );
+            setRenameFileError(renameFailureMessage);
+            reportFileOperationFailure(
+                'Rename File',
+                error,
+                {
+                    sourcePath,
+                    targetPath: plan?.targetPath || '',
+                    requestedBaseName: plan?.requestedBaseName || '',
+                    playlistGuid: activeGuid,
+                    playlistIndex: activePlaylistIndex,
+                    renamed,
+                    rowsRemoved,
+                    transactionCommitted,
+                    renameRollbackSucceeded,
+                    pausedForRename,
+                    previousPlaybackState,
+                    previousPosition,
+                    playbackRowIndex,
+                    playbackSubsong,
+                    matchingRows: matchingRows.map((row) => ({
+                        index: row.index,
+                        subsong: row.subsong,
+                        handle: row.handle || ''
+                    })),
+                    insertedTargetIndices,
+                    playlistContentVersion
+                },
+                'No se pudo renombrar el archivo'
+            );
         } finally {
             setRenameFileBusy(false);
         }
