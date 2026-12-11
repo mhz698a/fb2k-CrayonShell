@@ -79,6 +79,22 @@ test('preserves no-final-newline and mixed line endings when no edit is made', (
     assert.equal(document.hasFinalNewline, false);
 });
 
+test('keeps exactly one final newline after applying an edit', () => {
+    const source = [
+        'FILE a.flac WAVE',
+        'TRACK 01 AUDIO',
+        'TITLE "Old title"',
+        'INDEX 01 00:00:00'
+    ].join('\n') + '\n';
+    const document = parseCueDocument(source);
+    const result = applyCueDocumentEdits(document, {
+        tracks: { [document.tracks[0].id]: { title: 'New title' } }
+    });
+    assert.equal(result.text, source.replace('Old title', 'New title'));
+    assert.equal(result.text.endsWith('\n'), true);
+    assert.equal(result.text.endsWith('\n\n'), false);
+});
+
 test('edits a title and INDEX timestamp without rewriting unrelated directives', () => {
     const document = parseCueDocument(cueText);
     const track = document.tracks[0];
