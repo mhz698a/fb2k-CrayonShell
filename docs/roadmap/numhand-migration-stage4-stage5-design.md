@@ -1,0 +1,453 @@
+# Etapa 4 — Diseño funcional y técnico de la Etapa 5
+
+**Proyecto:** fb2k-CrayonShell  
+**Fecha:** 10 de diciembre de 2026  
+**Estado:** propuesta de diseño; todavía no inicia la implementación funcional de la Etapa 5.  
+**Rama de trabajo:** `docs/numhand-migration-stage0-roadmap`  
+**PR de trabajo:** [#27](https://github.com/mhz698a/fb2k-CrayonShell/pull/27)
+
+## 1. Propósito
+
+La Etapa 4 define qué se implementará en la Etapa 5 y con qué arquitectura. La Etapa 4 es documental: cierra los contratos de selección múltiple, edición masiva, movimiento masivo y edición de capítulos/subsongs. No debe introducir todavía cambios funcionales en la playlist, los archivos ni los metadatos.
+
+La Etapa 5 será la fase de implementación. Reutilizará los motores individuales y transaccionales ya incorporados a CrayonShell siempre que su contrato sea aplicable. No se duplicará la lógica de validación de nombres, tags, fechas, rutas, volumen, reproducción o recuperación.
+
+## 2. Base funcional que ya existe en la rama
+
+La rama de la PR #27 contiene la integración de las etapas anteriores. Esta es la base de la que debe partir la Etapa 5:
+
+| Área | Capacidad disponible en CrayonShell | Reutilización prevista |
+|---|---|---|
+| Herramientas contextuales | Acciones por canción, subcarpeta y año; Properties; Background Library; acciones de tema, fondo y DSP. | Reutilizar el menú contextual y sus proveedores de acciones. |
+| Renombrado individual | Validación de nombres, conservación de extensión, detección de colisiones, sincronización de referencias y restauración de selección/foco. | Reutilizar validadores y reconciliación de playlist. |
+| Cut/Paste individual | Marca visual persistente, destino desde Library Viewer Selection y verificación de GUID de volumen antes de mover. | Generalizar el estado de corte y la validación por archivo. |
+| Reproducción | Captura de estado y posición, espera de liberación del archivo, reanudación y espera de `canSeek` antes de restaurar la posición. | Ejecutar una sola coordinación de reproducción por lote. |
+| Properties | Lectura y edición individual de Title, Artist, Album, Album Artist, Date, Track, Disc, Genre, Composer y Comment. | Reutilizar el modelo de borrador, utilidades de texto y escritor SDK. |
+| Artwork | Lectura, importación, exportación, copia y escritura/eliminación de artwork con distinción entre imagen incrustada y externa. | No ampliar inicialmente a edición masiva de artwork. |
+| Etiquetas y Newgrounds | Escritura asíncrona confirmada mediante `metadata:writeComplete`; utilidades de texto y consultas Newgrounds. | Reutilizar la escritura de tags; Newgrounds queda fuera del lote inicial. |
+| Fechas de Windows | Lectura y restauración verificada de CreationTime, LastAccessTime y LastWriteTime mediante `foo_crayonshell_bridge`. ChangeTime es de solo lectura. | Capturar y restaurar las fechas una vez por archivo físico modificado. |
+| Enumeración | Drag and Drop, análisis por carpeta, vista previa, dos fases de renombrado, manifiesto, rollback, recuperación y reconciliación de playlist. | Mantenerlo como motor independiente; no convertir la enumeración en movimiento masivo. |
+| Portapapeles | Copia de rutas, nombres y artwork con los formatos correspondientes. | Extender la copia a la selección múltiple manteniendo las convenciones existentes. |
+
+### 2.1 Límites conocidos de la base
+
+- La edición individual de tags no equivale a modificar la estructura de un CUE, CUESHEET o capítulo de vídeo.
+- Un subsong es una entrada lógica de reproducción; no necesariamente representa un archivo físico independiente.
+- La enumeración de archivos trabaja con archivos físicos de una carpeta. Las entradas CUE/subsong se excluyen de las operaciones de numeración que no puedan preservar sus referencias.
+- Las funciones de lectura y escritura de metadata del SDK dependen del formato y del componente de entrada de foobar2000. Poder reproducir un archivo no demuestra que todos sus tags o capítulos sean editables.
+- Las operaciones de estructura podrán cambiar la cantidad, el orden o la identidad de los subsongs que foobar2000 devuelve. No se reutilizarán índices de playlist anteriores sin reconciliarlos.
+
+La implementación actual y el estado de validación permanecen documentados en [numhand-migration-stage0.md](./numhand-migration-stage0.md). Las pruebas de CI deberán ejecutarse sobre el commit que implemente cada parte de la Etapa 5. La validación automatizada no reemplaza la prueba dentro del foobar2000/WebView2 instalado.
+
+## 3. Objetivo y alcance de la Etapa 5
+
+La Etapa 5 tendrá cinco resultados funcionales:
+
+1. Selección múltiple nativa y contextual en la playlist.
+2. Edición masiva de metadatos.
+3. Copia y movimiento masivo de archivos seleccionados.
+4. Editor de capítulos y estructuras CUE/subsong.
+5. Coordinación de operaciones, progreso, resultados por archivo, recuperación y continuidad de reproducción.
+
+La selección múltiple se implementará primero porque es la dependencia de las acciones masivas.
+
+## 4. Selección múltiple y menú contextual
+
+### 4.1 Comportamiento de selección
+
+La selección de la playlist de foobar2000 será la fuente de verdad. CrayonShell no mantendrá una selección visual paralela que pueda divergir de la selección nativa.
+
+| Interacción | Resultado |
+|---|---|
+| Clic | Selecciona una sola fila y reemplaza la selección anterior. |
+| Ctrl + clic | Alterna la fila bajo el puntero sin borrar las otras seleccionadas. |
+| Shift + clic | Selecciona el intervalo entre el ancla de selección y la fila actual. |
+| Clic derecho sobre una fila seleccionada | Abre el menú múltiple y conserva toda la selección. |
+| Clic derecho sobre una fila no seleccionada | Selecciona esa fila y abre su menú contextual. |
+
+El ancla de Shift se identificará mediante handle/subsong estable, con índice como dato auxiliar. Si la playlist cambia de versión, se resolverá nuevamente la posición del ancla. No se aplicará un intervalo sobre índices obsoletos.
+
+La selección se sincronizará mediante `playlist.getSelection`, `playlist.getSelectedTracks`, `playlist.setSelection` y el evento `playlist:selectionChanged`. Las modificaciones usarán `contentVersion` cuando la API admita control de concurrencia.
+
+### 4.2 Acciones del menú múltiple
+
+- **Copy Paths:** copia la ruta de cada fila seleccionada, en orden de playlist. Conserva las filas repetidas.
+- **Copy Filenames:** usa la convención existente de CrayonShell: nombre base sin extensión, una línea por fila, en orden de playlist y conservando repeticiones.
+- **Copy Filenames with Enumeration:** genera una secuencia textual desde 1 en el orden actual de la selección. El prefijo se calcula con uno, dos o tres dígitos según la cantidad; elimina del texto de salida un prefijo de enumeración reconocido para no duplicarlo. No renombra ningún archivo ni altera la enumeración real de su carpeta. Se mantiene el límite de 999 elementos de la convención inicial.
+- **Cut Selection:** guarda la selección como un lote de operaciones pendientes, identifica físicamente cada archivo y aplica la misma marca visual de Cut que ya existe en la operación individual.
+
+Las acciones de copia no cambian la playlist. El texto se genera a partir de una instantánea de selección para evitar mezclar filas si la playlist cambia durante la operación.
+
+## 5. Edición masiva de metadatos
+
+### 5.1 Campos
+
+Se reutilizarán los campos ya disponibles en Properties:
+
+- Title
+- Artist
+- Album
+- Album Artist
+- Date / Year
+- Track Number
+- Disc Number
+- Genre
+- Composer
+- Comment
+
+Artwork, Newgrounds y la escritura de fechas del sistema de archivos no formarán parte del primer editor masivo. Sus operaciones individuales seguirán disponibles.
+
+### 5.2 Valores mixtos y borradores
+
+El editor cargará los tags de todas las filas seleccionadas y presentará tres estados distintos:
+
+- **Valor común:** todas las pistas tienen el mismo valor; se presenta ese valor.
+- **Valores mixtos:** las pistas tienen valores distintos; se presenta un marcador de estado mixto, nunca una cadena vacía que pueda confundirse con un campo vacío.
+- **Vacío:** ninguna de las pistas seleccionadas tiene valor en ese campo.
+
+Reglas de escritura:
+
+1. Un campo no modificado no se incluye en el payload de escritura.
+2. Si el usuario reemplaza un campo mixto, el nuevo valor se aplica a todas las pistas seleccionadas.
+3. Las transformaciones de texto se pueden aplicar individualmente al valor original de cada pista para conservar sus diferencias; no se convierten implícitamente en un reemplazo común.
+4. Limpiar un campo elimina el tag de todas las pistas seleccionadas, pero solo después de una acción explícita.
+5. Restaurar descarta el borrador no aplicado y vuelve a cargar los valores actuales. No se presenta como deshacer una escritura ya confirmada.
+6. Los valores multivalor siguen representándose en líneas separadas. Comas y punto y coma son texto literal. Comment conserva saltos de línea como un único valor.
+
+### 5.3 Escritura y confirmación
+
+- Lectura inicial: `metadata.readBatch` o `metadata.probeBatchAsync`, según volumen y necesidad de no bloquear la interfaz.
+- Escritura: `metadata.writeBatch` para pistas independientes y `metadata.write` serializado cuando varias pistas del lote pertenezcan al mismo archivo físico y puedan competir por la escritura.
+- Confirmación: esperar un `metadata:writeComplete` por ruta y subsong. La aceptación del despacho no significa que la escritura haya terminado.
+- Identidad: usar handle/ruta y subsong; no identificar entradas CUE distintas únicamente por la ruta física.
+- Compatibilidad: clasificar errores por pista y campo. No escribir mediante un fallback de texto o shell cuando el escritor de foobar2000 rechace el formato.
+
+El payload de cada pista podrá incluir `cueIndex`; los índices CUE son de base 1. El SDK acepta también el sufijo `|subsong:N`. Esa capacidad edita tags de la pista lógica, no el tiempo de inicio ni la estructura del CUE.
+
+### 5.4 Preservación de fechas
+
+Las tres fechas de Windows que ya se preservan se capturarán una sola vez por archivo físico, antes de escribir cualquier subsong de ese archivo. Se restaurarán y verificarán después de finalizar todas sus escrituras. No se ejecutará una restauración independiente por cada subsong del mismo archivo.
+
+ChangeTime seguirá siendo de solo lectura. Si la lectura inicial de una fecha obligatoria falla, el lote no debe declarar preservación garantizada.
+
+### 5.5 Resultados y cancelación
+
+Cada pista se clasificará como:
+
+- Completada: el evento final del SDK confirmó la escritura.
+- Omitida: no tenía cambios o el formato/campo no se admite.
+- Fallida: la escritura terminó con error o no pudo verificarse.
+
+Cancelar detendrá el despacho de entradas todavía no enviadas. Las escrituras ya despachadas se dejarán terminar y se esperarán sus eventos finales. No se mostrará el lote como cancelado mientras queden escrituras activas sin resolver.
+
+La vista de resultados mostrará archivo, subsong, campos aplicados, estado y error. Un fallo parcial nunca se presentará como éxito total.
+
+## 6. Movimiento masivo y Cut/Paste
+
+### 6.1 Prevalidación
+
+Antes de mover el primer archivo se validará el lote completo:
+
+- Cada origen debe resolverse desde la playlist y ser un archivo local.
+- El destino debe ser una carpeta válida de Media Library.
+- El origen y destino deben pertenecer al mismo GUID de volumen físico. Si no se puede demostrar, se bloquea el movimiento.
+- No se permite pegar en la misma carpeta de origen.
+- No se sobrescriben destinos existentes.
+- Se detectan colisiones entre los propios archivos del lote.
+- La ruta destino, el nombre propuesto y la extensión se muestran en una vista previa.
+- Los prefijos numéricos siguen la decisión ya implementada de conservarlos o quitarlos. En el lote se pregunta una sola vez y la decisión se aplica a todos los archivos del conjunto que tengan un prefijo reconocido. No se renumeran automáticamente los demás archivos de las carpetas de origen o destino.
+
+La vista previa permitirá cancelar todo el lote o continuar únicamente con los elementos válidos, dejando claramente identificados los omitidos por colisión o incompatibilidad. Nunca se aplicará sobrescritura automática.
+
+### 6.2 Subsongs y archivos físicos
+
+Una fila subsong no representa un archivo separable. Si varias filas seleccionadas corresponden al mismo archivo físico, el movimiento de ese archivo se ejecuta una sola vez y la reconciliación considera todas sus filas de playlist.
+
+En el primer alcance, los CUE externos que referencien varios archivos, rutas relativas no resolubles, archivos en distintos volúmenes o dependencias incompletas se bloquearán para Cut/Paste masivo. El diálogo indicará la causa. No se moverá solamente el contenedor CUE dejando rotas sus referencias, ni se moverá el audio sin actualizar una referencia CUE que dependa de su ubicación.
+
+El editor de capítulos podrá modificar esas estructuras, pero no habilitará por sí mismo el movimiento de conjuntos CUE complejos. Ese movimiento requiere una operación de paquete separada y explícita.
+
+### 6.3 Ejecución y recuperación
+
+- Reutilizar `file.move`, nunca el fallback de copia/eliminación entre volúmenes.
+- Ejecutar los movimientos de manera controlada y registrar cada paso.
+- No iniciar el lote si la prevalidación detecta cambios inesperados en las identidades de origen o el destino.
+- Si falla un movimiento durante la ejecución, detener el despacho siguiente y revertir en orden inverso los movimientos ya completados.
+- Si el rollback no puede completar, conservar el manifiesto de recuperación e informar exactamente qué quedó en origen, destino o pendiente.
+- Actualizar Media Library y playlist mediante APIs del SDK. No editar archivos de bases de datos de foobar2000.
+- Restaurar selección y foco usando identidades estables, no índices guardados antes del movimiento.
+
+### 6.4 Estado de reproducción
+
+Se captura una sola instantánea antes del lote. Si la pista activa no pertenece a ninguno de los archivos que se modificarán, la reproducción continúa.
+
+Si la pista activa está incluida:
+
+1. Se captura estado, posición, playlist GUID, handle, ruta y subsong.
+2. Se detiene una sola vez y se espera la liberación efectiva del archivo.
+3. Se ejecutan los movimientos y la reconciliación.
+4. Se vuelve a resolver la pista mediante su nueva ruta y subsong.
+5. Se reanuda únicamente si originalmente estaba reproduciéndose; se conserva el estado pausado o detenido cuando corresponda.
+6. El seek se restaura solo cuando foobar2000 confirma la pista correcta y `canSeek: true`.
+
+No se reproducirá una fila sustituta por defecto cuando la identidad original no pueda resolverse.
+
+## 7. Editor de capítulos, CUE y subsongs
+
+### 7.1 Dos operaciones diferentes
+
+La interfaz debe separar claramente:
+
+**Editar tags del subsong:** cambiar Title, Artist, Album, Track Number, Comment u otros tags compatibles de una pista lógica. Se utiliza el escritor de metadata del SDK cuando el componente y el formato confirmen esa capacidad.
+
+**Editar estructura de capítulos:** crear, eliminar, reordenar capítulos o cambiar índices y puntos de inicio/fin. Requiere modificar el CUE, CUESHEET o estructura de capítulos real. No se realiza con `metadata.write`.
+
+No se creará una operación genérica de escritura de subsongs. Primero se identifica el origen estructural que genera las filas.
+
+### 7.2 Matriz de formatos y herramientas
+
+| Estructura | Lectura | Escritura propuesta | Consideraciones |
+|---|---|---|---|
+| CUE externo (`.cue`) | Archivo de texto original, resuelto y validado contra la pista. | Parser/serializador CUE de CrayonShell y `file.write` con `atomic: true`. | Preservar codificación, BOM, saltos de línea, comentarios y directivas no editadas. |
+| CUESHEET embebido en FLAC | `metaflac --export-cuesheet-to`. | `metaflac --import-cuesheet-from` sobre un respaldo temporal/controlado. | Una operación por archivo; validar restricciones de CUESHEET y actualización de SEEKTABLE. |
+| Capítulos Matroska/MKV | `mkvextract chapters` en XML; `media.getContainerInfo` como lectura resumida. | `mkvpropedit --chapters` con XML completo. | MKVToolNix reemplaza la estructura completa de capítulos; hay que conservar ediciones, capítulos anidados, UIDs, idiomas y flags. |
+| Capítulos MP4/MOV | `MP4Box -dump-chap` y `media.getContainerInfo`. | GPAC/MP4Box: `-chap` o `-chapqt`, según señalización original. | Crear archivo de salida temporal y validar todos los streams antes de sustituir el original. Confirmar primero los formatos y tipos de capítulo del archivo. |
+| WebM u otros subsongs | `media.getContainerInfo` cuando el contenedor esté reconocido y el host exponga capítulos. | No habilitar escritura hasta probar un camino que preserve la estructura original. | Lectura disponible no demuestra edición segura. |
+| Formatos/decodificadores sin escritor conocido | Metadata y subsongs que foobar2000 permita consultar. | Solo tags que soporte el escritor del host; estructura en solo lectura. | Nunca inferir escritura por el hecho de que el archivo se pueda reproducir. |
+
+### 7.3 CUE externo
+
+El parser debe trabajar con una representación estructurada que conserve también el texto original no interpretado. No se hará una reconstrucción completa que descarte directivas desconocidas.
+
+Elementos que se deben reconocer y preservar:
+
+- `FILE`, `TRACK`, tipos de pista y nombres de archivo.
+- `TITLE`, `PERFORMER`, `SONGWRITER`, `ISRC`, `FLAGS`, `CATALOG` y `REM`.
+- `INDEX 00`, `INDEX 01` y subíndices adicionales.
+- `PREGAP`, `POSTGAP`, comentarios y directivas no modificadas.
+- Archivos de audio referenciados, incluidos los CUE con más de un `FILE`.
+
+Los tiempos CUE son enteros de frames CD expresados como `MM:SS:FF`, con 75 frames por segundo. No son milisegundos. La representación interna será un entero de frames; se prohíbe calcular los puntos mediante coma flotante o redondeo a milisegundos.
+
+La lectura binaria debe detectar BOM y codificación. Se preservará la codificación original cuando se pueda identificar y escribir correctamente. Ante una codificación desconocida o texto que no pueda decodificarse sin pérdida, se bloqueará la escritura o se requerirá una conversión explícita; nunca se reemplazarán silenciosamente caracteres.
+
+### 7.4 CUESHEET embebido en FLAC
+
+Se propone usar `metaflac`, herramienta oficial del proyecto FLAC:
+
+- Exportar el bloque CUESHEET a un archivo temporal.
+- Parsear y presentar la estructura.
+- Escribir el CUESHEET propuesto a otro archivo temporal.
+- Importarlo con `--import-cuesheet-from`.
+- Volver a exportar y comparar la estructura resultante.
+- Preservar la fecha de modificación con `--preserve-modtime` y además aplicar la restauración verificada de las tres fechas de Windows ya implementada.
+
+El comando documenta que importa una hoja por invocación y que puede añadir seekpoints para cada índice. La etapa de pruebas verificará que no se pierdan tags, imágenes, padding, seek table u otros bloques de metadata. Si el escritor no conserva un bloque, la operación deberá detenerse y no sustituir el archivo.
+
+### 7.5 Matroska/MKV
+
+La lectura se realizará con `mkvextract` en XML. El modelo resumido del SDK no es suficiente para reconstruir todos los detalles del árbol de capítulos.
+
+La interfaz trabajará con el XML completo para preservar:
+
+- `EditionEntry`, UIDs y flags de edición.
+- Capítulos anidados y su orden.
+- `ChapterUID`, flags y tiempos de inicio/fin.
+- Títulos e idiomas múltiples.
+- Elementos desconocidos o no editados que MKVToolNix reconozca.
+
+La escritura mediante `mkvpropedit --chapters` reemplaza todos los capítulos. Por eso no se construirá un XML mínimo desde la lista visual; se modificará una copia del XML original y se conservarán todos los elementos no editados.
+
+### 7.6 MP4/MOV
+
+GPAC/MP4Box documenta exportación de capítulos y su importación mediante `-chap` y `-chapqt`. La herramienta soporta señalización de capítulos de texto y QuickTime, pero CrayonShell deberá identificar el tipo existente y no convertirlo sin consentimiento.
+
+El primer diseño usará salida temporal, no modificación directa del original. Antes de sustituir el archivo se compararán, como mínimo, cantidad y tipo de streams, codecs, duración, resolución, pistas de audio/subtítulos, metadata y presencia de adjuntos relevantes. Si no puede demostrarse que se conserva el contenido multimedia, la edición permanecerá deshabilitada para ese archivo.
+
+### 7.7 Modelo visual
+
+El diálogo **Editor de capítulos** tendrá:
+
+- Selector de edición cuando el formato permita más de una.
+- Lista de capítulos con número, título, idioma, inicio, fin y duración.
+- Edición de título, idioma y tiempos.
+- Agregar, eliminar, duplicar y reordenar capítulos cuando el formato admita cada acción.
+- Indicadores de capítulo anidado, oculto o predeterminado cuando existan.
+- Vista previa de diferencias entre la estructura original y la propuesta.
+- Validación de tiempos y relaciones entre capítulos antes de aplicar.
+
+La vista CUE mostrará además índices y gaps. No ocultará `INDEX 00` ni convertirá automáticamente `PREGAP` en un índice.
+
+### 7.8 Unidades de tiempo e identidad
+
+No se almacenarán todos los tiempos como un número decimal genérico:
+
+- CUE: frames enteros a 75 Hz.
+- FLAC CUESHEET: offsets de muestras y reglas propias del bloque.
+- Matroska: unidades de tiempo expresadas en el XML y normalizadas por MKVToolNix.
+- MP4/MOV: timescale del contenedor o formato de capítulo que corresponda.
+
+El modelo de UI podrá mostrar un formato común legible, pero deberá conservar la unidad nativa exacta de cada fuente.
+
+Para identificar capítulos se usarán los identificadores del formato cuando existan: EditionUID/ChapterUID en Matroska; track e índices en CUE; posición y datos originales del capítulo para MP4 cuando no exista UID estable. Un índice de subsong de foobar2000 será un vínculo de reproducción que se vuelve a resolver después de escribir, no el identificador persistente del capítulo.
+
+### 7.9 Reasignación de la reproducción después de editar capítulos
+
+Editar capítulos puede cambiar el número y la identidad de los subsongs. Antes de aplicar se conservará la posición absoluta del medio: inicio del capítulo original más posición local de reproducción.
+
+Después de escribir se buscará el nuevo capítulo cuyo intervalo contenga esa posición absoluta. Si existe una correspondencia válida, se reproducirá el nuevo subsong y se restaurará la posición local después de que `canSeek: true`. Si se eliminó ese intervalo o la nueva estructura no permite una correspondencia inequívoca, CrayonShell no iniciará otro capítulo por aproximación: informará que la estructura se guardó pero que no pudo restaurarse la reproducción original.
+
+## 8. Ejecución de herramientas nativas y Bridge
+
+El SDK ofrece `shell.spawn(executable, { args, waitForExitMs })`. Los argumentos se pasan como elementos separados, pero la espera documentada solo confirma si el proceso terminó dentro de una ventana temprana; no es un contrato suficiente para gestionar trabajos largos, progreso, resultado final y recuperación.
+
+Se propone extender el **`foo_crayonshell_bridge` existente**, no crear un repositorio nuevo, con un administrador de trabajos de operaciones multimedia. Reutilizará el patrón ya presente de trabajos asíncronos, IDs opacos, estado consultable y cola acotada.
+
+El nuevo contrato del Bridge deberá:
+
+- Exponer operaciones enumeradas, no un endpoint que ejecute comandos o argumentos de shell arbitrarios.
+- Resolver la pista/archivo desde una fila de playlist validada por foobar2000.
+- Usar ejecutables configurados y verificados: `metaflac.exe`, `mkvextract.exe`, `mkvpropedit.exe` y `MP4Box.exe`.
+- Construir la lista de argumentos dentro del adaptador nativo, sin concatenar un comando de shell.
+- Ejecutar I/O y procesos en workers; nunca bloquear el hilo de UI de foobar2000.
+- Devolver job ID, estado, fase, porcentaje cuando sea medible, código de salida y diagnóstico filtrado.
+- Permitir cancelar trabajos que aún están en cola. Una escritura que ya empezó no se interrumpirá de forma que pueda dejar un contenedor corrupto.
+- Mantener manifiestos de respaldo y recuperación hasta verificar la lectura posterior.
+- Limitar memoria, tamaño de salida, número de workers y retención de historial.
+
+La configuración de ejecutables se añadirá a la sección existente de herramientas externas. CrayonShell validará existencia, versión y arquitectura antes de habilitar las acciones correspondientes. No se distribuirán binarios de terceros hasta revisar licencias, tamaño, arquitectura y mantenimiento; la primera implementación podrá utilizar rutas configuradas por el usuario.
+
+El Bridge actual de timestamps y GUID de volumen no implementa todavía este administrador de procesos. Es una dependencia nueva de la Etapa 5 y debe diseñarse y probarse en ambas arquitecturas x86/x64 antes de conectar el editor.
+
+## 9. Transacción y recuperación del editor de estructura
+
+Cada edición de estructura se tratará como una operación transaccional independiente:
+
+1. Resolver el archivo estructural real desde la playlist y detectar su formato.
+2. Leer la estructura original y validar que no esté malformada.
+3. Capturar las fechas de Windows y el snapshot de reproducción/playlist cuando corresponda.
+4. Crear un respaldo íntegro y un manifiesto con ruta lógica, formato, identidad, hash/longitud, herramienta y versión.
+5. Construir la nueva estructura en un archivo temporal.
+6. Validar sintaxis y reglas específicas del formato.
+7. Aplicar la modificación y leer nuevamente la estructura desde el archivo resultante.
+8. Comparar la salida con la propuesta y comprobar que no se han perdido elementos protegidos.
+9. Refrescar metadata/playlist por las APIs soportadas y volver a resolver handles y subsongs.
+10. Restaurar fechas, selección, foco y reproducción.
+11. Eliminar el respaldo solo después de confirmar la integridad y la sincronización; conservarlo si se necesita recuperación.
+
+Para MP4/MOV se usará una salida completa temporal antes de sustituir el original. Para MKV se conservará el XML completo porque la edición reemplaza todos los capítulos. Para FLAC se verificará el conjunto de bloques de metadata. Para CUE externo se usará escritura atómica y un respaldo de bytes original.
+
+No se editarán bases de datos internas de foobar2000 ni se considerará válida una escritura basándose únicamente en que la herramienta terminó con código cero.
+
+## 10. Secuencia de implementación de la Etapa 5
+
+| Orden | Subetapa | Entregable |
+|---|---|---|
+| 5.0 | Contrato y soporte nativo | Verificación del SDK, extensión del Bridge para trabajos multimedia, detección de herramientas, diagnósticos y recuperación base. |
+| 5.1 | Selección múltiple | Clic, Ctrl, Shift, ancla estable, sincronización nativa, menú contextual que conserva selección. |
+| 5.2 | Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration con pruebas de orden y repetidos. |
+| 5.3 | Edición masiva de tags | Valores comunes/mixtos, borradores, transformaciones, escritura por subsong, eventos de finalización y resultados parciales. |
+| 5.4 | Cut/Paste masivo | Prevalidación, GUID de volumen, prefijos, colisiones, transacción, rollback y resultados por archivo. |
+| 5.5 | Detección y lectura de capítulos | Resolver fuente real, detectar CUE/FLAC/MKV/MP4, vista común de capítulos y restricciones de solo lectura. |
+| 5.6 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/times y edición de tags por subsong cuando el writer lo soporte. |
+| 5.7 | CUESHEET FLAC | Integración `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
+| 5.8 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
+| 5.9 | Capítulos MP4/MOV | GPAC/MP4Box, preservación de señalización y salida temporal validada. |
+| 5.10 | Integración y estabilización | Pruebas por formato, lotes grandes, x86/x64, reproducción, actualización de playlist y recuperación tras fallo/interrupción. |
+
+Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga siendo el trabajo de la migración. No se crearán PR adicionales por iniciativa propia.
+
+## 11. Criterios de aceptación
+
+### Selección y acciones múltiples
+
+- Ctrl y Shift producen selección idéntica en UI y foobar2000.
+- Abrir el menú sobre una fila ya seleccionada no destruye la selección.
+- Repeticiones de una misma pista permanecen en las operaciones de copia.
+- Una alteración de playlist/contentVersion no dirige una acción hacia filas distintas.
+- Copy Filenames conserva la convención sin extensión y Copy Filenames with Enumeration no modifica archivos.
+
+### Metadatos masivos
+
+- Los valores mixtos nunca se interpretan como campos vacíos.
+- Un campo sin cambios no se escribe.
+- Una operación multivalor conserva orden y duplicados.
+- Cada escritura espera su evento final y produce un resultado por pista/subsong.
+- Un archivo con varias filas subsong no recibe escrituras concurrentes que compitan sobre el mismo contenedor.
+- Las fechas se restauran una vez por archivo físico y se verifican.
+
+### Movimiento masivo
+
+- No se permite mover entre volúmenes ni cuando el GUID no se puede verificar.
+- No hay sobrescritura de archivos.
+- Un archivo físico seleccionado mediante varias filas se mueve una sola vez.
+- CUE externos con dependencias ambiguas quedan bloqueados, sin movimiento parcial.
+- Se puede identificar y recuperar cada movimiento completado, omitido o fallido.
+- La pista activa solo se detiene cuando uno de sus archivos realmente será modificado.
+
+### Capítulos y subsongs
+
+- Leer y guardar sin cambios un archivo de prueba no modifica su estructura.
+- CUE conserva encoding/BOM, líneas, directivas no editadas, INDEX 00/01, gaps y referencias FILE.
+- FLAC conserva tags, imágenes, seek table y bloques no relacionados al cambiar CUESHEET.
+- MKV conserva todas las ediciones, flags, UIDs, capítulos anidados e idiomas no modificados.
+- MP4/MOV conserva streams y contenido multimedia; si no se demuestra, la escritura está deshabilitada.
+- El subsong reproducido se reasigna por identidad/tiempo absoluto; nunca por el antiguo índice sin validación.
+- Cualquier error de escritura/verificación permite rollback o genera un estado de recuperación explícito.
+
+## 12. Fuera del alcance inicial
+
+- Edición masiva de artwork.
+- Newgrounds masivo y consultas de red por selección.
+- Transcodificación o corte físico de audio/vídeo.
+- Movimiento entre volúmenes.
+- Movimiento de CUE multi-archivo o paquetes con referencias no resolubles.
+- Edición genérica de subsongs de decodificadores que no exponen un escritor.
+- Escritura MP4/MOV para variantes que no superen las pruebas de preservación.
+- Cancelación forzada de un proceso que ya está modificando el archivo.
+- Cambios en el motor actual de enumeración para tratar los capítulos como archivos independientes.
+
+## 13. Riesgos y puertas de compatibilidad
+
+| Riesgo | Resolución |
+|---|---|
+| Foobar2000 puede cambiar handles y subsongs después de editar capítulos. | Releer playlist completa y reconciliar por fuente, UID y timeline. |
+| Un subsong no tiene archivo físico individual. | Separar identidad de pista lógica e identidad de contenedor. |
+| CUE con varias referencias FILE puede romperse al mover una parte. | Bloquear ese movimiento masivo hasta contar con una operación de paquete. |
+| Codificación CUE no identificable. | No reescribir sin pérdida; permitir solo lectura o conversión explícita. |
+| MKVToolNix reemplaza el árbol completo de capítulos. | Mantener el XML completo y preservar todos los nodos que no se cambian. |
+| GPAC puede reescribir la estructura del MP4. | Salida temporal y comparación de todos los streams; deshabilitar si no se puede verificar. |
+| Procesos largos no tienen resultado final consultable con una simple llamada a shell.spawn. | Usar el administrador de trabajos del Bridge, no esperar indefinidamente desde React. |
+| Diferentes versiones de herramientas pueden variar. | Registrar versión, verificar capacidades y probar versiones soportadas. |
+
+## 14. Referencias técnicas
+
+### CrayonShell y foo-webview-sdk
+
+- [foo-webview-sdk 2.2.0 — metadata namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/metadata.ts)
+- [foo-webview-sdk 2.2.0 — playlist namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/playlist.ts)
+- [foo-webview-sdk 2.2.0 — file namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/file.ts)
+- [foo-webview-sdk 2.2.0 — media namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/media.ts)
+- [foo-webview-sdk 2.2.0 — parameters](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/types/generated/params.ts)
+- [foo-webview-sdk 2.2.0 — response and event types](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/types/generated/events.ts)
+- [foo_crayonshell_bridge — API HTTP v1](https://github.com/mhz698a/foo_crayonshell_bridge/blob/main/docs/http-api-v1.md)
+
+### CUE y FLAC
+
+- [GNU ccd2cue — CUE sheet format](https://www.gnu.org/software/ccd2cue/manual/ccd2cue.html)
+- [libodraw — CUE sheet format reference](https://github.com/libyal/libodraw/blob/main/documentation/CUE%20sheet%20format.asciidoc)
+- [FLAC — metaflac documentation](https://github.com/flac-website/documentation_tools_metaflac.md)
+- [FLAC — CUESHEET metadata and command-line source](https://github.com/xiph/flac/blob/master/src/metaflac/usage.c)
+
+### Matroska y MP4
+
+- [MKVToolNix — mkvextract](https://mkvtoolnix.download/doc/mkvextract.html)
+- [MKVToolNix — mkvpropedit](https://mkvtoolnix.download/doc/mkvpropedit.html)
+- [MKVToolNix — Matroska chapter XML](https://mkvtoolnix.download/doc/mkvmerge.html)
+- [GPAC — MP4Box general options](https://wiki.gpac.io/MP4Box/mp4box-gen-opts/)
+- [GPAC — MP4Box import options](https://wiki.gpac.io/MP4Box/mp4box-import-opts/)
+- [GPAC — MP4Box chapter export options](https://www.dev.wiki.gpac.io/MP4Box/mp4box-dump-opts/)
+
+---
+
+**Resultado esperado de la Etapa 4:** un contrato aprobado y suficientemente detallado para implementar la Etapa 5 por subetapas, sin decisiones pendientes sobre selección, operaciones masivas, identidad de subsongs, formatos de capítulo, motores de escritura, recuperación y validación.
