@@ -1,0 +1,276 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    buildBulkMetadataTargets,
+    buildBulkMetadataWritePlans,
+    deriveBulkTagFieldStates,
+    readBulkTrackMetadata,
+    writeBulkTrackMetadataPlans
+} from './bulkTrackMetadataEditor.js';
+
+const TIMESTAMPS = {
+    timestamps: {
+        creationTime: { readable: true, unixMilliseconds: 1700000000000 },
+        lastAccessTime: { readable: true, unixMilliseconds: 1700000001000 },
+        lastWriteTime: { readable: true, unixMilliseconds: 1700000002000 }
+    }
+};
+
+function row(index, path, tags = {}, subsong = 0) {
+    return {
+        index,
+        path,
+        absolutePath: path,
+        handle: path,
+        subsong
+    };
+}
+
+function makeSdk() {
+    const handlers = new Map();
+    const calls = [];
+    const sdk = {
+        on(name, callback) {
+            if (!handlers.has(name)) handlers.set(name, new Set());
+            handlers.get(name).add(callback);
+            return () => handlers.get(name)?.delete(callback);
+        },
+        emit(name, value) {
+            for (const callback of handlers.get(name) || []) callback(value);
+        },
+        metadata: {
+            async readBatch(paths) {
+                calls.push(['readBatch', paths]);
+                return {
+                    success: true,
+                    results: paths.map((path) => ({
+                        success: true,
+                        path,
+                        tags: { TITLE: path.split(/[\\\\/]/).pop(), GENRE: ['Ambient'] }
+                    }))
+                };
+            },
+            async probeBatchAsync(paths, options) {
+                calls.push(['probeBatchAsync', paths, options]);
+                const operationId = 'probe_123';
+                queueMicrotask(() => {
+                    sdk.emit('metadata:probeProgress', {
+                        operationId,
+                        done: paths.length,
+                        total: paths.length,
+                        results: paths.map((path) => ({
+                            success: true,
+                            path,
+                            infoSource: 'direct',
+                            tags: { TITLE: path, GENRE: ['Ambient'] }
+                        }))
+                    });
+                    sdk.emit('metadata:probeComplete', {
+                        operationId,
+                        total: paths.length,
+                        successCount: paths.length,
+                        failureCount: 0,
+                        cancelled: false
+                    });
+                });
+                return { success: true, operationId, totalCount: paths.length };
+            },
+            async writeBatch(items) {
+                calls.push(['writeBatch', items]);
+                queueMicrotask(() => {
+                    items.forEach((item) => sdk.emit('metadata:writeComplete', {
+                        operation: 'write',
+                        path: item.path,
+                        subsong: Number(item.path.match(/\\|subsong:(\\d+)$/i)?.[1] || 0),
+                        success: true,
+                        status: 'success',
+                        code: 0
+                    }));
+                });
+                return { success: true, successCount: items.length, failCount: 0, errors: [] };
+            },
+            async write(path, tags) {
+                calls.push(['write', path, tags]);
+                queueMicrotask(() => sdk.emit('metadata:writeComplete', {
+                    operation: 'write',
+                    path,
+                    subsong: Number(path.match(/\\|subsong:(\\d+)$/i)?.[1] || 0),
+                    success: true,
+                    status: 'success',
+                    code: 0
+                }));
+                return { success: true, dispatched: true, path };
+            }
+        }
+    };
+    return { sdk, calls };
+}
+
+test('deduplicates repeated playlist references but keeps distinct subsongs separate', () => {
+    const { targets, skipped } = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\album.cue', {}, 1),
+        row(4, 'C:\\Music\\album.cue', {}, 1),
+        row(6, 'C:\\Music\\album.cue', {}, 2)
+    ], 'playlist-guid', 3);
+
+    assert.equal(skipped.length, 0);
+    assert.equal(targets.length, 2);
+    assert.equal(targets[0].path, 'C:\\Music\\album.cue|subsong:1');
+    assert.deepEqual(targets[0].rows.map((entry) => entry.index), [0, 4]);
+    assert.equal(targets[1].path, 'C:\\Music\\album.cue|subsong:2');
+});
+
+test('marks common, empty and mixed values without treating mixed values as empty', () => {
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+    const states = deriveBulkTagFieldStates([
+        { ...targets[0], readSuccess: true, tags: { TITLE: 'Same', ARTIST: ['A', 'B'], GENRE: [] } },
+        { ...targets[1], readSuccess: true, tags: { TITLE: 'Same', ARTIST: ['C'], GENRE: [] } }
+    ]);
+
+    assert.deepEqual(states.TITLE, { state: 'common', values: ['Same'], text: 'Same' });
+    assert.equal(states.ARTIST.state, 'mixed');
+    assert.equal(states.ARTIST.text, '');
+    assert.equal(states.GENRE.state, 'empty');
+});
+
+test('builds per-target replacement, clear and independent transform plans', () => {
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+    const rows = [
+        { ...targets[0], readSuccess: true, tags: { TITLE: 'Song_ONE', ARTIST: ['First', 'Second'], GENRE: 'Ambient' } },
+        { ...targets[1], readSuccess: true, tags: { TITLE: 'Song_TWO', ARTIST: ['Other'], GENRE: 'Electronic' } }
+    ];
+
+    const plans = buildBulkMetadataWritePlans(rows, {
+        ALBUM: 'Shared Album',
+        GENRE: ''
+    }, {
+        TITLE: 'upperCase',
+        ARTIST: 'titleCase'
+    });
+
+    assert.equal(plans.length, 2);
+    assert.deepEqual(plans[0].tags, {
+        ALBUM: ['Shared Album'],
+        TITLE: ['SONG ONE'],
+        ARTIST: ['First', 'Second'],
+        GENRE: null
+    });
+    assert.deepEqual(plans[1].tags, {
+        ALBUM: ['Shared Album'],
+        TITLE: ['SONG TWO'],
+        ARTIST: ['Other'],
+        GENRE: null
+    });
+});
+
+test('readBatch maps per-path results in requested order', async () => {
+    const { sdk, calls } = makeSdk();
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+
+    const result = await readBulkTrackMetadata(sdk, targets);
+    assert.equal(calls[0][0], 'readBatch');
+    assert.equal(result.length, 2);
+    assert.equal(result[0].readSuccess, true);
+    assert.deepEqual(result[1].tags.GENRE, ['Ambient']);
+});
+
+test('large reads use probeBatchAsync and collect progress batches', async () => {
+    const { sdk, calls } = makeSdk();
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+    const progress = [];
+
+    const result = await readBulkTrackMetadata(sdk, targets, {
+        probeThreshold: 1,
+        onProgress: (value) => progress.push(value)
+    });
+
+    assert.equal(calls[0][0], 'probeBatchAsync');
+    assert.deepEqual(progress[0], { phase: 'reading', completed: 2, total: 2 });
+    assert.equal(result.every((entry) => entry.readSuccess), true);
+});
+
+test('independent physical files use one writeBatch and preserve each file timestamp once', async () => {
+    const { sdk, calls } = makeSdk();
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+    const plans = targets.map((target) => ({
+        ...target,
+        tags: { TITLE: ['Updated'] }
+    }));
+    const reads = [];
+    const restores = [];
+
+    const result = await writeBulkTrackMetadataPlans({
+        sdk,
+        plans,
+        readTimestamps: async (...args) => { reads.push(args); return TIMESTAMPS; },
+        restoreTimestamps: async (...args) => { restores.push(args); }
+    });
+
+    assert.equal(calls.filter((entry) => entry[0] === 'writeBatch').length, 1);
+    assert.equal(result.completed, 2);
+    assert.equal(result.failed, 0);
+    assert.equal(reads.length, 2);
+    assert.equal(restores.length, 2);
+});
+
+test('subsongs of one physical container are written serially and dates restored once', async () => {
+    const { sdk, calls } = makeSdk();
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\album.cue', {}, 1),
+        row(1, 'C:\\Music\\album.cue', {}, 2)
+    ], 'guid', 0).targets;
+    const plans = targets.map((target) => ({
+        ...target,
+        tags: { TITLE: ['Updated'] }
+    }));
+    const callsAtRestore = [];
+    const reads = [];
+    const result = await writeBulkTrackMetadataPlans({
+        sdk,
+        plans,
+        readTimestamps: async (...args) => { reads.push(args); return TIMESTAMPS; },
+        restoreTimestamps: async (...args) => { callsAtRestore.push(calls.filter((entry) => entry[0] === 'write').length); }
+    });
+
+    assert.equal(calls.filter((entry) => entry[0] === 'write').length, 2);
+    assert.equal(reads.length, 1);
+    assert.deepEqual(callsAtRestore, [2]);
+    assert.equal(result.completed, 2);
+});
+
+test('refuses to write if timestamp preflight fails for any file', async () => {
+    const { sdk, calls } = makeSdk();
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+    const plans = targets.map((target) => ({ ...target, tags: { TITLE: ['Updated'] } }));
+
+    await assert.rejects(
+        writeBulkTrackMetadataPlans({
+            sdk,
+            plans,
+            readTimestamps: async (_, index) => index === 1
+                ? { timestamps: { creationTime: { readable: false } } }
+                : TIMESTAMPS,
+            restoreTimestamps: async () => {}
+        }),
+        (error) => error.code === 'TIMESTAMP_SNAPSHOT_UNAVAILABLE'
+    );
+    assert.equal(calls.some((entry) => entry[0] === 'writeBatch' || entry[0] === 'write'), false);
+});
