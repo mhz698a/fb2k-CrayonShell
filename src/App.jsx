@@ -1006,13 +1006,16 @@ function AppContent() {
         const resolvedSelection=getSelectedPlaylistItems(items,contextSelectionIndices);
         const selectedRows=(resolvedSelection.length?resolvedSelection:[item]).map((entry)=>({...entry}));
         const contextPlaylist=playlists.find((entry)=>entry.guid===activePlaylistGuid);
+        const rawContextPlaylistIndex=contextPlaylist?.index;
+        const contextPlaylistIndex=rawContextPlaylistIndex==null
+            ?NaN:Number(rawContextPlaylistIndex);
         setContextPopup({
             requestId,
             kind:'playlist',
             item,
             playlistGuid:activePlaylistGuid,
-            playlistIndex:Number.isInteger(Number(contextPlaylist?.index))
-                ?Number(contextPlaylist.index):null,
+            playlistIndex:Number.isSafeInteger(contextPlaylistIndex)&&contextPlaylistIndex>=0
+                ?contextPlaylistIndex:null,
             selectedItems:selectedRows,
             artworkAvailability:null,
             nodes:buildPlaylistContextItems(item,'',null,selectedRows),
@@ -2136,10 +2139,14 @@ function AppContent() {
                     const contextPlaylist=playlists.find(
                         (entry)=>entry.guid===popup.playlistGuid
                     );
+                    const currentPlaylistIndex=contextPlaylist?.index==null
+                        ?NaN:Number(contextPlaylist.index);
                     if(popup.playlistGuid!==activePlaylistGuid
                         ||!contextPlaylist
-                        ||!Number.isInteger(Number(popup.playlistIndex))
-                        ||Number(contextPlaylist.index)!==Number(popup.playlistIndex)){
+                        ||!Number.isSafeInteger(popup.playlistIndex)
+                        ||popup.playlistIndex<0
+                        ||!Number.isSafeInteger(currentPlaylistIndex)
+                        ||currentPlaylistIndex!==popup.playlistIndex){
                         throw new Error(
                             'La playlist cambió después de abrir el menú. Vuelve a abrirlo sobre la pista que quieres inspeccionar.'
                         );
