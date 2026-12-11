@@ -4,6 +4,7 @@ import {
     toNativeWindowsPath
 } from '../fileOperations/fileName.js';
 import { readMp3Id3Chapters } from '../../services/windowsFileMetadata.js';
+import { decodeCueDocumentBytes, parseCueDocument } from './cueDocument.js';
 
 export const CHAPTER_CONTAINER_EXTENSIONS = Object.freeze([
     '.mp4', '.m4v', '.m4a', '.m4b', '.mov', '.mkv', '.mka', '.webm'
@@ -373,22 +374,55 @@ export function parseCueChapterPreview(text, cuePath = '') {
     });
 }
 
+function decodeCueBase64Bytes(base64Content) {
+    if (typeof base64Content !== 'string'
+        || typeof globalThis.atob !== 'function') {
+        throw createError('file.read no devolvió Base64 binario válido para el CUE.', 'CUE_READ_INVALID');
+    }
+    let binary;
+    try {
+        binary = globalThis.atob(base64Content.replace(/\\s/g, ''));
+    } catch {
+        throw createError('El contenido binario del CUE no es Base64 válido.', 'CUE_BASE64_INVALID');
+    }
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.charCodeAt(index);
+    }
+    return bytes;
+}
+
 async function readCueFile(sdk, cuePath) {
-    if (!sdk?.file || typeof sdk.file.read !== 'function') {
-        throw createError('El SDK no expone file.read para leer el CUE.', 'CUE_READ_UNAVAILABLE');
+    if (!sdk?.file) {
+        throw createError('El SDK no expone el sistema de archivos para leer el CUE.', 'CUE_READ_UNAVAILABLE');
     }
 
-    const response = await sdk.file.read(cuePath, { encoding: 'binary' });
-    if (!response || response.success === false || typeof response.content !== 'string') {
-        throw createError(
-            response?.error || 'No se pudo leer el archivo CUE.',
-            response?.code || 'CUE_READ_FAILED'
-        );
+    let bytes;
+    if (typeof sdk.file.readBinary === 'function') {
+        bytes = await sdk.file.readBinary(cuePath);
+    } else if (typeof sdk.file.read === 'function') {
+        const response = await sdk.file.read(cuePath, { encoding: 'binary' });
+        if (!response || response.success === false || typeof response.content !== 'string') {
+            throw createError(
+                response?.error || 'No se pudo leer el archivo CUE.',
+                response?.code || 'CUE_READ_FAILED'
+            );
+        }
+        bytes = decodeCueBase64Bytes(response.content);
+    } else {
+        throw createError('El SDK no expone file.readBinary para leer el CUE.', 'CUE_READ_UNAVAILABLE');
     }
 
-    const decoded = decodeCueFileContent(response.content);
+    const decoded = decodeCueDocumentBytes(bytes);
+    const document = parseCueDocument(decoded.text, {
+        cuePath,
+        encoding: decoded.encoding,
+        bom: decoded.bom,
+        requiresEncodingConfirmation: decoded.requiresEncodingConfirmation
+    });
     return {
         ...decoded,
+        document,
         preview: parseCueChapterPreview(decoded.text, cuePath)
     };
 }
@@ -460,6 +494,9 @@ async function inspectExternalCueFiles(identity, sdk) {
                 confirmed: true,
                 encoding: read.encoding,
                 bom: read.bom,
+                encodingRequiresConfirmation: read.requiresEncodingConfirmation === true,
+                cueDocument: read.document,
+                validation: read.document.validation,
                 match,
                 ambiguous: false,
                 sheetTitle: read.preview.title,
@@ -468,7 +505,7 @@ async function inspectExternalCueFiles(identity, sdk) {
                 chapters: read.preview.chapters,
                 editableInStage: '5.7',
                 readOnly: true,
-                readOnlyReason: 'La escritura del CUE se habilitará en la etapa 5.7.'
+                readOnlyReason: 'El parser sin pérdida ya está integrado. El editor y el guardado seguro se habilitarán en las siguientes subetapas 5.7.'
             }));
         } catch (error) {
             warnings.push(cuePath + ': ' + (error.message || String(error)));
