@@ -54,6 +54,10 @@ export function resolvePlaylistSelectionAnchor(items, anchor) {
         if (match) return Number(match.index);
     }
 
+    // Once an identity was available, an index that now belongs to a
+    // different row is not a safe substitute for a removed/missing anchor.
+    if (anchor.type && anchor.value) return -1;
+
     const fallbackIndex = Number(anchor.index);
     return source.some((item) => Number(item.index) === fallbackIndex)
         ? fallbackIndex
