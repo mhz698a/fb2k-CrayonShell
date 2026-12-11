@@ -18,16 +18,20 @@ test('normalizes Windows paths without case or slash differences', () => {
     );
 });
 
-test('decodes local file URLs and normalizes the drive prefix', () => {
+test('rejects URI-like and relative paths instead of resolving them', () => {
     assert.deepEqual(
-        normalizeTrackPath('file:///D:/Music/Artist/Track%20One.flac'),
-        { path: 'd:\\music\\artist\\track one.flac', subsong: null }
+        normalizeTrackPath('virtual://D:/Music/Artist/Track.flac'),
+        { path: '', subsong: null }
+    );
+    assert.deepEqual(
+        normalizeTrackPath('Music/Artist/Track.flac'),
+        { path: '', subsong: null }
     );
 });
 
-test('normalizes UNC file URLs without losing the network prefix', () => {
+test('normalizes native UNC paths without losing the network prefix', () => {
     assert.deepEqual(
-        normalizeTrackPath('file://nas-server/Music/Track.flac'),
+        normalizeTrackPath('\\\\nas-server\\Music\\Track.flac'),
         { path: '\\\\nas-server\\music\\track.flac', subsong: null }
     );
 });
@@ -75,7 +79,7 @@ test('falls back to a route match when the native index belongs to another playl
         playingTrackIndex: { found: true, playlistGuid: 'other', index: 2 },
         currentTrackResponse: {
             found: true,
-            track: { absolutePath: 'file:///D:/Music/Current.flac' }
+            track: { absolutePath: 'D:\\Music\\Current.flac' }
         },
         activePlaylistGuid: 'active',
         playbackState: 'playing'
@@ -134,7 +138,7 @@ test('resolves the flat SDK track response and its numeric playing-playlist inde
         playlists: [{ index: 2, guid: 'active' }],
         currentTrackResponse: {
             id: 'D:\\Music\\Current.flac|subsong:1',
-            path: 'file:///D:/Music/Current.flac',
+            path: 'D:\\Music\\Current.flac',
             absolutePath: 'D:\\Music\\Current.flac',
             fullPath: 'D:\\Music\\Current.flac|subsong:1',
             subsong: 1
@@ -170,7 +174,7 @@ test('resolves the current row and track details from one atomic SDK location sn
         track: {
             handle: 'D:\\Music\\Playing.flac',
             absolutePath: 'D:\\Music\\Playing.flac',
-            path: 'file:///D:/Music/Playing.flac',
+            path: 'D:\\Music\\Playing.flac',
             subsong: 0
         }
     };
@@ -180,7 +184,7 @@ test('resolves the current row and track details from one atomic SDK location sn
             index: 7,
             handle: 'D:\\Music\\Playing.flac',
             absolutePath: 'D:\\Music\\Playing.flac',
-            path: 'file:///D:/Music/Playing.flac',
+            path: 'D:\\Music\\Playing.flac',
             subsong: 0
         }],
         playingTrackIndex: snapshot,
@@ -222,7 +226,7 @@ test('falls back to getCurrentTrack when the playback location snapshot has no p
             found: true,
             track: {
                 handle: 'D:\\Music\\Loaded.flac',
-                path: 'file:///D:/Music/Loaded.flac',
+                path: 'D:\\Music\\Loaded.flac',
                 absolutePath: 'D:\\Music\\Loaded.flac',
                 subsong: 0
             }
