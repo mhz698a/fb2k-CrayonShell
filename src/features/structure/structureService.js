@@ -181,7 +181,7 @@ export function createVerboseFolderMapsService({
                     const text = await readTextFile(sdk, paths[type], VERBOSE_FOLDER_MAP_FILES[type]);
                     let parsed;
                     try {
-                        parsed = JSON.parse(text.replace(/^\\uFEFF/, ''));
+                        parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
                     } catch {
                         throw new TypeError(VERBOSE_FOLDER_MAP_FILES[type] + ' no contiene JSON válido.');
                     }
