@@ -1677,7 +1677,15 @@ function AppContent() {
             await pasteCutSelectionIntoFolder(targetItem,numberingDecision);
             return;
         }
-        await pasteCutSingleFileIntoFolder(targetItem,numberingDecision);
+        if(cutPasteBusyRef.current)return;
+        cutPasteBusyRef.current=true;
+        setCutPasteBusy(true);
+        try{
+            await pasteCutSingleFileIntoFolder(targetItem,numberingDecision);
+        }finally{
+            cutPasteBusyRef.current=false;
+            setCutPasteBusy(false);
+        }
     };
 
     const pasteCutSingleFileIntoFolder=async(targetItem,numberingDecision='')=>{
@@ -4759,8 +4767,11 @@ function AppContent() {
                 <EnumerationOrderDecisionDialog
                     open={Boolean(moveEnumerationPrompt)}
                     fileName={moveEnumerationPrompt?.fileName || ''}
+                    batchCount={moveEnumerationPrompt?.batchCount || 1}
                     canRemove={Boolean(moveEnumerationPrompt)}
-                    removeReason="Solo se quitará el prefijo numérico del archivo que estás moviendo; no se modificarán los demás archivos de ninguna carpeta."
+                    removeReason={moveEnumerationPrompt?.bulk
+                        ? 'La decisión se aplicará solo a los archivos del lote que tengan un prefijo reconocido. No se renumerarán otros archivos.'
+                        : 'Solo se quitará el prefijo numérico del archivo que estás moviendo; no se modificarán los demás archivos de ninguna carpeta.'}
                     onKeep={handleMoveEnumerationKeep}
                     onRemove={handleMoveEnumerationRemove}
                     onCancel={handleMoveEnumerationCancel}
@@ -4796,6 +4807,11 @@ function AppContent() {
                         if (!enumerationRecoveryBusy) setEnumerationRecoveryOpen(false);
                     }}
                     onRecover={handleRecoverEnumerationTransaction}
+                />
+                <FileOperationErrorDialog
+                    error={fileOperationError}
+                    onClose={() => setFileOperationError(null)}
+                    writeSystemClipboard={writeSystemClipboardText}
                 />
                 <ConfirmationDialog
                     request={confirmationRequest}
