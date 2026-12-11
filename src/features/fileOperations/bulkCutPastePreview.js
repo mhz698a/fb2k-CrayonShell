@@ -3,13 +3,13 @@ import { getFileNameWithoutEnumerationPrefix, hasExpectedEnumerationPrefix } fro
 
 function parentDirectory(path) {
     const value = String(path || '');
-    const separator = Math.max(value.lastIndexOf('\\\\'), value.lastIndexOf('/'));
+    const separator = Math.max(value.lastIndexOf('\\'), value.lastIndexOf('/'));
     return separator < 0 ? '' : value.slice(0, separator + 1);
 }
 
 function joinDirectory(directory, fileName) {
-    const base = String(directory || '').replace(/[\\\\/]+$/, '');
-    const separator = /\\\\/.test(directory) ? '\\\\' : '/';
+    const base = String(directory || '').replace(/[\\/]+$/, '');
+    const separator = /\\/.test(directory) ? '\\' : '/';
     return base + separator + fileName;
 }
 
@@ -24,7 +24,7 @@ function validateDestinationName(fileName, path) {
     if (!fileName || fileName.length > 255) {
         return 'El nombre destino está vacío o supera 255 caracteres.';
     }
-    if (/[<>:"/\\\\|?*\\u0000-\\u001f]/.test(fileName)) {
+    if (/[<>:"/\\|?*\u0000-\u001f]/.test(fileName)) {
         return 'El nombre destino contiene caracteres no válidos en Windows.';
     }
     if (/[. ]$/.test(fileName)) {
