@@ -93,6 +93,15 @@ export function isCutSelectionSource(cutItems, row) {
         && cutItems.some((entry) => entry?.pathKey === rowPath));
 }
 
+/**
+ * Library Viewer Selection is a dynamic playlist: navigating to another
+ * folder replaces its rows while retaining the same playlist GUID.
+ */
+export function isLibraryViewerSelectionSource(playlistName, libraryViewerName) {
+    return Boolean(libraryViewerName)
+        && String(playlistName || '') === String(libraryViewerName);
+}
+
 export function isSameCutSelection(left, right) {
     if (!Array.isArray(left) || !Array.isArray(right)
         || left.length === 0 || left.length !== right.length) {
