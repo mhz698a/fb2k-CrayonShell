@@ -51,5 +51,4 @@ Thumbs.db
 *.njsproj
 
 # github updates:
-sync-pr.js
 .env.local
