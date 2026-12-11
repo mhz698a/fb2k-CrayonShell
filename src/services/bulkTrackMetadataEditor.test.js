@@ -94,7 +94,7 @@ function makeSdk() {
                 queueMicrotask(() => sdk.emit('metadata:writeComplete', {
                     operation: 'write',
                     path,
-                    subsong: Number(path.match(/\\|subsong:(\\d+)$/i)?.[1] || 0),
+                    subsong: Number(path.match(/\|subsong:(\d+)$/i)?.[1] || 0),
                     success: true,
                     status: 'success',
                     code: 0
