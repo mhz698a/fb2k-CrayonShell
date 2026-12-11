@@ -59,6 +59,23 @@ test('rejects a selection containing an unresolved row instead of silently cutti
     ], playlist), /rutas nativas de Windows/);
 });
 
+test('uses the native path field when the alternate path field is not a filesystem path', () => {
+    const result = buildCutSelectionSnapshot([
+        { index: 7, absolutePath: 'file://unavailable', path: 'F:\\Music\\Track.flac' }
+    ], playlist);
+    assert.equal(result[0].path, 'F:\\Music\\Track.flac');
+});
+
+test('does not treat the same path from another playlist as the same Cut selection', () => {
+    const first = buildCutSelectionSnapshot([
+        { index: 1, path: 'C:\\Music\\Track.flac' }
+    ], playlist);
+    const second = buildCutSelectionSnapshot([
+        { index: 1, path: 'C:\\Music\\Track.flac' }
+    ], { ...playlist, playlistGuid: 'another-playlist' });
+    assert.equal(isSameCutSelection(first, second), false);
+});
+
 test('identifies rows by physical path and compares selected physical-file sets', () => {
     const selected = buildCutSelectionSnapshot([
         { index: 1, path: 'C:\\Music\\A.flac' },
