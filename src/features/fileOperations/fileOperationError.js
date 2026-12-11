@@ -5,7 +5,10 @@ function formatUnknownError(error) {
         if (error.name) normalized.name = String(error.name);
         if (error.stack) normalized.stack = String(error.stack);
         if (error.code) normalized.code = String(error.code);
+        if (error.reason) normalized.reason = String(error.reason);
+        if (error.details) normalized.details = error.details;
         if (error.cause) normalized.cause = error.cause;
+        if (error.rollbackError) normalized.rollbackError = error.rollbackError;
         return normalized;
     }
     return new Error(String(error || 'Error no identificado.'));
