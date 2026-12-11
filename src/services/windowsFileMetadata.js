@@ -506,6 +506,81 @@ export async function writeWindowsFileTimestamps(
     throw timeoutError;
 }
 
+export async function readMp3Id3Chapters(playlistIndex, itemIndex, signal) {
+    if (!Number.isInteger(playlistIndex) || playlistIndex < 0
+        || !Number.isInteger(itemIndex) || itemIndex < 0) {
+        throw new TypeError('Los índices de playlist y pista deben ser enteros no negativos.');
+    }
+
+    async function request(retryUnauthorized) {
+        const current = await getConnection();
+        const url = current.baseUrl
+            + '/api/v1/playlists/' + playlistIndex
+            + '/items/' + itemIndex
+            + '/chapters';
+
+        let response;
+        try {
+            response = await fetch(url, {
+                method: 'GET',
+                headers: { Authorization: 'Bearer ' + current.token },
+                cache: 'no-store',
+                credentials: 'omit',
+                redirect: 'error',
+                targetAddressSpace: 'loopback',
+                signal
+            });
+        } catch (failure) {
+            if (failure?.name === 'AbortError') throw failure;
+            const permissionState = await getLocalNetworkAccessState();
+            const origin = getCurrentOrigin();
+            const detail = failure?.message
+                ? ' Detalle del navegador: ' + failure.message
+                : '';
+            const error = new Error(
+                'No se pudo consultar los capítulos ID3v2 mediante el Bridge. '
+                + 'Origen actual: ' + origin + '. '
+                + 'Permiso de red local: ' + permissionState + '.'
+                + detail
+            );
+            error.code = 'LOCAL_HTTP_FETCH_FAILED';
+            error.cause = failure;
+            throw error;
+        }
+
+        if (response.status === 401 && retryUnauthorized && !signal?.aborted) {
+            connection = null;
+            await getConnection(true);
+            return request(false);
+        }
+
+        let payload;
+        try {
+            payload = await response.json();
+        } catch {
+            throw new Error('El servicio local devolvió una respuesta de capítulos no válida.');
+        }
+
+        if (!response.ok || payload?.success !== true || !payload.data) {
+            const bridgeUnavailable = response.status === 404
+                && payload?.error?.code === 'ROUTE_NOT_FOUND';
+            const message = bridgeUnavailable
+                ? 'El foo_crayonshell_bridge instalado no incluye lectura de capítulos MP3. Se requiere la versión 0.1.4 o posterior.'
+                : payload?.error?.message
+                    || payload?.error?.code
+                    || 'No se pudieron leer los capítulos ID3v2 del MP3.';
+            const error = new Error(message);
+            error.code = payload?.error?.code || 'HTTP_' + response.status;
+            error.status = response.status;
+            throw error;
+        }
+
+        return payload.data;
+    }
+
+    return request(true);
+}
+
 export async function readWindowsVolumeIdentity(playlistIndex, itemIndex) {
     if (!Number.isInteger(playlistIndex) || playlistIndex < 0
         || !Number.isInteger(itemIndex) || itemIndex < 0) {
