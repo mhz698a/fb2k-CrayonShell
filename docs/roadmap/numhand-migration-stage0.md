@@ -307,7 +307,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 ### Etapa 5 — Operaciones masivas, renombrado y edición de capítulos/subsongs
 
-**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 y 5.2 están integradas y pendientes de cierre de CI/prueba del host; la 5.3 y 5.4 están integradas en código y pendientes de CI/prueba funcional en foobar2000/WebView2. 5.5.1 está integrada en código y pendiente de CI/revisión/prueba en el host; 5.5.2 sigue pendiente. No marcar ninguna subetapa como terminada antes de completar esas validaciones.
+**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 y 5.2 están integradas y pendientes de cierre de CI/prueba del host; la 5.3 y 5.4 están integradas en código y pendientes de CI/prueba funcional en foobar2000/WebView2. 5.5.1 y 5.5.2 están integradas en código y pendientes de CI/revisión/prueba en el host. No marcar ninguna subetapa como terminada antes de completar esas validaciones.
 
 | Subetapa | Estado actual |
 |---|---|
@@ -316,7 +316,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | 5.3 Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration integradas con snapshot de selección; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.5.1 Cut Selection múltiple | Código integrado; pendiente CI, revisión y prueba en foobar2000/WebView2. |
-| 5.5.2 Paste Selection múltiple | Pendiente. |
+| 5.5.2 Paste Selection múltiple | Código integrado; pendiente CI, revisión y prueba en foobar2000/WebView2. |
 | 5.6–5.11 | No iniciadas. |
 
 La implementación seguirá el orden del documento de diseño:
