@@ -118,16 +118,15 @@ export const VERBOSE_FOLDER_MAP_FILES = Object.freeze({
 /** Derive both Verbose map paths from the actual infrastructure.json path. */
 export function getVerboseFolderMapPaths(infrastructurePath = CRAYONSHELL_INFRASTRUCTURE_PATH) {
     const sourcePath = String(infrastructurePath || '').trim();
-    const separatorIndex = Math.max(sourcePath.lastIndexOf('\\\\'), sourcePath.lastIndexOf('/'));
+    const separatorIndex = Math.max(sourcePath.lastIndexOf('\\'), sourcePath.lastIndexOf('/'));
     if (!sourcePath || separatorIndex < 0) {
-        throw new TypeError('La ruta de infrastructure.json debe incluir su directorio.'); 
+        throw new TypeError('La ruta de infrastructure.json debe incluir su directorio.');
     }
     const directory = sourcePath.slice(0, separatorIndex);
+    const separator = sourcePath.includes('\\') ? '\\' : '/';
     return Object.freeze({
-        architecture: directory + (directory.endsWith('\\\\') || directory.endsWith('/') ? '' : '\\\\')
-            + VERBOSE_FOLDER_MAP_FILES.architecture,
-        business: directory + (directory.endsWith('\\\\') || directory.endsWith('/') ? '' : '\\\\')
-            + VERBOSE_FOLDER_MAP_FILES.business
+        architecture: directory + separator + VERBOSE_FOLDER_MAP_FILES.architecture,
+        business: directory + separator + VERBOSE_FOLDER_MAP_FILES.business
     });
 }
 
