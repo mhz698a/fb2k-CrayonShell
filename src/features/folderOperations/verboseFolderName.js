@@ -1,5 +1,5 @@
-const NUMERIC_FOLDER_PREFIX = /^(\\d+\\.\\s*)(.*)$/;
-const RESERVED_WINDOWS_DIRECTORY_NAMES = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$/i;
+const NUMERIC_FOLDER_PREFIX = /^(\d+\.\s*)(.*)$/;
+const RESERVED_WINDOWS_DIRECTORY_NAMES = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
 
 export function splitNumericFolderPrefix(value) {
     const name = String(value || '');
@@ -69,7 +69,7 @@ export function validateSubfolderName(value) {
     const name = String(value || '');
     if (!name.trim()) throw new TypeError('El nombre de la subcarpeta no puede estar vacío.');
     if (name === '.' || name === '..') throw new TypeError('El nombre de la subcarpeta no es válido.');
-    if (/[<>:"/\\\\|?*\\u0000-\\u001f]/.test(name)) {
+    if (/[<>:"/\\|?*\u0000-\u001f]/.test(name)) {
         throw new TypeError('El nombre contiene caracteres no permitidos por Windows.');
     }
     if (/[. ]$/.test(name)) {
