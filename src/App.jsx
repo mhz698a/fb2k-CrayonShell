@@ -99,6 +99,7 @@ import {
     findPlaybackPlaylistRow,
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
+    resolvePlaybackSubsong,
     stopPlaybackAndWaitForRelease,
     waitForSeekablePlaybackTrack
 } from './features/fileOperations/fileOperationPlayback.js';
@@ -3544,9 +3545,11 @@ function AppContent() {
                         + 'No se modificará la enumeración para evitar reanudar otra canción.'
                     );
                 }
-                const positionSubsong = Number.isInteger(Number(positionResponse.subsong))
-                    ? Number(positionResponse.subsong)
-                    : 0;
+                const positionSubsong = resolvePlaybackSubsong(
+                    positionResponse,
+                    playbackSnapshot,
+                    activePlayingRow
+                );
                 const playbackItem = findPlaybackPlaylistRow(
                     items,
                     positionResponse.path || currentPlaybackPath,
