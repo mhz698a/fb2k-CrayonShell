@@ -168,5 +168,5 @@ test('rejects duplicate final destinations before any movement', () => {
     ], {
         targetPath: 'E:\\Music\\Destination\\Existing.mp3',
         targetVolumeIdentity: volume
-    }), /mismo GUID de volumen/);
+    }), /producirían el mismo destino/);
 });
