@@ -279,21 +279,21 @@ No se creará una operación genérica de escritura de subsongs. Primero se iden
 
 ### 7.3 CUE externo
 
-El parser debe trabajar con una representación estructurada que conserve también el texto original no interpretado. No se hará una reconstrucción completa que descarte directivas desconocidas.
+El parser trabaja con una representación estructurada que conserva también el texto original no interpretado. No se hará una reconstrucción completa que descarte directivas desconocidas.
 
 Elementos que se deben reconocer y preservar:
 
-- `FILE`, `TRACK`, tipos de pista y nombres de archivo.
-- `TITLE`, `PERFORMER`, `SONGWRITER`, `ISRC`, `FLAGS`, `CATALOG` y `REM`.
-- `INDEX 00`, `INDEX 01` y subíndices adicionales.
-- `PREGAP`, `POSTGAP`, comentarios y directivas no modificadas.
-- Archivos de audio referenciados, incluidos los CUE con más de un `FILE`.
+- FILE, TRACK, tipos de pista y nombres de archivo.
+- TITLE, PERFORMER, SONGWRITER, ISRC, FLAGS, CATALOG y REM.
+- INDEX 00, INDEX 01 y subíndices adicionales.
+- PREGAP, POSTGAP, comentarios y directivas no modificadas.
+- Archivos de audio referenciados, incluidos los CUE con más de un FILE.
 
-Los tiempos CUE son enteros de frames CD expresados como `MM:SS:FF`, con 75 frames por segundo. No son milisegundos. La representación interna será un entero de frames; se prohíbe calcular los puntos mediante coma flotante o redondeo a milisegundos.
+Los tiempos CUE son enteros de frames CD expresados como MM:SS:FF, con 75 frames por segundo. No son milisegundos. La representación interna será un entero de frames; se prohíbe calcular los puntos mediante coma flotante o redondeo a milisegundos.
 
-El parser se implementará como un módulo de CrayonShell, sin reemplazar líneas mediante regex. Cada línea conservará su texto crudo, terminador y posición; solo se regenerarán las directivas editadas. Las directivas desconocidas permanecerán intactas. Se reconocerán BOM UTF-8/UTF-16; sin BOM se probará UTF-8 estricto y, si falla, se requerirá confirmar una codificación compatible como Windows-1252. No se hará autodetección destructiva.
+Cada línea conserva su texto crudo, terminador y posición. Solo se regeneran las directivas editadas; las directivas desconocidas permanecen intactas. Se reconocen BOM UTF-8/UTF-16LE/UTF-16BE. Sin BOM se prueba UTF-8 estricto y, si falla, se interpreta como Windows-1252, pero se exige confirmación explícita antes de escribir. No se hace autodetección destructiva ni conversión silenciosa.
 
-La lectura usará `file.read` en modo binario para conservar los bytes originales. La escritura usará `file.write` en modo binario y atómico, con el texto codificado de nuevo en la misma codificación. Si una codificación no puede preservarse sin pérdida, se bloqueará la escritura o se requerirá una conversión explícita; nunca se reemplazarán silenciosamente caracteres.
+La lectura y escritura usan los adaptadores binarios del foo-webview-sdk 2.3.0: file.readBinary y file.writeBinary. La escritura solicita atomic: true y se verifica mediante una nueva lectura de bytes. Se conserva la codificación y el BOM originales. Si una codificación no puede preservarse sin pérdida, se bloquea la escritura o se requiere una conversión explícita; nunca se reemplazan silenciosamente caracteres.
 
 ### 7.4 CUESHEET embebido en FLAC
 
@@ -439,9 +439,9 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 |---|---|---|
 | 5.1–5.4 | Selección, renombrados y acciones múltiples | Integración descrita en las secciones anteriores; continúan sus criterios de validación correspondientes. |
 | 5.5 | Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
-| 5.6 | Detección y lectura de capítulos | Resolver la fila real, detectar CUE/FLAC/MP3/MKV/MP4, mostrar capítulos/CTOC en una vista común y señalar restricciones de solo lectura. |
-| 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; desarrollarlo en paralelo con 5.6 y finalizarlo antes de las escrituras externas. |
-| 5.7 | CUE externo y tags CUE | Parser/serializador sin pérdida, edición de índices/títulos/tiempos y edición de tags de subsongs cuando el writer lo soporte. |
+| 5.6 | Detección y lectura de capítulos | Cerrada y aceptada como estable por el usuario; las incidencias FLAC futuras se revisarán cuando se reproduzcan con un archivo real. |
+| 5.7 | CUE externo y tags CUE | Parser sin pérdida iniciado en 5.7.1; editor, escritura atómica y tags de subsongs compatibles en las siguientes subetapas. |
+| 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; se desarrolla en paralelo y debe concluir antes de las escrituras que dependan de ejecutables externos. |
 | 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
 | 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
 | 5.10 | Capítulos MP4/MOV | GPAC/MP4Box, preservación de señalización y salida temporal validada. |
