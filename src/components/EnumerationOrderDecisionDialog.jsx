@@ -35,8 +35,12 @@ export default function EnumerationOrderDecisionDialog({
             <div className="enumeration-order-decision-layout">
                 <header>
                     <div>
-                        <strong id="EnumerationOrderDecisionTitle">Mover archivo numerado</strong>
-                        <span>{fileName}</span>
+                        <strong id="EnumerationOrderDecisionTitle">
+                            {Number(batchCount) > 1 ? 'Mover archivos numerados' : 'Mover archivo numerado'}
+                        </strong>
+                        <span>{Number(batchCount) > 1
+                            ? Number(batchCount) + ' archivos en la selección'
+                            : fileName}</span>
                     </div>
                     <button type="button" aria-label="Cancelar movimiento" onClick={onCancel}>×</button>
                 </header>
@@ -59,7 +63,9 @@ export default function EnumerationOrderDecisionDialog({
                         type="button"
                         className="is-primary"
                         disabled={!canRemove}
-                        title={!canRemove ? removeReason : 'Quitar el prefijo solo del archivo movido.'}
+                        title={!canRemove ? removeReason : Number(batchCount) > 1
+                            ? 'Quitar prefijos solo de los archivos numerados de esta selección.'
+                            : 'Quitar el prefijo solo del archivo movido.'}
                         onClick={onRemove}
                     >
                         Quitar numeración
