@@ -404,3 +404,50 @@ test('falls back to bounded readBatch chunks when probe paths are rejected', asy
         total: 2
     });
 });
+
+
+test('finds a subsong suffix on the absolute path when the handle omits it', () => {
+    const targetRows = buildBulkMetadataTargets([{
+        index: 7,
+        handle: 'C:\\Music\\album.cue',
+        path: 'C:\\Music\\album.cue',
+        absolutePath: 'C:\\Music\\album.cue|subsong:4'
+    }], 'guid', 0);
+
+    assert.equal(targetRows.targets.length, 1);
+    assert.equal(targetRows.targets[0].subsong, 4);
+    assert.equal(targetRows.targets[0].path, 'C:\\Music\\album.cue|subsong:4');
+});
+
+test('keeps later fallback read chunks available when an earlier chunk throws', async () => {
+    const { sdk, calls } = makeSdk();
+    sdk.metadata.probeBatchAsync = async () => {
+        const error = new Error('The worker cannot access one path.');
+        error.code = 'INVALID_PARAMS';
+        throw error;
+    };
+    let batchNumber = 0;
+    sdk.metadata.readBatch = async (paths) => {
+        batchNumber += 1;
+        calls.push(['fallback-readBatch', paths]);
+        if (batchNumber === 1) throw new Error('First chunk is outside the media scope.');
+        return {
+            success: true,
+            results: paths.map((path) => ({
+                success: true,
+                path,
+                tags: { TITLE: 'Accessible' }
+            }))
+        };
+    };
+    const rows = Array.from({ length: 41 }, (_, index) => (
+        row(index, 'C:\\Music\\Track ' + index + '.flac')
+    ));
+    const targets = buildBulkMetadataTargets(rows, 'guid', 0).targets;
+    const result = await readBulkTrackMetadata(sdk, targets, { probeThreshold: 1 });
+
+    assert.equal(result.length, 41);
+    assert.equal(result.slice(0, 40).every((entry) => !entry.readSuccess), true);
+    assert.equal(result[40].readSuccess, true);
+    assert.equal(batchNumber, 2);
+});
