@@ -1683,28 +1683,39 @@ function AppContent() {
     const pasteCutSingleFileIntoFolder=async(targetItem,numberingDecision='')=>{
         const source=cutItem;
         if(!source||!source.volumeIdentity){
-            setActivityActionError(source?.volumeError||'Paste requiere una identidad de volumen de origen verificada.');
+            reportFileOperationFailure('Paste',new Error(
+                source?.volumeError||'Paste requiere una identidad de volumen de origen verificada.'
+            ),{sourcePath:source?.path||''});
             return;
         }
         if(!isMediaLibrarySelectionPlaylist(activePlaylistGuid)){
-            setActivityActionError('Paste solo está disponible sobre una carpeta representada por Library Viewer Selection de la Media Library.');
+            reportFileOperationFailure('Paste',new Error(
+                'Paste solo está disponible sobre una carpeta representada por Library Viewer Selection de la Media Library.'
+            ),{activePlaylistGuid});
             return;
         }
         const targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
-        const targetPath=stripSubsongSuffix(targetItem?.absolutePath||targetItem?.path||'');
+        const targetPath=getNativeWindowsFilePath(targetItem?.absolutePath)
+            ||getNativeWindowsFilePath(targetItem?.path||'');
         if(targetPlaylistIndex<0||!targetPath){
-            setActivityActionError('Paste: no se pudo determinar la playlist o la carpeta de destino.');
+            reportFileOperationFailure('Paste',new Error(
+                'Paste no pudo determinar la playlist o una ruta nativa para la carpeta destino.'
+            ),{targetItemIndex:targetItem?.index,activePlaylistGuid});
             return;
         }
 
         const sourceParent=getParentDirectory(source.path);
         const targetParent=getParentDirectory(targetPath);
         if(!sourceParent||!targetParent){
-            setActivityActionError('Paste requiere rutas locales completas para origen y destino.');
+            reportFileOperationFailure('Paste',new Error(
+                'Paste requiere rutas locales completas para origen y destino.'
+            ),{sourcePath:source.path,targetPath});
             return;
         }
         if(normalizeMediaPath(sourceParent)===normalizeMediaPath(targetParent)){
-            setActivityActionError('El archivo ya está en esa carpeta.');
+            reportFileOperationFailure('Paste',new Error(
+                'El archivo ya está en esa carpeta.'
+            ),{sourcePath:source.path,targetPath});
             return;
         }
 
@@ -1712,11 +1723,15 @@ function AppContent() {
         try{
             targetIdentity=await readWindowsVolumeIdentity(targetPlaylistIndex,targetItem.index);
         }catch(error){
-            setActivityActionError('Paste cancelado: Windows no pudo verificar el volumen de destino. '+(error?.message||String(error)));
+            reportFileOperationFailure('Paste',error,{
+                sourcePath:source.path,targetPath,stage:'read-target-volume'
+            });
             return;
         }
         if(targetIdentity.volumeIdentity!==source.volumeIdentity){
-            setActivityActionError('Paste bloqueado: origen y destino pertenecen a volúmenes diferentes. No se movió ningún archivo.');
+            reportFileOperationFailure('Paste',new Error(
+                'Paste bloqueado: origen y destino pertenecen a volúmenes diferentes. No se movió ningún archivo.'
+            ),{sourcePath:source.path,targetPath,sourceVolume:source.volumeIdentity,targetVolume:targetIdentity.volumeIdentity});
             return;
         }
 
@@ -1741,7 +1756,10 @@ function AppContent() {
                     fileName=getFileNameWithoutEnumerationPrefix(source.path);
                 }
             }
-        }catch(error){setActivityActionError(error?.message||String(error));return;}
+        }catch(error){
+            reportFileOperationFailure('Paste',error,{sourcePath:source.path,targetPath,stage:'build-destination'});
+            return;
+        }
         const destinationPath=targetParent+fileName;
         const sdk=getFooSdk();
         let moved=false;
@@ -1755,7 +1773,9 @@ function AppContent() {
         const sourcePlaylistIndex=getPlaylistIndex(source.playlistGuid);
         const sourceIsLibraryViewer=source.playlistName===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME;
         if(sourcePlaylistIndex<0){
-            setActivityActionError('Paste cancelado: la playlist de origen ya no está disponible.');
+            reportFileOperationFailure('Paste',new Error(
+                'La playlist de origen ya no está disponible.'
+            ),{sourcePath:source.path,sourcePlaylistGuid:source.playlistGuid});
             return;
         }
         try{
@@ -1873,12 +1893,26 @@ function AppContent() {
                     }
                     await refreshPlaylist();
                 }catch(rollbackError){
-                    setActivityActionError('El movimiento requirió recuperación manual: '+(rollbackError?.message||String(rollbackError)));
+                    const combined=new Error(
+                        'El movimiento requirió recuperación manual: '+(rollbackError?.message||String(rollbackError))
+                    );
+                    combined.code='SINGLE_MOVE_ROLLBACK_FAILED';
+                    combined.cause=error;
+                    combined.rollbackError=rollbackError;
+                    reportFileOperationFailure('Paste',combined,{
+                        sourcePath:source.path,destinationPath,
+                        rollbackError:rollbackError?.message||String(rollbackError)
+                    });
                     return;
                 }
             }else if(moved&&transactionCommitted){
                 clearCutSelection();
-                setActivityActionError('El archivo se movió y la playlist se actualizó, pero una operación posterior no terminó: '+(error?.message||String(error)));
+                const combined=new Error(
+                    'El archivo se movió y la playlist se actualizó, pero una operación posterior no terminó: '+(error?.message||String(error))
+                );
+                combined.code='SINGLE_MOVE_POST_COMMIT_FAILED';
+                combined.cause=error;
+                reportFileOperationFailure('Paste',combined,{sourcePath:source.path,destinationPath});
                 return;
             }
             if(wasPlaying){
@@ -1892,7 +1926,12 @@ function AppContent() {
                     console.warn('[Cut/Paste] Playback could not be restored after a failed move.',restoreError);
                 }
             }
-            setActivityActionError(formatFileOperationError(error,'No se pudo mover el archivo.'));
+            reportFileOperationFailure('Paste',error,{
+                sourcePath:source.path,destinationPath,
+                sourcePlaylistGuid:source.playlistGuid,
+                targetPlaylistGuid:activePlaylistGuid,
+                moved
+            });
         }
     };
 
