@@ -1256,14 +1256,19 @@ function AppContent() {
                 throw new Error('La selección Cut contiene índices de playlist duplicados o inválidos.');
             }
             const actualRowsByIndex=new Map();
-            for(let offset=0;offset<rowIndices.length;offset+=200){
-                const batch=rowIndices.slice(offset,offset+200);
-                const response=await sdk.playlist.getTracksAt(selection.playlistGuid,batch);
-                if(!response||response.success===false){
-                    throw new Error(response?.error||'No se pudieron verificar las filas originales de la selección Cut.');
-                }
-                for(const row of Array.isArray(response.tracks)?response.tracks:[]){
-                    actualRowsByIndex.set(Number(row.index),row);
+            if(!sourceIsLibraryViewer){
+                for(let offset=0;offset<rowIndices.length;offset+=200){
+                    if(!isCurrentRequest())return;
+                    const response=await sdk.playlist.getTracksAt(
+                        selection.playlistGuid,
+                        rowIndices.slice(offset,offset+200)
+                    );
+                    if(!response||response.success===false){
+                        throw new Error(response?.error||'No se pudieron verificar las filas originales de la selección Cut.');
+                    }
+                    for(const row of Array.isArray(response.tracks)?response.tracks:[]){
+                        actualRowsByIndex.set(Number(row.index),row);
+                    }
                 }
             }
             if(!isCurrentRequest())return;
@@ -1278,20 +1283,24 @@ function AppContent() {
                     if(String(file.extension||'').toLowerCase()==='.cue'){
                         errors.push('Los archivos CUE externos se bloquean hasta validar todas sus dependencias y referencias.');
                     }
-                    for(const expected of file.playlistRows){
-                        const actual=actualRowsByIndex.get(Number(expected.index));
-                        const actualPath=actual?normalizeMediaPath(getPlaylistPhysicalPath(actual)):'';
-                        if(!actual||actualPath!==expectedPhysicalPath
-                            ||normalizePlaylistSubsong(actual.subsong)!==normalizePlaylistSubsong(expected.subsong)
-                            ||(expected.handle&&actual.handle&&String(expected.handle)!==String(actual.handle))){
-                            errors.push('La playlist de origen cambió desde Cut; vuelve a marcar este archivo.');
-                            break;
+                    if(!sourceIsLibraryViewer){
+                        for(const expected of file.playlistRows){
+                            const actual=actualRowsByIndex.get(Number(expected.index));
+                            const actualPath=actual?normalizeMediaPath(getPlaylistPhysicalPath(actual)):'';
+                            if(!actual||actualPath!==expectedPhysicalPath
+                                ||normalizePlaylistSubsong(actual.subsong)!==normalizePlaylistSubsong(expected.subsong)
+                                ||(expected.handle&&actual.handle&&String(expected.handle)!==String(actual.handle))){
+                                errors.push('La playlist de origen cambió desde Cut; vuelve a marcar este archivo.');
+                                break;
+                            }
                         }
                     }
                     const [info,volume]=await Promise.all([
                         sdk.file.getInfo(file.path).catch(error=>({success:false,error:error?.message||String(error)})),
-                        readWindowsVolumeIdentity(sourcePlaylistIndex,file.representativeIndex)
-                            .catch(error=>({success:false,error:error?.message||String(error)}))
+                        sourceIsLibraryViewer
+                            ?Promise.resolve({volumeIdentity:file.volumeIdentity})
+                            :readWindowsVolumeIdentity(sourcePlaylistIndex,file.representativeIndex)
+                                .catch(error=>({error:error?.message||String(error)}))
                     ]);
                     if(!info||info.success===false||info.exists!==true||info.isFile!==true){
                         errors.push(info?.error||'El archivo de origen ya no existe o no es un archivo regular.');
@@ -1303,6 +1312,12 @@ function AppContent() {
                         &&currentVolume!==String(file.volumeIdentity).trim().toLowerCase()){
                         errors.push('El volumen del archivo cambió desde Cut. Vuelve a marcarlo.');
                     }
+                    const fingerprint=file.sourceFingerprint;
+                    if(!fingerprint
+                        ||Number(info?.size)!==fingerprint.size
+                        ||Number(info?.modified)!==fingerprint.modified){
+                        errors.push('El archivo cambió desde Cut; su tamaño o fecha de modificación ya no coincide.');
+                    }
                     return [file.normalizedPath,{
                         exists:Boolean(info?.exists),
                         isFile:info?.isFile===true,
@@ -1312,7 +1327,7 @@ function AppContent() {
                 }));
                 verified.forEach(([key,state])=>{sourceStates[key]=state;});
             }
-            if(bulkCutPasteValidationGenerationRef.current!==requestId)return;
+            if(!isCurrentRequest())return;
 
             const candidates=getBulkCutPasteDestinationCandidates(selection.files,targetDirectory);
             const destinationStates={};
@@ -1333,6 +1348,52 @@ function AppContent() {
             }
             if(bulkCutPasteValidationGenerationRef.current!==requestId)return;
 
+            if(!isCurrentRequest())return;
+
+            const finalTargetRows=await sdk.playlist.getTracksAt(targetPlaylistGuid,[Number(targetItem.index)]);
+            const finalTargetRow=(Array.isArray(finalTargetRows?.tracks)?finalTargetRows.tracks:[])
+                .find(row=>Number(row.index)===Number(targetItem.index));
+            if(!finalTargetRows||finalTargetRows.success===false||!finalTargetRow
+                ||normalizeMediaPath(getPlaylistPhysicalPath(finalTargetRow))!==normalizeMediaPath(targetPath)
+                ||(targetItem.handle&&finalTargetRow.handle
+                    &&String(targetItem.handle)!==String(finalTargetRow.handle))){
+                throw new Error('La carpeta destino cambió durante la prevalidación. Vuelve a abrir Paste Selection.');
+            }
+
+            if(!sourceIsLibraryViewer){
+                const finalSourceRowsByIndex=new Map();
+                for(let offset=0;offset<rowIndices.length;offset+=200){
+                    if(!isCurrentRequest())return;
+                    const response=await sdk.playlist.getTracksAt(
+                        selection.playlistGuid,
+                        rowIndices.slice(offset,offset+200)
+                    );
+                    if(!response||response.success===false){
+                        throw new Error(response?.error||'No se pudo confirmar la identidad final de las filas de origen.');
+                    }
+                    for(const row of Array.isArray(response.tracks)?response.tracks:[]){
+                        finalSourceRowsByIndex.set(Number(row.index),row);
+                    }
+                }
+                for(const file of selection.files){
+                    const stale=file.playlistRows.some(expected=>{
+                        const actual=finalSourceRowsByIndex.get(Number(expected.index));
+                        return !actual
+                            ||normalizeMediaPath(getPlaylistPhysicalPath(actual))!==normalizeMediaPath(file.path)
+                            ||normalizePlaylistSubsong(actual.subsong)!==normalizePlaylistSubsong(expected.subsong)
+                            ||(expected.handle&&actual.handle&&String(expected.handle)!==String(actual.handle));
+                    });
+                    if(stale){
+                        const key=file.normalizedPath;
+                        const previous=sourceStates[key]||{};
+                        sourceStates[key]={
+                            ...previous,
+                            error:[previous.error,'La playlist cambió durante la prevalidación; vuelve a marcar este archivo.']
+                                .filter(Boolean).join(' ')
+                        };
+                    }
+                }
+            }
             if(!isCurrentRequest())return;
             setBulkCutPastePreview({
                 files:selection.files,
