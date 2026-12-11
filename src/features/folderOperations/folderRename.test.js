@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     buildFolderRenameTarget,
+    classifyFolderPlaylistRowPath,
     collectFolderPlaylistRows,
     isPathWithinDirectory,
     mapFolderDescendantPath
@@ -48,4 +49,22 @@ test('builds a same-parent folder rename target', () => {
     });
     assert.throws(() => buildFolderRenameTarget(source, 'bad/name'), /no es válido/);
     assert.throws(() => buildFolderRenameTarget(source, '23. s.r.ballerina_night'), /no ha cambiado/);
+});
+
+test('classifies host-updated playlist paths before stale cached source paths', () => {
+    assert.equal(
+        classifyFolderPlaylistRowPath({
+            absolutePath: source + '\\song.flac',
+            path: target + '\\song.flac'
+        }, source, target),
+        'target'
+    );
+    assert.equal(
+        classifyFolderPlaylistRowPath({ path: source + '\\song.flac' }, source, target),
+        'source'
+    );
+    assert.equal(
+        classifyFolderPlaylistRowPath({ path: 'E:\\_Internal\\2026\\elsewhere\\song.flac' }, source, target),
+        'other'
+    );
 });
