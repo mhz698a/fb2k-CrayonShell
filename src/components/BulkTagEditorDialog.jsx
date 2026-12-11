@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getFooSdk } from '../services/fooSdk.js';
+import { transformTagTextSelection } from '../services/tagTextUtilities.js';
 import { readWindowsFileMetadata, writeWindowsFileTimestamps } from '../services/windowsFileMetadata.js';
 import { TRACK_TAG_FIELDS } from '../services/trackMetadataEditor.js';
 import {
@@ -78,6 +79,8 @@ export default function BulkTagEditorDialog({
     const [status, setStatus] = useState('');
     const [progress, setProgress] = useState(null);
     const [results, setResults] = useState([]);
+    const [fieldContextMenu, setFieldContextMenu] = useState(null);
+    const textareaRefs = useRef({});
 
     const fieldStates = useMemo(() => deriveBulkTagFieldStates(targets), [targets]);
     const writableCount = targets.filter((target) => target.readSuccess).length;
@@ -183,28 +186,63 @@ export default function BulkTagEditorDialog({
         setResults([]);
     }
 
-    function clearField(key) {
-        // Empty text is a deliberate tag removal only because this button creates a draft.
-        updateDraft(key, '');
+    function openFieldContextMenu(event, key) {
+        event.preventDefault();
+        event.stopPropagation();
+        const textarea = event.currentTarget;
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const menuWidth = 248;
+        const menuHeight = 390;
+        setFieldContextMenu({
+            key,
+            start,
+            end,
+            x: Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth - 8)),
+            y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8))
+        });
     }
 
-    function updateTransform(key, value) {
-        setDrafts((current) => {
-            if (!Object.hasOwn(current, key)) return current;
-            const next = { ...current };
-            delete next[key];
-            return next;
-        });
-        setTransforms((current) => {
-            const next = { ...current };
-            if (value) next[key] = value;
-            else delete next[key];
-            return next;
-        });
-        setError('');
-        setStatus('');
-        setResults([]);
+    function applySelectedTextTransform(operation) {
+        if (!fieldContextMenu || fieldContextMenu.end <= fieldContextMenu.start) return;
+        const { key, start, end } = fieldContextMenu;
+        const state = fieldStates[key] || { text: '' };
+        const currentValue = Object.hasOwn(drafts, key) ? drafts[key] : state.text;
+        const nextValue = transformTagTextSelection(currentValue, operation, start, end);
+        updateDraft(key, nextValue);
+        setFieldContextMenu(null);
+        const textarea = textareaRefs.current[key];
+        if (textarea) {
+            const selectedLength = nextValue.length - (currentValue.length - (end - start));
+            const transformedLength = Math.max(0, selectedLength);
+            textarea.focus();
+            textarea.setSelectionRange(start, start + transformedLength);
+        }
     }
+
+    function clearFieldFromContextMenu() {
+        if (!fieldContextMenu) return;
+        updateDraft(fieldContextMenu.key, '');
+        setFieldContextMenu(null);
+    }
+
+    useEffect(() => {
+        if (!fieldContextMenu) return undefined;
+        const closeOnPointerDown = (event) => {
+            if (!event.target.closest?.('.bulk-tag-editor-context-menu')) {
+                setFieldContextMenu(null);
+            }
+        };
+        const closeOnKeyDown = (event) => {
+            if (event.key === 'Escape') setFieldContextMenu(null);
+        };
+        document.addEventListener('pointerdown', closeOnPointerDown);
+        document.addEventListener('keydown', closeOnKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', closeOnPointerDown);
+            document.removeEventListener('keydown', closeOnKeyDown);
+        };
+    }, [fieldContextMenu]);
 
     async function applyChanges() {
         if (loading || busy || requiresReview || !hasDraftChanges || writePlans.length === 0) return;
@@ -366,34 +404,17 @@ export default function BulkTagEditorDialog({
                                         </span>
                                     </div>
                                     <textarea
+                                        ref={(element) => { textareaRefs.current[key] = element; }}
                                         id={'bulk-tag-' + key.toLowerCase().replace(/[^a-z0-9]+/g, '-')}
                                         rows={key === 'COMMENT' ? 3 : 2}
                                         value={value}
                                         placeholder={placeholder}
                                         disabled={loading || busy || writableCount === 0}
                                         onChange={(event) => updateDraft(key, event.currentTarget.value)}
+                                        onContextMenu={(event) => openFieldContextMenu(event, key)}
                                     />
-                                    <div className="bulk-tag-editor-field-actions">
-                                        <select
-                                            aria-label={'Transformación para ' + label}
-                                            value={transforms[key] || ''}
-                                            disabled={loading || busy || writableCount === 0}
-                                            onChange={(event) => updateTransform(key, event.currentTarget.value)}
-                                        >
-                                            {TRANSFORM_OPTIONS
-                                                .filter(([value]) => value !== 'addEta' || key === 'TITLE')
-                                                .map(([value, text]) => (
-                                                    <option key={value || 'none'} value={value}>{text}</option>
-                                                ))}
-                                        </select>
-                                        <button
-                                            type="button"
-                                            disabled={loading || busy || writableCount === 0}
-                                            onClick={() => clearField(key)}
-                                        >
-                                            Vaciar en todas
-                                        </button>
-                                        {hasDraft && (
+                                    {hasDraft && (
+                                        <div className="bulk-tag-editor-field-actions">
                                             <button
                                                 type="button"
                                                 disabled={loading || busy}
@@ -409,12 +430,53 @@ export default function BulkTagEditorDialog({
                                             >
                                                 Descartar cambio
                                             </button>
-                                        )}
-                                    </div>
+                                        </div>
+                                    )}
                                 </section>
                             );
                         })}
                     </div>
+
+                    {fieldContextMenu && (
+                        <div
+                            className="bulk-tag-editor-context-menu"
+                            role="menu"
+                            aria-label="Formato de texto del campo"
+                            style={{ left: fieldContextMenu.x, top: fieldContextMenu.y }}
+                            onContextMenu={(event) => event.preventDefault()}
+                        >
+                            <div className="bulk-tag-editor-context-heading">Formato de texto seleccionado</div>
+                            {TRANSFORM_OPTIONS
+                                .filter(([operation]) => operation && (operation !== 'addEta' || fieldContextMenu.key === 'TITLE'))
+                                .map(([operation, label]) => (
+                                    <button
+                                        key={operation}
+                                        type="button"
+                                        role="menuitem"
+                                        disabled={loading || busy || writableCount === 0
+                                            || fieldContextMenu.end <= fieldContextMenu.start}
+                                        title={fieldContextMenu.end <= fieldContextMenu.start
+                                            ? 'Selecciona primero el texto que deseas transformar.'
+                                            : 'Aplicar únicamente al texto seleccionado.'}
+                                        onMouseDown={(event) => event.preventDefault()}
+                                        onClick={() => applySelectedTextTransform(operation)}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            <div className="bulk-tag-editor-context-divider" />
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className="is-destructive"
+                                disabled={loading || busy || writableCount === 0}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={clearFieldFromContextMenu}
+                            >
+                                Vaciar campo en todas las canciones
+                            </button>
+                        </div>
+                    )}
 
                     {results.length > 0 && (
                         <section className="bulk-tag-editor-results">
