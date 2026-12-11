@@ -79,6 +79,9 @@ export default function BulkTagEditorDialog({
     const writableCount = targets.filter((target) => target.readSuccess).length;
     const selectedRowCount = Array.isArray(selection) ? selection.length : 0;
     const hasDraftChanges = Object.keys(drafts).length > 0 || Object.keys(transforms).length > 0;
+    const requiresReview = results.some((entry) => (
+        entry.status === 'unknown' || entry.status === 'timestamp-failed'
+    ));
     const writePlans = useMemo(
         () => buildBulkMetadataWritePlans(targets, drafts, transforms),
         [targets, drafts, transforms]
@@ -196,7 +199,7 @@ export default function BulkTagEditorDialog({
     }
 
     async function applyChanges() {
-        if (loading || busy || !hasDraftChanges || writePlans.length === 0) return;
+        if (loading || busy || requiresReview || !hasDraftChanges || writePlans.length === 0) return;
         setBusy(true);
         setError('');
         setStatus('Comprobando que la selección siga siendo la misma…');
@@ -435,7 +438,7 @@ export default function BulkTagEditorDialog({
                         <button
                             type="button"
                             className="is-primary"
-                            disabled={loading || busy || !hasDraftChanges || writePlans.length === 0}
+                            disabled={loading || busy || requiresReview || !hasDraftChanges || writePlans.length === 0}
                             onClick={() => void applyChanges()}
                         >
                             {busy ? 'Aplicando…' : 'Aplicar cambios'}
