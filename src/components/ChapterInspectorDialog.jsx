@@ -54,6 +54,11 @@ function ChapterTable({ source }) {
                         {isCue && <th>Archivo</th>}
                         <th>Inicio</th>
                         <th>Fin</th>
+                        {isCue && <th>INDEX 00</th>}
+                        {isCue && <th>Otros índices</th>}
+                        {isCue && <th>PREGAP</th>}
+                        {isCue && <th>POSTGAP</th>}
+                        {isCue && <th>Tipo</th>}
                         {!isCue && <th>Edición / Subsong</th>}
                         {!isCue && <th>Idioma</th>}
                     </tr>
@@ -66,6 +71,16 @@ function ChapterTable({ source }) {
                             {isCue && <td>{chapter.fileReference || '—'}</td>}
                             <td>{getChapterTime(chapter, 'start')}</td>
                             <td>{getChapterTime(chapter, 'end')}</td>
+                            {isCue && <td>{chapter.index00?.time || '—'}</td>}
+                            {isCue && <td>
+                                {chapter.indexes
+                                    .filter((entry) => entry.number !== '00' && entry.number !== '01')
+                                    .map((entry) => entry.number + ': ' + entry.time)
+                                    .join(', ') || '—'}
+                            </td>}
+                            {isCue && <td>{formatCueFrames(chapter.pregapFrames)}</td>}
+                            {isCue && <td>{formatCueFrames(chapter.postgapFrames)}</td>}
+                            {isCue && <td>{chapter.trackType || '—'}</td>}
                             {!isCue && <td>
                                 {chapter.edition === null || chapter.edition === undefined
                                     ? '—'
