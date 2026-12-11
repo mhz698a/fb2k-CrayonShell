@@ -70,6 +70,9 @@ export function resolveActivePlaylistPlaybackIndex(location, {
 
     if (playbackPlaylistGuid !== activePlaylistGuid) return -1;
 
+    if (location.index === null || location.index === undefined || location.index === '') {
+        return -1;
+    }
     const index = Number(location.index);
     return Number.isSafeInteger(index) && index >= 0 ? index : -1;
 }
