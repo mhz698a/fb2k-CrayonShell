@@ -40,7 +40,7 @@ import { usePlaylist } from './hooks/usePlaylist.js';
 import { getFooSdk } from './services/fooSdk.js';
 import { invoke } from './services/foobarApi.js';
 import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
-import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
+import { buildRenameTarget, getNativeFileNameParts, isLocalWindowsPath, normalizeMediaPath, stripSubsongSuffix, toNativeWindowsPath } from './features/fileOperations/fileName.js';
 import { buildBulkCutSelectionSnapshot } from './features/fileOperations/bulkCutSelection.js';
 import {
     getBulkCutPasteDestinationCandidates
@@ -846,6 +846,8 @@ function AppContent() {
     const buildPlaylistContextItems=(item,newgroundsId='',artworkAvailability=null,selectedRows=[])=>{
         const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
         const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
+        const bulkPasteTargetPath=toNativeWindowsPath(item?.absolutePath||item?.path||'');
+        const canPasteBulkToTarget=isLocalWindowsPath(bulkPasteTargetPath);
         const isCutSource=isSameTrackIdentity(cutItem,item);
         const selectedIdentityKeys=selectedRows
             .map((row)=>[
@@ -951,7 +953,7 @@ function AppContent() {
                     'Paste Selection',
                     cutSelection.status==='ready'
                         && !bulkCutPasteValidationBusy
-                        && localFile
+                        && canPasteBulkToTarget
                         && isMediaLibrarySelectionPlaylist(activePlaylistGuid),
                     cutSelection.status==='checking-volumes'
                         ? 'Verifying the source volume of every physical file…'
@@ -961,8 +963,8 @@ function AppContent() {
                                 ? 'Paste Selection prevalidation is already running.'
                                 : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
                                     ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
-                                    : !localFile
-                                        ? 'Select a local file inside the destination folder.'
+                                    : !canPasteBulkToTarget
+                                        ? 'Select a local Windows file inside the destination folder.'
                                         : 'Validate every source, volume, destination and collision before reviewing the batch.'
                 ),
                 createContextCommand('playlist.cancel-cut-selection','Cancel Cut Selection')
@@ -1293,10 +1295,10 @@ function AppContent() {
         const sourcePlaylistIndex=getPlaylistIndex(selection.playlistGuid);
         const sourceIsLibraryViewer=selection.playlistName===LIBRARY_VIEWER_SELECTION_PLAYLIST_NAME;
         const targetPlaylistIndex=getPlaylistIndex(targetPlaylistGuid);
-        const targetPath=stripSubsongSuffix(targetItem?.absolutePath||targetItem?.path||'');
+        const targetPath=toNativeWindowsPath(targetItem?.absolutePath||targetItem?.path||'');
         const targetDirectory=getParentDirectory(targetPath);
         if(sourcePlaylistIndex<0||targetPlaylistIndex<0||!targetPath||!targetDirectory
-            ||!(/^[a-z]:[\\/]/i.test(targetPath)||/^\\\\/.test(targetPath))){
+            ||!isLocalWindowsPath(targetPath)){
             setActivityActionError('Paste Selection no pudo resolver la playlist, el archivo destino o su carpeta.');
             return;
         }
