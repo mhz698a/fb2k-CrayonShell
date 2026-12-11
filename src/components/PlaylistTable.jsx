@@ -74,9 +74,9 @@ export default function PlaylistTable({
 
         let targetIndex = -1;
         if (requestChanged) {
-            targetIndex = scrollRequest.target === 'focused'
-                ? focusedItem
-                : playingItemIndex;
+            targetIndex = scrollRequest.target === 'playing'
+                ? playingItemIndex
+                : focusedItem;
         } else if (playingChanged) {
             targetIndex = playingItemIndex;
         } else if (focusedChanged) {
@@ -96,11 +96,11 @@ export default function PlaylistTable({
 
         const viewportBounds = viewport.getBoundingClientRect();
         const rowBounds = row.getBoundingClientRect();
-        const centerPlayingRow = requestChanged
-            ? scrollRequest.target === 'playing'
+        const centerRequestedRow = requestChanged
+            ? scrollRequest.target === 'playing' || scrollRequest.target === 'focused-center'
             : playingChanged || (playlistChanged && playingItemIndex >= 0);
 
-        if (centerPlayingRow) {
+        if (centerRequestedRow) {
             const rowCenter = rowBounds.top + rowBounds.height / 2;
             const viewportCenter = viewportBounds.top + viewport.clientHeight / 2;
             const desiredScrollTop = viewport.scrollTop + rowCenter - viewportCenter;
