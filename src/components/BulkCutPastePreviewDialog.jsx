@@ -85,6 +85,7 @@ export default function BulkCutPastePreviewDialog({
                     <label>
                         <input
                             type="radio"
+                            disabled={busy}
                             name="bulk-cut-paste-numbering"
                             value="remove"
                             checked={numberingDecision === 'remove'}
