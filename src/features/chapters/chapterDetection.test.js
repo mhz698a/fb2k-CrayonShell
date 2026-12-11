@@ -208,6 +208,34 @@ test('detects a sibling CUE by its FILE reference and reads its chapter preview'
     assert.equal(calls.readPaths[0].options.encoding, 'binary');
 });
 
+test('uses the SDK binary reader and attaches the lossless CUE document model', async () => {
+    const cuePath = 'E:\\Music\\binary.cue';
+    const cue = [
+        'FILE "binary.flac" WAVE',
+        '  TRACK 01 AUDIO',
+        '    TITLE "Binary source"',
+        '    INDEX 01 00:00:00',
+        '    REM KEEP untouched'
+    ].join('\\r\\n');
+    const { sdk } = createSdk({ cueFiles: ['binary.cue'] });
+    sdk.file.readBinary = async (path) => {
+        assert.equal(path, cuePath);
+        return new TextEncoder().encode(cue);
+    };
+
+    const result = await inspectPlaylistChapterSource({
+        path: 'E:\\Music\\binary.flac'
+    }, { getSdk: () => sdk });
+
+    const source = result.sources.find((entry) => entry.kind === 'external-cue');
+    assert.ok(source.cueDocument);
+    assert.equal(source.cueDocument.encoding, 'UTF-8');
+    assert.equal(source.cueDocument.tracks[0].title, 'Binary source');
+    assert.equal(source.cueDocument.fileReferences[0].fileName, 'binary.flac');
+    assert.equal(source.cueDocument.validation.valid, true);
+    assert.equal(source.readOnly, true);
+});
+
 test('keeps multiple matching CUE files marked as ambiguous', async () => {
     const first = 'E:\\Music\\first.cue';
     const second = 'E:\\Music\\second.cue';
