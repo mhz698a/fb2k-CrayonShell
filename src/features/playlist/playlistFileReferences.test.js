@@ -147,6 +147,29 @@ test('uses a unique path/subsong match when the host index is unavailable', () =
     );
 });
 
+
+test('resolves a single playing row when getPosition returns a file URI and the playlist stores a native path', () => {
+    const nativePath = 'E:\\_Internal\\2026\\23. music\\23. s.r.ballerina_night\\24. End of the Hour (η).mp3';
+    const matchingRows = collectPlaylistPhysicalFileRows([
+        {
+            index: 23,
+            handle: nativePath,
+            path: nativePath,
+            subsong: 0
+        }
+    ], nativePath);
+
+    const resolved = resolvePlaylistPhysicalFilePlaybackRow(matchingRows, {
+        path: 'file://' + nativePath,
+        subsong: 0,
+        preferredIndex: 23
+    });
+
+    assert.equal(matchingRows.length, 1);
+    assert.equal(resolved?.index, 23);
+    assert.equal(resolved?.handle, nativePath);
+});
+
 test('does not guess between duplicate rows when no preferred index exists', () => {
     const rows = [
         { index: 2, sourcePath: 'C:\\Music\\album.cue', subsong: 1 },
