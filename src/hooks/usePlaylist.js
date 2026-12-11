@@ -167,6 +167,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
     const nativeSelectionMutationRef = useRef(new Set());
     const focusRevisionRef = useRef(0);
     const selectionReadRevisionRef = useRef(0);
+    const selectionMutationRevisionRef = useRef(0);
 
     const fullRefreshControlRef = useRef({
         running: false,
@@ -1290,6 +1291,28 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
     const setSelectedItems = useCallback((indices, focusedIndex) => {
         const requestedPlaylistGuid = activePlaylistGuid;
+        const mutationRevision = ++selectionMutationRevisionRef.current;
+        const sourceItems = itemsRef.current;
+        const validIndices = new Set(sourceItems.map((item) => Number(item.index)));
+        const nextIndices = Array.from(new Set(
+            (Array.isArray(indices) ? indices : [])
+                .map(Number)
+                .filter((index) => Number.isInteger(index) && index >= 0 && validIndices.has(index))
+        )).sort((left, right) => left - right);
+        const requestedFocus = Number(focusedIndex);
+        const nextFocus = Number.isInteger(requestedFocus) && validIndices.has(requestedFocus)
+            ? requestedFocus
+            : (nextIndices[0] ?? -1);
+
+        // Optimistically publish the requested selection so rapid Ctrl-clicks
+        // build on the latest user intent, not on a delayed native event.
+        if (
+            mountedRef.current
+            && requestedPlaylistGuid
+            && activePlaylistGuidRef.current === requestedPlaylistGuid
+        ) {
+            commitSelectedIndices(nextIndices, sourceItems);
+        }
 
         const operation = async () => {
             if (!requestedPlaylistGuid) {
@@ -1300,42 +1323,53 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
                 throw new Error('La playlist activa cambió antes de completar la selección.');
             }
 
-            const sourceItems = itemsRef.current;
-            const validIndices = new Set(sourceItems.map((item) => Number(item.index)));
-            const nextIndices = Array.from(new Set(
-                (Array.isArray(indices) ? indices : [])
-                    .map(Number)
-                    .filter((index) => Number.isInteger(index) && index >= 0 && validIndices.has(index))
-            )).sort((left, right) => left - right);
-            const requestedFocus = Number(focusedIndex);
-            const nextFocus = Number.isInteger(requestedFocus) && validIndices.has(requestedFocus)
-                ? requestedFocus
-                : (nextIndices[0] ?? -1);
-
-            const selectionResponse = await invoke('playlist.setSelection', {
-                playlistGuid: requestedPlaylistGuid,
-                indices: nextIndices,
-                clearOthers: true
-            });
-            if (selectionResponse?.success === false) {
-                throw new Error(selectionResponse.error || 'foobar2000 rechazó la selección solicitada.');
-            }
-
-            if (nextFocus >= 0) {
-                const focusResponse = await invoke('playlist.setFocusedTrack', {
+            try {
+                const selectionResponse = await invoke('playlist.setSelection', {
                     playlistGuid: requestedPlaylistGuid,
-                    index: nextFocus
+                    indices: nextIndices,
+                    clearOthers: true
                 });
-                if (focusResponse?.success === false) {
-                    throw new Error(focusResponse.error || 'foobar2000 rechazó el foco solicitado.');
+                if (selectionResponse?.success === false) {
+                    throw new Error(selectionResponse.error || 'foobar2000 rechazó la selección solicitada.');
                 }
-            }
 
-            if (mountedRef.current && activePlaylistGuidRef.current === requestedPlaylistGuid) {
-                commitFocusedItem(nextFocus);
-                commitSelectedIndices(nextIndices, sourceItems);
+                if (nextFocus >= 0) {
+                    const focusResponse = await invoke('playlist.setFocusedTrack', {
+                        playlistGuid: requestedPlaylistGuid,
+                        index: nextFocus
+                    });
+                    if (focusResponse?.success === false) {
+                        throw new Error(focusResponse.error || 'foobar2000 rechazó el foco solicitado.');
+                    }
+                }
+
+                if (
+                    mountedRef.current
+                    && activePlaylistGuidRef.current === requestedPlaylistGuid
+                    && mutationRevision === selectionMutationRevisionRef.current
+                ) {
+                    commitFocusedItem(nextFocus);
+                    commitSelectedIndices(nextIndices, itemsRef.current);
+                }
+                return { selectedIndices: nextIndices, focusedIndex: nextFocus };
+            } catch (error) {
+                // A failed older request must not overwrite a newer pending click.
+                if (
+                    mutationRevision === selectionMutationRevisionRef.current
+                    && mountedRef.current
+                    && activePlaylistGuidRef.current === requestedPlaylistGuid
+                ) {
+                    try {
+                        const nativeSelection = await invoke('playlist.getSelection', {
+                            playlistGuid: requestedPlaylistGuid
+                        });
+                        commitSelectedIndices(nativeSelection?.items || [], itemsRef.current);
+                    } catch {
+                        // Keep the last known state if the host cannot report selection.
+                    }
+                }
+                throw error;
             }
-            return { selectedIndices: nextIndices, focusedIndex: nextFocus };
         };
 
         const queued = selectionQueueRef.current.then(operation, operation);
@@ -1367,17 +1401,6 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             return false;
         }
     }, [activePlaylistGuid, setSelectedItems, setStatusMessage]);
-
-    const selectItem = useCallback(async (index) => {
-        if (!activePlaylistGuid) return;
-
-        try {
-            await setSelectedItem(index);
-            setStatusMessage('Seleccionada: ' + (index + 1));
-        } catch (error) {
-            setStatusMessage('No se pudo seleccionar la pista', error);
-        }
-    }, [activePlaylistGuid, setSelectedItem, setStatusMessage]);
 
     const playItem = useCallback(async (index) => {
         if (!activePlaylistGuid) return;
