@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPlaylistOrderIdentity } from './playlistOrderTracking.js';
+import {
+    buildPlaylistOrderEntries,
+    findModifiedEnumeratedFolderPaths,
+    getPlaylistOrderIdentity
+} from './playlistOrderTracking.js';
 
 test('keeps playlist order identity stable when enumeration renames a track with a stable handle', () => {
     const before = {
@@ -44,15 +48,10 @@ test('keeps different subsongs distinct even when the SDK reuses a track handle'
     );
 });
 
-import {
-    buildPlaylistOrderEntries,
-    findModifiedEnumeratedFolderPaths
-} from './playlistOrderTracking.js';
-
 const folderPath = (item) => {
     const path = String(item?.path || '')
         .replace(/\\/g, '/')
-        .replace(/\\/+?/g, '/')
+        .replace(/\/+/g, '/')
         .toLowerCase();
     return path.slice(0, path.lastIndexOf('/'));
 };
