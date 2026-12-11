@@ -9,7 +9,11 @@ import {
 } from './structureInfrastructure.js';
 import {
     createStructureService,
-    getStructureSourcePaths
+    getStructureSourcePaths,
+    VERBOSE_FOLDER_MAP_FILES,
+    getVerboseFolderMapPaths,
+    normalizeVerboseFolderMap,
+    createVerboseFolderMapsService
 } from './structureService.js';
 import {
     createStructureDiagnosticsProvider,
@@ -314,4 +318,80 @@ test('Structure diagnostics indican cómo regenerar la copia local cuando falta 
     assert.equal(snapshot.status, 'unavailable');
     assert.equal(snapshot.sourcePath, paths.infrastructure);
     assert.match(snapshot.accessHint, /Actualizar infraestructura para CrayonShell/);
+});
+
+
+test('deriva los dos mapas Verbose desde el mismo directorio de infrastructure.json', () => {
+    assert.deepEqual(
+        getVerboseFolderMapPaths(paths.infrastructure),
+        {
+            architecture: '%profile%\\\\CrayonShell\\\\data\\\\verbose_architecture.json',
+            business: '%profile%\\\\CrayonShell\\\\data\\\\verbose_business.json'
+        }
+    );
+    assert.deepEqual(VERBOSE_FOLDER_MAP_FILES, {
+        architecture: 'verbose_architecture.json',
+        business: 'verbose_business.json'
+    });
+    assert.throws(() => getVerboseFolderMapPaths('infrastructure.json'), /debe incluir su directorio/);
+});
+
+test('normaliza el mapa descriptivo y rechaza entradas vacías o etiquetas duplicadas', () => {
+    assert.deepEqual(
+        { ...normalizeVerboseFolderMap({ 's.r': 'superdomainbase.registry' }) },
+        { 's.r': 'superdomainbase.registry' }
+    );
+    assert.throws(() => normalizeVerboseFolderMap([]), /objeto JSON/);
+    assert.throws(() => normalizeVerboseFolderMap({ 's.r': ' ' }), /vacíos/);
+    assert.throws(() => normalizeVerboseFolderMap({ 's.r': 'same', 'd.r': 'same' }), /duplicadas/);
+});
+
+test('carga ambos mapas desde la carpeta de infraestructura y conserva el mapa disponible si el otro falta', async () => {
+    const mapPaths = getVerboseFolderMapPaths(paths.infrastructure);
+    const documents = {
+        [mapPaths.architecture]: JSON.stringify({ 's.r': 'superdomainbase.registry' }),
+        [mapPaths.business]: JSON.stringify({ 's.r': 'library.registry' })
+    };
+    const readPaths = [];
+    const service = createVerboseFolderMapsService({
+        getInfrastructurePath: () => paths.infrastructure,
+        getSdk: () => ({
+            file: {
+                async read(path) {
+                    readPaths.push(path);
+                    if (!(path in documents)) return { success: false, code: 'NOT_FOUND', error: 'Missing map' };
+                    return { success: true, content: documents[path] };
+                }
+            }
+        })
+    });
+
+    const result = await service.load();
+    assert.equal(result.success, true);
+    assert.deepEqual(readPaths.sort(), [mapPaths.architecture, mapPaths.business].sort());
+    assert.equal(result.snapshot.maps.architecture['s.r'], 'superdomainbase.registry');
+    assert.equal(result.snapshot.maps.business['s.r'], 'library.registry');
+
+    delete documents[mapPaths.business];
+    const partial = await service.load();
+    assert.equal(partial.success, true);
+    assert.equal(partial.snapshot.maps.architecture['s.r'], 'superdomainbase.registry');
+    assert.equal(partial.snapshot.maps.business, null);
+    assert.match(partial.errors.business, /Missing map/);
+});
+
+test('no declara Verbose disponible cuando ambos mapas faltan o están inválidos', async () => {
+    const service = createVerboseFolderMapsService({
+        getInfrastructurePath: () => paths.infrastructure,
+        getSdk: () => ({
+            file: {
+                async read() {
+                    return { success: false, code: 'NOT_FOUND', error: 'Missing map' };
+                }
+            }
+        })
+    });
+    const result = await service.load();
+    assert.equal(result.success, false);
+    assert.match(result.error, /No se pudo cargar ningún mapa Verbose/);
 });
