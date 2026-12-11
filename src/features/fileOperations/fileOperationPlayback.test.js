@@ -5,6 +5,7 @@ import {
     findPlaybackPlaylistRow,
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
+    resolvePlaybackSubsong,
     stopPlaybackAndWaitForRelease,
     waitForSeekablePlaybackTrack
 } from './fileOperationPlayback.js';
@@ -41,6 +42,39 @@ test('uses the controller snapshot only when the SDK track omits its path', asyn
     assert.equal(snapshot.currentTrackPath, 'E:\\Music\\Fallback.flac');
     assert.equal(snapshot.currentTrackHandle, '');
     assert.equal(snapshot.currentTrackSubsong, null);
+});
+
+test('resolves the active subsong from getCurrentTrack when getPosition omits it', () => {
+    assert.equal(
+        resolvePlaybackSubsong(
+            { position: 48.5 },
+            { currentTrackSubsong: 3 },
+            { subsong: 1 }
+        ),
+        3
+    );
+});
+
+test('falls back to the position response and then the verified playlist row for subsong', () => {
+    assert.equal(
+        resolvePlaybackSubsong({ subsong: 2 }, { currentTrackSubsong: null }, { subsong: 1 }),
+        2
+    );
+    assert.equal(
+        resolvePlaybackSubsong({}, { currentTrackSubsong: null }, { subsong: 4 }),
+        4
+    );
+    assert.equal(resolvePlaybackSubsong({}, {}, null), 0);
+});
+
+test('uses a verified preferred row when the playback subsong is unavailable without guessing duplicates', () => {
+    const rows = [
+        { index: 4, path: 'E:\\\\Music\\\\Disc.cue', subsong: 1 },
+        { index: 9, path: 'E:\\\\Music\\\\Disc.cue', subsong: 3 }
+    ];
+
+    assert.equal(findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\Disc.cue', null, 9)?.index, 9);
+    assert.equal(findPlaybackPlaylistRow(rows, 'E:\\\\Music\\\\Disc.cue', null, -1), null);
 });
 
 test('waits for foobar2000 to report stopped before releasing the file operation', async () => {
