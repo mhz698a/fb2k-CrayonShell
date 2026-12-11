@@ -46,6 +46,29 @@ export function collectPlaylistPhysicalFileRows(tracks, sourcePath) {
         .sort((left, right) => left.index - right.index);
 }
 
+/**
+ * Resolves the exact playlist row that is playing a physical path/subsong.
+ * When the host index is unavailable, only a unique path+subsong match is safe.
+ */
+export function resolvePlaylistPhysicalFilePlaybackRow(rows, {
+    path,
+    subsong = 0,
+    preferredIndex = -1
+} = {}) {
+    const expectedPath = normalizeMediaPath(stripSubsongSuffix(path || ''));
+    if (!expectedPath) return null;
+    const expectedSubsong = normalizePlaylistSubsong(subsong);
+    const matches = (Array.isArray(rows) ? rows : []).filter((row) => (
+        normalizeMediaPath(stripSubsongSuffix(
+            row?.sourcePath || row?.absolutePath || row?.path || ''
+        )) === expectedPath
+        && normalizePlaylistSubsong(row?.subsong) === expectedSubsong
+    ));
+    const preferred = matches.find((row) => Number(row.index) === Number(preferredIndex));
+    if (preferred) return preferred;
+    return matches.length === 1 ? matches[0] : null;
+}
+
 export function shouldHandlePlaylistRenameShortcut(event) {
     if (
         event?.key !== 'F2'
