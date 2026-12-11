@@ -154,6 +154,7 @@ function buildItems(preview, result, id) {
         return {
             key: sourceKey, sourcePath, destinationPath, destinationName: baseName(destinationPath),
             stagingPath: temp, volumeIdentity: volume, sourceFingerprint: fingerprint(file),
+            representativeIndex: Number.isInteger(Number(file.representativeIndex)) ? Number(file.representativeIndex) : -1,
             playlistRows: snapshotRows(file.playlistRows), selectedRows: snapshotRows(file.selectedRows),
             status: 'pending', currentLocation: 'source', error: ''
         };
@@ -329,6 +330,10 @@ export async function executeBulkCutPasteTransaction(sdk, preview, result, optio
         sourcePlaylistIndex: Number.isInteger(Number(options.sourcePlaylistIndex)) ? Number(options.sourcePlaylistIndex) : -1,
         sourcePlaylistName: String(options.sourcePlaylistName || ''),
         sourceIsLibraryViewer: options.sourceIsLibraryViewer === true,
+        sourcePlaylistTrackCount: Number.isInteger(Number(options.sourcePlaylistTrackCount))
+            && Number(options.sourcePlaylistTrackCount) >= 0 ? Number(options.sourcePlaylistTrackCount) : null,
+        sourceFocusedIndex: Number.isInteger(Number(options.sourceFocusedIndex))
+            ? Number(options.sourceFocusedIndex) : -1,
         numberingDecision: result.numberingDecision,
         readyCount: items.length,
         blockedCount: Array.isArray(result.blockedRows) ? result.blockedRows.length : 0,
@@ -476,6 +481,17 @@ export async function markBulkCutPasteTransactionCompleted(sdk, path) {
     }
     manifest.state = 'completed';
     manifest.phase = 'complete';
+    manifest.updatedAt = Date.now();
+    await persist(sdk, path, manifest);
+    return { transactionId: manifest.transactionId, state: manifest.state, manifestPath: path };
+}
+
+export async function markBulkCutPasteTransactionRecoveryRequired(sdk, path, error, rollbackError = '') {
+    const manifest = await readManifest(sdk, path);
+    manifest.state = 'recovery-required';
+    manifest.phase = 'recovery-required';
+    manifest.error = String(error?.message || error || manifest.error || '');
+    manifest.rollbackError = String(rollbackError?.message || rollbackError || manifest.rollbackError || '');
     manifest.updatedAt = Date.now();
     await persist(sdk, path, manifest);
     return { transactionId: manifest.transactionId, state: manifest.state, manifestPath: path };
