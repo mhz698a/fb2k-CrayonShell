@@ -53,3 +53,55 @@ test('copy helpers ignore rows without a usable path', () => {
     );
     assert.equal(buildPlaylistCopyText([], 'path'), '');
 });
+
+
+test('selected playlist rows retain playlist order and repeated physical tracks', async () => {
+    const { getSelectedPlaylistItems } = await import('./playlistCopy.js');
+    const items = [
+        track('C:\\Music\\002. Beta.mp3', { index: 0 }),
+        track('C:\\Music\\001. Alpha.mp3', { index: 1 }),
+        track('C:\\Music\\002. Beta.mp3', { index: 2 })
+    ];
+
+    assert.deepEqual(
+        getSelectedPlaylistItems(items, [2, 1]),
+        [items[1], items[2]]
+    );
+});
+
+test('enumerated copy strips existing prefixes and numbers rows in selected order', async () => {
+    const { buildEnumeratedPlaylistCopyText } = await import('./playlistCopy.js');
+    const items = [
+        track('C:\\Music\\23. Gamma.mp3'),
+        track('C:\\Music\\01. Alpha.flac'),
+        track('C:\\Music\\23. Gamma.mp3', { index: 2 })
+    ];
+
+    assert.equal(
+        buildEnumeratedPlaylistCopyText(items),
+        '1. Gamma\\n2. Alpha\\n3. Gamma'
+    );
+});
+
+test('enumerated copy uses two and three digit widths based on selection size', async () => {
+    const { buildEnumeratedPlaylistCopyText } = await import('./playlistCopy.js');
+    const tenTracks = Array.from({ length: 10 }, (_, index) => (
+        track('C:\\Music\\Track ' + (index + 1) + '.mp3', { index })
+    ));
+    const hundredTracks = Array.from({ length: 100 }, (_, index) => (
+        track('C:\\Music\\Track ' + (index + 1) + '.mp3', { index })
+    ));
+
+    assert.match(buildEnumeratedPlaylistCopyText(tenTracks).split('\\n')[0], /^01\\. /);
+    assert.match(buildEnumeratedPlaylistCopyText(tenTracks).split('\\n')[9], /^10\\. /);
+    assert.match(buildEnumeratedPlaylistCopyText(hundredTracks).split('\\n')[0], /^001\\. /);
+    assert.match(buildEnumeratedPlaylistCopyText(hundredTracks).split('\\n')[99], /^100\\. /);
+});
+
+test('enumerated copy rejects more than 999 valid rows', async () => {
+    const { buildEnumeratedPlaylistCopyText } = await import('./playlistCopy.js');
+    const tracks = Array.from({ length: 1000 }, (_, index) => (
+        track('C:\\Music\\Track ' + index + '.mp3', { index })
+    ));
+    assert.throws(() => buildEnumeratedPlaylistCopyText(tracks), /máximo de 999/);
+});
