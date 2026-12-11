@@ -103,10 +103,7 @@ test('builds the descriptor path from the host-reported native profile path', ()
         buildServiceDescriptorPath('C:\\Users\\Mhz\\AppData\\Roaming\\foobar2000-v2\\'),
         'C:\\Users\\Mhz\\AppData\\Roaming\\foobar2000-v2\\foo_crayonshell_bridge\\service.json'
     );
-    assert.equal(
-        buildServiceDescriptorPath('file:///C:/Users/Mhz/AppData/Roaming/foobar2000-v2'),
-        'C:\\Users\\Mhz\\AppData\\Roaming\\foobar2000-v2\\foo_crayonshell_bridge\\service.json'
-    );
+    assert.throws(() => buildServiceDescriptorPath('virtual://C:/Users/Mhz/AppData/Roaming/foobar2000-v2'));
     assert.throws(() => buildServiceDescriptorPath(''));
     assert.throws(() => buildServiceDescriptorPath('C:\\Users\\..\\Windows'));
 });
