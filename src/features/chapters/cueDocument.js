@@ -206,9 +206,6 @@ function splitCueLines(text) {
         if (!ending) break;
     }
     if (text.length === 0) return [];
-    if (lines.length === 0 || (offset === text.length && /(?:\r\n|\n|\r)$/.test(text))) {
-        if (/(?:\r\n|\n|\r)$/.test(text)) lines.push({ text: '', ending: '' });
-    }
     return lines;
 }
 
