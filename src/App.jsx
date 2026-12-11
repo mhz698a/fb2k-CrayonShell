@@ -2129,7 +2129,12 @@ function AppContent() {
                     handleRequestRenameFile(item.index);
                     break;
                 case 'playlist.inspect-chapters':
-                    setChapterInspectorItem({ ...item });
+                    setChapterInspectorItem({
+                        ...item,
+                        playlistIndex: Number.isInteger(Number(activePlaylist?.index))
+                            ? Number(activePlaylist.index)
+                            : null
+                    });
                     break;
                 case 'playlist.enumeration.revert':
                     await revertPlaylistOrderChanges();
