@@ -373,6 +373,10 @@ La implementación posterior podrá continuar en esta misma PR mientras siga sie
 
 - [CrayonShell](https://github.com/mhz698a/fb2k-CrayonShell)
 - [NumHand](https://github.com/mhz698a/NumHand)
+- [NumHand — diálogo Verbose de subcarpetas](https://github.com/mhz698a/NumHand/blob/main/pyutils/verbose_folders.py)
+- [NumHand — integración del diálogo en el renombrado](https://github.com/mhz698a/NumHand/blob/main/sub_controller.py)
+- [NumHand — mapa Verbose architecture](https://github.com/mhz698a/NumHand/blob/main/__structure__/verbose_architecture.json)
+- [NumHand — mapa Verbose business](https://github.com/mhz698a/NumHand/blob/main/__structure__/verbose_business.json)
 - [foo_crayonshell_bridge](https://github.com/mhz698a/foo_crayonshell_bridge)
 - [foo-webview-sdk 2.2.0 — changelog](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/CHANGELOG.md)
 - [foo-webview-sdk 2.2.0 — file namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/file.ts)
