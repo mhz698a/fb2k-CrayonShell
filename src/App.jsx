@@ -636,6 +636,10 @@ function AppContent() {
     ]), [enumerationPreview, playlistOrderChangedPaths]);
 
     const confirmFacetNavigation = useCallback(async () => {
+        if(cutPasteBusyRef.current){
+            setActivityActionError('No se puede cambiar de carpeta mientras Cut/Paste está moviendo archivos.');
+            return false;
+        }
         if (!playlistOrderModified) {
             discardPlaylistOrderChanges();
             return true;
@@ -4070,11 +4074,19 @@ function AppContent() {
 
 
     const activateManagedPlaylist = useCallback(async (playlistGuid) => {
+        if(cutPasteBusyRef.current){
+            setActivityActionError('No se puede cambiar de playlist mientras Cut/Paste está moviendo archivos.');
+            return;
+        }
         const activated = await changePlaylist(playlistGuid);
         if (!activated) throw new Error('No se pudo activar la playlist seleccionada.');
     }, [changePlaylist]);
 
     const selectGlobalSpotlightItem = useCallback(async (item) => {
+        if(cutPasteBusyRef.current){
+            setActivityActionError('No se puede navegar a otra pista mientras Cut/Paste está moviendo archivos.');
+            return { blocked: true };
+        }
         const requestId = ++spotlightNavigationGenerationRef.current;
         const isCurrentRequest = () => (
             spotlightNavigationGenerationRef.current === requestId
@@ -4671,7 +4683,7 @@ function AppContent() {
                                     cutItems={cutItems}
                                     playlistOrderModified={playlistOrderModified}
                                     enumerationHighlightPaths={enumerationHighlightPaths}
-                                    selectionLocked={bulkTagEditorBusy}
+                                    selectionLocked={bulkTagEditorBusy || cutPasteBusy}
                                     onSelect={selectItems}
                                     onPlay={playItem}
                                     onRename={handleRequestRenameFile}
