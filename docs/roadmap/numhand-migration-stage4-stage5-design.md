@@ -142,8 +142,10 @@ El servicio calculará estas rutas a partir del directorio de la ruta fuente de 
 5. Ejecutar una sola operación `sdk.file.rename(oldPath, newName)`. El sistema de archivos renombra el directorio completo y conserva sus archivos y subdirectorios; CrayonShell no renombra individualmente cada archivo.
 6. Actualizar Media Library/cachés mediante las APIs soportadas y volver a leer el árbol y la playlist. Recalcular las rutas descendientes con el prefijo nuevo y reconciliar únicamente las referencias de playlist que el host no haya actualizado automáticamente.
 7. Mantener la navegación de ReFacets sobre el directorio renombrado: actualizar el valor de subcarpeta y volver a resolver el nuevo `pathId`/ruta. No conservar un filtro que apunte al nombre anterior.
-8. Si falla una etapa posterior al cambio físico, intentar renombrar el directorio de vuelta al nombre original, actualizar nuevamente Media Library y verificar las rutas. Si no puede completarse el rollback, conservar un informe de recuperación con las rutas antiguas/nuevas y los elementos pendientes.
-9. Reanudar la pista que estaba dentro de la subcarpeta solo después de resolver su nueva ruta y subsong. Restaurar seek únicamente después de confirmar la pista correcta y `canSeek: true`.
+8. Antes de mutar el sistema de archivos, persistir un manifiesto JSON atómico en `%profile%\\CrayonShell\\FolderRenameTransactions` con ruta original/destino, rootId/pathId, inventario descendiente, filas de playlist/subsongs, selección, foco y estado de reproducción. Registrar las transiciones de estado sin marcar la transacción como completada antes de verificar el host.
+9. Si `file.rename` devuelve un resultado ambiguo, consultar `file.getInfo` en origen y destino para inferir si la operación ocurrió. Si el resultado sigue siendo incierto, guardar `recovery-required` y no reanudar la pista.
+10. Si falla una etapa posterior al cambio físico, intentar renombrar el directorio de vuelta al nombre original, actualizar nuevamente Media Library y verificar las rutas. Si no puede completarse el rollback, conservar el manifiesto con rutas antiguas/nuevas, árbol de archivos/directorios y errores original/rollback.
+11. Reanudar la pista que estaba dentro de la subcarpeta solo después de resolver su nueva ruta y subsong. Restaurar seek únicamente después de confirmar la pista correcta y `canSeek: true`.
 
 **Lo que no hará esta acción:** no renumerará archivos, no cambiará tags, no moverá el directorio a otro padre, no consolidará subcarpetas de distintos años y no editará las referencias de paquetes CUE multi-archivo de forma implícita.
 
@@ -474,7 +476,11 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - El renombrado de una subcarpeta cambia el directorio completo, no los nombres de sus archivos ni su enumeración.
 - Tras renombrar, ReFacets, Media Library y playlist vuelven a resolver la ruta nueva; la selección queda en la subcarpeta renombrada.
 - Si un archivo de la subcarpeta está reproduciéndose, se restaura su reproducción por la nueva ruta y subsong, no por el índice antiguo.
-- Un fallo después del cambio físico intenta rollback del directorio; si no se puede, queda un informe recuperable con el árbol de rutas.
+- Antes del cambio físico se persiste un manifiesto JSON atómico en `%profile%\\CrayonShell\\FolderRenameTransactions`, con rutas, identidad ReFacets, inventario descendiente, playlist/subsongs, selección, foco y estado de reproducción.
+- El manifiesto registra los estados `prepared`, `renamed`, `completed`, `rolling-back`, `rolled-back`, `cancelled` y `recovery-required`; no se marca `rolled-back` hasta verificar playlist, selección y foco.
+- Si `file.rename` devuelve un resultado ambiguo, se comprueba el estado físico de origen y destino. Si no se puede determinar, se conserva un manifiesto `recovery-required` y no se reanuda una pista cuya ruta sea incierta.
+- Un fallo después del cambio físico intenta rollback del directorio; si no se puede, queda un manifiesto recuperable con las rutas, el árbol de archivos/directorios y el detalle de los errores original y de rollback.
+- Se rechaza un componente de más de 255 caracteres o una ruta de destino superior a 259 caracteres antes de llamar a `sdk.file.rename`.
 
 ### Movimiento masivo
 - No se permite mover entre volúmenes ni cuando el GUID no se puede verificar.
