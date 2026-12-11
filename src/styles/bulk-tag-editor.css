@@ -401,3 +401,62 @@
     width: 100%;
     justify-content: flex-end;
 }
+
+
+/* Per-field context menu for formatting only the selected textarea text. */
+.bulk-tag-editor-context-menu {
+    position: fixed;
+    z-index: 10000;
+    display: grid;
+    width: 248px;
+    max-height: min(420px, calc(100vh - 16px));
+    gap: 2px;
+    padding: 6px;
+    overflow-y: auto;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.bulk-tag-editor-context-heading {
+    padding: 6px 8px 7px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    font-weight: var(--cs-font-weight-semibold);
+    text-transform: uppercase;
+}
+
+.bulk-tag-editor-context-menu button {
+    width: 100%;
+    min-height: 30px;
+    padding: 6px 8px;
+    color: var(--cs-text-primary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    text-align: left;
+    cursor: pointer;
+}
+
+.bulk-tag-editor-context-menu button:hover:not(:disabled) {
+    background: var(--cs-hover-background);
+}
+
+.bulk-tag-editor-context-menu button:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+}
+
+.bulk-tag-editor-context-menu button.is-destructive {
+    color: var(--cs-danger-text);
+}
+
+.bulk-tag-editor-context-divider {
+    height: 1px;
+    margin: 5px 2px;
+    background: var(--cs-border);
+}
