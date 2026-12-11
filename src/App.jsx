@@ -547,6 +547,7 @@ function AppContent() {
         discardPlaylistOrderChanges,
         changePlaylist,
         selectItem,
+        selectItems,
         playItem,
         playTrackByIdentity,
         focusPlayingTrack
@@ -1277,8 +1278,7 @@ function AppContent() {
                     await pasteCutFileIntoFolder(item);
                     break;
                 case 'playlist.rename-file':
-                    setRenameFileError('');
-                    setRenameFileItem(item);
+                    handleRequestRenameFile(item.index);
                     break;
                 case 'playlist.enumeration.revert':
                     await revertPlaylistOrderChanges();
@@ -1326,6 +1326,23 @@ function AppContent() {
         }catch(error){
             setActivityActionError('Menú contextual: '+(error?.message||String(error)));
         }
+    };
+
+    const handleRequestRenameFile = (index) => {
+        if (renameFileBusy || renameFileItem || isDemoMode) return false;
+        const item = items.find((entry) => Number(entry.index) === Number(index));
+        if (!item) return false;
+
+        const sourcePath = stripSubsongSuffix(item.absolutePath || item.path || '');
+        try {
+            getNativeFileNameParts(sourcePath);
+        } catch {
+            return false;
+        }
+
+        setRenameFileError('');
+        setRenameFileItem(item);
+        return true;
     };
 
     const handleRenameFileSubmit=async(plan)=>{
@@ -2802,6 +2819,7 @@ function AppContent() {
                                     items={items}
                                     totalItems={items.length}
                                     focusedItem={focusedItem}
+                                    selectedIndices={selectedIndices}
                                     playingItemIndex={playingItemIndex}
                                     playbackState={playbackState}
                                     playlistGuid={activePlaylistGuid}
@@ -2809,8 +2827,9 @@ function AppContent() {
                                     cutItem={cutItem}
                                     playlistOrderModified={playlistOrderModified}
                                     enumerationHighlightPaths={enumerationHighlightPaths}
-                                    onSelect={selectItem}
+                                    onSelect={selectItems}
                                     onPlay={playItem}
+                                    onRename={handleRequestRenameFile}
                                     onReorder={async (nextItems) => {
                                         try {
                                             await reorderPlaylistItems(nextItems);
