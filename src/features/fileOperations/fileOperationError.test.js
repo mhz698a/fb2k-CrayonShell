@@ -69,3 +69,21 @@ test('falls back to a document textarea when clipboard writers are unavailable',
     assert.equal(selected, true);
     assert.equal(removed, true);
 });
+
+
+test('includes rollback failures and error details in traceback', () => {
+    const operationError = new Error('playlist reconciliation failed');
+    operationError.code = 'PLAYLIST_SYNC_FAILED';
+    operationError.details = { completed: ['A.flac'], pending: ['B.flac'] };
+    operationError.rollbackError = new Error('native file rollback failed');
+
+    const report = buildFileOperationTraceback({
+        operation: 'Paste Selection',
+        error: operationError
+    });
+
+    assert.match(report, /PLAYLIST_SYNC_FAILED/);
+    assert.match(report, /completed/);
+    assert.match(report, /pending/);
+    assert.match(report, /native file rollback failed/);
+});
