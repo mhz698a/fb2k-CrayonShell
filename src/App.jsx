@@ -2082,6 +2082,7 @@ function AppContent() {
                 !verified
                 || verified.success === false
                 || !Array.isArray(verified.tracks)
+                || verified.total !== playlistSnapshot.total
                 || verified.tracks.length !== playlistSnapshot.total
             ) {
                 throw new Error('No se pudo verificar la playlist después de renombrar la subcarpeta.');
@@ -2181,7 +2182,11 @@ function AppContent() {
                         !rollbackSnapshot
                         || rollbackSnapshot.success === false
                         || !Array.isArray(rollbackSnapshot.tracks)
-                        || rollbackSnapshot.total > playlistSnapshot.total
+                        || rollbackSnapshot.total !== (
+                            playlistSnapshot.total
+                            - rowsNeedingReplacement.length
+                            + insertedReplacementRows.length
+                        )
                         || rollbackSnapshot.tracks.length !== rollbackSnapshot.total
                         || typeof rollbackSnapshot.contentVersion !== 'string'
                         || !rollbackSnapshot.contentVersion
