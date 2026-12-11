@@ -27,6 +27,7 @@ import StatusBar from './components/StatusBar.jsx';
 import PlaybackBar from './components/PlaybackBar.jsx';
 import FoobarMenuBar, { FoobarMenuActions, FoobarMenuPopup } from './components/FoobarMenuBar.jsx';
 import MediaPlaybackProbe from './components/MediaPlaybackProbe.jsx';
+import ChapterInspectorDialog from './components/ChapterInspectorDialog.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import RenameFileDialog from './components/RenameFileDialog.jsx';
 import RenameSubfolderDialog from './components/RenameSubfolderDialog.jsx';
@@ -247,6 +248,7 @@ function AppContent() {
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
     const [autoPresetAssignment, setAutoPresetAssignment] = useState(null);
     const [contextPopup, setContextPopup] = useState(null);
+    const [chapterInspectorItem, setChapterInspectorItem] = useState(null);
     const [bulkTagEditorBusy, setBulkTagEditorBusy] = useState(false);
     const [cutItems, setCutItems] = useState([]);
     const cutItem = cutItems.length === 1 ? cutItems[0] : null;
@@ -926,6 +928,12 @@ function AppContent() {
             {type:'separator'},
             createContextCommand('playlist.set-theme','Set Theme'),
             createContextCommand('playlist.set-background','Set Background'),
+            createContextCommand(
+                'playlist.inspect-chapters',
+                'Inspeccionar capítulos',
+                localFile,
+                localFile ? 'Detecta y muestra estructuras CUE o capítulos del contenedor en modo solo lectura.' : 'La inspección requiere un archivo local.'
+            ),
             createContextCommand('playlist.rename-file','Rename File',localFile,
                 localFile?'':'Rename File requires a local Windows file.'),
             createContextSubmenu('Enumeración',[
@@ -2119,6 +2127,9 @@ function AppContent() {
                     break;
                 case 'playlist.rename-file':
                     handleRequestRenameFile(item.index);
+                    break;
+                case 'playlist.inspect-chapters':
+                    setChapterInspectorItem({ ...item });
                     break;
                 case 'playlist.enumeration.revert':
                     await revertPlaylistOrderChanges();
@@ -5047,6 +5058,11 @@ function AppContent() {
                         onClose={closeContextPopup}
                     />
                 )}
+                <ChapterInspectorDialog
+                    open={Boolean(chapterInspectorItem)}
+                    item={chapterInspectorItem}
+                    onClose={() => setChapterInspectorItem(null)}
+                />
                 <RenameFileDialog
                     open={Boolean(renameFileItem)}
                     item={renameFileItem}
