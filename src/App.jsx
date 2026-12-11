@@ -879,7 +879,6 @@ function AppContent() {
         const requestId=++contextMenuRequestRef.current;
         const item=items.find(entry=>entry.index===index);
         if(!item)return;
-        void selectItem(index);
         setContextPopup({
             requestId,
             kind:'playlist',
