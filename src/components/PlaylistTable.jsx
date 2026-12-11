@@ -172,7 +172,7 @@ export default function PlaylistTable({
 
             event.preventDefault();
             event.stopPropagation();
-                    onPlay(selected.index);
+            onPlay(selected.index);
             return;
         }
 
@@ -291,8 +291,8 @@ export default function PlaylistTable({
             className="playlist-table-wrap"
             tabIndex={0}
             role="region"
-            aria-label="Pistas de la playlist. Arrastra una pista para cambiar su posición. Usa las flechas para seleccionar y Enter para reproducir."
-            aria-keyshortcuts="ArrowUp ArrowDown Enter"
+            aria-label="Pistas de la playlist. Usa clic, Ctrl+clic y Shift+clic para seleccionar; F2 renombra la pista enfocada; las flechas mueven el foco y Enter reproduce."
+            aria-keyshortcuts="ArrowUp ArrowDown Enter F2"
             onKeyDown={handleKeyDown}
         >
             {playlistOrderModified && (
