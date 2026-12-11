@@ -40,7 +40,8 @@ export function collectPlaylistPhysicalFileRows(tracks, sourcePath) {
         .map((row) => ({
             index: Number(row.index),
             handle: String(row.handle || ''),
-            subsong: normalizePlaylistSubsong(row.subsong)
+            subsong: normalizePlaylistSubsong(row.subsong),
+            sourcePath: targetPath
         }))
         .filter((row) => Number.isInteger(row.index) && row.index >= 0)
         .sort((left, right) => left.index - right.index);
