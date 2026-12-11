@@ -3775,7 +3775,7 @@ function AppContent() {
             if (!snapshot || !Array.isArray(snapshot.tracks)) {
                 throw new Error('No existe una instantánea válida de la playlist de origen.');
             }
-            for (const file of selection.files) {
+            for (const file of readyFiles) {
                 for (const expected of file.playlistRows || []) {
                     const actual = snapshot.tracks.find((row) => Number(row.index) === Number(expected.index));
                     if (!actual
@@ -4053,10 +4053,17 @@ function AppContent() {
                     transactionResult.manifest,
                     syncResult.updates
                 );
+                const restoredSelectionIndices = new Set(restoredView.selectedIndices);
+                (Array.isArray(preview.sourceSelectedIndices) ? preview.sourceSelectedIndices : []).forEach((rawIndex) => {
+                    const originalIndex = Number(rawIndex);
+                    if (!Number.isInteger(originalIndex) || originalIndex < 0) return;
+                    const update = syncResult.updates.find((entry) => Number(entry.originalIndex) === originalIndex);
+                    restoredSelectionIndices.add(update ? Number(update.index) : originalIndex);
+                });
                 if (typeof sdk.playlist.setSelection === 'function') {
                     const selectionResponse = await sdk.playlist.setSelection(
                         sourcePlaylistGuid,
-                        restoredView.selectedIndices,
+                        Array.from(restoredSelectionIndices).sort((left, right) => left - right),
                         true
                     );
                     if (!selectionResponse || selectionResponse.success === false) {
