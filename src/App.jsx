@@ -41,7 +41,8 @@ import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSub
 import {
     collectPlaylistPhysicalFileRows,
     getPlaylistPhysicalPath,
-    normalizePlaylistSubsong
+    normalizePlaylistSubsong,
+    playlistRowReferencesPhysicalPath
 } from './features/playlist/playlistFileReferences.js';
 import {
     analyzeFolderEnumeration,
@@ -1505,7 +1506,7 @@ function AppContent() {
 
             const currentPlayingRow = items.find((row) => (
                 Number(row.index) === Number(playingItemIndex)
-                && pathForRow(row) === sourceIdentity
+                && playlistRowReferencesPhysicalPath(row, sourceIdentity)
             ));
             const reportedPlayingSubsong = Number.isSafeInteger(
                 Number(playbackController.currentTrack?.subsong)
@@ -1582,7 +1583,7 @@ function AppContent() {
                 const refreshedRow = refreshedByIndex.get(oldRow.index);
                 if (
                     !refreshedRow
-                    || pathForRow(refreshedRow) !== normalizeMediaPath(validated.targetPath)
+                    || !playlistRowReferencesPhysicalPath(refreshedRow, validated.targetPath)
                     || normalizeSubsong(refreshedRow.subsong) !== oldRow.subsong
                 ) {
                     throw new Error('No se pudo verificar la nueva ruta de todas las filas de subsong.');
@@ -1631,7 +1632,7 @@ function AppContent() {
             }
 
             setCutItem((current) => (
-                current && getPlaylistPhysicalPath(current) === sourceIdentity
+                current && playlistRowReferencesPhysicalPath(current, sourceIdentity)
                     ? null
                     : current
             ));
