@@ -51,6 +51,29 @@ export function collectPlaylistPhysicalFileRows(tracks, sourcePath) {
  * Resolves the exact playlist row that is playing a physical path/subsong.
  * When the host index is unavailable, only a unique path+subsong match is safe.
  */
+/**
+ * Return the native row index only when foobar2000 confirms that playback
+ * belongs to the active playlist. Do not infer an index from a shared path:
+ * duplicate references to one file/subsong must remain distinguishable.
+ */
+export function resolveActivePlaylistPlaybackIndex(location, {
+    activePlaylistGuid = '',
+    playlists = []
+} = {}) {
+    if (location?.found !== true || !activePlaylistGuid) return -1;
+
+    const playlistIndex = location.playlist ?? location.playlistIndex;
+    const playlist = playlistIndex !== null && playlistIndex !== undefined && playlistIndex !== ''
+        ? playlists.find((entry) => Number(entry.index) === Number(playlistIndex))
+        : null;
+    const playbackPlaylistGuid = location.playlistGuid || playlist?.guid || '';
+
+    if (playbackPlaylistGuid !== activePlaylistGuid) return -1;
+
+    const index = Number(location.index);
+    return Number.isSafeInteger(index) && index >= 0 ? index : -1;
+}
+
 export function resolvePlaylistPhysicalFilePlaybackRow(rows, {
     path,
     subsong = 0,
