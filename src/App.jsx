@@ -2239,6 +2239,76 @@ function AppContent() {
             setActivityActionError('');
             return true;
         } catch (error) {
+            if (!physicalRenameCompleted && recoveryManifestPath && recoveryManifest) {
+                try {
+                    const [sourceAfterAttempt, targetAfterAttempt] = await Promise.all([
+                        sdk.file.getInfo(sourceDirectory),
+                        sdk.file.getInfo(targetDirectory)
+                    ]);
+                    if (
+                        !sourceAfterAttempt
+                        || sourceAfterAttempt.success === false
+                        || typeof sourceAfterAttempt.exists !== 'boolean'
+                        || !targetAfterAttempt
+                        || targetAfterAttempt.success === false
+                        || typeof targetAfterAttempt.exists !== 'boolean'
+                    ) {
+                        throw new Error('El host no devolvió un estado fiable del origen y el destino.');
+                    }
+
+                    if (sourceAfterAttempt.exists === false && targetAfterAttempt.exists === true) {
+                        // file.rename may have completed while its response was lost.
+                        physicalRenameCompleted = true;
+                        physicalRenameResponse = {
+                            success: true,
+                            oldPath: sourceDirectory,
+                            newPath: targetDirectory
+                        };
+                        recoveryManifest = await folderRenameRecoveryService.update(
+                            recoveryManifestPath,
+                            recoveryManifest,
+                            {
+                                state: 'renamed',
+                                phase: 'physical-rename-inferred-after-error',
+                                physicalNewPath: targetDirectory,
+                                originalError: formatFileOperationError(error)
+                            }
+                        );
+                    } else if (!(sourceAfterAttempt.exists === true && targetAfterAttempt.exists === false)) {
+                        throw new Error('El origen y el destino no permiten confirmar si el directorio cambió de nombre.');
+                    }
+                } catch (inspectionError) {
+                    let manifestError = null;
+                    try {
+                        recoveryManifest = await folderRenameRecoveryService.update(
+                            recoveryManifestPath,
+                            recoveryManifest,
+                            {
+                                state: 'recovery-required',
+                                phase: 'physical-rename-outcome-unknown',
+                                physicalNewPath: 'unknown',
+                                originalError: formatFileOperationError(error),
+                                inspectionError: formatFileOperationError(inspectionError)
+                            }
+                        );
+                    } catch (failure) {
+                        manifestError = failure;
+                    }
+
+                    setRenameSubfolderError(
+                        'No se pudo confirmar si el directorio cambió de nombre. La reproducción permanece detenida para evitar abrir una ruta incorrecta. '
+                        + 'Origen: ' + sourceDirectory
+                        + '. Destino: ' + targetDirectory
+                        + '. Manifiesto: ' + recoveryManifestPath
+                        + '. Error: ' + formatFileOperationError(inspectionError)
+                        + (manifestError
+                            ? '. No se pudo actualizar el manifiesto: ' + formatFileOperationError(manifestError)
+                            : '')
+                    );
+                    return false;
+                }
+            }
+
             if (transactionCommitted) {
                 setRenameSubfolderRequest(null);
                 setActivityActionError(
