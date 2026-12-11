@@ -369,9 +369,11 @@ export default function BulkTagEditorDialog({
                                             disabled={loading || busy || writableCount === 0}
                                             onChange={(event) => updateTransform(key, event.currentTarget.value)}
                                         >
-                                            {TRANSFORM_OPTIONS.map(([value, text]) => (
-                                                <option key={value || 'none'} value={value}>{text}</option>
-                                            ))}
+                                            {TRANSFORM_OPTIONS
+                                                .filter(([value]) => value !== 'addEta' || key === 'TITLE')
+                                                .map(([value, text]) => (
+                                                    <option key={value || 'none'} value={value}>{text}</option>
+                                                ))}
                                         </select>
                                         <button
                                             type="button"
