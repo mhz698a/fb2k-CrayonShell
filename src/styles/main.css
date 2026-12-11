@@ -2941,6 +2941,12 @@ button.play-btn {
     border-radius: var(--cs-radius-md);
 }
 
+.properties-panel-content-bulk {
+    gap: 0;
+    overflow: hidden;
+    padding: 8px 9px 10px;
+}
+
 .properties-track-heading {
     padding: 2px 1px 9px;
     border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
