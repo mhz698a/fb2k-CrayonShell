@@ -5,6 +5,7 @@ __sandbox__/
 *.tmp
 *.bat
 fb2k-webview-react/
+package/
 
 # Dependencias
 node_modules/

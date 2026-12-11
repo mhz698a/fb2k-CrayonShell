@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "font-awesome": "^4.7.0",
-    "foo-webview-sdk": "^2.2.0",
+    "foo-webview-sdk": "file:package/foo-webview-sdk-2.3.0.tgz",
     "react": "^19.3.1",
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1"
