@@ -410,6 +410,15 @@ Para MP4/MOV se usará una salida completa temporal antes de sustituir el origin
 
 No se editarán bases de datos internas de foobar2000 ni se considerará válida una escritura basándose únicamente en que la herramienta terminó con código cero.
 
+## Estado de implementación de la Etapa 5
+
+**Trabajo iniciado en la PR #27, rama `docs/numhand-migration-stage0-roadmap`.** Este avance no equivale todavía a una subetapa cerrada:
+
+- **5.1 Selección múltiple y F2:** integración de clic, Ctrl/Shift, selección conservada en menú contextual, ancla estable y F2 conectada al renombrado individual. Se añadió reconciliación de todas las filas/subsongs que comparten el archivo físico. Pendiente: CI completa y validación en foobar2000/WebView2.
+- **5.2 Renombrado de subcarpetas:** diálogo Tradicional/Verbose, lectura de los mapas junto a `infrastructure.json`, parser de identificadores, acción contextual de ReFacets y flujo de cambio de directorio con inventario, playlist, reproducción y rollback. En revisión técnica; pendiente validar la reconciliación ante cambios automáticos de playlist del host, CI y prueba en foobar2000/WebView2.
+
+La selección explícita del mapa Architecture/Business se usa porque el esquema actual de `infrastructure.json` no define ese dato. No se considera terminada ninguna subetapa hasta cerrar la revisión, CI y prueba del host.
+
 ## 10. Secuencia de implementación de la Etapa 5
 
 | Orden | Subetapa | Entregable |
