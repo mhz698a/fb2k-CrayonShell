@@ -215,6 +215,12 @@ La vista de resultados mostrará archivo, subsong, campos aplicados, estado y er
 
 ## 6. Movimiento masivo y Cut/Paste
 
+### Estado incremental de implementación
+
+- **5.5.1 — Modelo de selección:** implementado buildBulkCutSelectionSnapshot, que captura GUID/índice de playlist, filas seleccionadas y grupos por ruta física. Conserva por separado las filas lógicas seleccionadas y todas las filas de la playlist que apuntan al mismo archivo físico; rechaza rutas no locales e identidades obsoletas. Se añadieron pruebas unitarias para deduplicación, subsongs y validación de identidad.
+- **5.5.2 — Cut Selection:** conectado al menú contextual de selección múltiple. Al marcar, verifica el GUID de volumen de cada archivo y aplica la marca visual a todas las filas que referencian esos archivos. Si falla una verificación, el lote queda bloqueado y muestra el motivo. La selección individual permanece disponible. El comando Paste Selection se mantiene deshabilitado deliberadamente hasta completar la prevalidación y la transacción masiva.
+- **Pendiente:** 5.5.3 prevalidación/vista previa; 5.5.4 movimiento transaccional y recuperación; 5.5.5 sincronización y reproducción; 5.5.6 validación integral. Las pruebas añadidas todavía deben ejecutarse en el entorno de desarrollo y CI.
+
 ### 6.1 Prevalidación
 
 Antes de mover el primer archivo se validará el lote completo:
