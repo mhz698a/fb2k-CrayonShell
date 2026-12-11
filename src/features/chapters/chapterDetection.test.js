@@ -67,7 +67,8 @@ test('resolves local file URI to physical path and keeps the playlist subsong id
 
     assert.equal(identity.path, 'E:\\Music\\Album.flac');
     assert.equal(identity.subsong, 3);
-    assert.equal(identity.playlistIndex, 7);
+    assert.equal(identity.playlistIndex, null);
+    assert.equal(identity.playlistItemIndex, 7);
     assert.equal(identity.handle, 'handle-7');
     assert.equal(identity.extension, '.flac');
 });
@@ -236,6 +237,83 @@ test('marks embedded FLAC CUESHEET as unconfirmed until the native reader exists
     assert.equal(source.confirmed, false);
     assert.equal(result.status, 'candidate-only');
     assert.equal(source.editableInStage, '5.8');
+});
+
+test('reads ID3v2 MP3 CHAP and CTOC through the Bridge using playlist coordinates', async () => {
+    const { sdk, calls } = createSdk();
+    const bridgeCalls = [];
+    const result = await inspectPlaylistChapterSource({
+        playlistIndex: 3,
+        index: 14,
+        handle: 'mp3-handle',
+        path: 'E:\\Audio\\audiobook.mp3'
+    }, {
+        getSdk: () => sdk,
+        readMp3Chapters: async (playlistIndex, itemIndex) => {
+            bridgeCalls.push({ playlistIndex, itemIndex });
+            return {
+                format: 'mp3',
+                status: 'chapters',
+                id3MajorVersion: 4,
+                tagSizeBytes: 4096,
+                maximumTagSizeBytes: 16 * 1024 * 1024,
+                truncated: false,
+                chapters: [{
+                    elementId: 'ch1',
+                    startTimeMs: 1250,
+                    endTimeMs: 60000,
+                    startOffsetBytes: 4000,
+                    endOffsetBytes: 9000,
+                    title: 'Opening chapter',
+                    description: 'Opening description'
+                }],
+                tablesOfContents: [{
+                    elementId: 'root',
+                    title: 'Contents',
+                    topLevel: true,
+                    ordered: true,
+                    childElementIds: ['ch1']
+                }]
+            };
+        }
+    });
+
+    const source = result.sources.find((entry) => entry.kind === 'mp3-id3v2');
+    assert.deepEqual(bridgeCalls, [{ playlistIndex: 3, itemIndex: 14 }]);
+    assert.equal(source.status, 'chapters');
+    assert.equal(source.confirmed, true);
+    assert.equal(source.id3MajorVersion, 4);
+    assert.equal(source.tagSizeBytes, 4096);
+    assert.equal(source.chapters[0].startSeconds, 1.25);
+    assert.equal(source.chapters[0].endSeconds, 60);
+    assert.equal(source.chapters[0].title, 'Opening chapter');
+    assert.equal(source.chapters[0].description, 'Opening description');
+    assert.equal(source.tablesOfContents[0].ordered, true);
+    assert.deepEqual(source.tablesOfContents[0].childElementIds, ['ch1']);
+    assert.equal(source.readOnly, true);
+});
+
+test('does not report an unavailable MP3 Bridge endpoint as an MP3 without chapters', async () => {
+    const { sdk } = createSdk();
+    const result = await inspectPlaylistChapterSource({
+        playlistIndex: 1,
+        index: 8,
+        path: 'E:\\Audio\\book.mp3'
+    }, {
+        getSdk: () => sdk,
+        readMp3Chapters: async () => {
+            const error = new Error('Bridge endpoint is not available.');
+            error.code = 'ROUTE_NOT_FOUND';
+            throw error;
+        }
+    });
+
+    const source = result.sources.find((entry) => entry.kind === 'mp3-id3v2');
+    assert.equal(source.status, 'bridge-unavailable');
+    assert.equal(source.confirmed, false);
+    assert.equal(source.errorCode, 'ROUTE_NOT_FOUND');
+    assert.match(source.error, /not available/i);
+    assert.equal(result.status, 'candidate-only');
 });
 
 test('reads MP4/MKV chapters from the selected path, preserving source order and editions', async () => {
