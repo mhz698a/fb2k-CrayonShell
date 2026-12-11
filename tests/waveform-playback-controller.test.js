@@ -459,7 +459,7 @@ test('refreshes seek capability when the active track changes', async () => {
 
 
 test('does not enable waveform decoding when the host provides no native Windows path', async () => {
-    const track = createTrack('file-url');
+    const track = createTrack('virtual-path');
     delete track.absolutePath;
     delete track.handle;
     track.path = 'virtual://unsupported/file%20url.flac';
