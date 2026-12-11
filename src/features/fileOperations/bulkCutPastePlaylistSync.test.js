@@ -121,6 +121,16 @@ test('selection and focus are remapped from original playlist indices after repl
     assert.equal(view.focusedIndex, 1);
 });
 
+test('restores selection for blocked and moved rows after a partial batch', () => {
+    const value = manifest();
+    value.sourceSelectedIndices = [0, 1, 2, 5];
+    const view = getBulkCutPasteRestoredSelection(value, [
+        { originalIndex: 1, index: 1 },
+        { originalIndex: 2, index: 3 }
+    ]);
+    assert.deepEqual(view.selectedIndices, [0, 1, 3, 5]);
+});
+
 test('Library Viewer Selection skips ordinary playlist row mutation', async () => {
     const value = manifest();
     value.sourceIsLibraryViewer = true;
