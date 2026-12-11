@@ -40,7 +40,7 @@ export default function RenameSubfolderDialog({
     const dialogRef = useRef(null);
     const candidates = useMemo(() => (
         (Array.isArray(directories) ? directories : [])
-            .filter((directory) => directory?.absolutePath && directory?.rootId !== undefined)
+            .filter((directory) => directory?.absolutePath && directory?.rootId != null && directory?.pathId != null)
             .slice()
             .sort((left, right) => String(left.absolutePath).localeCompare(
                 String(right.absolutePath),
@@ -185,6 +185,12 @@ export default function RenameSubfolderDialog({
                             <span>Ruta de origen</span>
                             <code>{selectedDirectory.absolutePath}</code>
                         </div>
+                    )}
+
+                    {mapsLoading && (
+                        <p className="rename-subfolder-hint" role="status">
+                            Cargando los mapas Verbose desde la carpeta de infrastructure.json…
+                        </p>
                     )}
 
                     <label className="rename-subfolder-field">
