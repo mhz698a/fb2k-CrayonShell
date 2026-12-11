@@ -92,3 +92,25 @@ test('fails before a filesystem transaction when profile storage is unavailable'
     const service = createFolderRenameRecoveryService({ getSdk: () => sdk });
     await assert.rejects(service.create({}), /profile unavailable/);
 });
+
+test('does not overwrite a pre-existing manifest when the transaction id collides', async () => {
+    const sdk = createSdk();
+    let checks = 0;
+    sdk.file.getInfo = async (path) => {
+        checks += 1;
+        return { success: true, exists: checks === 1 };
+    };
+    const randomValues = [0.12345678, 0.87654321];
+    const service = createFolderRenameRecoveryService({
+        getSdk: () => sdk,
+        now: () => 300,
+        random: () => randomValues.shift() ?? 0.33333333
+    });
+    const result = await service.create({ state: 'completed', format: 'caller-value' });
+
+    assert.equal(checks, 2);
+    assert.equal(sdk.calls.write.length, 1);
+    assert.equal(result.manifest.state, 'prepared');
+    assert.equal(result.manifest.format, FOLDER_RENAME_RECOVERY_FORMAT);
+    assert.equal(result.manifest.version, FOLDER_RENAME_RECOVERY_VERSION);
+});
