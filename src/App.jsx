@@ -70,6 +70,7 @@ import {
 import {
     buildCutSelectionSnapshot,
     getNativeWindowsFilePath,
+    normalizeNativeWindowsFilePath,
     isCutSelectionSource,
     isSameCutSelection
 } from './features/fileOperations/cutSelection.js';
@@ -1114,6 +1115,24 @@ function AppContent() {
             let volumeFailures=0;
             for(const source of nextCutItems){
                 try{
+                    const sdk=getFooSdk();
+                    const sourcePage=await sdk.playlist.getTracks(
+                        source.playlistIndex,
+                        source.itemIndex,
+                        1
+                    );
+                    if(!sourcePage||sourcePage.success===false){
+                        throw new Error(sourcePage?.error||'No se pudo verificar la fila de origen.');
+                    }
+                    const sourceRow=(Array.isArray(sourcePage.tracks)?sourcePage.tracks:[])
+                        .find(row=>Number(row.index)===source.itemIndex);
+                    if(!sourceRow
+                        || normalizeNativeWindowsFilePath(sourceRow.absolutePath)
+                            && normalizeNativeWindowsFilePath(sourceRow.absolutePath)!==source.pathKey
+                        || (!normalizeNativeWindowsFilePath(sourceRow.absolutePath)
+                            && normalizeNativeWindowsFilePath(sourceRow.path)!==source.pathKey)){
+                        throw new Error('La playlist cambió desde Cut Selection. Vuelve a marcar los archivos antes de continuar.');
+                    }
                     const identity=await readWindowsVolumeIdentity(
                         source.playlistIndex,
                         source.itemIndex
