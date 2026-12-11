@@ -318,3 +318,28 @@ test('whole-batch permission rejection is reported without waiting for write eve
     assert.equal(result.unknown, 0);
     assert.equal(restores.length, 0);
 });
+
+
+test('keeps individual readBatch failures isolated from successful rows', async () => {
+    const { sdk } = makeSdk();
+    sdk.metadata.readBatch = async (paths) => ({
+        success: false,
+        total: paths.length,
+        successCount: 1,
+        errorCount: 1,
+        results: [
+            { success: true, path: paths[0], tags: { TITLE: 'Available' } },
+            { success: false, path: paths[1], error: 'Unsupported format' }
+        ]
+    });
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+
+    const result = await readBulkTrackMetadata(sdk, targets);
+    assert.equal(result[0].readSuccess, true);
+    assert.equal(result[0].tags.TITLE[0], 'Available');
+    assert.equal(result[1].readSuccess, false);
+    assert.match(result[1].readError, /Unsupported format/);
+});
