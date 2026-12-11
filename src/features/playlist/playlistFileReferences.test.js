@@ -5,6 +5,7 @@ import {
     getPlaylistPhysicalPath,
     normalizePlaylistSubsong,
     playlistRowReferencesPhysicalPath,
+    resolvePlaylistPhysicalFilePlaybackRow,
     shouldHandlePlaylistRenameShortcut
 } from './playlistFileReferences.js';
 
@@ -65,5 +66,48 @@ test('matches a physical file when only the secondary playlist path is current',
             path: 'C:\\Music\\album.cue'
         }, 'C:\\Music\\album.cue'),
         true
+    );
+});
+
+test('resolves the playing physical file/subsong by preferred playlist index', () => {
+    const rows = [
+        { index: 2, path: 'C:\\Music\\album.cue', subsong: 1 },
+        { index: 5, path: 'C:\\Music\\album.cue', subsong: 1 }
+    ];
+    assert.equal(
+        resolvePlaylistPhysicalFilePlaybackRow(rows, {
+            path: 'C:\\Music\\album.cue',
+            subsong: 1,
+            preferredIndex: 5
+        }).index,
+        5
+    );
+});
+
+test('uses a unique path/subsong match when the host index is unavailable', () => {
+    const rows = [
+        { index: 2, sourcePath: 'C:\\Music\\album.cue', subsong: 1 },
+        { index: 5, sourcePath: 'C:\\Music\\other.cue', subsong: 1 }
+    ];
+    assert.equal(
+        resolvePlaylistPhysicalFilePlaybackRow(rows, {
+            path: 'C:\\Music\\album.cue',
+            subsong: 1
+        }).index,
+        2
+    );
+});
+
+test('does not guess between duplicate rows when no preferred index exists', () => {
+    const rows = [
+        { index: 2, sourcePath: 'C:\\Music\\album.cue', subsong: 1 },
+        { index: 5, sourcePath: 'C:\\Music\\album.cue', subsong: 1 }
+    ];
+    assert.equal(
+        resolvePlaylistPhysicalFilePlaybackRow(rows, {
+            path: 'C:\\Music\\album.cue',
+            subsong: 1
+        }),
+        null
     );
 });
