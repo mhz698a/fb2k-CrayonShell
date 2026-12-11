@@ -313,7 +313,8 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 |---|---|
 | 5.1 Selección múltiple y F2 | Código integrado; pendiente CI completa y validación en el host. |
 | 5.2 Renombrado de subcarpetas | Diálogo, mapas Verbose, transacción y manifiesto persistente integrados; pendiente CI y validación en el host. |
-| 5.3 Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration integradas con snapshot de selección; pendiente CI y prueba en foobar2000/WebView2. |\n| 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |\n| 5.5–5.11 | No iniciadas. |
+| 5.3 Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration integradas con snapshot de selección; pendiente CI y prueba en foobar2000/WebView2. |
+| 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |\n| 5.5–5.11 | No iniciadas. |
 
 La implementación seguirá el orden del documento de diseño:
 
@@ -321,7 +322,7 @@ La implementación seguirá el orden del documento de diseño:
 2. Selección múltiple y F2: clic, Ctrl, Shift, menú contextual y renombrado de una sola canción enfocada mediante el diálogo existente.
 3. Renombrado de subcarpetas desde ReFacets: resolución de ruta exacta, diálogo Tradicional y opción Verbose semántica (mapa descriptivo→identificador físico más sufijo), inventario descendiente, reconciliación de playlist/Media Library y rollback.
 4. Copia múltiple de rutas y nombres de las filas seleccionadas, incluida la enumeración textual; preserva orden y repeticiones, y no modifica archivos.
-5. Edición masiva de metadatos reutilizando el editor individual y esperando `metadata:writeComplete`.
+5. Edición masiva de metadatos: campos comunes/mixtos, borrador de reemplazo o limpieza explícita, transformaciones por pista, deduplicación por ruta/subsong, escritura coordinada y preservación de fechas por archivo.
 6. Cut/Paste masivo reutilizando las validaciones de volumen, nombres, prefijos y recuperación.
 7. Detección y lectura de estructuras de capítulos.
 8. Edición de CUE externo y tags de subsongs compatibles.
