@@ -2117,6 +2117,17 @@ function AppContent() {
             await refreshPlaylist();
             transactionCommitted = true;
 
+            const refacetsNavigation = refacetsNavigationRef.current;
+            if (typeof refacetsNavigation?.selectDirectoryByPath === 'function') {
+                Promise.resolve(refacetsNavigation.selectDirectoryByPath(targetRoot))
+                    .catch((navigationError) => {
+                        setActivityActionError(
+                            'La subcarpeta se renombró, pero ReFacets no pudo volver a seleccionarla: '
+                            + formatFileOperationError(navigationError)
+                        );
+                    });
+            }
+
             if (pausedForRename && playbackRow) {
                 const newPlaybackPath = mapFolderDescendantPath(
                     playbackRow.sourcePath,
