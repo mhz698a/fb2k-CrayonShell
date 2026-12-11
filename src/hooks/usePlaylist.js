@@ -229,6 +229,22 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         ).has(folderPath);
     }, []);
 
+    const isFolderPlaylistOrderReordered = useCallback((clickedItem) => {
+        const baseline = playlistOrderBaselineRef.current;
+        const playlistGuid = activePlaylistGuidRef.current;
+        const folderPath = getPlaylistFolderPath(clickedItem);
+        if (!folderPath || baseline.playlistGuid !== playlistGuid) return false;
+
+        const baselineRows = baseline.folderEntries.filter((entry) => entry.folderPath === folderPath);
+        if (!baselineRows.some((entry) => entry.enumerated === true)) return false;
+
+        const baselineOrder = baselineRows.map((entry) => entry.identity);
+        const currentOrder = itemsRef.current
+            .filter((item) => getPlaylistFolderPath(item) === folderPath)
+            .map(getPlaylistOrderIdentity);
+        return !samePlaylistOrder(baselineOrder, currentOrder);
+    }, []);
+
     const markFolderPlaylistOrderModified = useCallback((folderPath, changedPath = '') => {
         const normalizedFolderPath = normalizeMediaPath(folderPath);
         if (!normalizedFolderPath) return false;
@@ -1947,6 +1963,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         discardPlaylistOrderChanges,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
+        isFolderPlaylistOrderReordered,
         markFolderPlaylistOrderModified,
         changePlaylist,
         focusPlayingTrack,
