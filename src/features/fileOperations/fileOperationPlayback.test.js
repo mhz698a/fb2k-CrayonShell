@@ -6,6 +6,7 @@ import {
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
     resolvePlaybackSubsong,
+    resolvePlaybackTrackIdentity,
     stopPlaybackAndWaitForRelease,
     waitForSeekablePlaybackTrack
 } from './fileOperationPlayback.js';
@@ -65,6 +66,53 @@ test('falls back to the position response and then the verified playlist row for
         4
     );
     assert.equal(resolvePlaybackSubsong({}, {}, null), 0);
+});
+
+test('uses getCurrentTrack path when getPosition only reports the playback clock', () => {
+    const identity = resolvePlaybackTrackIdentity(
+        { position: 228.1283 },
+        {
+            currentTrackPath: 'E:\\\\_Internal\\\\2026\\\\Track.mp3',
+            currentTrackSubsong: 0
+        }
+    );
+
+    assert.deepEqual(identity, {
+        path: 'E:\\\\_Internal\\\\2026\\\\Track.mp3',
+        subsong: 0
+    });
+});
+
+test('uses the verified playlist row if both playback APIs omit the media path', () => {
+    const identity = resolvePlaybackTrackIdentity(
+        { position: 10 },
+        { currentTrackPath: '', currentTrackSubsong: null },
+        { path: 'E:\\\\Music\\\\Disc.cue', subsong: 3 }
+    );
+
+    assert.deepEqual(identity, {
+        path: 'E:\\\\Music\\\\Disc.cue',
+        subsong: 3
+    });
+});
+
+test('prefers the live position path and preserves the current-track subsong', () => {
+    const identity = resolvePlaybackTrackIdentity(
+        {
+            path: 'E:\\\\Music\\\\Current.mp3',
+            position: 10,
+            subsong: 2
+        },
+        {
+            currentTrackPath: 'E:\\\\Music\\\\Previous.mp3',
+            currentTrackSubsong: 2
+        }
+    );
+
+    assert.deepEqual(identity, {
+        path: 'E:\\\\Music\\\\Current.mp3',
+        subsong: 2
+    });
 });
 
 test('uses a verified preferred row when the playback subsong is unavailable without guessing duplicates', () => {
