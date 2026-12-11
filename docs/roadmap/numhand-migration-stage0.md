@@ -288,7 +288,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 1. Selección múltiple nativa en playlist: clic, Ctrl+clic y Shift+clic; selección preservada al abrir el menú contextual.
 2. Atajo F2 para renombrar la canción enfocada, reutilizando `RenameFileDialog` y el motor individual existente; F2 no ejecuta un renombrado masivo.
-3. Menú contextual de Subfolders en ReFacets con **Renombrar Subcarpeta**. El diálogo conserva el modo Tradicional y ofrece un modo **Verbose** opcional para mostrar rutas, descendientes, progreso y diagnósticos. Una faceta agregada debe resolverse a una única ruta física antes de renombrar.
+3. Menú contextual de Subfolders en ReFacets con **Renombrar Subcarpeta**. Se conserva el renombrado Tradicional y se añade **Verbose** como opción semántica basada en NumHand: selector de etiquetas descriptivas que conserva el identificador abreviado real y permite un sufijo libre. Una faceta agregada debe resolverse a una única ruta física antes de renombrar.
 4. Menú múltiple: Copy Paths, Copy Filenames, Copy Filenames with Enumeration y Cut Selection.
 5. Edición masiva de metadatos: valores comunes/mixtos, limpieza, transformaciones, restauración del borrador y confirmación por pista/subsong.
 6. Movimiento masivo: prevalidación, GUID de volumen, colisiones, prefijos de enumeración, manifiesto, rollback y resultado por archivo.
@@ -299,7 +299,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 **Decisiones técnicas principales:** usar el SDK 2.2.0 para selección, tags, `file.rename` de archivos/directorios y `file.list` recursivo para inventariar los descendientes de una subcarpeta; reutilizar el motor de renombrado de canción; usar `file.read/write` binario y atómico para CUE externo; `metaflac` para CUESHEET FLAC; MKVToolNix para XML de capítulos Matroska; GPAC/MP4Box para capítulos MP4/MOV, condicionado a pruebas de preservación. Los procesos largos requerirán un administrador de trabajos verificables en el `foo_crayonshell_bridge` existente. No se creará un repositorio nuevo.
 
-**Decisiones del diálogo de subcarpeta:** Tradicional será el modo breve predeterminado; Verbose será una opción, no un reemplazo. La etiqueta de subcarpeta no se tomará como identidad: cuando el mismo nombre aparezca bajo varios años, el usuario elegirá la ruta concreta y no se renombrarán coincidencias en bloque.
+**Decisiones del diálogo de subcarpeta:** Tradicional será el método predeterminado y seguirá permitiendo introducir el nombre manualmente. Verbose será una opción adicional que reproduce el diálogo real de NumHand (`pyutils/verbose_folders.py`): un selector muestra etiquetas descriptivas, pero conserva el identificador abreviado como dato real; un campo independiente permite editar el sufijo. Al guardar se reconstruye el nombre con el prefijo numérico original, el identificador abreviado y el sufijo, sin escribir la etiqueta larga en el nombre físico. Los mapas de NumHand (`verbose_architecture.json` y `verbose_business.json`) no deben seleccionarse mediante una constante global fija: CrayonShell resolverá el mapa a partir de la configuración de la raíz/infraestructura. Si no puede identificar el esquema, Verbose no adivinará; Tradicional seguirá disponible. La etiqueta agregada de ReFacets tampoco se tomará como identidad: cuando el mismo nombre aparezca bajo varios años, el usuario elegirá una ruta concreta y no se renombrarán coincidencias en bloque.
 
 **Límites de seguridad:** no mover CUE multi-archivo con referencias ambiguas; no renombrar subcarpetas a partir de una etiqueta ambigua; no editar subsongs genéricamente; no reescribir MP4/MOV si no se puede verificar que sus streams y contenido se preservan; no usar el índice de subsong anterior como identidad después de cambiar capítulos.
 
@@ -311,7 +311,7 @@ La implementación seguirá el orden del documento de diseño:
 
 1. Infraestructura: detección de formatos/herramientas y trabajos nativos verificables del Bridge.
 2. Selección múltiple y F2: clic, Ctrl, Shift, menú contextual y renombrado de una sola canción enfocada mediante el diálogo existente.
-3. Renombrado de subcarpetas desde ReFacets: resolución de ruta exacta, diálogo Tradicional/Verbose, inventario descendiente, reconciliación de playlist/Media Library y rollback.
+3. Renombrado de subcarpetas desde ReFacets: resolución de ruta exacta, diálogo Tradicional y opción Verbose semántica (mapa descriptivo→identificador físico más sufijo), inventario descendiente, reconciliación de playlist/Media Library y rollback.
 4. Copia múltiple de rutas y nombres, incluida la enumeración textual.
 5. Edición masiva de metadatos reutilizando el editor individual y esperando `metadata:writeComplete`.
 6. Cut/Paste masivo reutilizando las validaciones de volumen, nombres, prefijos y recuperación.
