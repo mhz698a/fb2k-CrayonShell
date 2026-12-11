@@ -1330,8 +1330,30 @@ function AppContent() {
             targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
             targetPath=getNativeWindowsFilePath(targetItem?.absolutePath)
                 || getNativeWindowsFilePath(targetItem?.path||'');
-            if(targetPlaylistIndex<0||!targetPath){
-                throw new Error('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows.');
+            if(targetPlaylistIndex<0||!targetPath
+                ||!Number.isSafeInteger(Number(targetItem?.index))||Number(targetItem.index)<0){
+                throw new Error('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows y una fila válida.');
+            }
+
+            sdk=getFooSdk();
+            const targetPage=await sdk.playlist.getTracks(targetPlaylistIndex,Number(targetItem.index),1);
+            if(!targetPage||targetPage.success===false){
+                throw new Error(targetPage?.error||'No se pudo volver a leer la fila de destino.');
+            }
+            const targetRow=(Array.isArray(targetPage.tracks)?targetPage.tracks:[])
+                .find(row=>Number(row.index)===Number(targetItem.index));
+            const targetRowPath=targetRow
+                ? normalizeNativeWindowsFilePath(targetRow.absolutePath)
+                    || normalizeNativeWindowsFilePath(targetRow.path)
+                : '';
+            if(!targetRow||targetRowPath!==normalizeNativeWindowsFilePath(targetPath)
+                ||(targetItem.handle&&targetRow.handle&&String(targetItem.handle)!==String(targetRow.handle))){
+                throw new Error('La fila de destino cambió desde que se abrió el menú contextual. Vuelve a seleccionar la carpeta.');
+            }
+
+            const targetInfo=await sdk.file.getInfo(targetPath);
+            if(!targetInfo||targetInfo.success===false||!targetInfo.exists||!targetInfo.isFile){
+                throw new Error(targetInfo?.error||'El archivo que representa la carpeta destino ya no está disponible.');
             }
 
             const targetIdentity=await readWindowsVolumeIdentity(
@@ -1378,7 +1400,6 @@ function AppContent() {
                 throw new Error('La instantánea de la playlist de origen no es coherente. Vuelve a marcar los archivos con Cut Selection.');
             }
 
-            sdk=getFooSdk();
             const currentPlaylistRows=[];
             const pageSize=200;
             let start=0;
@@ -1705,10 +1726,36 @@ function AppContent() {
         const targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
         const targetPath=getNativeWindowsFilePath(targetItem?.absolutePath)
             ||getNativeWindowsFilePath(targetItem?.path||'');
-        if(targetPlaylistIndex<0||!targetPath){
+        if(targetPlaylistIndex<0||!targetPath||!Number.isSafeInteger(Number(targetItem?.index))
+            ||Number(targetItem.index)<0){
             reportFileOperationFailure('Paste',new Error(
-                'Paste no pudo determinar la playlist o una ruta nativa para la carpeta destino.'
+                'Paste no pudo determinar la playlist, la fila o una ruta nativa para la carpeta destino.'
             ),{targetItemIndex:targetItem?.index,activePlaylistGuid});
+            return;
+        }
+
+        const sdk=getFooSdk();
+        try{
+            const targetPage=await sdk.playlist.getTracks(targetPlaylistIndex,Number(targetItem.index),1);
+            if(!targetPage||targetPage.success===false){
+                throw new Error(targetPage?.error||'No se pudo volver a leer la fila de destino.');
+            }
+            const targetRow=(Array.isArray(targetPage.tracks)?targetPage.tracks:[])
+                .find(row=>Number(row.index)===Number(targetItem.index));
+            const targetRowPath=targetRow
+                ? normalizeNativeWindowsFilePath(targetRow.absolutePath)
+                    || normalizeNativeWindowsFilePath(targetRow.path)
+                : '';
+            if(!targetRow||targetRowPath!==normalizeNativeWindowsFilePath(targetPath)
+                ||(targetItem.handle&&targetRow.handle&&String(targetItem.handle)!==String(targetRow.handle))){
+                throw new Error('La fila de destino cambió desde que se abrió el menú contextual.');
+            }
+        }catch(error){
+            reportFileOperationFailure('Paste',error,{
+                targetPlaylistGuid:activePlaylistGuid,
+                targetIndex:targetItem.index,
+                targetPath
+            });
             return;
         }
 
@@ -1769,7 +1816,6 @@ function AppContent() {
             return;
         }
         const destinationPath=targetParent+fileName;
-        const sdk=getFooSdk();
         let moved=false;
         let sourcePlaylistRowRemoved=false;
         let sourcePlaylistRowInserted=false;
@@ -1813,8 +1859,12 @@ function AppContent() {
 
             const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
             previousPlaybackState=playbackSnapshot.state;
+            if(previousPlaybackState!=='stopped'
+                && !normalizeNativeWindowsFilePath(playbackSnapshot.currentTrackPath)){
+                throw new Error('No se puede identificar la pista activa mediante una ruta nativa de Windows. No se movió el archivo.');
+            }
             wasPlaying=previousPlaybackState!=='stopped'
-                && normalizeMediaPath(playbackSnapshot.currentTrackPath)===normalizeMediaPath(source.path);
+                && normalizeNativeWindowsFilePath(playbackSnapshot.currentTrackPath)===normalizeNativeWindowsFilePath(source.path);
             if(wasPlaying){
                 const position=await sdk.player.getPosition();
                 if(position?.success===false)throw new Error(position.error||'No se pudo leer la posición de reproducción.');
