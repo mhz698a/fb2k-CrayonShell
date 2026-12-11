@@ -365,3 +365,42 @@ test('rejects NUL-containing tag values before timestamp reads or writes', async
     assert.equal(timestampReads, 0);
     assert.equal(calls.some((entry) => entry[0] === 'writeBatch' || entry[0] === 'write'), false);
 });
+
+
+test('falls back to bounded readBatch chunks when probe paths are rejected', async () => {
+    const { sdk, calls } = makeSdk();
+    sdk.metadata.probeBatchAsync = async () => {
+        const error = new Error('One path is outside the media read scope.');
+        error.code = 'PERMISSION_DENIED';
+        throw error;
+    };
+    sdk.metadata.readBatch = async (paths) => {
+        calls.push(['fallback-readBatch', paths]);
+        return {
+            success: false,
+            results: paths.map((path, index) => index === 0
+                ? { success: true, path, tags: { TITLE: 'Readable' } }
+                : { success: false, path, error: 'Permission denied' })
+        };
+    };
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+    const progress = [];
+
+    const result = await readBulkTrackMetadata(sdk, targets, {
+        probeThreshold: 1,
+        onProgress: (value) => progress.push(value)
+    });
+
+    assert.equal(result[0].readSuccess, true);
+    assert.equal(result[0].tags.TITLE[0], 'Readable');
+    assert.equal(result[1].readSuccess, false);
+    assert.equal(calls.filter((entry) => entry[0] === 'fallback-readBatch').length, 1);
+    assert.deepEqual(progress.at(-1), {
+        phase: 'reading-fallback',
+        completed: 2,
+        total: 2
+    });
+});
