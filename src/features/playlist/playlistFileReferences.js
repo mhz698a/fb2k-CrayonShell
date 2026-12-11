@@ -46,7 +46,7 @@ export function shouldHandlePlaylistRenameShortcut(event) {
     ) return false;
 
     const editableTarget = event.target?.closest?.(
-        'input, textarea, select, [contenteditable="true"], [role="textbox"], dialog[open]'
+        'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="dialog"], dialog[open]'
     );
     return !editableTarget;
 }
