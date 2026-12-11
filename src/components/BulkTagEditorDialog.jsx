@@ -11,6 +11,8 @@ import {
 } from '../services/bulkTrackMetadataEditor.js';
 import '../styles/bulk-tag-editor.css';
 
+const EMPTY_SELECTION = Object.freeze([]);
+
 const TRANSFORM_OPTIONS = [
     ['', 'Sin transformación'],
     ['cleanUnderscores', 'Limpiar guiones bajos'],
