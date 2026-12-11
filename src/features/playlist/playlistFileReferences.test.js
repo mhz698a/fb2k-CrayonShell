@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    collectPlaylistPhysicalFileRows,
+    getPlaylistPhysicalPath,
+    normalizePlaylistSubsong,
+    shouldHandlePlaylistRenameShortcut
+} from './playlistFileReferences.js';
+
+const rows = [
+    { index: 0, handle: 'a', path: 'C:\\Music\\one.flac', subsong: 0 },
+    { index: 1, handle: 'cue-1', path: 'C:\\Music\\album.cue', subsong: 1 },
+    { index: 2, handle: 'b', path: 'C:\\Music\\two.flac', subsong: 0 },
+    { index: 3, handle: 'cue-2', path: 'C:\\Music\\album.cue', subsong: 2 },
+    { index: 4, handle: 'cue-3', path: 'C:\\Music\\album.cue', subsong: 3 }
+];
+
+test('collects every subsong row for a physical file without collecting adjacent files', () => {
+    assert.deepEqual(
+        collectPlaylistPhysicalFileRows(rows, 'C:\\Music\\album.cue'),
+        [
+            { index: 1, handle: 'cue-1', subsong: 1 },
+            { index: 3, handle: 'cue-2', subsong: 2 },
+            { index: 4, handle: 'cue-3', subsong: 3 }
+        ]
+    );
+});
+
+test('physical path identity strips the subsong suffix before comparison', () => {
+    assert.equal(
+        getPlaylistPhysicalPath({ path: 'C:\\Music\\album.cue|subsong:2' }),
+        getPlaylistPhysicalPath({ path: 'C:\\Music\\album.cue' })
+    );
+});
+
+test('missing or invalid subsong values normalize to the base track', () => {
+    assert.equal(normalizePlaylistSubsong(null), 0);
+    assert.equal(normalizePlaylistSubsong(undefined), 0);
+    assert.equal(normalizePlaylistSubsong(''), 0);
+    assert.equal(normalizePlaylistSubsong(-1), 0);
+    assert.equal(normalizePlaylistSubsong('2'), 2);
+});
+
+test('F2 is accepted only without modifiers, repeats, prevented events or editable targets', () => {
+    assert.equal(shouldHandlePlaylistRenameShortcut({ key: 'F2' }), true);
+    assert.equal(shouldHandlePlaylistRenameShortcut({ key: 'F2', ctrlKey: true }), false);
+    assert.equal(shouldHandlePlaylistRenameShortcut({ key: 'F2', shiftKey: true }), false);
+    assert.equal(shouldHandlePlaylistRenameShortcut({ key: 'F2', repeat: true }), false);
+    assert.equal(shouldHandlePlaylistRenameShortcut({ key: 'F2', defaultPrevented: true }), false);
+    assert.equal(shouldHandlePlaylistRenameShortcut({
+        key: 'F2',
+        target: { closest: () => ({}) }
+    }), false);
+});
