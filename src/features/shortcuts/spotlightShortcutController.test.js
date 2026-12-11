@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
     createSpotlightShortcutController,
     SPOTLIGHT_HOTKEY,
+    PLAYLIST_RENAME_HOTKEY,
+    RESERVED_HOTKEYS,
     SPOTLIGHT_HOTKEY_ACTION
 } from './spotlightShortcutController.js';
 
@@ -122,7 +124,8 @@ test('reserved keys are released and native listeners detached on stop', async (
     await new Promise((resolve) => setImmediate(resolve));
     controller.stop();
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(sdk.calls.reserved, [['Ctrl+P'], []]);
+    assert.deepEqual(sdk.calls.reserved, [[SPOTLIGHT_HOTKEY, PLAYLIST_RENAME_HOTKEY], []]);
+    assert.deepEqual(RESERVED_HOTKEYS, ['Ctrl+P', 'F2']);
     assert.equal(target.dispatch('keydown', { key: 'p', ctrlKey: true, preventDefault() {} }), undefined);
 });
 
@@ -149,4 +152,9 @@ test('a pending native registration is released if the controller stops before t
     await new Promise((resolve) => setImmediate(resolve));
 
     assert.deepEqual(sdk.calls.unregister, [{ id: 72 }]);
+});
+
+test('F2 is reserved for the focused playlist while Ctrl+P remains reserved for Spotlight', () => {
+    assert.equal(PLAYLIST_RENAME_HOTKEY, 'F2');
+    assert.deepEqual(RESERVED_HOTKEYS, [SPOTLIGHT_HOTKEY, PLAYLIST_RENAME_HOTKEY]);
 });
