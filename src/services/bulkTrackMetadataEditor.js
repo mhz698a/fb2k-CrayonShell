@@ -346,6 +346,24 @@ export function buildBulkMetadataWritePlans(metadataRows, drafts = {}, transform
     return plans;
 }
 
+function validateBulkMetadataWritePlans(plans) {
+    for (const plan of plans) {
+        if (!plan?.tags || typeof plan.tags !== 'object' || Array.isArray(plan.tags)
+            || Object.keys(plan.tags).length === 0) {
+            throw new TypeError('Cada pista debe contener al menos un campo de etiqueta modificado.');
+        }
+        for (const [field, value] of Object.entries(plan.tags)) {
+            if (value === null) continue;
+            const values = Array.isArray(value) ? value : [value];
+            if (values.some((entry) => typeof entry !== 'string'
+                || entry.length === 0 || entry.includes('\\0'))) {
+                throw new TypeError('El campo ' + field
+                    + ' contiene un valor vacío o un carácter NUL no admitido.');
+            }
+        }
+    }
+}
+
 function extractWritableTimestamps(snapshot) {
     const values = snapshot?.timestamps && typeof snapshot.timestamps === 'object'
         ? snapshot.timestamps
@@ -474,6 +492,8 @@ export async function writeBulkTrackMetadataPlans({
     if (typeof readTimestamps !== 'function' || typeof restoreTimestamps !== 'function') {
         throw new Error('No están disponibles los servicios de preservación de fechas de Windows.');
     }
+    validateBulkMetadataWritePlans(entries);
+
     if (entries.some((entry) => !Number.isInteger(entry.playlistIndex)
         || entry.playlistIndex < 0 || !Number.isInteger(entry.index) || entry.index < 0)) {
         const error = new Error('Una o más pistas no tienen una fila válida para preservar las fechas de Windows.');
