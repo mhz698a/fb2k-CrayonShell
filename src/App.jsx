@@ -1928,6 +1928,11 @@ function AppContent() {
                 if(refreshResult?.success===false)throw new Error(refreshResult.error||'No se pudo actualizar la Media Library.');
             }catch(error){
                 console.warn('[Cut/Paste] Media Library refresh did not complete after the file move.',error);
+                reportFileOperationFailure('Paste',error,{
+                    sourcePath:source.path,
+                    destinationPath,
+                    stage:'media-library-refresh-after-move'
+                });
             }
 
             const refreshedItems=await refreshPlaylist();
