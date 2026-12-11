@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import {
     buildRenameTarget,
     getNativeFileNameParts,
-    isLocalWindowsPath,
     normalizeMediaPath,
-    stripSubsongSuffix,
-    toNativeWindowsPath
+    stripSubsongSuffix
 } from './fileName.js';
 
 test('preserves the file extension and parent directory', () => {
@@ -22,29 +20,6 @@ test('preserves the file extension and parent directory', () => {
 test('removes the subsong suffix for filesystem operations', () => {
     assert.equal(stripSubsongSuffix('E:\\Music\\Album.cue|subsong:3'), 'E:\\Music\\Album.cue');
     assert.equal(getNativeFileNameParts('E:\\Music\\Album.cue|subsong:3').fileName, 'Album.cue');
-});
-
-test('converts foobar drive file URLs to native Windows paths without losing case', () => {
-    assert.equal(
-        toNativeWindowsPath('file://E:_Internal\\2026\\23. Music\\Track.mp3'),
-        'E:\\_Internal\\2026\\23. Music\\Track.mp3'
-    );
-    assert.equal(
-        toNativeWindowsPath('file:///E:/_Internal/2026/Track.mp3'),
-        'E:\\_Internal\\2026\\Track.mp3'
-    );
-    assert.equal(
-        toNativeWindowsPath('E:/Music/Track.mp3'),
-        'E:\\Music\\Track.mp3'
-    );
-});
-
-test('recognizes native paths and file URLs as local Windows paths', () => {
-    assert.equal(isLocalWindowsPath('file://E:_Internal\\Track.mp3'), true);
-    assert.equal(isLocalWindowsPath('file://nas\\music\\Track.mp3'), true);
-    assert.equal(isLocalWindowsPath('E:\\Music\\Track.mp3'), true);
-    assert.equal(isLocalWindowsPath('https://example.com/Track.mp3'), false);
-    assert.equal(isLocalWindowsPath(''), false);
 });
 
 test('normalizes drive paths for comparison', () => {

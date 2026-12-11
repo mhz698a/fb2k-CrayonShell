@@ -4,7 +4,7 @@ export function stripSubsongSuffix(value) {
     return String(value || '').replace(/\|subsong:\d+$/i, '');
 }
 
-export function toNativeWindowsPath(value) {
+export function normalizeMediaPath(value) {
     let path = stripSubsongSuffix(value).trim();
     const isFileUrl = /^file:\/\//i.test(path);
 
@@ -25,16 +25,8 @@ export function toNativeWindowsPath(value) {
 
     return path
         .replace(/\//g, '\\')
-        .replace(/\\+/g, match => match.startsWith('\\\\') ? '\\\\' : '\\');
-}
-
-export function isLocalWindowsPath(value) {
-    const path = toNativeWindowsPath(value);
-    return /^[a-z]:[\\/]/i.test(path) || /^\\\\/.test(path);
-}
-
-export function normalizeMediaPath(value) {
-    return toNativeWindowsPath(value).toLocaleLowerCase('en-US');
+        .replace(/\\+/g, match => match.startsWith('\\\\') ? '\\\\' : '\\')
+        .toLocaleLowerCase('en-US');
 }
 
 export function getNativeFileNameParts(path) {

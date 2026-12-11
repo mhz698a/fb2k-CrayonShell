@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatItemLine, formatItemSubtitle } from '../utils/playlistDisplay.js';
 import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
 import {
@@ -19,7 +19,6 @@ export default function PlaylistTable({
     playlistGuid,
     scrollRequest = { version: 0, target: 'playing' },
     cutItem = null,
-    cutSelection = null,
     playlistOrderModified = false,
     enumerationHighlightPaths = null,
     selectionLocked = false,
@@ -37,11 +36,6 @@ export default function PlaylistTable({
     const keyboardFocusRef = useRef(focusedItem);
     const selectionAnchorRef = useRef(null);
     const localSelectionRef = useRef(selectedIndices);
-    const bulkCutSelectionPaths = useMemo(() => new Set(
-        (Array.isArray(cutSelection?.files) ? cutSelection.files : [])
-            .map((file) => normalizeMediaPath(file?.path || file?.normalizedPath || ''))
-            .filter(Boolean)
-    ), [cutSelection]);
     const previousPlaylistGuidRef = useRef(playlistGuid);
     const previousNavigationRef = useRef({
         focusedItem,
@@ -320,14 +314,11 @@ export default function PlaylistTable({
                         const isFocused = item.index === focusedItem;
                         const isSelected = selectedIndices.includes(Number(item.index));
                         const isPlaying = item.index === playingItemIndex;
-                        const itemPhysicalPath = normalizeMediaPath(item.absolutePath || item.path);
-                        const isCutPending = Boolean(
-                            (cutItem && (
-                                (cutItem.handle && item.handle && String(cutItem.handle) === String(item.handle))
-                                || normalizeMediaPath(cutItem.absolutePath || cutItem.path) === itemPhysicalPath
-                            ))
-                            || (itemPhysicalPath && bulkCutSelectionPaths.has(itemPhysicalPath))
-                        );
+                        const isCutPending = Boolean(cutItem && (
+                            (cutItem.handle && item.handle && String(cutItem.handle) === String(item.handle))
+                            || normalizeMediaPath(cutItem.absolutePath || cutItem.path)
+                                === normalizeMediaPath(item.absolutePath || item.path)
+                        ));
                         const isEnumerationAffected = Boolean(
                             enumerationHighlightPaths?.has(normalizeMediaPath(item.absolutePath || item.path))
                         );
