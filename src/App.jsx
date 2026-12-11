@@ -47,9 +47,18 @@ import {
 } from './features/fileOperations/bulkCutPastePreview.js';
 import { inspectBulkCutPasteCueDependencies } from './features/fileOperations/bulkCutPasteCue.js';
 import {
+    executeBulkCutPasteTransaction,
     listBulkCutPasteRecoveryTransactions,
-    recoverBulkCutPasteTransaction
+    markBulkCutPasteTransactionCompleted,
+    markBulkCutPasteTransactionRecoveryRequired,
+    recoverBulkCutPasteTransaction,
+    rollbackBulkCutPasteTransaction
 } from './features/fileOperations/bulkCutPasteTransaction.js';
+import {
+    getBulkCutPasteRestoredSelection,
+    restoreBulkCutPastePlaylist,
+    synchronizeBulkCutPastePlaylist
+} from './features/fileOperations/bulkCutPastePlaylistSync.js';
 import {
     collectPlaylistPhysicalFileRows,
     getPlaylistPhysicalPath,
@@ -249,6 +258,9 @@ function AppContent() {
     const [cutSelection, setCutSelection] = useState(null);
     const [bulkCutPastePreview, setBulkCutPastePreview] = useState(null);
     const [bulkCutPasteValidationBusy, setBulkCutPasteValidationBusy] = useState(false);
+    const [bulkCutPasteBusy, setBulkCutPasteBusy] = useState(false);
+    const [bulkCutPasteProgress, setBulkCutPasteProgress] = useState(null);
+    const [bulkCutPasteError, setBulkCutPasteError] = useState('');
     const bulkCutSelectionGenerationRef = useRef(0);
     const bulkCutPasteValidationGenerationRef = useRef(0);
     const [bulkCutPasteRecoveryEntries, setBulkCutPasteRecoveryEntries] = useState([]);
@@ -1180,9 +1192,11 @@ function AppContent() {
                 playlistIndex,
                 playlistName:playlists.find(entry=>entry.guid===activePlaylistGuid)?.name||''
             });
+            const sourceFocusedIndex=Number.isInteger(Number(focusedItem))?Number(focusedItem):-1;
             setCutItem(null);
             setCutSelection({
                 ...snapshot,
+                sourceFocusedIndex,
                 requestId,
                 status:'checking-volumes',
                 files:snapshot.files.map(file=>({...file}))
@@ -1235,6 +1249,7 @@ function AppContent() {
             const failures=checkedFiles.filter(file=>!file.volumeIdentity||!file.sourceFingerprint||Boolean(file.volumeError));
             setCutSelection({
                 ...snapshot,
+                sourceFocusedIndex,
                 requestId,
                 status:failures.length?'blocked':'ready',
                 files:checkedFiles
@@ -1528,7 +1543,18 @@ function AppContent() {
                 targetDirectory,
                 targetPath,
                 targetPlaylistGuid,
+                targetRowIndex:Number(targetItem.index),
+                targetHandle:String(targetItem.handle||''),
+                targetPlaylistIndex,
                 targetVolumeIdentity,
+                sourcePlaylistGuid:selection.playlistGuid,
+                sourcePlaylistIndex,
+                sourcePlaylistName:selection.playlistName,
+                sourceIsLibraryViewer,
+                sourceFocusedIndex:Number.isInteger(Number(selection.sourceFocusedIndex))
+                    ?Number(selection.sourceFocusedIndex):-1,
+                sourceSelectedIndices:(Array.isArray(selection.selectedRows)?selection.selectedRows:[])
+                    .map(row=>Number(row.index)).filter(index=>Number.isInteger(index)&&index>=0),
                 sourceStates,
                 destinationStates
             });
