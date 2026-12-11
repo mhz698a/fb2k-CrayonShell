@@ -1432,10 +1432,33 @@ function AppContent() {
 
             // Revalidate every physical-file reference, source volume and destination collision
             // before stopping playback or moving the first file.
+            const cueScannedDirectories=new Set();
             for(const filePlan of batchPlan.files){
                 const source=filePlan.source;
                 if(/\.cue$/i.test(filePlan.sourcePath)){
                     throw new Error('Los archivos CUE externos no se mueven en este lote porque sus referencias requieren una operación de paquete.');
+                }
+
+                const sourceDirectory=getParentDirectory(filePlan.sourcePath);
+                const sourceDirectoryKey=normalizeNativeWindowsFilePath(sourceDirectory);
+                if(!cueScannedDirectories.has(sourceDirectoryKey)){
+                    const cueListing=await sdk.file.list(sourceDirectory,{pattern:'*.cue'});
+                    if(!cueListing||cueListing.success===false){
+                        throw new Error(cueListing?.error||'No se pudo comprobar si la carpeta origen contiene CUE externos.');
+                    }
+                    const cueFiles=Array.isArray(cueListing.files)?cueListing.files:[];
+                    if(cueFiles.length){
+                        const names=cueFiles.map(entry=>typeof entry==='string'
+                            ?entry
+                            :String(entry?.name||entry?.path||'')).filter(Boolean);
+                        throw new Error(
+                            'El movimiento se bloqueó porque la carpeta origen contiene CUE externos. '
+                            +'No se moverá ningún archivo sin resolver sus referencias: '
+                            +names.slice(0,5).join(', ')
+                            +(names.length>5?' …':'')
+                        );
+                    }
+                    cueScannedDirectories.add(sourceDirectoryKey);
                 }
 
                 const currentReferences=collectPlaylistPhysicalFileRows(
