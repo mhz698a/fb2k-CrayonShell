@@ -52,6 +52,7 @@ import {
     isPathWithinDirectory,
     mapFolderDescendantPath
 } from './features/folderOperations/folderRename.js';
+import { createFolderRenameRecoveryService } from './features/folderOperations/folderRenameRecovery.js';
 import { validateSubfolderName } from './features/folderOperations/verboseFolderName.js';
 import {
     analyzeFolderEnumeration,
@@ -278,6 +279,7 @@ function AppContent() {
 
     const spotlightNavigationService = useMemo(() => createSpotlightNavigationService(), []);
     const verboseFolderMapsService = useMemo(() => createVerboseFolderMapsService(), []);
+    const folderRenameRecoveryService = useMemo(() => createFolderRenameRecoveryService(), []);
 
     const globalSpotlightSearchService = useMemo(() => createGlobalSpotlightSearchService({
         getDirectories: () => spotlightDirectoryCatalogRef.current.directories,
@@ -1837,6 +1839,8 @@ function AppContent() {
         let playbackRow = null;
         let pausedForRename = false;
         let transactionCommitted = false;
+        let recoveryManifestPath = '';
+        let recoveryManifest = null;
         let rollbackCompleted = false;
 
         setRenameSubfolderBusy(true);
@@ -2001,11 +2005,49 @@ function AppContent() {
                 pausedForRename = true;
             }
 
-            physicalRenameResponse = await sdk.file.rename(sourceDirectory, renameTarget.newName);
+            const recovery = await folderRenameRecoveryService.create({
+                sourceDirectory,
+                targetDirectory,
+                newName: renameTarget.newName,
+                parentDirectory: renameTarget.parentDirectory,
+                rootId: String(directory.rootId),
+                pathId: String(directory.pathId),
+                playlistGuid: activePlaylistGuid,
+                playlistIndex: activePlaylistIndex,
+                playlistTotal: playlistSnapshot.total,
+                selectedIndices: savedSelection,
+                focusedIndex: savedFocus,
+                inventory: {
+                    files: inventory.files,
+                    directories: inventory.directories
+                },
+                playlistRows: matchingRows,
+                playback: {
+                    state: playbackSnapshot.state,
+                    path: playbackSnapshot.currentTrackPath,
+                    rowIndex: playbackRow?.index ?? -1,
+                    subsong: playbackSubsong,
+                    position: playbackPosition,
+                    pausedForRename
+                }
+            });
+            recoveryManifestPath = recovery.manifestPath;
+            recoveryManifest = recovery.manifest;
+
+                        physicalRenameResponse = await sdk.file.rename(sourceDirectory, renameTarget.newName);
             if (!physicalRenameResponse || physicalRenameResponse.success === false) {
                 throw new Error(physicalRenameResponse?.error || 'foobar2000 no pudo renombrar el directorio.');
             }
             physicalRenameCompleted = true;
+            recoveryManifest = await folderRenameRecoveryService.update(
+                recoveryManifestPath,
+                recoveryManifest,
+                {
+                    state: 'renamed',
+                    phase: 'physical-rename-complete',
+                    physicalNewPath: physicalRenameResponse.newPath || targetDirectory
+                }
+            );
 
             // A folder rename can update some playlist references automatically.
             // Re-read the native playlist and replace only rows that still point to
@@ -2122,6 +2164,25 @@ function AppContent() {
 
             await refreshPlaylist();
             transactionCommitted = true;
+            try {
+                recoveryManifest = await folderRenameRecoveryService.update(
+                    recoveryManifestPath,
+                    recoveryManifest,
+                    {
+                        state: 'completed',
+                        phase: 'complete',
+                        playlistContentVersion,
+                        physicalNewPath: targetRoot
+                    }
+                );
+            } catch (manifestError) {
+                setActivityActionError(
+                    'La subcarpeta se renombró y la playlist quedó sincronizada, pero no se pudo marcar el manifiesto como completado. Manifiesto: '
+                    + recoveryManifestPath
+                    + '. Detalle: '
+                    + formatFileOperationError(manifestError)
+                );
+            }
 
             const refacetsNavigation = refacetsNavigationRef.current;
             if (typeof refacetsNavigation?.selectDirectoryByPath === 'function') {
@@ -2276,6 +2337,15 @@ function AppContent() {
                         throw new Error(rollback?.error || 'No se pudo restaurar el nombre original de la carpeta.');
                     }
                     rollbackCompleted = true;
+                    recoveryManifest = await folderRenameRecoveryService.update(
+                        recoveryManifestPath,
+                        recoveryManifest,
+                        {
+                            state: 'rolling-back',
+                            phase: 'physical-rename-restored',
+                            physicalNewPath: sourceDirectory
+                        }
+                    );
 
                     // Restore the complete original set, not only the rows that were
                     // manually reinserted. This also recovers a partially failed batch.
@@ -2322,6 +2392,17 @@ function AppContent() {
                         }
                     }
 
+                    recoveryManifest = await folderRenameRecoveryService.update(
+                        recoveryManifestPath,
+                        recoveryManifest,
+                        {
+                            state: 'rolled-back',
+                            phase: 'complete',
+                            physicalNewPath: sourceDirectory,
+                            playlistContentVersion
+                        }
+                    );
+
                     const restoreSelection = await sdk.playlist.setSelection(
                         activePlaylistIndex,
                         savedSelection,
@@ -2338,13 +2419,37 @@ function AppContent() {
                         throw new Error(restoreFocus?.error || 'El directorio volvió a su nombre original, pero falló el foco.');
                     }
                 } catch (rollbackError) {
+                    let manifestError = null;
+                    try {
+                        if (recoveryManifestPath && recoveryManifest) {
+                            recoveryManifest = await folderRenameRecoveryService.update(
+                                recoveryManifestPath,
+                                recoveryManifest,
+                                {
+                                    state: 'recovery-required',
+                                    phase: 'rollback-failed',
+                                    physicalNewPath: physicalRenameResponse?.newPath || targetDirectory,
+                                    originalError: formatFileOperationError(error),
+                                    rollbackError: formatFileOperationError(rollbackError),
+                                    playlistContentVersion
+                                }
+                            );
+                        }
+                    } catch (failure) {
+                        manifestError = failure;
+                    }
                     setRenameSubfolderError(
                         'El renombrado requiere recuperación manual. Origen: '
                         + sourceDirectory
                         + '. Destino: '
                         + targetDirectory
+                        + '. Manifiesto: '
+                        + (recoveryManifestPath || 'no disponible')
                         + '. Detalle del rollback: '
                         + formatFileOperationError(rollbackError)
+                        + (manifestError
+                            ? '. No se pudo actualizar el manifiesto: ' + formatFileOperationError(manifestError)
+                            : '')
                     );
                     return false;
                 }
@@ -2370,6 +2475,21 @@ function AppContent() {
                 }
             }
 
+            if (!physicalRenameCompleted && recoveryManifestPath && recoveryManifest) {
+                try {
+                    recoveryManifest = await folderRenameRecoveryService.update(
+                        recoveryManifestPath,
+                        recoveryManifest,
+                        {
+                            state: 'cancelled',
+                            phase: 'cancelled-before-physical-rename',
+                            originalError: formatFileOperationError(error)
+                        }
+                    );
+                } catch (manifestError) {
+                    console.warn('[Rename Subfolder] Could not mark the unused recovery manifest as cancelled.', manifestError);
+                }
+            }
             setRenameSubfolderError((current) => current || formatFileOperationError(error, 'No se pudo renombrar la subcarpeta.'));
             return false;
         } finally {
