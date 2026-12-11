@@ -44,6 +44,7 @@ import { buildBulkCutSelectionSnapshot } from './features/fileOperations/bulkCut
 import {
     getBulkCutPasteDestinationCandidates
 } from './features/fileOperations/bulkCutPastePreview.js';
+import { inspectBulkCutPasteCueDependencies } from './features/fileOperations/bulkCutPasteCue.js';
 import {
     collectPlaylistPhysicalFileRows,
     getPlaylistPhysicalPath,
@@ -1306,9 +1307,6 @@ function AppContent() {
                 const verified=await Promise.all(batch.map(async(file)=>{
                     const errors=[];
                     const expectedPhysicalPath=normalizeMediaPath(file.path);
-                    if(String(file.extension||'').toLowerCase()==='.cue'){
-                        errors.push('Los archivos CUE externos se bloquean hasta validar todas sus dependencias y referencias.');
-                    }
                     if(!sourceIsLibraryViewer){
                         for(const expected of file.playlistRows){
                             const actual=actualRowsByIndex.get(Number(expected.index));
@@ -1354,6 +1352,20 @@ function AppContent() {
                 verified.forEach(([key,state])=>{sourceStates[key]=state;});
             }
             if(!isCurrentRequest())return;
+
+            const cueInspection=await inspectBulkCutPasteCueDependencies(
+                sdk,
+                selection.files,
+                {searchRoot:externalToolsConfig.internalBasePath}
+            );
+            if(!isCurrentRequest())return;
+            cueInspection.errors.forEach((message,key)=>{
+                const previous=sourceStates[key]||{};
+                sourceStates[key]={
+                    ...previous,
+                    error:[previous.error,message].filter(Boolean).join(' ')
+                };
+            });
 
             const candidates=getBulkCutPasteDestinationCandidates(selection.files,targetDirectory);
             const destinationStates={};
