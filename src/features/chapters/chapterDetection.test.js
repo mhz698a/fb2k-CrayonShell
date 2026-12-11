@@ -216,7 +216,7 @@ test('uses the SDK binary reader and attaches the lossless CUE document model', 
         '    TITLE "Binary source"',
         '    INDEX 01 00:00:00',
         '    REM KEEP untouched'
-    ].join('\\r\\n');
+    ].join('\r\n');
     const { sdk } = createSdk({ cueFiles: ['binary.cue'] });
     sdk.file.readBinary = async (path) => {
         assert.equal(path, cuePath);
