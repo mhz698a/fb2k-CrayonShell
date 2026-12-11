@@ -549,7 +549,22 @@ export async function writeBulkTrackMetadataPlans({
         }
 
         const errors = Array.isArray(response?.errors) ? response.errors : [];
-        for (const plan of singletonPlans) {
+        const wholeBatchRejected = response?.success === false
+            && (response.code === 'PERMISSION_DENIED'
+                || response.code === 'INVALID_PARAMS'
+                || (Number(response.failCount) === singletonPlans.length
+                    && Number(response.successCount) === 0
+                    && errors.length === 0));
+        if (wholeBatchRejected) {
+            singletonPlans.forEach((plan) => {
+                registry.settle(plan, { cancelled: true });
+                report(plan, makeResult(plan, 'failed', {
+                    error: response?.error || 'El host rechazó todo el lote antes de despachar escrituras.'
+                }));
+            });
+        }
+
+        for (const plan of wholeBatchRejected ? [] : singletonPlans) {
             const batchError = findBatchError(plan, errors);
             if (batchError) {
                 registry.settle(plan, { cancelled: true });
