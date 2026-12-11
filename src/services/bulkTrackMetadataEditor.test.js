@@ -287,3 +287,34 @@ test('skips remote playlist entries before batch probing', () => {
     assert.equal(result.targets[0].path, 'C:\\Music\\local.flac');
     assert.equal(result.skipped.length, 1);
 });
+
+
+test('whole-batch permission rejection is reported without waiting for write events', async () => {
+    const { sdk } = makeSdk();
+    sdk.metadata.writeBatch = async () => ({
+        success: false,
+        code: 'PERMISSION_DENIED',
+        error: 'Permission denied',
+        successCount: 0,
+        failCount: 2,
+        errors: []
+    });
+    const targets = buildBulkMetadataTargets([
+        row(0, 'C:\\Music\\one.flac'),
+        row(1, 'C:\\Music\\two.flac')
+    ], 'guid', 0).targets;
+    const plans = targets.map((target) => ({ ...target, tags: { TITLE: ['Updated'] } }));
+    const restores = [];
+
+    const result = await writeBulkTrackMetadataPlans({
+        sdk,
+        plans,
+        readTimestamps: async () => TIMESTAMPS,
+        restoreTimestamps: async (...args) => restores.push(args),
+        timeoutMs: 100
+    });
+
+    assert.equal(result.failed, 2);
+    assert.equal(result.unknown, 0);
+    assert.equal(restores.length, 0);
+});
