@@ -1402,6 +1402,19 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         }
     }, [activePlaylistGuid, setSelectedItems, setStatusMessage]);
 
+    // Backwards-compatible single-row selector retained for existing callers.
+    const selectItem = useCallback(async (index) => {
+        if (!activePlaylistGuid) return false;
+        try {
+            await setSelectedItem(index);
+            setStatusMessage('Seleccionada: ' + (index + 1));
+            return true;
+        } catch (error) {
+            setStatusMessage('No se pudo seleccionar la pista', error);
+            return false;
+        }
+    }, [activePlaylistGuid, setSelectedItem, setStatusMessage]);
+
     const playItem = useCallback(async (index) => {
         if (!activePlaylistGuid) return;
 
