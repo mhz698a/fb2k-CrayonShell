@@ -1,49 +1,33 @@
-function decodePath(value) {
-    try {
-        return decodeURIComponent(value);
-    } catch {
-        return value;
-    }
-}
-
 function splitSubsongSuffix(value) {
-    const match = value.match(/\|subsong:(\d+)$/i);
+    const match = value.match(/\\|subsong:(\\d+)$/i);
     return match
         ? { path: value.slice(0, match.index), subsong: Number(match[1]) }
         : { path: value, subsong: null };
 }
 
 /**
- * Normalize local track paths for identity matching across Windows paths and file URLs.
- * The optional subsong suffix is preserved separately so cue/subsong entries are not
- * accidentally treated as different files when only one side exposes that metadata.
+ * Normalize only native Windows drive and UNC paths for playlist identity.
+ * URI schemes, streams and relative paths are intentionally not resolved here.
  */
 export function normalizeTrackPath(value) {
-    let path = String(value || '').trim();
-    if (!path) return { path: '', subsong: null };
+    const input = String(value || '').trim();
+    if (!input) return { path: '', subsong: null };
 
-    if (/^file:\/\//i.test(path)) {
-        path = decodePath(path.slice(7));
+    const split = splitSubsongSuffix(input);
+    const candidate = split.path.trim();
+    const isDrivePath = /^[a-z]:[\\/]/i.test(candidate);
+    const isUncPath = /^(?:\\\\|\\/\\/)[^\\/]+[\\/][^\\/]+/.test(candidate);
+    if (!isDrivePath && !isUncPath) return { path: '', subsong: null };
 
-        if (/^\/[a-z]:[\\/]/i.test(path)) {
-            path = path.slice(1);
-        } else if (!path.startsWith('/') && !/^[a-z]:[\\/]/i.test(path)) {
-            path = '\\\\' + path;
-        }
+    let path = candidate.replace(/\\//g, '\\\\');
+    if (path.startsWith('\\\\\\\\')) {
+        path = '\\\\' + path.slice(2).replace(/\\\\{2,}/g, '\\\\');
     } else {
-        path = decodePath(path);
+        path = path.replace(/\\\\{2,}/g, '\\\\');
     }
 
-    path = path.replace(/\//g, '\\');
-    if (path.startsWith('\\\\')) {
-        path = '\\\\' + path.slice(2).replace(/\\{2,}/g, '\\');
-    } else {
-        path = path.replace(/\\{2,}/g, '\\');
-    }
-
-    const split = splitSubsongSuffix(path);
     return {
-        path: split.path.replace(/\\+$/, '').toLocaleLowerCase('en-US'),
+        path: path.replace(/\\\\+$/, '').toLocaleLowerCase('en-US'),
         subsong: split.subsong
     };
 }
