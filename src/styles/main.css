@@ -8415,3 +8415,138 @@ button.play-btn {
     opacity: .48;
     cursor: not-allowed;
 }
+
+
+/* ReFacets: safe folder rename dialog (Traditional / NumHand Verbose). */
+.rename-subfolder-dialog {
+    width: min(560px, calc(100vw - 28px));
+    max-width: 560px;
+    max-height: min(82vh, 760px);
+    padding: 0;
+    overflow: auto;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+}
+.rename-subfolder-dialog::backdrop {
+    background: rgba(0, 0, 0, .58);
+}
+.rename-subfolder-dialog > form {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+.rename-subfolder-dialog header,
+.rename-subfolder-dialog footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+}
+.rename-subfolder-dialog header {
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+.rename-subfolder-dialog header > div {
+    display: grid;
+    gap: 5px;
+}
+.rename-subfolder-dialog header strong {
+    font-size: var(--cs-font-size-md);
+}
+.rename-subfolder-dialog header span,
+.rename-subfolder-field > span,
+.rename-subfolder-path > span {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+.rename-subfolder-dialog header > button {
+    width: 30px;
+    height: 30px;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: 0;
+    font-size: 22px;
+    cursor: pointer;
+}
+.rename-subfolder-dialog-content {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+}
+.rename-subfolder-field {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+.rename-subfolder-field input,
+.rename-subfolder-field select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 7px 9px;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+}
+.rename-subfolder-field input:focus-visible,
+.rename-subfolder-field select:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: 1px;
+}
+.rename-subfolder-path {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+.rename-subfolder-path code {
+    display: block;
+    min-width: 0;
+    padding: 7px 9px;
+    overflow-wrap: anywhere;
+    color: var(--cs-text-primary);
+    background: var(--cs-surface-background);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-sm);
+}
+.rename-subfolder-hint,
+.rename-subfolder-error {
+    margin: 0;
+    font-size: var(--cs-font-size-xs);
+}
+.rename-subfolder-hint {
+    color: var(--cs-text-secondary);
+}
+.rename-subfolder-error {
+    color: var(--cs-danger-text);
+}
+.rename-subfolder-dialog footer {
+    justify-content: flex-end;
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+.rename-subfolder-dialog footer button {
+    min-height: 32px;
+    padding: 6px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+}
+.rename-subfolder-dialog footer button:not(:disabled) {
+    cursor: pointer;
+}
+.rename-subfolder-dialog footer button.is-primary {
+    background: var(--cs-accent);
+    border-color: var(--cs-accent-strong);
+}
+.rename-subfolder-dialog button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
