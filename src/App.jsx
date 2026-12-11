@@ -4139,6 +4139,73 @@ function AppContent() {
             });
         } catch (error) {
             let failure = error;
+            if (!transactionResult?.manifestPath
+                && error?.manifestPath
+                && error.code === 'BULK_CUT_PASTE_ROLLED_BACK') {
+                try {
+                    const response = await sdk.file.read(error.manifestPath);
+                    if (!response || response.success === false) {
+                        throw new Error(response?.error || 'No se pudo leer el manifiesto del rollback automático.');
+                    }
+                    const rolledBackManifest = JSON.parse(response.content || '');
+                    if (!sourceIsLibraryViewer) {
+                        const restored = await restoreBulkCutPastePlaylist(sdk, rolledBackManifest, {
+                            readPlaylistSnapshot: () => readPlaylistSnapshot(sourcePlaylistGuid),
+                            onProgress: reportProgress
+                        });
+                        const restoredView = getBulkCutPasteRestoredSelection(rolledBackManifest, restored.updates);
+                        if (typeof sdk.playlist.setSelection === 'function') {
+                            await sdk.playlist.setSelection(sourcePlaylistGuid, restoredView.selectedIndices, true);
+                        }
+                        if (restoredView.focusedIndex >= 0 && typeof sdk.playlist.setFocused === 'function') {
+                            await sdk.playlist.setFocused(sourcePlaylistGuid, restoredView.focusedIndex);
+                        }
+                    }
+                    const libraryRestore = await sdk.library.refresh();
+                    if (!libraryRestore || libraryRestore.success === false) {
+                        throw new Error(libraryRestore?.error || 'No se pudo actualizar Media Library después del rollback automático.');
+                    }
+                    await refreshPlaylist();
+                    rollbackSucceeded = true;
+                } catch (rollbackError) {
+                    try {
+                        await markBulkCutPasteTransactionRecoveryRequired(
+                            sdk,
+                            error.manifestPath,
+                            error,
+                            rollbackError
+                        );
+                        const pending = await listBulkCutPasteRecoveryTransactions(sdk);
+                        setBulkCutPasteRecoveryEntries(pending);
+                        setBulkCutPasteRecoveryOpen(pending.length > 0);
+                    } catch (manifestError) {
+                        rollbackError = new Error(
+                            formatFileOperationError(rollbackError)
+                            + ' No se pudo actualizar el manifiesto: '
+                            + formatFileOperationError(manifestError)
+                        );
+                    }
+                    failure = new Error(
+                        'El movimiento se revirtió físicamente, pero faltó reconciliar la playlist. '
+                        + formatFileOperationError(rollbackError)
+                    );
+                    failure.code = 'BULK_CUT_PASTE_RECOVERY_REQUIRED';
+                }
+            } else if (!transactionResult?.manifestPath
+                && error?.manifestPath
+                && error.code === 'BULK_CUT_PASTE_RECOVERY_REQUIRED') {
+                try {
+                    const pending = await listBulkCutPasteRecoveryTransactions(sdk);
+                    setBulkCutPasteRecoveryEntries(pending);
+                    setBulkCutPasteRecoveryOpen(pending.length > 0);
+                } catch (scanError) {
+                    failure = new Error(
+                        formatFileOperationError(error)
+                        + ' No se pudo abrir el listado de recuperación: '
+                        + formatFileOperationError(scanError)
+                    );
+                }
+            }
             if (transactionResult?.state === 'files-moved' && transactionResult.manifestPath) {
                 try {
                     reportProgress({
