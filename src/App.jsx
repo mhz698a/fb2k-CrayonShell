@@ -42,7 +42,6 @@ import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
 import { buildBulkCutSelectionSnapshot } from './features/fileOperations/bulkCutSelection.js';
 import {
-    buildBulkCutPastePreview,
     getBulkCutPasteDestinationCandidates
 } from './features/fileOperations/bulkCutPastePreview.js';
 import {
@@ -596,6 +595,10 @@ function AppContent() {
         playTrackByIdentity,
         focusPlayingTrack
     } = usePlaylist({ internalBasePath: externalToolsConfig.internalBasePath });
+    const activePlaylistGuidRef = useRef(activePlaylistGuid);
+    activePlaylistGuidRef.current = activePlaylistGuid;
+    const cutSelectionRef = useRef(cutSelection);
+    cutSelectionRef.current = cutSelection;
 
     useEffect(() => {
         if (!activePlaylistGuid || enumerationRecoveryLookupRef.current.has(activePlaylistGuid)) return undefined;
@@ -1170,19 +1173,25 @@ function AppContent() {
 
     const handlePasteBulkSelection=async(targetItem)=>{
         const selection=cutSelection;
+        const targetPlaylistGuid=activePlaylistGuid;
         const requestId=++bulkCutPasteValidationGenerationRef.current;
+        const isCurrentRequest=()=>(
+            bulkCutPasteValidationGenerationRef.current===requestId
+            &&activePlaylistGuidRef.current===targetPlaylistGuid
+            &&cutSelectionRef.current===selection
+        );
         if(!selection||selection.status!=='ready'){
             setActivityActionError('Paste Selection requiere una selección Cut con todos los volúmenes verificados.');
             return;
         }
-        if(!isMediaLibrarySelectionPlaylist(activePlaylistGuid)){
+        if(!isMediaLibrarySelectionPlaylist(targetPlaylistGuid)){
             setActivityActionError('Paste Selection solo está disponible sobre una carpeta de Library Viewer Selection.');
             return;
         }
 
         const sdk=getFooSdk();
         const sourcePlaylistIndex=getPlaylistIndex(selection.playlistGuid);
-        const targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
+        const targetPlaylistIndex=getPlaylistIndex(targetPlaylistGuid);
         const targetPath=stripSubsongSuffix(targetItem?.absolutePath||targetItem?.path||'');
         const targetDirectory=getParentDirectory(targetPath);
         if(sourcePlaylistIndex<0||targetPlaylistIndex<0||!targetPath||!targetDirectory
@@ -1195,7 +1204,7 @@ function AppContent() {
         setBulkCutPastePreview(null);
         setActivityActionError('');
         try{
-            const targetRowsResponse=await sdk.playlist.getTracksAt(activePlaylistGuid,[Number(targetItem.index)]);
+            const targetRowsResponse=await sdk.playlist.getTracksAt(targetPlaylistGuid,[Number(targetItem.index)]);
             if(!targetRowsResponse||targetRowsResponse.success===false){
                 throw new Error(targetRowsResponse?.error||'No se pudo volver a leer la fila de destino.');
             }
@@ -1223,7 +1232,7 @@ function AppContent() {
             if(!targetVolumeIdentity){
                 throw new Error('Windows no devolvió un GUID de volumen válido para la carpeta de destino.');
             }
-            if(bulkCutPasteValidationGenerationRef.current!==requestId)return;
+            if(!isCurrentRequest())return;
 
             const expectedRows=selection.files.flatMap(file=>file.playlistRows);
             const rowIndices=Array.from(new Set(expectedRows.map(row=>Number(row.index))))
@@ -1247,10 +1256,14 @@ function AppContent() {
 
             const sourceStates={};
             for(let offset=0;offset<selection.files.length;offset+=12){
+                if(!isCurrentRequest())return;
                 const batch=selection.files.slice(offset,offset+12);
                 const verified=await Promise.all(batch.map(async(file)=>{
                     const errors=[];
                     const expectedPhysicalPath=normalizeMediaPath(file.path);
+                    if(String(file.extension||'').toLowerCase()==='.cue'){
+                        errors.push('Los archivos CUE externos se bloquean hasta validar todas sus dependencias y referencias.');
+                    }
                     for(const expected of file.playlistRows){
                         const actual=actualRowsByIndex.get(Number(expected.index));
                         const actualPath=actual?normalizeMediaPath(getPlaylistPhysicalPath(actual)):'';
@@ -1290,6 +1303,7 @@ function AppContent() {
             const candidates=getBulkCutPasteDestinationCandidates(selection.files,targetDirectory);
             const destinationStates={};
             for(let offset=0;offset<candidates.length;offset+=16){
+                if(!isCurrentRequest())return;
                 const batch=candidates.slice(offset,offset+16);
                 const verified=await Promise.all(batch.map(async(path)=>{
                     try{
@@ -1305,16 +1319,18 @@ function AppContent() {
             }
             if(bulkCutPasteValidationGenerationRef.current!==requestId)return;
 
+            if(!isCurrentRequest())return;
             setBulkCutPastePreview({
                 files:selection.files,
                 targetDirectory,
                 targetPath,
+                targetPlaylistGuid,
                 targetVolumeIdentity,
                 sourceStates,
                 destinationStates
             });
         }catch(error){
-            if(bulkCutPasteValidationGenerationRef.current===requestId){
+            if(isCurrentRequest()){
                 setActivityActionError('Paste Selection: '+(error?.message||String(error)));
             }
         }finally{
