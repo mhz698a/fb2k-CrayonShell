@@ -1838,6 +1838,7 @@ function AppContent() {
         let playbackSubsong = 0;
         let playbackRow = null;
         let pausedForRename = false;
+        let shouldPauseForRename = false;
         let transactionCommitted = false;
         let recoveryManifestPath = '';
         let recoveryManifest = null;
@@ -2001,8 +2002,7 @@ function AppContent() {
                     throw new Error('La pista en reproducción está dentro de la carpeta, pero no se encontró una fila equivalente en la playlist activa. Se canceló para no perder la reproducción.');
                 }
 
-                await stopPlaybackAndWaitForRelease(sdk);
-                pausedForRename = true;
+                shouldPauseForRename = true;
             }
 
             const recovery = await folderRenameRecoveryService.create({
@@ -2028,13 +2028,29 @@ function AppContent() {
                     rowIndex: playbackRow?.index ?? -1,
                     subsong: playbackSubsong,
                     position: playbackPosition,
-                    pausedForRename
+                    willPauseForRename: shouldPauseForRename
                 }
             });
             recoveryManifestPath = recovery.manifestPath;
             recoveryManifest = recovery.manifest;
 
-                        physicalRenameResponse = await sdk.file.rename(sourceDirectory, renameTarget.newName);
+            if (shouldPauseForRename) {
+                await stopPlaybackAndWaitForRelease(sdk);
+                pausedForRename = true;
+                recoveryManifest = await folderRenameRecoveryService.update(
+                    recoveryManifestPath,
+                    recoveryManifest,
+                    {
+                        phase: 'playback-released',
+                        playback: {
+                            ...recoveryManifest.playback,
+                            pausedForRename: true
+                        }
+                    }
+                );
+            }
+
+            physicalRenameResponse = await sdk.file.rename(sourceDirectory, renameTarget.newName);
             if (!physicalRenameResponse || physicalRenameResponse.success === false) {
                 throw new Error(physicalRenameResponse?.error || 'foobar2000 no pudo renombrar el directorio.');
             }
@@ -2428,7 +2444,9 @@ function AppContent() {
                                 {
                                     state: 'recovery-required',
                                     phase: 'rollback-failed',
-                                    physicalNewPath: physicalRenameResponse?.newPath || targetDirectory,
+                                    physicalNewPath: rollbackCompleted
+                                        ? sourceDirectory
+                                        : (physicalRenameResponse?.newPath || targetDirectory),
                                     originalError: formatFileOperationError(error),
                                     rollbackError: formatFileOperationError(rollbackError),
                                     playlistContentVersion
