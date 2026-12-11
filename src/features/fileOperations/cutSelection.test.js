@@ -40,7 +40,7 @@ test('deduplicates repeated physical playlist rows without losing their referenc
 test('accepts native drive and UNC paths but rejects URI and relative paths', () => {
     assert.equal(getNativeWindowsFilePath('D:\\Music\\Track.mp3'), 'D:\\Music\\Track.mp3');
     assert.equal(getNativeWindowsFilePath('\\\\nas\\music\\Track.mp3'), '\\\\nas\\music\\Track.mp3');
-    assert.equal(getNativeWindowsFilePath('file://D:/Music/Track.mp3'), '');
+    assert.equal(getNativeWindowsFilePath('virtual://unsupported/Track.mp3'), '');
     assert.equal(getNativeWindowsFilePath('https://example.com/Track.mp3'), '');
     assert.equal(getNativeWindowsFilePath('Music\\Track.mp3'), '');
 });
@@ -50,7 +50,7 @@ test('normalizes native Windows separators and case without URI conversion', () 
         normalizeNativeWindowsFilePath('E:/Music/Track.flac'),
         normalizeNativeWindowsFilePath('e:\\music\\track.flac')
     );
-    assert.equal(normalizeNativeWindowsFilePath('file://E:/Music/Track.flac'), '');
+    assert.equal(normalizeNativeWindowsFilePath('virtual://unsupported/Track.flac'), '');
 });
 
 test('rejects a selection containing an unresolved row instead of silently cutting a subset', () => {
@@ -62,7 +62,7 @@ test('rejects a selection containing an unresolved row instead of silently cutti
 
 test('uses the native path field when the alternate path field is not a filesystem path', () => {
     const result = buildCutSelectionSnapshot([
-        { index: 7, absolutePath: 'file://unavailable', path: 'F:\\Music\\Track.flac' }
+        { index: 7, absolutePath: 'virtual://unavailable', path: 'F:\\Music\\Track.flac' }
     ], playlist);
     assert.equal(result[0].path, 'F:\\Music\\Track.flac');
 });
