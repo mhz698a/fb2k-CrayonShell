@@ -109,16 +109,25 @@ test('rejects playback locations from another playlist or without a confirmed na
     }, options), -1);
 });
 
-test('resolves the playing physical file/subsong by preferred playlist index', () => {
+test('uses the live native index to choose the exact duplicate file/subsong row', () => {
     const rows = [
         { index: 2, path: 'C:\\Music\\album.cue', subsong: 1 },
         { index: 5, path: 'C:\\Music\\album.cue', subsong: 1 }
     ];
+    const preferredIndex = resolveActivePlaylistPlaybackIndex({
+        found: true,
+        playlist: 3,
+        index: 5
+    }, {
+        activePlaylistGuid: 'active-playlist',
+        playlists: [{ index: 3, guid: 'active-playlist' }]
+    });
+
     assert.equal(
         resolvePlaylistPhysicalFilePlaybackRow(rows, {
             path: 'C:\\Music\\album.cue',
             subsong: 1,
-            preferredIndex: 5
+            preferredIndex
         }).index,
         5
     );
