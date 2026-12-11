@@ -2365,6 +2365,8 @@ function AppContent() {
                     ))
                     : null
             );
+            const preferredPlaybackIndex = currentPlayingRow?.index
+                ?? (nativePlaybackLocation?.found === true ? -1 : playingItemIndex);
             const targetIsPlaying = previousPlaybackState !== 'stopped'
                 && (
                     currentPlaybackPath === sourceIdentity
@@ -2386,7 +2388,7 @@ function AppContent() {
                 const activeLogicalRow = resolvePlaylistPhysicalFilePlaybackRow(matchingRows, {
                     path: position.path,
                     subsong: position.subsong,
-                    preferredIndex: currentPlayingRow?.index ?? playingItemIndex
+                    preferredIndex: preferredPlaybackIndex
                 });
                 if (!activeLogicalRow) {
                     throw new Error('Hay varias referencias iguales al mismo archivo/subsong y foobar2000 no identificó cuál está reproduciéndose. No se renombró el archivo.');
