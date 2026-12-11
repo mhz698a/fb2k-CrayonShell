@@ -2288,6 +2288,13 @@ function AppContent() {
 
                     await refreshLibraryTree();
                     await refreshPlaylist();
+                    const refacetsNavigation = refacetsNavigationRef.current;
+                    if (typeof refacetsNavigation?.selectDirectoryByPath === 'function') {
+                        Promise.resolve(refacetsNavigation.selectDirectoryByPath(sourceDirectory))
+                            .catch((navigationError) => {
+                                console.warn('[Rename Subfolder] ReFacets could not restore the original selection after rollback.', navigationError);
+                            });
+                    }
 
                     const restoredSnapshot = await sdk.playlist.getTracks(
                         activePlaylistIndex,
