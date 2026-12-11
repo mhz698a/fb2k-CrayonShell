@@ -814,9 +814,15 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         }
 
         const modified = updatePlaylistOrderModified(playlistGuid, itemsRef.current);
+        const orderStillMatchesBaseline = samePlaylistOrder(
+            playlistOrderBaselineRef.current.identities,
+            itemsRef.current.map(getPlaylistOrderIdentity)
+        );
         setStatusMessage(modified
-            ? 'Orden de playlist modificado; la enumeración de archivos está pendiente.'
-            : 'Playlist restaurada a su orden original.');
+            ? 'Orden o nombres modificados en una carpeta enumerada; la enumeración de archivos está pendiente.'
+            : orderStillMatchesBaseline
+                ? 'Playlist restaurada a su orden original.'
+                : 'Orden actualizado en una carpeta sin enumeración; no requiere aplicar numeración.');
         return true;
     }, [readPlaylistIdentityRows, refreshPlaylist, setStatusMessage, updatePlaylistOrderModified]);
 
