@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatItemLine, formatItemSubtitle } from '../utils/playlistDisplay.js';
 import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
+import {
+    buildPlaylistContextSelection,
+    buildPlaylistSelectionForClick,
+    createPlaylistSelectionAnchor
+} from '../features/playlist/playlistSelection.js';
 
 export default function PlaylistTable({
     items,
     totalItems,
     focusedItem,
+    selectedIndices = [],
     playingItemIndex,
     playbackState,
     playlistGuid,
@@ -15,6 +21,7 @@ export default function PlaylistTable({
     enumerationHighlightPaths = null,
     onSelect,
     onPlay,
+    onRename,
     onContextMenu,
     onReorder
 }) {
@@ -25,6 +32,9 @@ export default function PlaylistTable({
     const [isReordering, setIsReordering] = useState(false);
     const tableWrapRef = useRef(null);
     const keyboardFocusRef = useRef(focusedItem);
+    const selectionAnchorRef = useRef(null);
+    const localSelectionRef = useRef(selectedIndices);
+    const previousPlaylistGuidRef = useRef(playlistGuid);
     const previousNavigationRef = useRef({
         focusedItem,
         playingItemIndex,
@@ -41,6 +51,14 @@ export default function PlaylistTable({
     useEffect(() => {
         keyboardFocusRef.current = focusedItem;
     }, [focusedItem, playlistGuid]);
+
+    useEffect(() => {
+        if (previousPlaylistGuidRef.current !== playlistGuid) {
+            previousPlaylistGuidRef.current = playlistGuid;
+            selectionAnchorRef.current = null;
+        }
+        localSelectionRef.current = selectedIndices;
+    }, [selectedIndices, playlistGuid]);
 
     // Keep the playing/focused row visible after playback, focus and playlist events.
     useEffect(() => {
@@ -102,16 +120,24 @@ export default function PlaylistTable({
         tableWrapRef.current?.focus({ preventScroll: true });
     }
 
-    function handleClick(index) {
+    function handleClick(index, event) {
         focusPlaylist();
         keyboardFocusRef.current = index;
         window.clearTimeout(clickTimerRef.current);
 
-        // The short delay lets a double-click cancel the single-click action.
-        clickTimerRef.current = window.setTimeout(() => {
-            clickTimerRef.current = null;
-            onSelect(index);
-        }, 220);
+        const result = buildPlaylistSelectionForClick({
+            items,
+            selectedIndices: localSelectionRef.current,
+            clickedIndex: index,
+            anchor: selectionAnchorRef.current
+                || createPlaylistSelectionAnchor(items, focusedItem),
+            ctrlKey: Boolean(event?.ctrlKey || event?.metaKey),
+            shiftKey: Boolean(event?.shiftKey)
+        });
+        selectionAnchorRef.current = result.anchor;
+        localSelectionRef.current = result.selectedIndices;
+        // Apply every click immediately so rapid Ctrl-clicks cannot cancel one another.
+        void Promise.resolve(onSelect?.(result.selectedIndices, result.focusedIndex));
     }
 
     function handleDoubleClick(index) {
@@ -123,6 +149,31 @@ export default function PlaylistTable({
     }
 
     function handleKeyDown(event) {
+        if (event.key === 'F2') {
+            const editableTarget = event.target?.closest?.(
+                'input, textarea, select, [contenteditable="true"], [role="textbox"], dialog[open]'
+            );
+            if (
+                event.defaultPrevented
+                || event.repeat
+                || event.altKey
+                || event.ctrlKey
+                || event.metaKey
+                || event.shiftKey
+                || editableTarget
+            ) return;
+
+            const focusedIndex = Number(keyboardFocusRef.current);
+            if (!Number.isInteger(focusedIndex) || focusedIndex < 0) return;
+            const focusedTrack = items.find((item) => Number(item.index) === focusedIndex);
+            if (!focusedTrack) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            onRename?.(focusedIndex);
+            return;
+        }
+
         if (event.altKey || event.ctrlKey || event.metaKey) return;
 
         if (event.key === 'Enter') {
@@ -154,18 +205,33 @@ export default function PlaylistTable({
         const nextItem = items[nextPosition];
         if (nextItem && nextItem.index !== keyboardFocusRef.current) {
             keyboardFocusRef.current = nextItem.index;
-            onSelect(nextItem.index);
+            selectionAnchorRef.current = createPlaylistSelectionAnchor(items, nextItem.index);
+            localSelectionRef.current = [nextItem.index];
+            onSelect?.([nextItem.index], nextItem.index);
         }
     }
 
-    function handleContextMenu(event, index) {
+    async function handleContextMenu(event, index) {
         event.preventDefault();
         event.stopPropagation();
         focusPlaylist();
         keyboardFocusRef.current = index;
         window.clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
-        onContextMenu(index, { x: event.clientX, y: event.clientY });
+
+        const result = buildPlaylistContextSelection({
+            selectedIndices: localSelectionRef.current,
+            clickedIndex: index
+        });
+        if (!result.preserve) {
+            selectionAnchorRef.current = createPlaylistSelectionAnchor(items, index);
+        }
+        localSelectionRef.current = result.selectedIndices;
+        const selectionApplied = await Promise.resolve(
+            onSelect?.(result.selectedIndices, result.focusedIndex)
+        );
+        if (selectionApplied === false) return;
+        onContextMenu?.(index, { x: event.clientX, y: event.clientY });
     }
 
     function handleDragStart(event, index) {
@@ -256,6 +322,7 @@ export default function PlaylistTable({
                 <tbody id="PlaylistRows">
                     {items.map((item) => {
                         const isFocused = item.index === focusedItem;
+                        const isSelected = selectedIndices.includes(Number(item.index));
                         const isPlaying = item.index === playingItemIndex;
                         const isCutPending = Boolean(cutItem && (
                             (cutItem.handle && item.handle && String(cutItem.handle) === String(item.handle))
@@ -275,10 +342,11 @@ export default function PlaylistTable({
                                 draggable={!isReordering && typeof onReorder === 'function' && items.length > 1}
                                 title="Arrastra para cambiar la posición de esta pista"
                                 aria-grabbed={draggedIndex === item.index}
-                                className={(isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (isEnumerationAffected ? 'is-enumeration-affected ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
-                                aria-selected={isFocused}
+                                className={(isSelected ? 'selected ' : '') + (isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (isEnumerationAffected ? 'is-enumeration-affected ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
+                                aria-selected={isSelected}
+                                aria-current={isFocused ? 'true' : undefined}
                                 aria-label={line + (isCutPending ? ' · Pendiente de pegar' : '') + (isEnumerationAffected ? ' · Será afectado por la enumeración' : '')}
-                                onClick={() => handleClick(item.index)}
+                                onClick={(event) => handleClick(item.index, event)}
                                 onDoubleClick={() => handleDoubleClick(item.index)}
                                 onContextMenu={(event) => handleContextMenu(event, item.index)}
                                 onDragStart={(event) => handleDragStart(event, item.index)}
