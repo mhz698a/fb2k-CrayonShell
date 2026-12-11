@@ -6,6 +6,7 @@ import {
     buildPlaylistSelectionForClick,
     createPlaylistSelectionAnchor
 } from '../features/playlist/playlistSelection.js';
+import { shouldHandlePlaylistRenameShortcut } from '../features/playlist/playlistFileReferences.js';
 
 export default function PlaylistTable({
     items,
@@ -140,18 +141,7 @@ export default function PlaylistTable({
 
     function handleKeyDown(event) {
         if (event.key === 'F2') {
-            const editableTarget = event.target?.closest?.(
-                'input, textarea, select, [contenteditable="true"], [role="textbox"], dialog[open]'
-            );
-            if (
-                event.defaultPrevented
-                || event.repeat
-                || event.altKey
-                || event.ctrlKey
-                || event.metaKey
-                || event.shiftKey
-                || editableTarget
-            ) return;
+            if (!shouldHandlePlaylistRenameShortcut(event)) return;
 
             const focusedIndex = Number(keyboardFocusRef.current);
             if (!Number.isInteger(focusedIndex) || focusedIndex < 0) return;
