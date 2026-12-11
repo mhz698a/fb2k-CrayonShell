@@ -49,7 +49,7 @@ test('builds a same-parent folder rename target', () => {
     });
     assert.throws(() => buildFolderRenameTarget(source, 'bad/name'), /no es válido/);
     assert.throws(() => buildFolderRenameTarget(source, 'x'.repeat(256)), /255 caracteres/);
-    assert.throws(() => buildFolderRenameTarget('E:\\' + 'p'.repeat(250) + '\\old', 'new'), /259 caracteres/);
+    assert.throws(() => buildFolderRenameTarget('E:\\' + 'p'.repeat(254) + '\\old', 'new'), /259 caracteres/);
     assert.throws(() => buildFolderRenameTarget(source, '23. s.r.ballerina_night'), /no ha cambiado/);
 });
 
