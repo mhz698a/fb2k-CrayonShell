@@ -39,6 +39,11 @@ import { invoke } from './services/foobarApi.js';
 import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
 import {
+    collectPlaylistPhysicalFileRows,
+    getPlaylistPhysicalPath,
+    normalizePlaylistSubsong
+} from './features/playlist/playlistFileReferences.js';
+import {
     analyzeFolderEnumeration,
     buildEnumerationPreview,
     getFileNameWithoutEnumerationPrefix,
@@ -1349,7 +1354,7 @@ function AppContent() {
 
         const item = renameFileItem;
         const sourcePath = stripSubsongSuffix(item.absolutePath || item.path || '');
-        const sourceIdentity = normalizeMediaPath(sourcePath);
+        const sourceIdentity = getPlaylistPhysicalPath({ path: sourcePath });
         const activeGuid = activePlaylistGuid;
         const activePlaylistIndex = getPlaylistIndex(activeGuid);
         const sdk = getFooSdk();
@@ -1372,14 +1377,8 @@ function AppContent() {
         setRenameFileBusy(true);
         setRenameFileError('');
 
-        const pathForRow = (row) => normalizeMediaPath(
-            stripSubsongSuffix(row?.absolutePath || row?.path || '')
-        );
-        const normalizeSubsong = (value) => (
-            Number.isSafeInteger(Number(value)) && value !== null && value !== undefined
-                ? Number(value)
-                : 0
-        );
+        const pathForRow = getPlaylistPhysicalPath;
+        const normalizeSubsong = normalizePlaylistSubsong;
 
         const insertRowsAtOriginalPositions = async (rows, physicalPath, expectedVersion) => {
             let version = expectedVersion;
@@ -1403,7 +1402,7 @@ function AppContent() {
                     }
                     throw new Error('foobar2000 no insertó una de las referencias de subsong.');
                 }
-                if (physicalPath === plan?.targetPath) {
+                if (normalizeMediaPath(physicalPath) === normalizeMediaPath(plan?.targetPath)) {
                     insertedTargetIndices.push(row.index);
                 }
             }
@@ -1468,15 +1467,10 @@ function AppContent() {
                 : -1;
             playlistContentVersion = playlistSnapshot.contentVersion;
 
-            matchingRows = playlistSnapshot.tracks
-                .filter((row) => pathForRow(row) === sourceIdentity)
-                .map((row) => ({
-                    index: Number(row.index),
-                    handle: String(row.handle || ''),
-                    subsong: normalizeSubsong(row.subsong)
-                }))
-                .filter((row) => Number.isInteger(row.index) && row.index >= 0)
-                .sort((left, right) => left.index - right.index);
+            matchingRows = collectPlaylistPhysicalFileRows(
+                playlistSnapshot.tracks,
+                sourcePath
+            );
 
             if (matchingRows.length === 0) {
                 throw new Error('No se encontró ninguna fila de playlist que corresponda al archivo seleccionado.');
@@ -1536,7 +1530,10 @@ function AppContent() {
                     ? Math.max(0, Number(position.position))
                     : 0;
 
-                const activeLogicalRow = currentPlayingRow || matchingPlayingSubsong || focusedSourceRow;
+                const snapshotPlayingRow = currentPlayingRow
+                    ? matchingRows.find((row) => row.index === Number(currentPlayingRow.index))
+                    : null;
+                const activeLogicalRow = snapshotPlayingRow || matchingPlayingSubsong || focusedSourceRow;
                 playbackRowIndex = activeLogicalRow.index;
                 playbackSubsong = activeLogicalRow.subsong;
                 await stopPlaybackAndWaitForRelease(sdk);
