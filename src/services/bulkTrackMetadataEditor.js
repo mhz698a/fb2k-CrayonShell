@@ -376,7 +376,7 @@ function createWriteEventRegistry(sdk, timeoutMs) {
     });
 
     function expect(plan) {
-        const key = targetKey(plan.physicalPath, plan.subsong);
+        const key = targetKey(plan.path, plan.subsong);
         if (pending.has(key)) throw new Error('Hay dos escrituras pendientes para el mismo archivo/subsong.');
 
         let resolvePromise;
@@ -391,7 +391,7 @@ function createWriteEventRegistry(sdk, timeoutMs) {
     }
 
     function settle(plan, result) {
-        const key = targetKey(plan.physicalPath, plan.subsong);
+        const key = targetKey(plan.path, plan.subsong);
         const entry = pending.get(key);
         if (!entry) return;
         pending.delete(key);
@@ -422,6 +422,7 @@ function makeResult(plan, status, details = {}) {
         index: plan.index,
         status,
         tagsApplied: details.tagsApplied === true,
+        dispatched: details.dispatched === true,
         error: details.error || '',
         timestampError: details.timestampError || ''
     };
@@ -555,14 +556,16 @@ export async function writeBulkTrackMetadataPlans({
         const completions = await Promise.all(pendingPlans.map(async (plan) => {
             const completion = await waiting.get(plan.key);
             if (completion?.event?.success === true) {
-                report(plan, makeResult(plan, 'completed', { tagsApplied: true }));
+                report(plan, makeResult(plan, 'completed', { tagsApplied: true, dispatched: true }));
             } else if (completion?.event) {
                 report(plan, makeResult(plan, 'failed', {
+                    dispatched: true,
                     error: 'foobar2000 no pudo escribir las etiquetas. Estado: '
                         + String(completion.event.status || completion.event.code || 'error')
                 }));
             } else if (completion?.timeout) {
                 report(plan, makeResult(plan, 'unknown', {
+                    dispatched: true,
                     error: 'No llegó metadata:writeComplete. El resultado físico de la escritura es incierto.'
                 }));
             } else {
@@ -612,14 +615,16 @@ export async function writeBulkTrackMetadataPlans({
 
             const completion = await completionPromise;
             if (completion?.event?.success === true) {
-                report(plan, makeResult(plan, 'completed', { tagsApplied: true }));
+                report(plan, makeResult(plan, 'completed', { tagsApplied: true, dispatched: true }));
             } else if (completion?.event) {
                 report(plan, makeResult(plan, 'failed', {
+                    dispatched: true,
                     error: 'foobar2000 no pudo escribir las etiquetas. Estado: '
                         + String(completion.event.status || completion.event.code || 'error')
                 }));
             } else {
                 report(plan, makeResult(plan, 'unknown', {
+                    dispatched: true,
                     error: 'No llegó metadata:writeComplete. Se detuvieron las escrituras restantes de este archivo.'
                 }));
                 stopAfterUncertainWrite = true;
@@ -636,11 +641,7 @@ export async function writeBulkTrackMetadataPlans({
         const timestampRestorations = await Promise.all(snapshots.map(async (group) => {
             const groupResults = group.plans.map((plan) => results.get(plan.key)).filter(Boolean);
             const hasUncertainWrite = groupResults.some((result) => result.status === 'unknown');
-            const hadDispatch = groupResults.some((result) => (
-                result.status === 'completed'
-                || result.status === 'failed' && result.error !== ''
-                || result.status === 'unknown'
-            ));
+            const hadDispatch = groupResults.some((result) => result.dispatched === true);
             if (!hadDispatch || hasUncertainWrite) {
                 return { physicalKey: group.physicalKey, restored: false, skipped: true };
             }
