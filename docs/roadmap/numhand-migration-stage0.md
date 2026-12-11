@@ -266,7 +266,7 @@ La compartición no será silenciosa. El diálogo mostrará recurso y permisos e
 - **Copy Artwork:** el portapapeles recibe bytes PNG como imagen, no un fragmento HTML. Las opciones de cada tipo se deshabilitan cuando la pista no contiene ese artwork.
 - **Enumeración de archivos:** diseño acordado e implementación incremental en curso en esta misma etapa. El formato reconocido inicialmente usa uno, dos o tres dígitos seguidos de punto y espacio.
 
-1. [x] **Enumeración de archivos:** Drag and Drop, detección de cambios, confirmación de descarte en ReFacets/Spotlight, análisis por carpeta, vista previa, validación de nombres/destinos, resaltado de filas, búsqueda manual de duplicados, motor transaccional de dos fases, manifiesto, rollback, recuperación, sincronización de playlist/Media Library y diálogo de progreso están implementados. La reproducción se detiene y restaura con ruta nativa, subsong y fila verificados. Después del renombrado, las referencias afectadas se localizan en una instantánea completa y estable de la playlist por ruta de origen/destino y subsong; no se reutilizan índices anteriores que puedan apuntar a canciones ajenas si foobar2000 reindexa filas. El rollback vuelve a reconciliar solo las referencias que sigan apuntando a destinos de la transacción, y la pista activa conserva su handle como identidad adicional al índice. Pendiente: validación funcional final en foobar2000/WebView2 instalado.
+1. [x] **Enumeración de archivos:** Drag and Drop, detección de cambios, confirmación de descarte en ReFacets/Spotlight, análisis por carpeta, vista previa, validación de nombres/destinos, resaltado de filas, búsqueda manual de duplicados, motor transaccional de dos fases, manifiesto, rollback, recuperación, sincronización de playlist/Media Library y diálogo de progreso están implementados. La reproducción se detiene y restaura con ruta nativa, subsong y fila verificados. Después del renombrado, las referencias afectadas se localizan en una instantánea completa y estable de la playlist por ruta de origen/destino y subsong; no se reutilizan índices anteriores que puedan apuntar a canciones ajenas si foobar2000 reindexa filas. El rollback vuelve a reconciliar solo las referencias que sigan apuntando a destinos de la transacción, y la pista activa conserva su handle como identidad adicional al índice. Validación funcional final confirmada por el usuario; enumeración implementada y estabilizada.
 2. [x] Habilitar edición de Title, Artist, Album, Album Artist, Date/Year, Track, Disc, Genre, Composer y Comment en Properties.
 3. [x] Incorporar utilidades de texto de NumHand: limpiar guiones y guiones bajos, formato oración, minúsculas, mayúsculas, Title Case, sufijo `(η)`, enviar selección a otros campos, añadir ID a Title y convertir fecha.
 4. [x] Incorporar Newgrounds: abrir la página de un ID numérico y obtener Title/Artist para añadir el bloque original de metadatos a Comment. Los datos se añaden al borrador; el usuario debe pulsar Aplicar para escribirlos.
@@ -307,7 +307,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 ### Etapa 5 — Operaciones masivas, renombrado y edición de capítulos/subsongs
 
-**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 y 5.2 están integradas y pendientes de cierre de CI/prueba del host; la 5.3 y 5.4 están integradas en código y pendientes de CI/prueba funcional en foobar2000/WebView2. 5.5.1 y 5.5.2 están integradas en código y pendientes de CI/revisión/prueba en el host. No marcar ninguna subetapa como terminada antes de completar esas validaciones.
+**Estado de ejecución:** iniciada dentro de esta PR/branch. 5.1–5.4 permanecen integradas según el estado documentado en sus apartados. **5.5 Cut/Paste múltiple está terminada y probada funcionalmente por el usuario.** La enumeración de archivos también está implementada y estabilizada. **5.6 está iniciada** con detección y lectura de solo lectura; 5.7–5.11 siguen pendientes.
 
 | Subetapa | Estado actual |
 |---|---|
@@ -315,25 +315,23 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | 5.2 Renombrado de subcarpetas | Diálogo, mapas Verbose, transacción y manifiesto persistente integrados; pendiente CI y validación en el host. |
 | 5.3 Acciones de copia múltiple | Copy Paths, Copy Filenames y Copy Filenames with Enumeration integradas con snapshot de selección; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |
-| 5.5.1 Cut Selection múltiple | Código integrado; pendiente CI, revisión y prueba en foobar2000/WebView2. |
-| 5.5.2 Paste Selection múltiple | Código integrado; pendiente CI, revisión y prueba en foobar2000/WebView2. |
-| 5.6–5.11 | No iniciadas. |
+| 5.5 Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
+| 5.6 Detección y lectura de capítulos | En implementación: visor de solo lectura, detección de CUE externo y lectura de capítulos MP4/MOV/MKV/WebM. FLAC embebido requiere lector nativo. |
+| 5.7 CUE externo y tags CUE | Pendiente. |
+| 5.8 CUESHEET FLAC | Pendiente; requiere metaflac y Bridge. |
+| 5.9 Capítulos Matroska | Pendiente. |
+| 5.10 Capítulos MP4/MOV | Pendiente. |
+| 5.11 Integración y estabilización | Pendiente. |
 
-La implementación seguirá el orden del documento de diseño:
+La implementación restante seguirá este orden, adelantando 5.6 y desarrollando 5.0 en paralelo:
 
-1. Infraestructura: detección de formatos/herramientas y trabajos nativos verificables del Bridge.
-2. Selección múltiple y F2: clic, Ctrl, Shift, menú contextual y renombrado de una sola canción enfocada mediante el diálogo existente.
-3. Renombrado de subcarpetas desde ReFacets: resolución de ruta exacta, diálogo Tradicional y opción Verbose semántica (mapa descriptivo→identificador físico más sufijo), inventario descendiente, reconciliación de playlist/Media Library y rollback.
-4. Copia múltiple de rutas y nombres de las filas seleccionadas, incluida la enumeración textual; preserva orden y repeticiones, y no modifica archivos.
-5. Edición masiva de metadatos: campos comunes/mixtos, borrador de reemplazo o limpieza explícita, transformaciones por pista, deduplicación por ruta/subsong, escritura coordinada y preservación de fechas por archivo.
-6. Cut Selection múltiple: agrupar referencias por archivo físico, marcar la selección en la playlist y verificar la identidad de fila/volumen.
-7. Paste Selection múltiple: prevalidar todos los orígenes y el destino, reutilizar el movimiento individual secuencialmente, reconciliar referencias y detener el lote ante el primer error sin rollback masivo automático.
-8. Detección y lectura de estructuras de capítulos.
-9. Edición de CUE externo y tags de subsongs compatibles.
-10. Edición de CUESHEET embebido en FLAC mediante `metaflac`.
-11. Edición de capítulos Matroska/MKV mediante XML completo y MKVToolNix.
-12. Edición de capítulos MP4/MOV mediante GPAC/MP4Box, solo para variantes que superen la validación de preservación.
-13. Integración: resultados por archivo, progreso, cancelación segura, reproducción, selección, foco y recuperación.
+1. **5.6 — Detección y lectura:** resolver la identidad de la fila, detectar CUE/FLAC/MKV/MP4, leer las estructuras disponibles y presentar el visor común de solo lectura.
+2. **5.0 transversal — Bridge:** completar el administrador de procesos y validar metaflac, MKVToolNix y GPAC antes de habilitar las escrituras que dependen de herramientas externas.
+3. **5.7 — CUE externo:** implementar parser/serializador sin pérdida y edición de tags de subsongs compatibles.
+4. **5.8 — CUESHEET FLAC:** usar metaflac, preservar bloques, seekpoints y fechas, con rollback.
+5. **5.9 — Matroska/MKV:** editar el XML completo mediante MKVToolNix y validar ediciones y jerarquías.
+6. **5.10 — MP4/MOV:** editar mediante GPAC/MP4Box solo para variantes que superen la validación de preservación.
+7. **5.11 — Integración:** resultados por archivo, progreso, cancelación segura, reproducción, selección, foco y recuperación.
 
 Cada operación se entregará por subetapa, con pruebas unitarias y validación en foobar2000/WebView2. Los archivos sin escritor compatible conservarán acceso de solo lectura. Las etapas 1–3 se reutilizan; no se reescriben los motores que ya están funcionando.
 
