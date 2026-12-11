@@ -104,3 +104,19 @@ test('right-click on an unselected row makes it the only selected row', () => {
         { selectedIndices: [3], focusedIndex: 3, preserve: false }
     );
 });
+
+test('a missing stable anchor does not fall back to a different row at its old index', () => {
+    const anchor = createPlaylistSelectionAnchor(items, 1);
+    const withoutAnchorTrack = items
+        .filter((item) => item.index !== 1)
+        .map((item, index) => ({ ...item, index }));
+    const result = buildPlaylistSelectionForClick({
+        items: withoutAnchorTrack,
+        selectedIndices: [],
+        clickedIndex: 2,
+        anchor,
+        shiftKey: true
+    });
+    assert.deepEqual(result.selectedIndices, [2]);
+    assert.equal(result.focusedIndex, 2);
+});
