@@ -391,6 +391,7 @@ async function readCueFile(sdk, cuePath) {
 async function inspectExternalCueFiles(identity, sdk) {
     const directCue = identity.extension === '.cue';
     let paths = [];
+    let truncated = false;
 
     if (directCue) {
         paths = [identity.path];
@@ -413,6 +414,7 @@ async function inspectExternalCueFiles(identity, sdk) {
             const files = Array.isArray(response.files)
                 ? response.files
                 : Array.isArray(response.items) ? response.items : [];
+            truncated = files.length > MAX_CUE_CANDIDATES;
             paths = files.slice(0, MAX_CUE_CANDIDATES).map((name) =>
                 isLocalWindowsPath(String(name))
                     ? String(name)
@@ -427,7 +429,9 @@ async function inspectExternalCueFiles(identity, sdk) {
     }
 
     const sources = [];
-    const warnings = [];
+    const warnings = truncated
+        ? ['La carpeta contiene más de ' + MAX_CUE_CANDIDATES + ' archivos CUE; la búsqueda se limitó para evitar una lectura excesiva.']
+        : [];
     for (const cuePath of paths) {
         try {
             const read = await readCueFile(sdk, cuePath);
@@ -448,6 +452,7 @@ async function inspectExternalCueFiles(identity, sdk) {
                 label: 'CUE externo',
                 path: cuePath,
                 status: read.preview.chapters.length ? 'chapters' : 'empty',
+                confirmed: true,
                 encoding: read.encoding,
                 bom: read.bom,
                 match,
@@ -512,6 +517,7 @@ async function inspectMediaContainer(identity, sdk) {
             label: 'Contenedor multimedia',
             path: identity.path,
             status: 'api-unavailable',
+            confirmed: false,
             container: '',
             chapters: [],
             readOnly: true,
@@ -535,6 +541,7 @@ async function inspectMediaContainer(identity, sdk) {
                 label: 'Contenedor multimedia',
                 path: identity.path,
                 status: 'unrecognized',
+                confirmed: false,
                 container: String(response.container || ''),
                 chapters: [],
                 readOnly: true,
@@ -574,6 +581,7 @@ async function inspectMediaContainer(identity, sdk) {
                         : 'Capítulos del contenedor',
             path: identity.path,
             status,
+            confirmed: true,
             container,
             mimeType: String(response.mimeType || ''),
             durationSeconds: toFiniteNumber(response.duration),
@@ -591,6 +599,7 @@ async function inspectMediaContainer(identity, sdk) {
             label: 'Contenedor multimedia',
             path: identity.path,
             status: 'read-error',
+            confirmed: false,
             container: '',
             chapters: [],
             error: error.message || String(error),
@@ -621,7 +630,7 @@ export async function inspectPlaylistChapterSource(item, {
         sources.push(Object.freeze({
             id: 'flac-cuesheet:' + identity.normalizedPath,
             kind: 'flac-embedded-cuesheet',
-            label: 'CUESHEET embebido en FLAC',
+            label: 'Posible CUESHEET embebido en FLAC',
             path: identity.path,
             status: 'reader-pending',
             confirmed: false,
@@ -642,7 +651,9 @@ export async function inspectPlaylistChapterSource(item, {
             extension: identity.extension,
             directory: identity.directory
         }),
-        status: sources.length ? 'detected' : 'no-structure-found',
+        status: sources.some((source) => source.confirmed === true)
+            ? 'detected'
+            : sources.length ? 'candidate-only' : 'no-structure-found',
         sources: Object.freeze(sources),
         warnings: Object.freeze(warnings)
     });
