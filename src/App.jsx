@@ -3710,6 +3710,15 @@ function AppContent() {
             danger: true
         });
         if (!confirmation) return;
+        if (activePlaylistGuidRef.current !== targetPlaylistGuid
+            || !isMediaLibrarySelectionPlaylist(targetPlaylistGuid)
+            || cutSelectionRef.current !== selection) {
+            setBulkCutPasteError(
+                'La playlist o la selección Cut cambió durante la confirmación. '
+                + 'Vuelve a generar la vista previa antes de mover archivos.'
+            );
+            return;
+        }
 
         setBulkCutPasteBusy(true);
         setBulkCutPasteError('');
@@ -4554,6 +4563,7 @@ function AppContent() {
             message: 'Verificando las ubicaciones físicas'
         });
 
+        let recoveryStarted = false;
         try {
             const sdk = getFooSdk();
             const response = await sdk.file.read(entry.manifestPath);
@@ -4580,6 +4590,7 @@ function AppContent() {
                 throw new Error('Una pista incluida en esta transacción sigue reproduciéndose. Detén la reproducción antes de recuperar los archivos.');
             }
 
+            recoveryStarted = true;
             const recovered = await recoverBulkCutPasteTransaction(sdk, entry.manifestPath, {
                 onProgress: setBulkCutPasteRecoveryProgress
             });
@@ -4663,17 +4674,19 @@ function AppContent() {
                 setBulkCutPasteRecoveryOpen(false);
             }
         } catch (error) {
-            try {
-                const sdk = getFooSdk();
-                await markBulkCutPasteTransactionRecoveryRequired(sdk, entry.manifestPath, error, error);
-                const pending = await listBulkCutPasteRecoveryTransactions(sdk);
-                setBulkCutPasteRecoveryEntries(pending);
-            } catch (manifestError) {
-                error = new Error(
-                    formatFileOperationError(error)
-                    + ' Además, no se pudo conservar el estado de recuperación: '
-                    + formatFileOperationError(manifestError)
-                );
+            if (recoveryStarted) {
+                try {
+                    const sdk = getFooSdk();
+                    await markBulkCutPasteTransactionRecoveryRequired(sdk, entry.manifestPath, error, error);
+                    const pending = await listBulkCutPasteRecoveryTransactions(sdk);
+                    setBulkCutPasteRecoveryEntries(pending);
+                } catch (manifestError) {
+                    error = new Error(
+                        formatFileOperationError(error)
+                        + ' Además, no se pudo conservar el estado de recuperación: '
+                        + formatFileOperationError(manifestError)
+                    );
+                }
             }
             setBulkCutPasteRecoveryError(formatFileOperationError(error, 'No se pudo recuperar la transacción Cut/Paste.'));
         } finally {
