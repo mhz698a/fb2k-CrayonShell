@@ -102,6 +102,7 @@ import {
     formatFileOperationError,
     readFileOperationPlaybackSnapshot,
     resolvePlaybackSubsong,
+    resolvePlaybackTrackIdentity,
     stopPlaybackAndWaitForRelease,
     waitForSeekablePlaybackTrack
 } from './features/fileOperations/fileOperationPlayback.js';
@@ -2213,6 +2214,9 @@ function AppContent() {
         let savedFocus = -1;
         let playbackRowIndex = -1;
         let playbackSubsong = Number.isInteger(item.subsong) ? item.subsong : 0;
+        let playbackSnapshotForTrace = null;
+        let playbackPositionForTrace = null;
+        let playbackIdentityForTrace = null;
 
         setRenameFileBusy(true);
         setRenameFileError('');
@@ -2339,6 +2343,7 @@ function AppContent() {
             }
 
             const playbackSnapshot = await readFileOperationPlaybackSnapshot(sdk, playbackController);
+            playbackSnapshotForTrace = playbackSnapshot;
             const currentPlaybackPath = normalizeMediaPath(
                 stripSubsongSuffix(playbackSnapshot.currentTrackPath || '')
             );
@@ -2375,10 +2380,19 @@ function AppContent() {
 
             if (targetIsPlaying) {
                 const position = await sdk.player.getPosition();
+                playbackPositionForTrace = position;
                 if (!position || position.success === false) {
                     throw new Error(position?.error || 'No se pudo consultar la posición de reproducción.');
                 }
-                const positionPath = normalizeMediaPath(stripSubsongSuffix(position.path || ''));
+                const playbackIdentity = resolvePlaybackTrackIdentity(
+                    position,
+                    playbackSnapshot,
+                    currentPlayingRow
+                );
+                playbackIdentityForTrace = playbackIdentity;
+                const positionPath = normalizeMediaPath(
+                    stripSubsongSuffix(playbackIdentity.path || sourcePath)
+                );
                 if (positionPath && positionPath !== sourceIdentity) {
                     throw new Error('La pista activa cambió mientras se preparaba el renombrado. Vuelve a intentarlo.');
                 }
@@ -2386,12 +2400,34 @@ function AppContent() {
                     ? Math.max(0, Number(position.position))
                     : 0;
                 const activeLogicalRow = resolvePlaylistPhysicalFilePlaybackRow(matchingRows, {
-                    path: position.path,
-                    subsong: position.subsong,
+                    path: playbackIdentity.path || sourcePath,
+                    subsong: playbackIdentity.subsong,
                     preferredIndex: preferredPlaybackIndex
                 });
                 if (!activeLogicalRow) {
-                    throw new Error('Hay varias referencias iguales al mismo archivo/subsong y foobar2000 no identificó cuál está reproduciéndose. No se renombró el archivo.');
+                    const sameSubsongRows = matchingRows.filter(
+                        (row) => row.subsong === playbackIdentity.subsong
+                    );
+                    const ambiguous = sameSubsongRows.length > 1;
+                    const playbackError = new Error(ambiguous
+                        ? 'Hay varias referencias de playlist al mismo archivo y subsong. foobar2000 no identificó la fila activa; no se renombró el archivo.'
+                        : 'No se pudo asociar la identidad de reproducción con una fila de playlist del archivo seleccionado. No se renombró el archivo.'
+                    );
+                    playbackError.code = ambiguous
+                        ? 'AMBIGUOUS_PLAYBACK_ROW'
+                        : 'PLAYBACK_ROW_NOT_FOUND';
+                    playbackError.details = {
+                        playbackPath: playbackIdentity.path || sourcePath,
+                        playbackSubsong: playbackIdentity.subsong,
+                        preferredPlaybackIndex,
+                        nativePlaybackIndex,
+                        candidateRows: matchingRows.map((row) => ({
+                            index: row.index,
+                            subsong: row.subsong,
+                            handle: row.handle
+                        }))
+                    };
+                    throw playbackError;
                 }
                 playbackRowIndex = activeLogicalRow.index;
                 playbackSubsong = activeLogicalRow.subsong;
@@ -2683,6 +2719,9 @@ function AppContent() {
                     previousPosition,
                     playbackRowIndex,
                     playbackSubsong,
+                    playbackSnapshot: playbackSnapshotForTrace,
+                    playbackPosition: playbackPositionForTrace,
+                    resolvedPlaybackIdentity: playbackIdentityForTrace,
                     matchingRows: matchingRows.map((row) => ({
                         index: row.index,
                         subsong: row.subsong,
