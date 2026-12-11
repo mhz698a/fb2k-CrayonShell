@@ -307,6 +307,14 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 ### Etapa 5 — Operaciones masivas, renombrado y edición de capítulos/subsongs
 
+**Estado de ejecución:** iniciada dentro de esta PR/branch. La 5.1 está implementada en código y pendiente de CI/prueba del host; la 5.2 está integrada parcialmente y continúa en revisión técnica. No marcar como terminadas hasta validar CI y foobar2000/WebView2.
+
+| Subetapa | Estado actual |
+|---|---|
+| 5.1 Selección múltiple y F2 | Código integrado; pendiente CI completa y validación en el host. |
+| 5.2 Renombrado de subcarpetas | Diálogo, mapas Verbose y flujo de renombrado integrados; pendiente revisión de sincronización, CI y validación en el host. |
+| 5.3–5.11 | No iniciadas. |
+
 La implementación seguirá el orden del documento de diseño:
 
 1. Infraestructura: detección de formatos/herramientas y trabajos nativos verificables del Bridge.
