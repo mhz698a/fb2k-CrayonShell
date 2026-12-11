@@ -36,6 +36,31 @@ export function resolvePlaybackSubsong(positionResponse = {}, playbackSnapshot =
         ?? 0;
 }
 
+/**
+ * Combine the media identity reported by the playback clock and current-track
+ * query. getPosition() may expose the time without repeating path/subsong;
+ * retain the stronger current-track or verified playlist-row identity then.
+ */
+export function resolvePlaybackTrackIdentity(
+    positionResponse = {},
+    playbackSnapshot = {},
+    playlistRow = null
+) {
+    const path = String(
+        positionResponse.path
+        || playbackSnapshot.currentTrackPath
+        || playlistRow?.absolutePath
+        || playlistRow?.path
+        || playlistRow?.sourcePath
+        || ''
+    );
+
+    return Object.freeze({
+        path,
+        subsong: resolvePlaybackSubsong(positionResponse, playbackSnapshot, playlistRow)
+    });
+}
+
 export async function readFileOperationPlaybackSnapshot(sdk, fallback = {}) {
     if (typeof sdk?.player?.getState !== 'function'
         || typeof sdk?.player?.getCurrentTrack !== 'function') {
