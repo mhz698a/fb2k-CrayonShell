@@ -39,6 +39,7 @@ import { getFooSdk } from './services/fooSdk.js';
 import { invoke } from './services/foobarApi.js';
 import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
 import { buildRenameTarget, getNativeFileNameParts, normalizeMediaPath, stripSubsongSuffix } from './features/fileOperations/fileName.js';
+import { buildBulkCutSelectionSnapshot } from './features/fileOperations/bulkCutSelection.js';
 import {
     collectPlaylistPhysicalFileRows,
     getPlaylistPhysicalPath,
@@ -235,6 +236,8 @@ function AppContent() {
     const [contextPopup, setContextPopup] = useState(null);
     const [bulkTagEditorBusy, setBulkTagEditorBusy] = useState(false);
     const [cutItem, setCutItem] = useState(null);
+    const [cutSelection, setCutSelection] = useState(null);
+    const bulkCutSelectionGenerationRef = useRef(0);
     const [renameFileItem, setRenameFileItem] = useState(null);
     const [renameFileBusy, setRenameFileBusy] = useState(false);
     const [renameFileError, setRenameFileError] = useState('');
@@ -775,6 +778,16 @@ function AppContent() {
         const sourcePath=stripSubsongSuffix(item?.absolutePath||item?.path||'');
         const localFile= /^[a-z]:[\\/]/i.test(sourcePath)||/^\\\\/.test(sourcePath);
         const isCutSource=isSameTrackIdentity(cutItem,item);
+        const bulkSelectionPathKeys=Array.from(new Set(selectedRows
+            .map((row)=>normalizeMediaPath(row.absolutePath||row.path||''))
+            .filter(Boolean)));
+        const isCurrentBulkCutSelection=Boolean(cutSelection?.files?.length
+            && cutSelection.files.length===bulkSelectionPathKeys.length
+            && cutSelection.files.every((file)=>bulkSelectionPathKeys.includes(file.normalizedPath)));
+        const canCutSelectedRows=selectedRows.length>1&&selectedRows.every((row)=>{
+            const path=stripSubsongSuffix(row.absolutePath||row.path||'');
+            return /^[a-z]:[\\/]/i.test(path)||/^\\\\/.test(path);
+        });
         const enumerationAnalysis=analyzeFolderEnumeration(item,items,{
             orderModified:isFolderPlaylistOrderModified(item)
         });
@@ -822,7 +835,13 @@ function AppContent() {
                     createContextCommand('playlist.copy-selection-paths','Copy Paths'),
                     createContextCommand('playlist.copy-selection-filenames','Copy Filenames'),
                     createContextCommand('playlist.copy-selection-filenames-enumerated','Copy Filenames with Enumeration')
-                ])
+                ]),
+                createContextCommand(
+                    isCurrentBulkCutSelection?'playlist.cancel-cut-selection':'playlist.cut-selection',
+                    isCurrentBulkCutSelection?'Cancel Cut Selection':'Cut Selection ('+selectedRows.length+')',
+                    isCurrentBulkCutSelection||canCutSelectedRows,
+                    canCutSelectedRows?'':'Every selected item must be a local Windows file.'
+                )
             ] : []),
             createContextSubmenu('Copy',[
                 createContextCommand('playlist.copy-filename','Filename'),
@@ -840,26 +859,40 @@ function AppContent() {
                 artworkCommand('artist','playlist.copy-artwork-artist','Artist')
             ],Boolean(artworkAvailability&&Object.values(artworkAvailability).some(Boolean))),
             {type:'separator'},
-            createContextCommand('playlist.cut',isCutSource?'Cancel Cut':'Cut',localFile,
-                localFile?'':'Cut requires a local Windows file.'),
-            createContextCommand(
-                'playlist.paste',
-                'Paste',
-                Boolean(cutItem?.volumeIdentity && localFile && !isCutSource
-                    && isMediaLibrarySelectionPlaylist(activePlaylistGuid)),
-                !cutItem
-                    ? 'Cut a track first.'
-                    : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
-                        ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
-                        : !cutItem.volumeIdentity
-                            ? 'Windows could not verify the source volume. Paste remains disabled for safety.'
-                            : !localFile
-                                ? 'Paste requires a target folder on a local Windows volume.'
-                                : isCutSource
-                                    ? 'Choose a different destination folder.'
-                                    : ''
-            ),
-            ...(cutItem ? [createContextCommand('playlist.cancel-cut','Cancel Cut')] : []),
+            ...(selectedRows.length<=1 ? [
+                createContextCommand('playlist.cut',isCutSource?'Cancel Cut':'Cut',localFile,
+                    localFile?'':'Cut requires a local Windows file.')
+            ] : []),
+            ...(cutSelection ? [
+                createContextCommand(
+                    'playlist.paste-selection',
+                    'Paste Selection',
+                    false,
+                    cutSelection.status==='blocked'
+                        ? 'At least one source volume could not be verified. Cancel Cut Selection and retry after resolving the error.'
+                        : 'Bulk Paste will be enabled after the batch prevalidation and transaction steps are implemented.'
+                ),
+                createContextCommand('playlist.cancel-cut-selection','Cancel Cut Selection')
+            ] : [
+                createContextCommand(
+                    'playlist.paste',
+                    'Paste',
+                    Boolean(cutItem?.volumeIdentity && localFile && !isCutSource
+                        && isMediaLibrarySelectionPlaylist(activePlaylistGuid)),
+                    !cutItem
+                        ? 'Cut a track first.'
+                        : !isMediaLibrarySelectionPlaylist(activePlaylistGuid)
+                            ? 'Paste only works on a folder represented by Library Viewer Selection (Media Library).'
+                            : !cutItem.volumeIdentity
+                                ? 'Windows could not verify the source volume. Paste remains disabled for safety.'
+                                : !localFile
+                                    ? 'Paste requires a target folder on a local Windows volume.'
+                                    : isCutSource
+                                        ? 'Choose a different destination folder.'
+                                        : ''
+                ),
+                ...(cutItem ? [createContextCommand('playlist.cancel-cut','Cancel Cut')] : [])
+            ]),
             {type:'separator'},
             createContextCommand('playlist.set-theme','Set Theme'),
             createContextCommand('playlist.set-background','Set Background'),
@@ -1044,7 +1077,75 @@ function AppContent() {
         const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
         return index<0?'':value.slice(0,index+1);
     };
+    const cancelBulkCutSelection=()=>{
+        bulkCutSelectionGenerationRef.current+=1;
+        setCutSelection(null);
+    };
+
+    const handleCutSelection=async(selectedRows)=>{
+        const requestId=++bulkCutSelectionGenerationRef.current;
+        const playlistIndex=getPlaylistIndex(activePlaylistGuid);
+        try{
+            const snapshot=buildBulkCutSelectionSnapshot({
+                selectedRows,
+                playlistItems:items,
+                playlistGuid:activePlaylistGuid,
+                playlistIndex,
+                playlistName:playlists.find(entry=>entry.guid===activePlaylistGuid)?.name||''
+            });
+            setCutItem(null);
+            setCutSelection({
+                ...snapshot,
+                requestId,
+                status:'checking-volumes',
+                files:snapshot.files.map(file=>({...file}))
+            });
+            setActivityActionError('');
+
+            const checkedFiles=await Promise.all(snapshot.files.map(async(file)=>{
+                try{
+                    const identity=await readWindowsVolumeIdentity(
+                        playlistIndex,
+                        file.representativeIndex
+                    );
+                    return {...file,volumeIdentity:identity.volumeIdentity,volumeError:''};
+                }catch(error){
+                    return {
+                        ...file,
+                        volumeIdentity:'',
+                        volumeError:error?.message||String(error)
+                    };
+                }
+            }));
+            if(bulkCutSelectionGenerationRef.current!==requestId)return;
+
+            const failures=checkedFiles.filter(file=>!file.volumeIdentity);
+            setCutSelection({
+                ...snapshot,
+                requestId,
+                status:failures.length?'blocked':'ready',
+                files:checkedFiles
+            });
+            if(failures.length){
+                setActivityActionError(
+                    'Cut Selection quedó marcado, pero no se pudo verificar el volumen de '
+                    +failures.length+' archivo(s). Paste permanecerá deshabilitado. '
+                    +failures.map(file=>file.fileName+': '+file.volumeError).join(' · ')
+                );
+            }else{
+                setActivityActionError('');
+            }
+        }catch(error){
+            if(bulkCutSelectionGenerationRef.current===requestId){
+                setCutSelection(null);
+                setActivityActionError('Cut Selection: '+(error?.message||String(error)));
+            }
+        }
+    };
+
     const handleCutTrack=async(item)=>{
+        bulkCutSelectionGenerationRef.current+=1;
+        setCutSelection(null);
         if(isSameTrackIdentity(cutItem,item)){
             setCutItem(null);
             return;
@@ -1330,10 +1431,19 @@ function AppContent() {
                 case 'playlist.copy-artwork-disc': await copyPlaylistArtwork(item,'disc'); break;
                 case 'playlist.copy-artwork-icon': await copyPlaylistArtwork(item,'icon'); break;
                 case 'playlist.copy-artwork-artist': await copyPlaylistArtwork(item,'artist'); break;
+                case 'playlist.cut-selection':
+                    await handleCutSelection(selectedItems);
+                    break;
+                case 'playlist.cancel-cut-selection':
+                    cancelBulkCutSelection();
+                    break;
                 case 'playlist.cut':
                     await handleCutTrack(item);
                     break;
                 case 'playlist.cancel-cut': setCutItem(null); break;
+                case 'playlist.paste-selection':
+                    setActivityActionError('Bulk Paste todavía no está habilitado; el lote permanece marcado.');
+                    break;
                 case 'playlist.paste':
                     await pasteCutFileIntoFolder(item);
                     break;
@@ -3975,6 +4085,7 @@ function AppContent() {
                                     playlistGuid={activePlaylistGuid}
                                     scrollRequest={scrollRequest}
                                     cutItem={cutItem}
+                                    cutSelection={cutSelection}
                                     playlistOrderModified={playlistOrderModified}
                                     enumerationHighlightPaths={enumerationHighlightPaths}
                                     selectionLocked={bulkTagEditorBusy}
