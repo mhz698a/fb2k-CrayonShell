@@ -8556,3 +8556,132 @@ button.play-btn {
     opacity: .48;
     cursor: not-allowed;
 }
+
+
+.file-operation-error-dialog {
+    width: min(760px, calc(100vw - 32px));
+    max-width: 760px;
+    max-height: min(82vh, 820px);
+    padding: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-danger-border-strong);
+    border-radius: var(--cs-radius-lg);
+    box-shadow: 0 18px 56px rgba(0, 0, 0, .5);
+}
+
+.file-operation-error-dialog::backdrop {
+    background: var(--cs-overlay-scrim);
+}
+
+.file-operation-error-dialog > header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--cs-spacing-lg);
+    padding: 14px 16px;
+    background: var(--cs-danger-surface);
+    border-bottom: var(--cs-border-width) solid var(--cs-danger-border);
+}
+
+.file-operation-error-dialog > header > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.file-operation-error-dialog > header strong {
+    font-size: var(--cs-font-size-lg);
+    color: var(--cs-danger-text);
+}
+
+.file-operation-error-dialog > header span {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.file-operation-error-dialog > header button {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--cs-text-primary);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    font-size: var(--cs-font-size-xl);
+}
+
+.file-operation-error-content {
+    display: flex;
+    max-height: calc(82vh - 122px);
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+}
+
+.file-operation-error-content > p {
+    margin: 0;
+    color: var(--cs-danger-text);
+    overflow-wrap: anywhere;
+}
+
+.file-operation-error-content details {
+    min-height: 0;
+    overflow: hidden;
+}
+
+.file-operation-error-content summary {
+    padding: 7px 0;
+    color: var(--cs-text-secondary);
+    cursor: pointer;
+    font-size: var(--cs-font-size-sm);
+}
+
+.file-operation-error-content pre {
+    max-height: min(42vh, 440px);
+    margin: 0;
+    padding: 10px;
+    overflow: auto;
+    color: var(--cs-text-secondary);
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xs);
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.file-operation-error-copy-status {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.file-operation-error-dialog > footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: var(--cs-border-width) solid var(--cs-border);
+    background: var(--cs-panel-raised);
+}
+
+.file-operation-error-dialog > footer button {
+    min-height: 30px;
+    padding: 5px 11px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+}
+
+.file-operation-error-dialog > footer button.is-primary {
+    color: var(--cs-text-on-accent);
+    background: var(--cs-accent-strong);
+    border-color: var(--cs-accent);
+}
