@@ -4,7 +4,8 @@ import {
     buildRenameTarget,
     getNativeFileNameParts,
     normalizeMediaPath,
-    stripSubsongSuffix
+    stripSubsongSuffix,
+    toNativeWindowsPath
 } from './fileName.js';
 
 test('preserves the file extension and parent directory', () => {
@@ -27,8 +28,23 @@ test('normalizes drive paths for comparison', () => {
     assert.equal(normalizeMediaPath('E:\\Music\\Track.flac|subsong:1'), 'e:\\music\\track.flac');
 });
 
+test('converts foobar file URIs with drive paths to native Windows paths', () => {
+    const nativePath = 'E:\\_Internal\\2026\\23. music\\24. End of the Hour (η).mp3';
+    assert.equal(toNativeWindowsPath('file://' + nativePath), nativePath);
+    assert.equal(toNativeWindowsPath('file:///E:/_Internal/2026/Track.mp3'), 'E:\\_Internal\\2026\\Track.mp3');
+    assert.equal(toNativeWindowsPath('file://E:/_Internal/2026/Track.mp3'), 'E:\\_Internal\\2026\\Track.mp3');
+    assert.equal(
+        normalizeMediaPath('file://' + nativePath),
+        normalizeMediaPath(nativePath)
+    );
+});
+
+test('converts UNC file URIs and localhost drive file URIs', () => {
+    assert.equal(toNativeWindowsPath('file://server/share/Music/Track.flac'), '\\\\server\\share\\Music\\Track.flac');
+    assert.equal(toNativeWindowsPath('file://localhost/E:/Music/Track.flac'), 'E:\\Music\\Track.flac');
+});
+
 test('rejects unsupported URI paths instead of converting them into Windows paths', () => {
-    assert.equal(normalizeMediaPath('file://E:/Music/Track.flac'), '');
     assert.equal(normalizeMediaPath('https://example.com/Track.flac'), '');
 });
 
