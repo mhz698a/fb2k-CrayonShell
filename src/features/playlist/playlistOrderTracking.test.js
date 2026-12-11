@@ -50,7 +50,10 @@ import {
 } from './playlistOrderTracking.js';
 
 const folderPath = (item) => {
-    const path = String(item?.path || '').replace(/\\/g, '/').toLowerCase();
+    const path = String(item?.path || '')
+        .replace(/\\/g, '/')
+        .replace(/\\/+?/g, '/')
+        .toLowerCase();
     return path.slice(0, path.lastIndexOf('/'));
 };
 
