@@ -2141,14 +2141,32 @@ function AppContent() {
                     );
                     const currentPlaylistIndex=contextPlaylist?.index==null
                         ?NaN:Number(contextPlaylist.index);
+                    const currentRow=items.find(
+                        (entry)=>Number(entry.index)===Number(item.index)
+                    );
+                    const expectedPath=normalizeMediaPath(item.absolutePath||item.path||'');
+                    const currentPath=normalizeMediaPath(
+                        currentRow?.absolutePath||currentRow?.path||''
+                    );
+                    const expectedSubsong=normalizePlaylistSubsong(item.subsong);
+                    const currentSubsong=normalizePlaylistSubsong(currentRow?.subsong);
+                    const handleMismatch=Boolean(
+                        item.handle&&currentRow?.handle
+                        &&String(item.handle)!==String(currentRow.handle)
+                    );
                     if(popup.playlistGuid!==activePlaylistGuid
                         ||!contextPlaylist
                         ||!Number.isSafeInteger(popup.playlistIndex)
                         ||popup.playlistIndex<0
                         ||!Number.isSafeInteger(currentPlaylistIndex)
-                        ||currentPlaylistIndex!==popup.playlistIndex){
+                        ||currentPlaylistIndex!==popup.playlistIndex
+                        ||!currentRow
+                        ||!expectedPath
+                        ||expectedPath!==currentPath
+                        ||expectedSubsong!==currentSubsong
+                        ||handleMismatch){
                         throw new Error(
-                            'La playlist cambió después de abrir el menú. Vuelve a abrirlo sobre la pista que quieres inspeccionar.'
+                            'La playlist o la identidad de la fila cambió después de abrir el menú. Vuelve a abrirlo sobre la pista que quieres inspeccionar.'
                         );
                     }
                     setChapterInspectorItem({
