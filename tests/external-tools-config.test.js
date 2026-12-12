@@ -78,6 +78,20 @@ test('Las configuraciones anteriores descartan el campo de infraestructura retir
     assert.equal(Object.hasOwn(loadExternalToolsConfig(storage), 'structureRepositoryPath'), false);
 });
 
+test('Las configuraciones anteriores descartan la ruta del ejecutable NumHand retirado', () => {
+    const storage = createMemoryStorage({
+        [EXTERNAL_TOOLS_STORAGE_KEY]: JSON.stringify({
+            pythonExecutable: 'pythonw.exe',
+            numHandScript: 'C:\\Tools\\NumHand\\main.py',
+            catchEtudeScript: 'C:\\Tools\\CatchEtude\\catchetude.pyw'
+        })
+    });
+    const loaded = loadExternalToolsConfig(storage);
+
+    assert.equal(Object.hasOwn(loaded, 'numHandScript'), false);
+    assert.equal(loaded.catchEtudeScript, 'C:\\Tools\\CatchEtude\\catchetude.pyw');
+});
+
 test('Ignora JSON inválido y vuelve a los valores predeterminados', () => {
     const storage = createMemoryStorage({
         [EXTERNAL_TOOLS_STORAGE_KEY]: '{ invalid'
