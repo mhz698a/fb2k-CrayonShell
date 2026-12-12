@@ -192,7 +192,8 @@ async function requestMediaToolBridge(path, options = {}, retry = true) {
         });
     } catch (failure) {
         if (failure?.name === 'AbortError') throw failure;
-        if (retry && !options.signal?.aborted) {
+        if (retry && options.retryOnConnectionFailure !== false
+            && !options.signal?.aborted) {
             connection = null;
             await getConnection(true);
             return requestMediaToolBridge(path, options, false);
@@ -287,6 +288,115 @@ export async function verifyWindowsBridgeMediaTool(toolId, executablePath, signa
         throw new Error('El Bridge devolvió un identificador de verificación inválido.');
     }
     return data;
+}
+
+
+export async function saveWindowsBridgeFlacCuesheet(
+    playlistIndex,
+    itemIndex,
+    cuesheetText,
+    signal
+) {
+    if (!Number.isInteger(playlistIndex) || playlistIndex < 0
+        || !Number.isInteger(itemIndex) || itemIndex < 0) {
+        throw new TypeError('Los índices de playlist y pista deben ser enteros no negativos.');
+    }
+    if (typeof cuesheetText !== 'string'
+        || !cuesheetText.trim()
+        || new TextEncoder().encode(cuesheetText).byteLength > 16 * 1024) {
+        const error = new Error('El CUESHEET propuesto está vacío o supera el límite de 16 KiB.');
+        error.code = 'FLAC_CUESHEET_TEXT_INVALID';
+        throw error;
+    }
+
+    // A lost response after POST is ambiguous: do not automatically replay a
+    // mutation that may already have been queued by the Bridge.
+    const queued = await requestMediaToolBridge(
+        '/api/v1/playlists/' + playlistIndex
+            + '/items/' + itemIndex
+            + '/flac-cuesheet',
+        {
+            method: 'POST',
+            body: { cuesheetText },
+            signal,
+            retryOnConnectionFailure: false
+        }
+    );
+
+    if (typeof queued.jobId !== 'string'
+        || !PROCESS_JOB_ID_PATTERN.test(queued.jobId)
+        || queued.operation !== 'edit-flac-cuesheet'
+        || queued.status !== 'queued') {
+        const error = new Error('El Bridge no confirmó un trabajo de edición FLAC válido.');
+        error.code = 'FLAC_CUESHEET_JOB_RESPONSE_INVALID';
+        throw error;
+    }
+
+    const deadline = Date.now() + (10 * 60 * 1000);
+    while (Date.now() < deadline) {
+        const snapshot = await getWindowsBridgeMediaToolJob(queued.jobId, signal);
+        if (snapshot.operation !== 'edit-flac-cuesheet') {
+            const error = new Error('El Bridge devolvió un trabajo que no corresponde a edición CUESHEET FLAC.');
+            error.code = 'FLAC_CUESHEET_JOB_TYPE_MISMATCH';
+            error.jobId = queued.jobId;
+            throw error;
+        }
+
+        if (snapshot.status === 'succeeded') {
+            if (snapshot.result?.success !== true) {
+                const error = new Error('El Bridge cerró el trabajo sin confirmar la escritura.');
+                error.code = 'FLAC_CUESHEET_COMMIT_UNCONFIRMED';
+                error.jobId = queued.jobId;
+                throw error;
+            }
+            return Object.freeze({
+                jobId: queued.jobId,
+                operation: snapshot.operation,
+                status: snapshot.status,
+                result: snapshot.result
+            });
+        }
+
+        if (snapshot.status === 'failed'
+            || snapshot.status === 'cancelled'
+            || snapshot.status === 'superseded') {
+            const result = snapshot.result || {};
+            const error = new Error(
+                result.diagnostic
+                || result.errorCode
+                || 'La transacción CUESHEET FLAC no se pudo completar.'
+            );
+            error.code = result.errorCode || 'FLAC_CUESHEET_TRANSACTION_FAILED';
+            error.jobId = queued.jobId;
+            error.rollbackAttempted = result.rollbackAttempted === true;
+            error.rollbackSucceeded = result.rollbackSucceeded === true;
+            error.recoveryFileRetained = result.recoveryFileRetained === true;
+            throw error;
+        }
+
+        await new Promise((resolve, reject) => {
+            const timeout = setTimeout(resolve, 400);
+            if (!signal) return;
+            if (signal.aborted) {
+                clearTimeout(timeout);
+                reject(signal.reason || new DOMException('Operación cancelada.', 'AbortError'));
+                return;
+            }
+            const onAbort = () => {
+                clearTimeout(timeout);
+                signal.removeEventListener('abort', onAbort);
+                reject(signal.reason || new DOMException('Operación cancelada.', 'AbortError'));
+            };
+            signal.addEventListener('abort', onAbort, { once: true });
+        });
+    }
+
+    const error = new Error(
+        'El trabajo de edición FLAC sigue sin resultado terminal. El Bridge puede continuar procesándolo; consulta el trabajo antes de volver a enviar la operación.'
+    );
+    error.code = 'FLAC_CUESHEET_JOB_TIMEOUT';
+    error.jobId = queued.jobId;
+    throw error;
 }
 
 export async function getWindowsBridgeMediaToolJob(jobId, signal) {
