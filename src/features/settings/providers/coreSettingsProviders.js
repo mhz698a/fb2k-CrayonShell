@@ -52,6 +52,11 @@ import {
 import {
     createWindowsColorAutoPresetSettingsProvider
 } from '../../windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
+import {
+    readPlaylistDisplaySettings,
+    normalizePlaylistDisplaySettings,
+    writePlaylistDisplaySettings
+} from '../../playlist/playlistDisplaySettings.js';
 
 function getStorage(storage) {
     return resolveSettingsStorage(storage);
@@ -108,6 +113,16 @@ export function createCoreSettingsProviders(storageOverride) {
             readSettings: () => loadExternalToolsConfig(storage),
             validateSettings: normalizeExternalToolsConfig,
             applySettings: (value) => saveExternalToolsConfig(value, storage)
+        },
+        {
+            id: 'playlist.display',
+            label: 'Playlist',
+            description: 'Plantillas de la primera y segunda línea de cada pista.',
+            version: 1,
+            order: 25,
+            readSettings: () => readPlaylistDisplaySettings(storage),
+            validateSettings: normalizePlaylistDisplaySettings,
+            applySettings: (value) => writePlaylistDisplaySettings(value, storage)
         },
         {
             id: 'yearbook.explorer',

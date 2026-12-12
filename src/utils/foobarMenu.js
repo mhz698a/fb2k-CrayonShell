@@ -5,6 +5,15 @@ export function getMenuNodeLabel(node = {}) {
 }
 
 export function isMenuCommandExecutable(node = {}) {
+    const isCrayonCommand = node.source === 'crayonshell'
+        && typeof node.actionId === 'string'
+        && node.actionId.trim();
+    if (isCrayonCommand) {
+        return node.hidden !== true
+            && node.enabled !== false
+            && node.available !== false
+            && node.executable !== false;
+    }
     const isDynamic = node.source === 'mainmenu_dynamic'
         || node.source === 'contextmenu_dynamic';
     const hasAddress = isDynamic

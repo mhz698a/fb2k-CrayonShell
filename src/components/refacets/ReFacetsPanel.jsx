@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FacetColumn from './FacetColumn.jsx';
+import { normalizeMediaPath } from '../../features/fileOperations/fileName.js';
 import { useLibraryFacets } from '../../hooks/useLibraryFacets.js';
 import {
     DEFAULT_REFACETS_COLUMN_SPLIT as DEFAULT_YEARS_WIDTH,
@@ -20,7 +21,11 @@ export default function ReFacetsPanel({
     visible = true,
     catalogRequested = false,
     onDirectoryCatalogChange,
-    onNavigationReady
+    onNavigationReady,
+    onBeforeFacetChange,
+    onShareYear,
+    onAssignFolderRule,
+    onRenameSubfolder
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -70,23 +75,84 @@ export default function ReFacetsPanel({
         onDirectoryCatalogChange?.({ directories, status, message });
     }, [directories, status, message, onDirectoryCatalogChange]);
 
-    const selectLocationProgrammatically = useCallback((target) => {
+    const runFacetChange = useCallback(async (operation) => {
+        if (typeof onBeforeFacetChange === 'function') {
+            const allowed = await onBeforeFacetChange();
+            if (allowed === false) return false;
+        }
+        operation();
+        return true;
+    }, [onBeforeFacetChange]);
+
+    const pendingDirectoryPathRef = useRef('');
+
+    const selectDirectoryByPath = useCallback((path) => {
+        const normalizedPath = normalizeMediaPath(path);
+        if (!normalizedPath) return { stale: true };
+
+        const directory = directories.find((entry) => (
+            normalizeMediaPath(entry.absolutePath) === normalizedPath
+            && Number(entry.trackCount) > 0
+        ));
+        if (directory) {
+            pendingDirectoryPathRef.current = '';
+            return selectFacetsProgrammatically({ directoryId: directory.id });
+        }
+
+        // The library tree may still be rebuilding after sdk.file.rename.
+        // Keep the exact path and let the next catalog publication resolve it.
+        pendingDirectoryPathRef.current = normalizedPath;
+        refresh();
+        return { pending: true };
+    }, [directories, refresh, selectFacetsProgrammatically]);
+
+    useEffect(() => {
+        const pendingPath = pendingDirectoryPathRef.current;
+        if (!pendingPath) return;
+
+        const directory = directories.find((entry) => (
+            normalizeMediaPath(entry.absolutePath) === pendingPath
+            && Number(entry.trackCount) > 0
+        ));
+        if (!directory) return;
+
+        pendingDirectoryPathRef.current = '';
+        Promise.resolve(selectFacetsProgrammatically({ directoryId: directory.id }))
+            .catch((error) => {
+                addDiagnostic(
+                    'error',
+                    'No se pudo volver a seleccionar la subcarpeta renombrada',
+                    error?.message || String(error)
+                );
+            });
+    }, [directories, selectFacetsProgrammatically, addDiagnostic]);
+
+    const selectLocationProgrammatically = useCallback(async (target) => {
+        if (typeof onBeforeFacetChange === 'function') {
+            const allowed = await onBeforeFacetChange();
+            if (allowed === false) return { stale: true, trackCount: 0 };
+        }
         setHasBeenVisible(true);
         return selectFacetsProgrammatically(target);
-    }, [selectFacetsProgrammatically]);
+    }, [onBeforeFacetChange, selectFacetsProgrammatically]);
 
-    const clearLocationProgrammatically = useCallback((target) => (
-        clearFacetsForExternalLocation(target)
-    ), [clearFacetsForExternalLocation]);
+    const clearLocationProgrammatically = useCallback(async (target) => {
+        if (typeof onBeforeFacetChange === 'function') {
+            const allowed = await onBeforeFacetChange();
+            if (allowed === false) return { stale: true };
+        }
+        return clearFacetsForExternalLocation(target);
+    }, [clearFacetsForExternalLocation, onBeforeFacetChange]);
 
     useEffect(() => {
         if (!onNavigationReady) return undefined;
         onNavigationReady({
             selectLocation: selectLocationProgrammatically,
-            clearLocation: clearLocationProgrammatically
+            clearLocation: clearLocationProgrammatically,
+            selectDirectoryByPath
         });
         return () => onNavigationReady(null);
-    }, [onNavigationReady, selectLocationProgrammatically, clearLocationProgrammatically]);
+    }, [onNavigationReady, selectLocationProgrammatically, clearLocationProgrammatically, selectDirectoryByPath]);
 
     const [menu, setMenu] = useState(null);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
@@ -173,13 +239,79 @@ export default function ReFacetsPanel({
     function openColumnMenu(event, column, value) {
         event.preventDefault();
         const width = 245;
-        const height = 410;
+        const height = 480;
         setMenu({
             column,
             value,
             left: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)),
             top: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8))
         });
+    }
+
+
+    function getFacetDirectoryPath(column, value) {
+        const directory = directories.find((entry) => (
+            column === 'year' ? entry.yearValue === value : entry.subfolderValue === value
+        ));
+        if (!directory?.absolutePath) return '';
+        let path = String(directory.absolutePath);
+        if (column === 'year') {
+            const parts = path.replace(/\\/g, '/').split('/').filter(Boolean);
+            const yearIndex = parts.length - 3;
+            if (yearIndex >= 0) path = parts.slice(0, yearIndex + 1).join('\\');
+        }
+        return path;
+    }
+
+    function assignFolderRule(type) {
+        const path = getFacetDirectoryPath(menu?.column, menu?.value);
+        if (!path) {
+            addDiagnostic('error', 'No se pudo resolver la ruta de la carpeta seleccionada.');
+            setMenu(null);
+            return;
+        }
+        onAssignFolderRule?.(type, path);
+        setMenu(null);
+    }
+
+    async function shareYear() {
+        // SMB Share receives one path argument. Its get_important_path()
+        // takes the first four path components, e.g. E:\\_Internal\\2026\\23. music.
+        // Keep the source directory intact; truncating it to the year changes the share name to "2026".
+        const sourceDirectory = directories.find((entry) => (
+            entry.yearValue === menu?.value && entry.absolutePath
+        ));
+        const path = sourceDirectory?.absolutePath ? String(sourceDirectory.absolutePath) : '';
+        if (!path) {
+            addDiagnostic('error', 'No se pudo resolver la ruta del año seleccionado.');
+            setMenu(null);
+            return;
+        }
+        try {
+            await onShareYear?.(path, menu?.value);
+        } catch (error) {
+            addDiagnostic('error', 'No se pudo iniciar Compartir con SMB', error?.message || String(error));
+        }
+        setMenu(null);
+    }
+
+    function requestRenameSubfolder() {
+        const value = menu?.value;
+        const candidates = directories.filter((directory) => (
+            directory.subfolderValue === value
+            && directory.absolutePath
+            && directory.rootId != null
+            && directory.pathId != null
+            && Number(directory.trackCount) > 0
+        ));
+        if (candidates.length === 0) {
+            addDiagnostic('error', 'No se encontró una ruta física para la subcarpeta seleccionada.');
+            setMenu(null);
+            return;
+        }
+
+        setMenu(null);
+        void runFacetChange(() => onRenameSubfolder?.(candidates));
     }
 
     function updatePref(key, value) {
@@ -196,10 +328,10 @@ export default function ReFacetsPanel({
         setMenu(null);
     }
 
-    function clearColumnSelection() {
-        if (menu?.column === 'year') clearYears();
-        else clearSubfolders();
+    async function clearColumnSelection() {
+        const clearSelection = menu?.column === 'year' ? clearYears : clearSubfolders;
         setMenu(null);
+        await runFacetChange(clearSelection);
     }
 
     function toggleCount() {
@@ -267,8 +399,12 @@ export default function ReFacetsPanel({
                     title="Years"
                     items={years}
                     selectedValues={selectedYears}
-                    onSelect={selectYear}
-                    onClear={clearYears}
+                    onSelect={(value, multi) => {
+                        void runFacetChange(() => selectYear(value, multi));
+                    }}
+                    onClear={() => {
+                        void runFacetChange(clearYears);
+                    }}
                     onContextMenu={openColumnMenu}
                     showCount={prefs.yearsCount}
                     showHeader={prefs.showHeader}
@@ -300,8 +436,12 @@ export default function ReFacetsPanel({
                     title="Subfolders"
                     items={subfolders}
                     selectedValues={selectedSubfolders}
-                    onSelect={selectSubfolder}
-                    onClear={clearSubfolders}
+                    onSelect={(value, multi) => {
+                        void runFacetChange(() => selectSubfolder(value, multi));
+                    }}
+                    onClear={() => {
+                        void runFacetChange(clearSubfolders);
+                    }}
                     onContextMenu={openColumnMenu}
                     showCount={prefs.subfoldersCount}
                     showHeader={prefs.showHeader}
@@ -342,6 +482,28 @@ export default function ReFacetsPanel({
                     <button type="button" role="menuitem" disabled={!menu.value} onClick={revealFolder}>
                         Open Folder in Explorer
                     </button>
+                    {menu.column === 'year' && (
+                        <button type="button" role="menuitem" disabled={!menu.value || !onShareYear} onClick={() => void shareYear()}>
+                            Compartir con SMB
+                        </button>
+                    )}
+                    {menu.column === 'subfolder' && (
+                        <>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                disabled={!menu.value || !onRenameSubfolder}
+                                onClick={requestRenameSubfolder}
+                            >
+                                Renombrar Subcarpeta
+                            </button>
+                            <div className="refacets-menu-separator" />
+                            <div className="refacets-menu-heading">Asignar Auto Preset</div>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('theme')}>Asignar Tema</button>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('background')}>Asignar Fondo</button>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('dsp')}>Asignar DSP</button>
+                        </>
+                    )}
                     <button type="button" role="menuitem" onClick={clearColumnSelection}>
                         Limpiar selección de {menu.column === 'year' ? 'Years' : 'Subfolders'}
                     </button>

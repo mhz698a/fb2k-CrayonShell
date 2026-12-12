@@ -5,11 +5,18 @@ export const DEFAULT_EXTERNAL_TOOLS_CONFIG = Object.freeze({
     frameEtudeScript: '',
     catchEtudeScript: '',
     anuarySignatureScript: '',
-    numHandScript: '',
     smbYearScript: '',
     galleryAnuaryScript: '',
     internalBasePath: 'E:\\_Internal',
-    recycleBinPath: 'E:\\_Exclude\\l_reallydeleted'
+    recycleBinPath: 'E:\\_Exclude\\l_reallydeleted',
+    metaflacExecutable: '',
+    mkvextractExecutable: '',
+    mkvpropeditExecutable: '',
+    mp4boxExecutable: '',
+    metaflacVerifiedPath: '',
+    mkvextractVerifiedPath: '',
+    mkvpropeditVerifiedPath: '',
+    mp4boxVerifiedPath: ''
 });
 
 const CONFIG_FIELDS = Object.keys(DEFAULT_EXTERNAL_TOOLS_CONFIG);

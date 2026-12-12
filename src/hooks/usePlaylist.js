@@ -5,7 +5,13 @@ import {
     invoke,
     subscribe
 } from '../services/foobarApi.js';
-import { PLAYLIST_FORMATS } from '../services/playlistFormats.js';
+import { addPlaylistYearToDetails, PLAYLIST_FORMATS } from '../services/playlistFormats.js';
+import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
+import {
+    buildPlaylistOrderEntries,
+    findModifiedEnumeratedFolderPaths,
+    getPlaylistOrderIdentity
+} from '../features/playlist/playlistOrderTracking.js';
 import { resolvePlaylistTrackIndex } from '../features/spotlightGlobal/spotlightNavigationService.js';
 import { resolveCurrentTrackIndex, resolvePlayingTrackIndex } from '../utils/trackIdentity.js';
 import {
@@ -50,20 +56,26 @@ const PLAYBACK_EVENTS = [
     'playback:dynamicInfoTrack'
 ];
 
-function normalizePlaylistTrack(track) {
+function normalizePlaylistTrack(track, internalBasePath = '') {
     const formats = track.formats || {};
+    const path = track.path ? String(track.path) : '';
+    const absolutePath = track.absolutePath ? String(track.absolutePath) : '';
     return {
         index: Number(track.index),
         handle: track.handle ? String(track.handle) : '',
-        path: track.path ? String(track.path) : '',
-        absolutePath: track.absolutePath ? String(track.absolutePath) : '',
+        path,
+        absolutePath,
         subsong: track.subsong === null || track.subsong === undefined
             ? null
             : Number(track.subsong),
         duration: formats.duration ? String(formats.duration) : '',
         title: formats.title ? String(formats.title) : '',
         artist: formats.artist ? String(formats.artist) : '',
-        details: formats.details ? String(formats.details) : ''
+        details: addPlaylistYearToDetails(
+            formats.details,
+            absolutePath || path,
+            internalBasePath
+        )
     };
 }
 
@@ -79,7 +91,40 @@ function mapPlaylistList(playlists, activeGuid) {
     }));
 }
 
-export function usePlaylist() {
+function getPlaylistFolderPath(item) {
+    const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
+    const separator = path.lastIndexOf('\\');
+    return separator > 0 ? path.slice(0, separator) : '';
+}
+
+function buildPlaylistOrderBaseline(playlistGuid, sourceItems) {
+    const entries = buildPlaylistOrderEntries(sourceItems, getPlaylistFolderPath);
+    return {
+        playlistGuid: String(playlistGuid || ''),
+        identities: entries.map((entry) => entry.identity),
+        folderEntries: entries
+    };
+}
+
+function samePlaylistOrder(left, right) {
+    return left.length === right.length
+        && left.every((identity, index) => identity === right[index]);
+}
+
+function samePlaylistMembership(left, right) {
+    if (left.length !== right.length) return false;
+    const counts = new Map();
+    left.forEach((identity) => counts.set(identity, (counts.get(identity) || 0) + 1));
+    for (const identity of right) {
+        const count = counts.get(identity) || 0;
+        if (count === 0) return false;
+        if (count === 1) counts.delete(identity);
+        else counts.set(identity, count - 1);
+    }
+    return counts.size === 0;
+}
+
+export function usePlaylist({ internalBasePath = '' } = {}) {
     const [playlists, setPlaylists] = useState([]);
     const [activePlaylistGuid, setActivePlaylistGuid] = useState('');
     const [items, setItems] = useState([]);
@@ -90,10 +135,15 @@ export function usePlaylist() {
     const [status, setStatus] = useState('Esperando WebView2…');
     const [scrollRequest, setScrollRequest] = useState({ version: 0, target: 'playing' });
     const [sessionReady, setSessionReady] = useState(false);
+    const [playlistOrderModified, setPlaylistOrderModified] = useState(false);
+    const [playlistOrderChangedPaths, setPlaylistOrderChangedPaths] = useState(() => new Set());
 
     const mountedRef = useRef(false);
     const playlistsRef = useRef(playlists);
     const itemsRef = useRef(items);
+    const playlistOrderBaselineRef = useRef({ playlistGuid: '', identities: [], folderEntries: [] });
+    const explicitlyModifiedFoldersRef = useRef(new Map());
+    const pendingOrderBaselineResetRef = useRef(false);
     const focusedItemRef = useRef(focusedItem);
     const selectedIndicesRef = useRef(selectedIndices);
     const playingItemIndexRef = useRef(playingItemIndex);
@@ -119,6 +169,7 @@ export function usePlaylist() {
     const nativeSelectionMutationRef = useRef(new Set());
     const focusRevisionRef = useRef(0);
     const selectionReadRevisionRef = useRef(0);
+    const selectionMutationRevisionRef = useRef(0);
 
     const fullRefreshControlRef = useRef({
         running: false,
@@ -134,6 +185,8 @@ export function usePlaylist() {
     const scrollRequestVersionRef = useRef(0);
     const selectionQueueRef = useRef(Promise.resolve());
     const sessionSnapshotRef = useRef(null);
+    const internalBasePathRef = useRef(internalBasePath);
+    internalBasePathRef.current = typeof internalBasePath === 'string' ? internalBasePath : '';
 
     const setStatusMessage = useCallback((message, error) => {
         const detail = error ? (error.message || String(error)) : '';
@@ -143,7 +196,125 @@ export function usePlaylist() {
     const commitItems = useCallback((nextItems) => {
         itemsRef.current = nextItems;
         setItems(nextItems);
+        if (pendingOrderBaselineResetRef.current) {
+            playlistOrderBaselineRef.current = buildPlaylistOrderBaseline(
+                activePlaylistGuidRef.current,
+                nextItems
+            );
+            pendingOrderBaselineResetRef.current = false;
+            explicitlyModifiedFoldersRef.current.clear();
+            setPlaylistOrderModified(false);
+            setPlaylistOrderChangedPaths(new Set());
+        }
     }, []);
+
+    const resetPlaylistOrderBaseline = useCallback((playlistGuid, sourceItems = []) => {
+        playlistOrderBaselineRef.current = buildPlaylistOrderBaseline(playlistGuid, sourceItems);
+        explicitlyModifiedFoldersRef.current.clear();
+        setPlaylistOrderModified(false);
+        setPlaylistOrderChangedPaths(new Set());
+    }, []);
+
+    const isFolderPlaylistOrderModified = useCallback((clickedItem) => {
+        const baseline = playlistOrderBaselineRef.current;
+        const playlistGuid = activePlaylistGuidRef.current;
+        const folderPath = getPlaylistFolderPath(clickedItem);
+        if (!folderPath || baseline.playlistGuid !== playlistGuid) return false;
+        if (explicitlyModifiedFoldersRef.current.has(folderPath)) return true;
+
+        return findModifiedEnumeratedFolderPaths(
+            baseline.folderEntries,
+            itemsRef.current,
+            getPlaylistFolderPath
+        ).has(folderPath);
+    }, []);
+
+    const isFolderPlaylistOrderReordered = useCallback((clickedItem) => {
+        const baseline = playlistOrderBaselineRef.current;
+        const playlistGuid = activePlaylistGuidRef.current;
+        const folderPath = getPlaylistFolderPath(clickedItem);
+        if (!folderPath || baseline.playlistGuid !== playlistGuid) return false;
+
+        const baselineRows = baseline.folderEntries.filter((entry) => entry.folderPath === folderPath);
+        if (!baselineRows.some((entry) => entry.enumerated === true)) return false;
+
+        const baselineOrder = baselineRows.map((entry) => entry.identity);
+        const currentOrder = itemsRef.current
+            .filter((item) => getPlaylistFolderPath(item) === folderPath)
+            .map(getPlaylistOrderIdentity);
+        return !samePlaylistOrder(baselineOrder, currentOrder);
+    }, []);
+
+    const markFolderPlaylistOrderModified = useCallback((folderPath, changedPath = '') => {
+        const normalizedFolderPath = normalizeMediaPath(folderPath);
+        if (!normalizedFolderPath) return false;
+
+        explicitlyModifiedFoldersRef.current.set(
+            normalizedFolderPath,
+            normalizeMediaPath(changedPath)
+        );
+        setPlaylistOrderModified(true);
+        if (changedPath) {
+            const normalizedChangedPath = normalizeMediaPath(changedPath);
+            setPlaylistOrderChangedPaths((current) => {
+                const next = new Set(current);
+                if (normalizedChangedPath) next.add(normalizedChangedPath);
+                return next;
+            });
+        }
+        return true;
+    }, []);
+
+    const updatePlaylistOrderModified = useCallback((playlistGuid, sourceItems = []) => {
+        const baseline = playlistOrderBaselineRef.current;
+        if (baseline.playlistGuid !== String(playlistGuid || '')) {
+            resetPlaylistOrderBaseline(playlistGuid, sourceItems);
+            return false;
+        }
+
+        const modifiedFolders = findModifiedEnumeratedFolderPaths(
+            baseline.folderEntries,
+            sourceItems,
+            getPlaylistFolderPath
+        );
+        for (const folderPath of explicitlyModifiedFoldersRef.current.keys()) {
+            modifiedFolders.add(folderPath);
+        }
+
+        const changedPaths = new Set();
+        for (const folderPath of modifiedFolders) {
+            const baselineRows = baseline.folderEntries.filter((entry) => entry.folderPath === folderPath);
+            const currentRows = sourceItems.filter((item) => getPlaylistFolderPath(item) === folderPath);
+            const explicitPath = explicitlyModifiedFoldersRef.current.get(folderPath);
+            if (explicitPath) changedPaths.add(explicitPath);
+
+            currentRows.forEach((item, index) => {
+                if (explicitPath || baselineRows[index]?.identity !== getPlaylistOrderIdentity(item)) {
+                    const path = normalizeMediaPath(item?.absolutePath || item?.path || '');
+                    if (path) changedPaths.add(path);
+                }
+            });
+        }
+
+        const modified = modifiedFolders.size > 0;
+        setPlaylistOrderChangedPaths(changedPaths);
+        setPlaylistOrderModified(modified);
+        return modified;
+    }, [resetPlaylistOrderBaseline]);
+
+    const discardPlaylistOrderChanges = useCallback(() => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        resetPlaylistOrderBaseline(playlistGuid, itemsRef.current);
+        pendingOrderBaselineResetRef.current = true;
+        return true;
+    }, [resetPlaylistOrderBaseline]);
+
+    const commitPlaylistOrderChanges = useCallback(() => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        resetPlaylistOrderBaseline(playlistGuid, itemsRef.current);
+        pendingOrderBaselineResetRef.current = false;
+        return true;
+    }, [resetPlaylistOrderBaseline]);
 
     const commitSelectedIndices = useCallback((indices, sourceItems = itemsRef.current) => {
         const validIndices = new Set(sourceItems.map((item) => Number(item.index)));
@@ -196,7 +367,7 @@ export function usePlaylist() {
             }
 
             const tracks = Array.isArray(page.tracks) ? page.tracks : [];
-            tracks.forEach((track) => nextItems.push(normalizePlaylistTrack(track)));
+            tracks.forEach((track) => nextItems.push(normalizePlaylistTrack(track, internalBasePathRef.current)));
 
             if (tracks.length === 0) break;
             start += tracks.length;
@@ -288,11 +459,72 @@ export function usePlaylist() {
                 throw error;
             }
 
-            tracks.forEach((track) => hydratedItems.push(normalizePlaylistTrack(track)));
+            tracks.forEach((track) => hydratedItems.push(normalizePlaylistTrack(track, internalBasePathRef.current)));
         }
 
         return hydratedItems;
     }, []);
+
+    // Refresh only one row after a metadata write. This re-reads its title/artist
+    // formats without changing playlist focus, selection, or playback.
+    const refreshPlaylistItem = useCallback(async (identity = {}) => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        if (!playlistGuid || !hasBridge()) return false;
+
+        const requestedHandle = String(identity.handle || '').trim();
+        const requestedIndex = Number(identity.index);
+        const currentItem = itemsRef.current.find((item) => (
+            Number.isInteger(requestedIndex)
+            && requestedIndex >= 0
+            && item.index === requestedIndex
+            && (!requestedHandle || item.handle === requestedHandle)
+        )) || itemsRef.current.find((item) => (
+            !Number.isInteger(requestedIndex)
+            && requestedHandle
+            && item.handle === requestedHandle
+        ));
+
+        if (!currentItem) return false;
+
+        // Read a consistent playlist identity snapshot, then hydrate only this row.
+        const snapshot = await readPlaylistIdentityRows(playlistGuid);
+        if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return false;
+
+        const identityRow = snapshot.rows.find((row) => (
+            row.index === currentItem.index
+            && (!currentItem.handle || row.handle === currentItem.handle)
+        ));
+        if (!identityRow) return false;
+
+        const [refreshedItem] = await readPlaylistRowsAt(
+            playlistGuid,
+            [identityRow],
+            snapshot.contentVersion
+        );
+        if (!refreshedItem) {
+            throw new Error('foobar2000 no devolvió la fila actualizada de la playlist.');
+        }
+        if (currentItem.handle && refreshedItem.handle
+            && refreshedItem.handle !== currentItem.handle) {
+            const error = new Error('La pista cambió de identidad durante la actualización de sus etiquetas.');
+            error.code = 'STALE_SNAPSHOT';
+            throw error;
+        }
+
+        if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return false;
+
+        const latestItems = itemsRef.current;
+        const rowPosition = latestItems.findIndex((item) => (
+            item.index === identityRow.index
+            && (!refreshedItem.handle || item.handle === refreshedItem.handle)
+        ));
+        if (rowPosition < 0) return false;
+
+        const nextItems = latestItems.slice();
+        nextItems[rowPosition] = refreshedItem;
+        commitItems(nextItems);
+        return true;
+    }, [commitItems, readPlaylistIdentityRows, readPlaylistRowsAt]);
 
     const refreshPlaybackSnapshot = useCallback(async ({ scrollToPlaying = false } = {}) => {
         const playlistGuid = activePlaylistGuidRef.current;
@@ -341,6 +573,7 @@ export function usePlaylist() {
     const refreshPlaylistOnce = useCallback(async ({ initial = false, generation = 0 } = {}) => {
         const result = await invoke('playlist.getAll');
         const nextPlaylists = Array.isArray(result.playlists) ? result.playlists : [];
+        const previousActivePlaylistGuid = activePlaylistGuidRef.current;
 
         if (!mountedRef.current || (initial && generation !== initializationGenerationRef.current)) return;
 
@@ -372,6 +605,7 @@ export function usePlaylist() {
 
         if (!active) {
             activePlaylistGuidRef.current = '';
+            resetPlaylistOrderBaseline('', []);
             setPlaylists(nextPlaylists);
             setActivePlaylistGuid('');
             commitItems([]);
@@ -397,6 +631,20 @@ export function usePlaylist() {
         ]);
 
         if (!mountedRef.current || (initial && generation !== initializationGenerationRef.current)) return;
+
+        if (previousActivePlaylistGuid !== active.guid
+            || playlistOrderBaselineRef.current.playlistGuid !== active.guid
+            || pendingOrderBaselineResetRef.current) {
+            resetPlaylistOrderBaseline(active.guid, nextItems);
+            pendingOrderBaselineResetRef.current = false;
+        } else {
+            const nextIdentities = nextItems.map(getPlaylistOrderIdentity);
+            if (!samePlaylistMembership(playlistOrderBaselineRef.current.identities, nextIdentities)) {
+                resetPlaylistOrderBaseline(active.guid, nextItems);
+            } else {
+                updatePlaylistOrderModified(active.guid, nextItems);
+            }
+        }
 
         const nextPlayingIndex = resolvePlayingTrackIndex({
             items: nextItems,
@@ -459,6 +707,8 @@ export function usePlaylist() {
         commitSelectedIndices,
         commitPlayingItem,
         readPlaylistItems,
+        resetPlaylistOrderBaseline,
+        updatePlaylistOrderModified,
         setStatusMessage
     ]);
 
@@ -472,7 +722,8 @@ export function usePlaylist() {
         if (control.running) {
             control.queued = true;
             control.pendingInitial = control.pendingInitial || initial;
-            return new Promise((resolve) => control.waiters.push(resolve));
+            await new Promise((resolve) => control.waiters.push(resolve));
+            return itemsRef.current;
         }
 
         control.running = true;
@@ -495,9 +746,123 @@ export function usePlaylist() {
         } finally {
             control.running = false;
             const waiters = control.waiters.splice(0);
-            waiters.forEach((resolve) => resolve());
+            waiters.forEach((resolve) => resolve(itemsRef.current));
         }
+        return itemsRef.current;
     }, [refreshPlaylistOnce, setStatusMessage]);
+
+    const reorderPlaylistItems = useCallback(async (orderedItems = []) => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        const currentItems = itemsRef.current;
+        const requestedItems = Array.isArray(orderedItems) ? orderedItems : [];
+
+        if (!playlistGuid || !hasBridge()) {
+            throw new Error('No hay una playlist activa disponible para reordenar.');
+        }
+        if (requestedItems.length !== currentItems.length || currentItems.length < 2) {
+            throw new Error('El orden solicitado no representa todas las pistas de la playlist.');
+        }
+
+        const currentByIndex = new Map(currentItems.map((item) => [Number(item.index), item]));
+        const newOrder = requestedItems.map((item) => Number(item?.index));
+        const uniqueIndices = new Set(newOrder);
+        if (uniqueIndices.size !== currentItems.length
+            || newOrder.some((index) => !Number.isInteger(index) || !currentByIndex.has(index))) {
+            throw new Error('El movimiento contiene filas duplicadas o ajenas a la playlist actual.');
+        }
+
+        for (const item of requestedItems) {
+            const currentItem = currentByIndex.get(Number(item.index));
+            if (!currentItem || currentItem.handle !== item.handle
+                || getPlaylistOrderIdentity(currentItem) !== getPlaylistOrderIdentity(item)) {
+                throw new Error('La playlist cambió mientras se preparaba el movimiento. Vuelve a intentarlo.');
+            }
+        }
+
+        const snapshot = await readPlaylistIdentityRows(playlistGuid);
+        if (activePlaylistGuidRef.current !== playlistGuid) {
+            throw new Error('La playlist activa cambió antes de aplicar el nuevo orden.');
+        }
+        if (snapshot.total !== currentItems.length) {
+            throw new Error('La cantidad de pistas cambió. No se aplicó el movimiento.');
+        }
+
+        const rowsByIndex = new Map(snapshot.rows.map((row) => [row.index, row]));
+        for (const item of currentItems) {
+            const row = rowsByIndex.get(Number(item.index));
+            if (!row || !row.handle || !item.handle || row.handle !== item.handle) {
+                throw new Error('La identidad de una o más pistas cambió desde la última lectura. No se aplicó el movimiento.');
+            }
+        }
+
+        await invoke('playlist.reorder', {
+            playlistGuid,
+            newOrder,
+            expectedVersion: snapshot.contentVersion
+        });
+
+        // The Facets baseline was already reset when navigation was accepted.
+        // Clear its one-shot flag only after this reorder actually succeeds.
+        pendingOrderBaselineResetRef.current = false;
+        await refreshPlaylist();
+        if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return false;
+
+        const expectedIdentities = requestedItems.map(getPlaylistOrderIdentity);
+        const actualIdentities = itemsRef.current.map(getPlaylistOrderIdentity);
+        if (!samePlaylistOrder(expectedIdentities, actualIdentities)) {
+            throw new Error('foobar2000 aceptó el movimiento, pero la playlist no reflejó el orden esperado. Actualiza la playlist antes de continuar.');
+        }
+
+        const modified = updatePlaylistOrderModified(playlistGuid, itemsRef.current);
+        const orderStillMatchesBaseline = samePlaylistOrder(
+            playlistOrderBaselineRef.current.identities,
+            itemsRef.current.map(getPlaylistOrderIdentity)
+        );
+        setStatusMessage(modified
+            ? 'Orden o nombres modificados en una carpeta enumerada; la enumeración de archivos está pendiente.'
+            : orderStillMatchesBaseline
+                ? 'Playlist restaurada a su orden original.'
+                : 'Orden actualizado en una carpeta sin enumeración; no requiere aplicar numeración.');
+        return true;
+    }, [readPlaylistIdentityRows, refreshPlaylist, setStatusMessage, updatePlaylistOrderModified]);
+
+    const revertPlaylistOrderChanges = useCallback(async () => {
+        const playlistGuid = activePlaylistGuidRef.current;
+        const baseline = playlistOrderBaselineRef.current;
+        const currentItems = itemsRef.current;
+
+        if (!playlistGuid || baseline.playlistGuid !== playlistGuid) {
+            throw new Error('No existe una línea base válida para esta playlist.');
+        }
+        if (baseline.identities.length !== currentItems.length) {
+            throw new Error('La cantidad de pistas cambió desde que comenzó el reordenamiento. No se puede restaurar el orden anterior.');
+        }
+        if (samePlaylistOrder(
+            baseline.identities,
+            currentItems.map(getPlaylistOrderIdentity)
+        )) {
+            return false;
+        }
+
+        const itemsByIdentity = new Map();
+        currentItems.forEach((item) => {
+            const identity = getPlaylistOrderIdentity(item);
+            const matchingItems = itemsByIdentity.get(identity) || [];
+            matchingItems.push(item);
+            itemsByIdentity.set(identity, matchingItems);
+        });
+
+        const restoredOrder = [];
+        for (const identity of baseline.identities) {
+            const matchingItems = itemsByIdentity.get(identity);
+            if (!matchingItems?.length) {
+                throw new Error('La playlist ya no contiene todas las pistas de la línea base. No se aplicó ningún cambio.');
+            }
+            restoredOrder.push(matchingItems.shift());
+        }
+
+        return reorderPlaylistItems(restoredOrder);
+    }, [reorderPlaylistItems]);
 
     const loadActivatedPlaylist = useCallback((playlistGuid, { force = false, source = 'internal' } = {}) => {
         console.info('[CrayonShell][playlist-activation] load requested', {
@@ -592,6 +957,10 @@ export function usePlaylist() {
 
                 const nextPlayingIndex = activation.playingItemIndex;
                 const nextFocusedIndex = activation.selectionIndex;
+                const playlistChanged = activePlaylistGuidRef.current !== playlistGuid;
+                if (playlistChanged || playlistOrderBaselineRef.current.playlistGuid !== playlistGuid) {
+                    resetPlaylistOrderBaseline(playlistGuid, nextItems);
+                }
                 const mappedPlaylists = mapPlaylistList(nextPlaylists, playlistGuid);
                 playlistsRef.current = mappedPlaylists;
                 activePlaylistGuidRef.current = playlistGuid;
@@ -691,6 +1060,7 @@ export function usePlaylist() {
         commitPlayingItem,
         readPlaylistItems,
         requestScroll,
+        resetPlaylistOrderBaseline,
         setStatusMessage
     ]);
 
@@ -739,6 +1109,20 @@ export function usePlaylist() {
         });
 
         if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return;
+
+        if (pendingOrderBaselineResetRef.current) {
+            resetPlaylistOrderBaseline(playlistGuid, nextItems);
+            pendingOrderBaselineResetRef.current = false;
+        } else {
+            const nextIdentities = nextItems.map(getPlaylistOrderIdentity);
+            const baseline = playlistOrderBaselineRef.current;
+            if (baseline.playlistGuid !== playlistGuid
+                || !samePlaylistMembership(baseline.identities, nextIdentities)) {
+                resetPlaylistOrderBaseline(playlistGuid, nextItems);
+            } else {
+                updatePlaylistOrderModified(playlistGuid, nextItems);
+            }
+        }
 
         if (nextItems !== currentItems) commitItems(nextItems);
         setPlaylists((previous) => previous.map((playlist) => (
@@ -859,7 +1243,9 @@ export function usePlaylist() {
         commitPlayingItem,
         readPlaylistIdentityRows,
         readPlaylistRowsAt,
-        requestScroll
+        requestScroll,
+        resetPlaylistOrderBaseline,
+        updatePlaylistOrderModified
     ]);
 
     const reconcileActivePlaylist = useCallback(async () => {
@@ -966,8 +1352,30 @@ export function usePlaylist() {
         scheduleContentReconciliation();
     }, [scheduleContentReconciliation]);
 
-    const setSelectedItem = useCallback((index) => {
+    const setSelectedItems = useCallback((indices, focusedIndex) => {
         const requestedPlaylistGuid = activePlaylistGuid;
+        const mutationRevision = ++selectionMutationRevisionRef.current;
+        const sourceItems = itemsRef.current;
+        const validIndices = new Set(sourceItems.map((item) => Number(item.index)));
+        const nextIndices = Array.from(new Set(
+            (Array.isArray(indices) ? indices : [])
+                .map(Number)
+                .filter((index) => Number.isInteger(index) && index >= 0 && validIndices.has(index))
+        )).sort((left, right) => left - right);
+        const requestedFocus = Number(focusedIndex);
+        const nextFocus = Number.isInteger(requestedFocus) && validIndices.has(requestedFocus)
+            ? requestedFocus
+            : (nextIndices[0] ?? -1);
+
+        // Optimistically publish the requested selection so rapid Ctrl-clicks
+        // build on the latest user intent, not on a delayed native event.
+        if (
+            mountedRef.current
+            && requestedPlaylistGuid
+            && activePlaylistGuidRef.current === requestedPlaylistGuid
+        ) {
+            commitSelectedIndices(nextIndices, sourceItems);
+        }
 
         const operation = async () => {
             if (!requestedPlaylistGuid) {
@@ -979,21 +1387,50 @@ export function usePlaylist() {
             }
 
             try {
-                await invoke('playlist.setSelection', {
+                const selectionResponse = await invoke('playlist.setSelection', {
                     playlistGuid: requestedPlaylistGuid,
-                    indices: [index],
+                    indices: nextIndices,
                     clearOthers: true
                 });
-                await invoke('playlist.setFocusedTrack', {
-                    playlistGuid: requestedPlaylistGuid,
-                    index
-                });
-
-                if (mountedRef.current && activePlaylistGuidRef.current === requestedPlaylistGuid) {
-                    commitFocusedItem(index);
-                    commitSelectedIndices([index]);
+                if (selectionResponse?.success === false) {
+                    throw new Error(selectionResponse.error || 'foobar2000 rechazó la selección solicitada.');
                 }
+
+                if (nextFocus >= 0) {
+                    const focusResponse = await invoke('playlist.setFocusedTrack', {
+                        playlistGuid: requestedPlaylistGuid,
+                        index: nextFocus
+                    });
+                    if (focusResponse?.success === false) {
+                        throw new Error(focusResponse.error || 'foobar2000 rechazó el foco solicitado.');
+                    }
+                }
+
+                if (
+                    mountedRef.current
+                    && activePlaylistGuidRef.current === requestedPlaylistGuid
+                    && mutationRevision === selectionMutationRevisionRef.current
+                ) {
+                    commitFocusedItem(nextFocus);
+                    commitSelectedIndices(nextIndices, itemsRef.current);
+                }
+                return { selectedIndices: nextIndices, focusedIndex: nextFocus };
             } catch (error) {
+                // A failed older request must not overwrite a newer pending click.
+                if (
+                    mutationRevision === selectionMutationRevisionRef.current
+                    && mountedRef.current
+                    && activePlaylistGuidRef.current === requestedPlaylistGuid
+                ) {
+                    try {
+                        const nativeSelection = await invoke('playlist.getSelection', {
+                            playlistGuid: requestedPlaylistGuid
+                        });
+                        commitSelectedIndices(nativeSelection?.items || [], itemsRef.current);
+                    } catch {
+                        // Keep the last known state if the host cannot report selection.
+                    }
+                }
                 throw error;
             }
         };
@@ -1003,14 +1440,47 @@ export function usePlaylist() {
         return queued;
     }, [activePlaylistGuid, commitFocusedItem, commitSelectedIndices]);
 
-    const selectItem = useCallback(async (index) => {
-        if (!activePlaylistGuid) return;
+    const setSelectedItem = useCallback(
+        (index) => setSelectedItems([index], index),
+        [setSelectedItems]
+    );
 
+    const selectItems = useCallback(async (indices, focusedIndex) => {
+        if (!activePlaylistGuid) return false;
+
+        try {
+            const result = await setSelectedItems(indices, focusedIndex);
+            const count = result.selectedIndices.length;
+            setStatusMessage(
+                count === 1
+                    ? 'Seleccionada: ' + (result.selectedIndices[0] + 1)
+                    : count === 0
+                        ? 'Selección vacía'
+                        : 'Seleccionadas: ' + count
+            );
+            return true;
+        } catch (error) {
+            setStatusMessage('No se pudo actualizar la selección', error);
+            return false;
+        }
+    }, [activePlaylistGuid, setSelectedItems, setStatusMessage]);
+
+    const selectAndCenterItem = useCallback(async (index) => {
+        const selected = await selectItems([index], index);
+        if (selected) requestScroll('focused-center');
+        return selected;
+    }, [requestScroll, selectItems]);
+
+    // Backwards-compatible single-row selector retained for existing callers.
+    const selectItem = useCallback(async (index) => {
+        if (!activePlaylistGuid) return false;
         try {
             await setSelectedItem(index);
             setStatusMessage('Seleccionada: ' + (index + 1));
+            return true;
         } catch (error) {
             setStatusMessage('No se pudo seleccionar la pista', error);
+            return false;
         }
     }, [activePlaylistGuid, setSelectedItem, setStatusMessage]);
 
@@ -1371,6 +1841,7 @@ export function usePlaylist() {
 
                 if (!playlistGuid && requestedIndex === -1) {
                     activePlaylistGuidRef.current = '';
+                    resetPlaylistOrderBaseline('', []);
                     setActivePlaylistGuid('');
                     playlistsRef.current = mapPlaylistList(playlistsRef.current, '');
                     setPlaylists((previous) => mapPlaylistList(previous, ''));
@@ -1474,6 +1945,7 @@ export function usePlaylist() {
         scheduleContentReconciliation,
         schedulePlaybackSync,
         schedulePlaylistListRefresh,
+        resetPlaylistOrderBaseline,
         setStatusMessage
     ]);
 
@@ -1489,9 +1961,21 @@ export function usePlaylist() {
         scrollRequest,
         isDemoMode,
         refreshPlaylist,
+        refreshPlaylistItem,
+        playlistOrderModified,
+        playlistOrderChangedPaths,
+        reorderPlaylistItems,
+        revertPlaylistOrderChanges,
+        discardPlaylistOrderChanges,
+        commitPlaylistOrderChanges,
+        isFolderPlaylistOrderModified,
+        isFolderPlaylistOrderReordered,
+        markFolderPlaylistOrderModified,
         changePlaylist,
         focusPlayingTrack,
         selectItem,
+        selectItems,
+        selectAndCenterItem,
         playItem,
         playTrackByIdentity,
         openNativeContextMenu

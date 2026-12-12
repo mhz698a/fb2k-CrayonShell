@@ -342,6 +342,33 @@ export function createBackgroundImageService({
         });
     }
 
+    async function importClipboardImage(base64, byteSize) {
+        await initialize();
+        const file = sdkFile();
+        const validated = await validateImage(base64, byteSize);
+        const filename = 'bg_' + createAssetId() + '.' + validated.extension;
+        const response = await file.write(
+            joinHostPath(BACKGROUND_IMAGE_DIRECTORY, filename),
+            'base64:' + String(base64 || '').trim(),
+            { encoding: 'binary', atomic: true }
+        );
+        assertSuccess(response, 'No se pudo guardar la imagen del portapapeles en la biblioteca');
+
+        const imported = Object.freeze({
+            name: filename,
+            reference: 'backgrounds/' + filename,
+            mimeType: validated.mimeType,
+            size: validated.size,
+            width: validated.width,
+            height: validated.height
+        });
+        await refreshLibrary();
+        return Object.freeze({
+            imported: Object.freeze([imported]),
+            failures: Object.freeze([])
+        });
+    }
+
     async function pickAndImport() {
         await initialize();
         const sdk = getSdk();
@@ -533,6 +560,7 @@ export function createBackgroundImageService({
         initialize,
         refreshLibrary,
         pickAndImport,
+        importClipboardImage,
         importFiles,
         setDefaultImage,
         setThemeImage,

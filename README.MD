@@ -2,6 +2,12 @@
 
 Interfaz de foobar2000 construida con React y Vite, preparada para ejecutarse dentro de foo_ui_webview2.
 
+## Migración de NumHand
+
+Las capacidades de organización y administración de archivos migradas de NumHand se gestionan desde CrayonShell. Ya no se necesita configurar ni iniciar NumHand desde ActivityBar o desde Herramientas externas. Los comandos antiguos de NumHand se eliminan también de configuraciones de ActivityBar guardadas previamente.
+
+El repositorio NumHand se conserva como referencia histórica y utilidad independiente para instalaciones existentes, pero queda identificado como proyecto legado. Las mejoras de las funciones migradas se desarrollan en CrayonShell.
+
 ## Requisitos
 
 - Windows 10/11.
@@ -88,11 +94,13 @@ Cada vez que cambies el código y quieras comprobarlo dentro de foobar2000, vuel
 
 El panel **Propiedades** se muestra a la derecha de la playlist. Su divisor permite ajustar el ancho con el mouse o el teclado; el doble clic restaura el ancho inicial. El botón Propiedades de la barra superior oculta o muestra el panel. Su ancho y visibilidad se guardan en los ajustes globales de interfaz y participan en el respaldo/restauración de configuraciones.
 
-El inspector consulta los datos ampliados únicamente para la fila enfocada mediante una petición de una sola pista a `playlist.getTracks`. Presenta etiquetas, información técnica de audio, tamaño real y fechas del sistema de archivos. El bootstrap lee el descriptor autenticado desde el perfil mediante las APIs existentes `misc.getProfilePath` y `file.read`; no requiere cambios en el host. En esta etapa las fechas son de solo lectura.
+El inspector consulta los datos ampliados únicamente para la fila enfocada mediante una petición de una sola pista a `playlist.getTracks`. Presenta etiquetas, incluidos **Total Tracks** y **Total Discs**, información técnica de audio, tamaño real y fechas del sistema de archivos. Esos dos campos de totales también forman parte del editor de etiquetas. El bootstrap lee el descriptor autenticado desde el perfil mediante las APIs existentes `misc.getProfilePath` y `file.read`; no requiere cambios en el host. Las fechas de Windows se muestran según el alcance de lectura/restauración de cada operación.
 
 CrayonShell guarda el GUID estable de la playlist activa y la identidad de la pista enfocada (handle y ruta, con índice como respaldo) en el almacenamiento local del origen WebView2. Al iniciar, reactiva la playlist anterior cuando todavía existe y restaura selección y foco; si la pista cambió de posición, primero intenta localizarla por su handle estable y después por su ruta.
 
 La continuidad del audio y de la posición temporal se delega a foobar2000. Activa **File → Preferences → Playback → Save playback state when closing foobar2000 and resume on next startup**. Esa preferencia nativa conserva la pista que estaba sonando y su posición. CrayonShell no fuerza una nueva reproducción al cargar la interfaz, para no interferir con una restauración nativa ni reproducir una pista si el usuario había detenido el reproductor.
+
+El menú contextual de los archivos incluye **Tagging → Reload info from files**. Ejecuta el comando estándar de foobar2000 sobre la selección activa y vuelve a consultar las filas afectadas para actualizar sus datos visibles, sin reconstruir la playlist ni cambiar su orden.
 
 
 ### Tamaño y fechas reales del archivo
@@ -108,7 +116,7 @@ CrayonShell integra un visor sincronizado con la reproducción de foobar2000. El
 - El botón **Video / Playlist** de la barra alterna el contenido inferior entre la playlist y el visor. La barra superior de la playlist y la barra de estado permanecen visibles; el visor no se superpone a ellas.
 - Al entrar al visor, si la pista activa contiene video, CrayonShell inicia automáticamente el seguimiento. Los cambios de pista actualizan la fuente; una pista sin video no inicia el seguidor.
 - La playlist identifica con la etiqueta **[Video]** los archivos MP4, MKV y WebM. La detección de estas extensiones no distingue entre mayúsculas y minúsculas.
-- Cada elemento de la playlist muestra dos líneas: la principal conserva el índice y el formato de identificación de la pista, sin duración; la secundaria muestra duración, título y artista. Si falta el artista después de un título, se muestra `?`; si falta el título pero hay artista, solo se muestra el artista; si faltan ambos, se utiliza el nombre del archivo sin extensión.
+- Cada elemento de la playlist muestra dos líneas. Su contenido se configura en **Ajustes → Playlist**. Las plantillas admiten `{index}`, `{details}`, `{duration}`, `{title}`, `{artist}`, `{metadata}`, `{filename}`, `{filenameWithoutExtension}`, `{path}` y `{subsong}`. Por defecto, la primera línea conserva el índice y los detalles de la pista; la segunda muestra duración y título/artista con fallback al nombre del archivo. El indicador de reproducción/pausa sigue apareciendo al inicio de la primera línea.
 - En la playlist, **↑ / ↓** mueve la selección entre las pistas visibles y evita el desplazamiento nativo de la página. **Enter** reproduce la pista seleccionada. El contenedor de la playlist recibe el foco al hacer clic en una fila; también puede recibirlo mediante Tab.
 - Cuando cambia la pista en reproducción, se ejecuta **Active Now Playing**, se activa otra playlist o cambia el foco de una fila, CrayonShell desplaza el contenedor hasta la fila correspondiente. El desplazamiento afecta únicamente al área de la playlist.
 - Cuando la pista es de audio, el visor consulta la carátula frontal mediante `fb.artwork.getForTrack(path, 'front')`. Usa el gestor de artwork de foobar2000, por lo que puede mostrar una imagen incrustada en el archivo o una portada asociada en la carpeta, siempre que foobar2000 la reconozca.
@@ -148,9 +156,9 @@ El Spectrum necesita ejecutarse dentro de foobar2000/WebView2 con el puente nati
 
 ## Theme Engine, apariencia y menús
 
-El Theme Engine centraliza la apariencia en tokens editables y permite administrar temas personalizados. Desde **Ajustes → Apariencia** puedes cambiar el tema, crear o duplicar definiciones, editar sus tokens con vista previa, guardar metadatos, exportar temas como JSON con el nombre `CrayonShell-Theme-<id>.json`, importar JSON o ZIP anteriores y configurar Theme Auto-Presets.
+El Theme Engine centraliza la apariencia en tokens editables y permite administrar temas personalizados. Desde **Ajustes → Apariencia** puedes cambiar el tema, crear o duplicar definiciones, editar sus tokens con vista previa, guardar metadatos, exportar temas como JSON con el nombre `CrayonShell-Theme-<id>.json`, importar JSON o ZIP anteriores y configurar Theme Auto-Presets. También puedes pegar JSON del portapapeles en el editor, modificarlo y guardarlo. Si el JSON contiene un ID disponible, el tema se importa y activa directamente; si falta el ID, el diálogo solicita uno; si ya existe, se pide otro identificador para evitar sobrescribir un tema.
 
-Theme Auto-Presets puede aplicar un tema por canción exacta o carpeta contenedora. Cuando ninguna regla coincide —o la reproducción se detiene— recupera la última selección manual; no sustituye esa preferencia al aplicar una regla automática. Sus reglas y su estado permanecen separados de DSP Auto Presets.
+Theme Auto-Presets puede aplicar un tema por canción exacta o carpeta contenedora. Cuando ninguna regla coincide —o la reproducción se detiene— recupera la última selección manual; no sustituye esa preferencia al aplicar una regla automática. Sus reglas y su estado permanecen separados de DSP Auto Presets. En **Background Auto-Presets**, el selector de imágenes muestra miniaturas dentro de un combobox, tanto al editar una regla como al preparar reglas nuevas. El diálogo **Asignar Fondo**, disponible desde los menús contextuales de canciones y subcarpetas, también muestra miniaturas en la imagen seleccionada y en cada opción del combobox para identificar visualmente el fondo antes de asignarlo. Para evitar que la lista salga del diálogo, el selector de fondos muestra una opción visible a la vez, permite desplazarse por el resto y abre la lista hacia arriba o hacia abajo según el espacio disponible.
 
 El menú principal ofrece presentación tradicional o contextual. En Standalone, el modo contextual se abre desde el icono de CrayonShell en la titlebar y las acciones rápidas se colocan junto a los controles de ventana. En CUI/DUI, el menú y las acciones permanecen en la barra de la interfaz porque el host no expone las APIs de titlebar de la ventana principal.
 

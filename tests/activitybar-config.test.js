@@ -63,6 +63,19 @@ test('La normalización elimina botones duplicados y nombres inválidos', () => 
     assert.equal(config.buttons[1].icon, 'question-circle');
 });
 
+test('La normalización retira las acciones heredadas de NumHand de configuraciones guardadas', () => {
+    const config = normalizeActivityBarConfig({
+        version: ACTIVITY_BAR_CONFIG_VERSION,
+        buttons: [
+            { id: 'legacy.numhand.extrasMenu', actionId: 'legacy.numhand.extrasMenu', label: 'NumHand: herramientas de selección', icon: 'files-o' },
+            { id: 'legacy.launchNumHand', actionId: 'legacy.launchNumHand', label: 'Abrir NumHand', icon: 'sort-numeric-asc' },
+            { id: 'ui.toggleSidebar', actionId: 'ui.toggleSidebar', label: 'Biblioteca', icon: 'columns' }
+        ]
+    });
+
+    assert.deepEqual(config.buttons.map((button) => button.actionId), ['ui.toggleSidebar']);
+});
+
 test('La importación valida JSON y configura iconos de Font Awesome 4', () => {
     const imported = parseActivityBarConfig(JSON.stringify({
         version: ACTIVITY_BAR_CONFIG_VERSION,

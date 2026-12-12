@@ -6,6 +6,7 @@ import {
     toThemeBackgroundImageReference
 } from '../features/theme/themePresets.js';
 import '../styles/background-library.css';
+import { readClipboardImageAsBase64 } from '../features/backgrounds/clipboardImage.js';
 
 const DEFAULT_TARGET = '__default__';
 
@@ -19,6 +20,33 @@ function formatBytes(value) {
 function formatModified(value) {
     if (!Number.isFinite(Number(value)) || Number(value) <= 0) return 'Fecha desconocida';
     return new Date(Number(value)).toLocaleString();
+}
+
+function BackgroundLibraryThumbnail({ reference }) {
+    const [source, setSource] = useState('');
+
+    useEffect(() => {
+        let current = true;
+        setSource('');
+        void backgroundImageService.loadImageDataUrl(reference)
+            .then((dataUrl) => {
+                if (current) setSource(dataUrl || '');
+            })
+            .catch(() => {
+                if (current) setSource('');
+            });
+        return () => {
+            current = false;
+        };
+    }, [reference]);
+
+    return (
+        <span className="background-library-item-thumbnail" aria-hidden="true">
+            {source
+                ? <img src={source} alt="" loading="lazy" decoding="async" />
+                : <i className="fa fa-picture-o" aria-hidden="true" />}
+        </span>
+    );
 }
 
 export default function BackgroundLibraryDialog({
@@ -137,6 +165,34 @@ export default function BackgroundLibraryDialog({
         }
     }
 
+    async function handleImportClipboard() {
+        if (busy) return;
+        // Start Clipboard API access in the direct button gesture, before awaiting anything.
+        const clipboardRead = readClipboardImageAsBase64();
+        setBusy(true);
+        setError('');
+        setMessage('');
+        try {
+            const image = await clipboardRead;
+            const result = await backgroundImageService.importClipboardImage(image.base64, image.size);
+            const next = await backgroundImageService.refreshLibrary();
+            setSnapshot(next);
+            const imported = result.imported[0];
+            if (imported) {
+                setSelectedReference(imported.reference);
+                setPendingDelete('');
+                setMessage('Imagen importada desde el portapapeles.');
+            }
+            if (result.failures.length) {
+                setError(result.failures.map((failure) => failure.message).join(' '));
+            }
+        } catch (failure) {
+            setError(failure?.message || 'No se pudo importar la imagen del portapapeles.');
+        } finally {
+            setBusy(false);
+        }
+    }
+
     async function handleAssign() {
         if (!selectedReference || busy) return;
         setBusy(true);
@@ -248,6 +304,14 @@ export default function BackgroundLibraryDialog({
                 <button type="button" className="is-primary" onClick={() => void handleImport()} disabled={busy}>
                     <i className="fa fa-upload" aria-hidden="true" /> Importar imágenes
                 </button>
+                <button
+                    type="button"
+                    onClick={() => void handleImportClipboard()}
+                    disabled={busy}
+                    title="Importa la primera imagen PNG, JPEG o WebP disponible en el portapapeles"
+                >
+                    <i className="fa fa-clipboard" aria-hidden="true" /> Importar desde portapapeles
+                </button>
                 <button type="button" onClick={() => void refresh()} disabled={busy}>
                     <i className="fa fa-refresh" aria-hidden="true" /> Actualizar
                 </button>
@@ -314,8 +378,11 @@ export default function BackgroundLibraryDialog({
                                 }}
                                 disabled={busy}
                             >
-                                <strong>{item.name}</strong>
-                                <span>{formatBytes(item.size)} · {formatModified(item.modified)}</span>
+                                <BackgroundLibraryThumbnail reference={item.reference} />
+                                <span className="background-library-item-details">
+                                    <strong>{item.name}</strong>
+                                    <span>{formatBytes(item.size)} · {formatModified(item.modified)}</span>
+                                </span>
                             </button>
                             <button
                                 type="button"

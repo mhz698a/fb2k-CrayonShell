@@ -10,7 +10,11 @@ export {
     getStructureSourcePaths,
     CRAYONSHELL_DATA_DIRECTORY,
     CRAYONSHELL_INFRASTRUCTURE_PATH,
-    STRUCTURE_INFRASTRUCTURE_FILE
+    STRUCTURE_INFRASTRUCTURE_FILE,
+    VERBOSE_FOLDER_MAP_FILES,
+    getVerboseFolderMapPaths,
+    normalizeVerboseFolderMap,
+    createVerboseFolderMapsService
 } from './structureService.js';
 
 export {

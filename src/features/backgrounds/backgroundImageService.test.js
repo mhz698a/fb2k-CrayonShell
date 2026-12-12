@@ -248,3 +248,36 @@ test('theme JSON references supplied by ThemeService prevent deleting a shared i
     assert.equal(mock.deletes.length, 0);
     assert.match(service.getReferences(reference)[0].label, /custom-night/);
 });
+
+
+test('imports a validated clipboard image into the shared background library', async () => {
+    const mock = createMockSdk();
+    const service = createBackgroundImageService({
+        getSdk: () => mock.sdk,
+        getImageDimensions: DIMENSIONS
+    });
+
+    const result = await service.importClipboardImage(PNG_BASE64, PNG_BYTES.length);
+
+    assert.equal(result.imported.length, 1);
+    assert.equal(result.failures.length, 0);
+    assert.match(result.imported[0].reference, /^backgrounds\\/bg_[a-f0-9]{32}\\.png$/);
+    assert.equal(mock.writes[0].path.startsWith(BACKGROUND_IMAGE_DIRECTORY + '\\\\'), true);
+    assert.deepEqual(mock.writes[0].options, { encoding: 'binary', atomic: true });
+    assert.equal(mock.writes[0].content, 'base64:' + PNG_BASE64);
+    assert.equal(service.getSnapshot().images.length, 1);
+});
+
+test('rejects unsupported clipboard content before storing any file', async () => {
+    const mock = createMockSdk();
+    const service = createBackgroundImageService({
+        getSdk: () => mock.sdk,
+        getImageDimensions: DIMENSIONS
+    });
+
+    await assert.rejects(
+        service.importClipboardImage(Buffer.from('clipboard text').toString('base64'), 14),
+        /PNG, JPEG o WebP/
+    );
+    assert.equal(mock.writes.length, 0);
+});

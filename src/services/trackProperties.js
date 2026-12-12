@@ -6,7 +6,9 @@ export const TRACK_PROPERTY_FORMATS = {
     date: "%date%",
     genre: "%genre%",
     trackNumber: "%tracknumber%",
+    totalTracks: "%totaltracks%",
     discNumber: "%discnumber%",
+    totalDiscs: "%totaldiscs%",
     composer: "%composer%",
     label: "%label%",
     codec: "$codec()",
@@ -30,7 +32,9 @@ export const TRACK_PROPERTY_GROUPS = [
             ['Fecha', 'date'],
             ['Género', 'genre'],
             ['Número de pista', 'trackNumber'],
+            ['Pistas totales', 'totalTracks'],
             ['Número de disco', 'discNumber'],
+            ['Discos totales', 'totalDiscs'],
             ['Compositor', 'composer'],
             ['Sello', 'label']
         ]

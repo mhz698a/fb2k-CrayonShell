@@ -6,7 +6,7 @@ import { getFooSdk } from '../../services/fooSdk.js';
  * and video marker are evaluated by foobar2000 itself.
  */
 export const TITLEBAR_TITLE_FORMATS = Object.freeze({
-    year: '$if(%length%,$substr(%path%,14,17),00)',
+    year: '$ifgreater($len(%path%),17,$substr(%path%,14,17),00)',
     filename: '%filename%',
     folderName: '$directory(%path%,1)',
     video: '$if($strstr(%filename_ext%,.mp4),1,$if($strstr(%filename_ext%,.mkv),1,0))'

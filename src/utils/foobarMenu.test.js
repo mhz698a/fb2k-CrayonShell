@@ -35,6 +35,27 @@ test('uses translated labels and disables commands without a usable address', ()
     assert.equal(isMenuCommandExecutable({ type: 'command', path: 'File/Open', executable: false }), false);
 });
 
+test('CrayonShell context commands use the shared menu renderer without native addresses', () => {
+    assert.equal(isMenuCommandExecutable({
+        type: 'command',
+        source: 'crayonshell',
+        actionId: 'playlist.copy-path',
+        label: 'Path',
+        enabled: true
+    }), true);
+    assert.equal(isMenuCommandExecutable({
+        type: 'command',
+        source: 'crayonshell',
+        actionId: 'playlist.rename',
+        enabled: false
+    }), false);
+    assert.equal(isMenuCommandExecutable({
+        type: 'command',
+        source: 'crayonshell',
+        label: 'Missing action'
+    }), false);
+});
+
 test('dynamic main-menu commands require both GUID and subGuid', () => {
     assert.equal(isMenuCommandExecutable({
         type: 'command',

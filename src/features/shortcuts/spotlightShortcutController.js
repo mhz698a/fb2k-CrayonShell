@@ -1,7 +1,12 @@
 import { getFooSdk } from '../../services/fooSdk.js';
 
 export const SPOTLIGHT_HOTKEY = 'Ctrl+P';
+export const PLAYLIST_RENAME_HOTKEY = 'F2';
 export const SPOTLIGHT_HOTKEY_ACTION = 'CrayonShell.Spotlight';
+export const RESERVED_HOTKEYS = Object.freeze([
+    SPOTLIGHT_HOTKEY,
+    PLAYLIST_RENAME_HOTKEY
+]);
 
 function subscribeSdkEvent(sdk, eventName, handler) {
     if (typeof sdk?.on !== 'function') return () => {};
@@ -137,7 +142,7 @@ export function createSpotlightShortcutController({
             );
 
             if (typeof sdk?.keyboard?.setReservedKeys === 'function') {
-                Promise.resolve(sdk.keyboard.setReservedKeys([SPOTLIGHT_HOTKEY])).catch((error) => {
+                Promise.resolve(sdk.keyboard.setReservedKeys(RESERVED_HOTKEYS)).catch((error) => {
                     reportFailure('No se pudo reservar Ctrl+P cuando el WebView tiene el foco.', error);
                 });
             }

@@ -35,12 +35,9 @@ export function unwrap(response, operation) {
 }
 
 function classifyMediaPath(path) {
-    if (/^file-relative:\/\//i.test(path)) return 'file-relative://';
-    if (/^file:\/\//i.test(path)) return 'file://';
-    if (/^unpack:\/\//i.test(path)) return 'unpack://';
-    if (/^archive:\/\//i.test(path)) return 'archive://';
     if (/^(https?|ftp|mms|rtsp):\/\//i.test(path)) return 'Ruta de red';
     if (/^[a-z]:[\\/]/i.test(path) || /^\\\\/.test(path)) return 'Ruta local o UNC';
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return 'URI no admitida';
     return 'Ruta virtual o no identificada';
 }
 

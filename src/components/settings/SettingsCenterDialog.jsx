@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
 import {
+    DEFAULT_PLAYLIST_DISPLAY_SETTINGS,
+    normalizePlaylistDisplaySettings
+} from '../../features/playlist/playlistDisplaySettings.js';
+import {
     backgroundImageService,
     DEFAULT_BACKGROUND_PRESENTATION,
     normalizeBackgroundPresentation
@@ -10,12 +14,13 @@ import { toBackgroundLibraryImageReference } from '../../features/theme/themePre
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
-import BackgroundLibraryDialog from '../BackgroundLibraryDialog.jsx';
 import WindowsColorAutoPresetSettings from './WindowsColorAutoPresetSettings.jsx';
 import '../../styles/background-presentation-settings.css';
+import '../../styles/playlist-display-settings.css';
 
 const SECTIONS = Object.freeze([
     { id: 'settings', label: 'Configuración', icon: 'sliders' },
+    { id: 'playlist', label: 'Playlist', icon: 'list-alt' },
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'windows-colors', label: 'Windows Color', icon: 'windows' },
     { id: 'diagnostics', label: 'Diagnósticos', icon: 'stethoscope' },
@@ -117,9 +122,11 @@ export default function SettingsCenterDialog({
     onOpenThemeAutoPresetManager,
     onOpenBackgroundAutoPresetManager,
     onOpenWindowsColorAutoPresetManager,
+    onOpenBackgroundLibrary,
+    propertiesContextAction = 'native',
+    onPropertiesContextActionChange,
     backgroundPresentation: backgroundPresentationInput = DEFAULT_BACKGROUND_PRESENTATION,
     onBackgroundPresentationChange,
-    openBackgroundLibraryRequest = 0,
     onOpenSettingsBackup,
     onOpenYearbook,
     onOpenLibrary,
@@ -131,7 +138,6 @@ export default function SettingsCenterDialog({
     // Normalize legacy or hot-reload-preserved state before rendering numeric controls.
     const backgroundPresentation = normalizeBackgroundPresentation(backgroundPresentationInput);
     const dialogRef = useRef(null);
-    const backgroundLibraryRequestRef = useRef(0);
     const [section, setSection] = useState(initialSection);
     const [settingsSnapshot, setSettingsSnapshot] = useState(() => settingsService.getSnapshot());
     const [diagnosticsSnapshot, setDiagnosticsSnapshot] = useState(null);
@@ -144,7 +150,11 @@ export default function SettingsCenterDialog({
     const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
-    const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false);
+    const [themeClipboardJson, setThemeClipboardJson] = useState('');
+    const [playlistDisplayDraft, setPlaylistDisplayDraft] = useState(() => ({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS }));
+    const [playlistDisplayBusy, setPlaylistDisplayBusy] = useState(false);
+    const [playlistDisplayMessage, setPlaylistDisplayMessage] = useState('');
+    const [playlistDisplayError, setPlaylistDisplayError] = useState('');
     const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
 
@@ -181,13 +191,18 @@ export default function SettingsCenterDialog({
     }, [open, initialSection, refreshSettings]);
 
 
-    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
-
     useEffect(() => {
-        if (!open || openBackgroundLibraryRequest <= backgroundLibraryRequestRef.current) return;
-        backgroundLibraryRequestRef.current = openBackgroundLibraryRequest;
-        setBackgroundLibraryOpen(true);
-    }, [open, openBackgroundLibraryRequest]);
+        if (!open || section !== 'playlist') return;
+        try {
+            setPlaylistDisplayDraft(settingsService.getSettings('playlist.display'));
+            setPlaylistDisplayMessage('');
+            setPlaylistDisplayError('');
+        } catch (error) {
+            setPlaylistDisplayError(error?.message || 'No se pudo cargar el formato de playlist.');
+        }
+    }, [open, section]);
+
+    useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => {
         if (open && section === 'appearance') {
@@ -256,6 +271,29 @@ export default function SettingsCenterDialog({
         }[action.callback]);
     }
 
+    async function handleSavePlaylistDisplay() {
+        setPlaylistDisplayBusy(true);
+        setPlaylistDisplayMessage('');
+        setPlaylistDisplayError('');
+        try {
+            const saved = await settingsService.applySettings(
+                'playlist.display',
+                normalizePlaylistDisplaySettings(playlistDisplayDraft)
+            );
+            setPlaylistDisplayDraft(saved);
+            setPlaylistDisplayMessage('Formato de playlist guardado.');
+        } catch (error) {
+            setPlaylistDisplayError(error?.message || 'No se pudo guardar el formato de playlist.');
+        } finally {
+            setPlaylistDisplayBusy(false);
+        }
+    }
+
+    function handleResetPlaylistDisplay() {
+        setPlaylistDisplayDraft({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS });
+        setPlaylistDisplayMessage('');
+        setPlaylistDisplayError('');
+    }
     async function handleThemeSelection(themeId) {
         setThemeBusy(true);
         setThemeMessage('');
@@ -348,6 +386,14 @@ export default function SettingsCenterDialog({
                 }
             } else if (action.action === 'import') {
                 const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
+                await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+                message = 'Tema importado y activado: ' + imported.name
+                    + await getThemeBackgroundImportWarning(imported);
+            } else if (action.action === 'import-missing-id') {
+                const imported = await themeService.importThemeDefinition({
+                    ...pendingThemeImport,
+                    id: value
+                });
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
                 message = 'Tema importado y activado: ' + imported.name
                     + await getThemeBackgroundImportWarning(imported);
@@ -485,6 +531,92 @@ export default function SettingsCenterDialog({
         }
     }
 
+    async function handlePasteThemeJson() {
+        setThemeMessage('');
+        try {
+            if (typeof navigator === 'undefined' || typeof navigator.clipboard?.readText !== 'function') {
+                throw new Error('El portapapeles de texto no está disponible en este WebView2.');
+            }
+            const text = await navigator.clipboard.readText();
+            if (!String(text || '').trim()) throw new Error('El portapapeles no contiene texto.');
+            if (text.length > 256 * 1024) throw new Error('El JSON del tema supera el límite de 256 KB.');
+            setThemeClipboardJson(text);
+            setThemeMessage('JSON pegado. Puedes revisarlo y editarlo antes de importarlo.');
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo leer el portapapeles.');
+        }
+    }
+
+    async function handleImportThemeClipboard() {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            if (themeClipboardJson.length > 256 * 1024) {
+                throw new Error('El JSON del tema supera el límite de 256 KB.');
+            }
+            const definition = JSON.parse(themeClipboardJson);
+            if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+                throw new TypeError('La definición del tema debe ser un objeto JSON.');
+            }
+
+            const hasId = typeof definition.id === 'string' && definition.id.trim() !== '';
+            if (!hasId) {
+                const suggestedId = (String(definition.name || 'tema')
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .toLocaleLowerCase()
+                    .replace(/[^a-z0-9_-]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 32) || 'tema');
+                setPendingThemeImport(definition);
+                setThemeActionDialog({
+                    action: 'import-missing-id',
+                    mode: 'input',
+                    title: 'Añadir identificador al tema',
+                    description: 'El JSON no contiene un campo id. Asigna uno para guardarlo como tema independiente.',
+                    label: 'ID del tema',
+                    value: suggestedId,
+                    maxLength: 40,
+                    confirmLabel: 'Guardar e importar'
+                });
+                return;
+            }
+
+            let imported;
+            try {
+                imported = await themeService.importThemeDefinition(definition);
+            } catch (error) {
+                if (error?.code !== 'THEME_ID_CONFLICT') throw error;
+                const suggestedId = (String(definition.id)
+                    .toLocaleLowerCase()
+                    .replace(/[^a-z0-9_-]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 31) || 'tema') + '-importado';
+                setPendingThemeImport(definition);
+                setThemeActionDialog({
+                    action: 'import',
+                    mode: 'input',
+                    title: 'Identificador de tema duplicado',
+                    description: 'Ya existe un tema con ese identificador. Asigna uno nuevo para importar sin sobrescribir el existente.',
+                    label: 'Nuevo identificador',
+                    value: suggestedId,
+                    maxLength: 40,
+                    confirmLabel: 'Importar'
+                });
+                return;
+            }
+
+            await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage('Tema importado y activado: ' + imported.name
+                + await getThemeBackgroundImportWarning(imported));
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo importar el JSON del portapapeles.');
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
     const providers = settingsSnapshot?.providers || [];
     const diagnostics = diagnosticsSnapshot?.providers || [];
 
@@ -537,6 +669,47 @@ export default function SettingsCenterDialog({
                     </nav>
 
                     <main className="settings-center-content">
+                        {section === 'playlist' && (
+                            <section className="settings-center-page playlist-display-settings" aria-labelledby="PlaylistDisplaySettingsHeading">
+                                <div className="settings-center-page-heading">
+                                    <div>
+                                        <strong id="PlaylistDisplaySettingsHeading">Presentación de la playlist</strong>
+                                        <span>Modifica el contenido de la primera y segunda línea de cada canción.</span>
+                                    </div>
+                                </div>
+                                <label className="playlist-display-settings-field">
+                                    <span>Primera línea</span>
+                                    <textarea rows={3} maxLength={1024} value={playlistDisplayDraft.firstLine}
+                                        disabled={playlistDisplayBusy}
+                                        onChange={(event) => setPlaylistDisplayDraft((current) => ({ ...current, firstLine: event.target.value }))} />
+                                </label>
+                                <label className="playlist-display-settings-field">
+                                    <span>Segunda línea</span>
+                                    <textarea rows={3} maxLength={1024} value={playlistDisplayDraft.secondLine}
+                                        disabled={playlistDisplayBusy}
+                                        onChange={(event) => setPlaylistDisplayDraft((current) => ({ ...current, secondLine: event.target.value }))} />
+                                </label>
+                                <div className="playlist-display-settings-help">
+                                    <strong>Campos disponibles</strong>
+                                    <code>{'{index}'}</code> número de fila · <code>{'{details}'}</code> detalle actual ·
+                                    <code>{'{duration}'}</code> duración · <code>{'{title}'}</code> título ·
+                                    <code>{'{artist}'}</code> artista · <code>{'{metadata}'}</code> título/artista con fallback ·
+                                    <code>{'{filename}'}</code> nombre con extensión ·
+                                    <code>{'{filenameWithoutExtension}'}</code> nombre sin extensión ·
+                                    <code>{'{path}'}</code> ruta · <code>{'{subsong}'}</code> subsong.
+                                    Los campos desconocidos se conservan como texto.
+                                </div>
+                                {playlistDisplayError && <p className="settings-center-error" role="alert">{playlistDisplayError}</p>}
+                                {playlistDisplayMessage && <p className="settings-center-status" role="status">{playlistDisplayMessage}</p>}
+                                <div className="playlist-display-settings-actions">
+                                    <button type="button" onClick={handleResetPlaylistDisplay} disabled={playlistDisplayBusy}>Restaurar valores predeterminados</button>
+                                    <button type="button" className="is-primary" onClick={() => void handleSavePlaylistDisplay()} disabled={playlistDisplayBusy}>
+                                        {playlistDisplayBusy ? 'Guardando…' : 'Guardar formato'}
+                                    </button>
+                                </div>
+                            </section>
+                        )}
+
                         {section === 'appearance' && (
                             <section className="settings-center-page" aria-labelledby="SettingsAppearanceHeading">
                                 <div className="settings-center-page-heading">
@@ -567,6 +740,18 @@ export default function SettingsCenterDialog({
                                             las acciones rápidas se colocan a la izquierda de los controles de ventana.
                                         </small>
                                     </span>
+                                </label>
+
+                                <label className="settings-center-menu-presentation">
+                                    <span>
+                                        <strong>Acción Properties del menú de canciones</strong>
+                                        <small>El diálogo nativo de foobar2000 se conserva como opción predeterminada.</small>
+                                    </span>
+                                    <select value={propertiesContextAction}
+                                        onChange={(event) => onPropertiesContextActionChange?.(event.currentTarget.value)}>
+                                        <option value="native">Properties de foobar2000 (predeterminado)</option>
+                                        <option value="panel">Panel de propiedades de CrayonShell</option>
+                                    </select>
                                 </label>
 
                                 <section className="background-presentation-settings" aria-labelledby="BackgroundPresentationHeading">
@@ -777,6 +962,31 @@ export default function SettingsCenterDialog({
                                     </div>
                                 </div>
 
+                                <div className="settings-center-theme-files theme-clipboard-import">
+                                    <div>
+                                        <strong>Importar tema desde el portapapeles</strong>
+                                        <span>Pega el JSON, edítalo antes de guardarlo y conserva el identificador existente cuando sea válido.</span>
+                                        <textarea
+                                            className="theme-clipboard-json-editor"
+                                            rows={8}
+                                            maxLength={256 * 1024}
+                                            value={themeClipboardJson}
+                                            disabled={themeBusy}
+                                            spellCheck={false}
+                                            placeholder='{"id":"mi-tema","name":"Mi tema","tokens":{...}}'
+                                            onChange={(event) => setThemeClipboardJson(event.target.value)}
+                                        />
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy} onClick={() => void handlePasteThemeJson()}>
+                                            <FaIcon name="clipboard"/> Pegar JSON
+                                        </button>
+                                        <button type="button" disabled={themeBusy || !themeClipboardJson.trim()} onClick={() => void handleImportThemeClipboard()}>
+                                            <FaIcon name="plus"/> Guardar tema editado
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <div className="settings-center-theme-files">
                                     <div>
                                         <strong>Theme Auto-Presets</strong>
@@ -808,7 +1018,7 @@ export default function SettingsCenterDialog({
                                     </div>
                                     <div className="settings-center-theme-file-actions">
                                         <button type="button" disabled={themeBusy}
-                                            onClick={() => setBackgroundLibraryOpen(true)}>
+                                            onClick={() => onOpenBackgroundLibrary?.()}>
                                             <FaIcon name="picture-o"/> Administrar imágenes
                                         </button>
                                     </div>
@@ -1054,14 +1264,6 @@ export default function SettingsCenterDialog({
             onConfirm={handleConfirmThemeAction}
         />
         </dialog>
-        <BackgroundLibraryDialog
-            open={backgroundLibraryOpen}
-            themes={themeSnapshot.themes}
-            activeThemeId={themeSnapshot.activeThemeId}
-            onClose={() => setBackgroundLibraryOpen(false)}
-        />
-
-
         </>
     );
 }
