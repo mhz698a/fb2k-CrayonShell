@@ -69,6 +69,23 @@ test('converts a modified sheet, track, index and gap draft into exact CUE edits
     assert.equal(result.validation.valid, true);
 });
 
+test('inserts a newly added INDEX 00 before an existing INDEX 01', () => {
+    const document = parseCueDocument([
+        'FILE a.flac WAVE',
+        'TRACK 01 AUDIO',
+        'TITLE "Only index one"',
+        'INDEX 01 00:00:12'
+    ].join('\n'));
+    const draft = createCueDraft(document);
+    draft.tracks[document.tracks[0].id].indexes.unshift({
+        number: '00',
+        time: '00:00:00'
+    });
+
+    const result = applyCueDocumentEdits(document, createCueEditPayload(document, draft));
+    assert.match(result.text, /TRACK 01 AUDIO\nTITLE "Only index one"\n    INDEX 00 00:00:00\nINDEX 01 00:00:12/);
+});
+
 test('removes an index from the draft without altering other indexes', () => {
     const document = parseCueDocument(source);
     const draft = createCueDraft(document);
