@@ -100,6 +100,8 @@ CrayonShell guarda el GUID estable de la playlist activa y la identidad de la pi
 
 La continuidad del audio y de la posición temporal se delega a foobar2000. Activa **File → Preferences → Playback → Save playback state when closing foobar2000 and resume on next startup**. Esa preferencia nativa conserva la pista que estaba sonando y su posición. CrayonShell no fuerza una nueva reproducción al cargar la interfaz, para no interferir con una restauración nativa ni reproducir una pista si el usuario había detenido el reproductor.
 
+El menú contextual de los archivos incluye **Tagging → Reload info from files**. Ejecuta el comando estándar de foobar2000 sobre la selección activa y vuelve a consultar las filas afectadas para actualizar sus datos visibles, sin reconstruir la playlist ni cambiar su orden.
+
 
 ### Tamaño y fechas reales del archivo
 
