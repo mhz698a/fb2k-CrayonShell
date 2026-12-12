@@ -317,3 +317,324 @@
         align-self: flex-end;
     }
 }
+
+
+.chapter-inspector-dialog {
+    width: min(1180px, calc(100vw - 28px));
+    max-width: 1180px;
+}
+
+.chapter-inspector-editable {
+    flex: 0 0 auto;
+    padding: 3px 7px;
+    color: var(--cs-success, var(--cs-text-secondary));
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: 999px;
+    font-size: var(--cs-font-size-xxs);
+}
+
+.chapter-cue-editor-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+}
+
+.chapter-cue-editor-toggle > button,
+.chapter-cue-secondary-button,
+.chapter-cue-remove-button,
+.chapter-cue-editor-footer > button {
+    min-height: 30px;
+    padding: 5px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    cursor: pointer;
+}
+
+.chapter-cue-editor-toggle > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.chapter-cue-editor {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 12px;
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+}
+
+.chapter-cue-editor-header,
+.chapter-cue-editor-track > header,
+.chapter-cue-subsection-heading,
+.chapter-cue-validation > div,
+.chapter-cue-editor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.chapter-cue-editor-header > div,
+.chapter-cue-editor-track > header > div,
+.chapter-cue-validation > div {
+    display: grid;
+    gap: 3px;
+}
+
+.chapter-cue-editor-header strong,
+.chapter-cue-editor-track > header strong,
+.chapter-cue-subsection-heading strong,
+.chapter-cue-validation > div > strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+
+.chapter-cue-editor-header span,
+.chapter-cue-editor-track > header span,
+.chapter-cue-validation > div > span,
+.chapter-cue-editor-footer > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.chapter-cue-confirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 10px;
+    color: var(--cs-text-secondary);
+    background: color-mix(in srgb, var(--cs-warning) 8%, transparent);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xs);
+    line-height: 1.45;
+}
+
+.chapter-cue-confirmation input {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.chapter-cue-editor-section,
+.chapter-cue-editor-track,
+.chapter-cue-validation {
+    display: grid;
+    gap: 9px;
+    min-width: 0;
+    padding: 10px;
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.chapter-cue-editor-section h4 {
+    margin: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: 600;
+}
+
+.chapter-cue-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px 10px;
+}
+
+.chapter-cue-field {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+}
+
+.chapter-cue-field > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.chapter-cue-field input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 31px;
+    padding: 5px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+}
+
+.chapter-cue-field input:focus {
+    border-color: var(--cs-accent);
+    outline: 1px solid var(--cs-accent);
+}
+
+.chapter-cue-track-list {
+    display: grid;
+    gap: 10px;
+}
+
+.chapter-cue-editor-track > header {
+    padding-bottom: 7px;
+    border-bottom: var(--cs-border-width) solid var(--cs-border-subtle);
+}
+
+.chapter-cue-indexes {
+    display: grid;
+    gap: 7px;
+}
+
+.chapter-cue-index-row {
+    display: grid;
+    grid-template-columns: auto minmax(75px, .45fr) minmax(130px, 1fr) auto;
+    align-items: end;
+    gap: 8px;
+}
+
+.chapter-cue-index-row > span {
+    padding-bottom: 8px;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    font-weight: 600;
+}
+
+.chapter-cue-remove-button {
+    color: var(--cs-danger);
+}
+
+.chapter-cue-gap-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.chapter-cue-validation > div > span.is-valid {
+    color: var(--cs-success, var(--cs-text-secondary));
+}
+
+.chapter-cue-validation > div > span.is-invalid {
+    color: var(--cs-danger);
+}
+
+.chapter-cue-validation > p {
+    margin: 0;
+}
+
+.chapter-cue-validation-list,
+.chapter-cue-warning-list {
+    display: grid;
+    gap: 5px;
+    margin: 0;
+    padding-left: 19px;
+    font-size: var(--cs-font-size-xs);
+    line-height: 1.4;
+}
+
+.chapter-cue-validation-list {
+    color: var(--cs-danger);
+}
+
+.chapter-cue-warning-list {
+    color: var(--cs-warning);
+}
+
+.chapter-cue-comparison {
+    min-width: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.chapter-cue-comparison > summary {
+    cursor: pointer;
+    user-select: none;
+}
+
+.chapter-cue-comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin-top: 9px;
+}
+
+.chapter-cue-comparison-grid > label {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+}
+
+.chapter-cue-comparison-grid > label > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+
+.chapter-cue-comparison-grid textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 220px;
+    resize: vertical;
+    padding: 8px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-surface-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font-family: var(--cs-font-mono, Consolas, monospace);
+    font-size: var(--cs-font-size-xxs);
+    line-height: 1.45;
+    white-space: pre;
+    tab-size: 4;
+}
+
+.chapter-cue-editor-footer {
+    align-items: center;
+    padding-top: 9px;
+    border-top: var(--cs-border-width) solid var(--cs-border-subtle);
+}
+
+.chapter-cue-editor-footer > span {
+    max-width: 760px;
+    line-height: 1.45;
+}
+
+.chapter-cue-editor-footer > button:disabled,
+.chapter-cue-secondary-button:disabled,
+.chapter-cue-editor-toggle > button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.chapter-cue-editor button:focus-visible,
+.chapter-cue-editor input:focus-visible {
+    outline: 2px solid var(--cs-accent);
+    outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+    .chapter-cue-fields-grid,
+    .chapter-cue-comparison-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .chapter-cue-index-row {
+        grid-template-columns: minmax(0, .4fr) minmax(0, 1fr) auto;
+    }
+
+    .chapter-cue-index-row > span {
+        grid-column: 1 / -1;
+        padding-bottom: 0;
+    }
+
+    .chapter-cue-editor-footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .chapter-cue-editor-footer > button {
+        align-self: flex-end;
+    }
+}
