@@ -432,7 +432,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 
 **Alcance aceptado:** la inspección de FLAC se mantiene con el comportamiento actualmente integrado. No se afirma que el bloque CUESHEET embebido haya sido exportado o validado con metaflac; esa integración pertenece a 5.8. La falta de un archivo de muestra no bloquea esta etapa. MKV y MP4/MOV usan la lectura resumida actualmente disponible en el SDK. La inspección permanece de solo lectura: la escritura de estructuras se implementa por formato en las etapas siguientes.
 
-### 5.7.1 — Núcleo CUE sin pérdida (11 de diciembre de 2026)
+### 5.7.1 — Núcleo CUE sin pérdida
 
 - [x] Crear un modelo estructural que conserva el texto de cada línea, su terminador, orden, BOM y codificación.
 - [x] Reconocer FILE, TRACK, TITLE, PERFORMER, SONGWRITER, ISRC, CATALOG, FLAGS, REM, INDEX, PREGAP y POSTGAP; conservar las directivas y líneas desconocidas sin interpretarlas ni eliminarlas.
@@ -440,13 +440,22 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [x] Decodificar UTF-8, UTF-16LE/BE con BOM y Windows-1252 sin BOM; exigir confirmación explícita antes de escribir en Windows-1252 y rechazar caracteres que no se puedan representar.
 - [x] Añadir una transformación de borrador para editar directivas existentes o insertar/eliminar campos de título e índices sin reconstruir el resto del archivo.
 - [x] Conectar la inspección CUE con el modelo estructural nuevo y usar file.readBinary del SDK 2.3.0, con compatibilidad de lectura heredada.
-- [ ] Integrar el editor visual, la comparación original/propuesta y la validación interactiva antes de guardar.
-- [ ] Implementar escritura binaria atómica, control de cambios externos y verificación posterior al guardado.
-- [ ] Integrar la edición de tags de subsongs mediante metadata.write solo para campos y formatos confirmados por el componente.
-- [ ] Ejecutar los tests añadidos y validar la lectura/escritura en foobar2000/WebView2.
 
-**Límite de 5.7.1:** el editor aún no está habilitado y el inspector sigue siendo de solo lectura. La base del parser/serializador permite generar propuestas conservando el texto no modificado; no se escribe sobre CUE en esta subetapa.
+### 5.7.2 — Editor visual de borradores
 
+- [x] Añadir **Editar CUE** en las fuentes CUE externas que tengan una asociación única y un documento estructural disponible. Las fuentes ambiguas permanecen bloqueadas para edición.
+- [x] Editar TITLE, PERFORMER y CATALOG de la hoja; TITLE, PERFORMER, SONGWRITER, ISRC y FLAGS de cada pista.
+- [x] Editar número/tipo TRACK, agregar o quitar índices 00–99 y cambiar sus tiempos exactos MM:SS:FF.
+- [x] Editar PREGAP y POSTGAP como frames CD. El serializador inserta PREGAP antes de los índices y POSTGAP después del último índice.
+- [x] Mostrar validación de tiempos, numeración TRACK, índices duplicados y orden temporal; no presentar una propuesta válida cuando el modelo detecta errores.
+- [x] Comparar el texto original completo con el texto propuesto sin tocar el archivo original.
+- [x] Exigir confirmación explícita para la interpretación Windows-1252 sin BOM, aun cuando solo se genere una propuesta.
+- [x] Extraer el modelo de borrador a cueEditorModel.js para separar la lógica de preparación/validación de la interfaz y cubrirla mediante pruebas unitarias.
+- [ ] Implementar escritura binaria atómica, control de cambios externos, respaldo y verificación posterior al guardado (5.7.3).
+- [ ] Integrar edición de tags de subsongs mediante metadata.write solo para campos y formatos confirmados por el componente (5.7.4).
+- [ ] Ejecutar pruebas unitarias y validar el comportamiento en foobar2000/WebView2.
+
+**Límite de 5.7.2:** todos los cambios son estado local del editor. El botón de guardado permanece deshabilitado; cerrar el editor descarta su borrador. No se escribe ni modifica ningún CUE. La creación/eliminación/reordenación de pistas TRACK y la edición de referencias FILE permanecen fuera de esta primera entrega del editor.
 
 ## 10. Secuencia de implementación de la Etapa 5
 
@@ -455,7 +464,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 | 5.1–5.4 | Selección, renombrados y acciones múltiples | Integración descrita en las secciones anteriores; continúan sus criterios de validación correspondientes. |
 | 5.5 | Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
 | 5.6 | Detección y lectura de capítulos | Cerrada y aceptada como estable por el usuario; las incidencias FLAC futuras se revisarán cuando se reproduzcan con un archivo real. |
-| 5.7 | CUE externo y tags CUE | Parser sin pérdida iniciado en 5.7.1; editor, escritura atómica y tags de subsongs compatibles en las siguientes subetapas. |
+| 5.7 | CUE externo y tags CUE | 5.7.1 parser y 5.7.2 editor de borradores integrados; guardado atómico y tags de subsongs pendientes. |
 | 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; se desarrolla en paralelo y debe concluir antes de las escrituras que dependan de ejecutables externos. |
 | 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
 | 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
