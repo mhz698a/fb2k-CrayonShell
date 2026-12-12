@@ -381,7 +381,20 @@ El nuevo contrato del Bridge deberá:
 
 La configuración de ejecutables se añadirá a la sección existente de herramientas externas. CrayonShell validará existencia, versión y arquitectura antes de habilitar las acciones correspondientes. No se distribuirán binarios de terceros hasta revisar licencias, tamaño, arquitectura y mantenimiento; la primera implementación podrá utilizar rutas configuradas por el usuario.
 
-El Bridge actual de timestamps y GUID de volumen no implementa todavía este administrador de procesos. Es una dependencia nueva de la Etapa 5 y debe diseñarse y probarse en ambas arquitecturas x86/x64 antes de conectar el editor.
+### Estado de la implementación 5.0
+
+El Bridge existente ya incorpora la primera versión del administrador de trabajos para herramientas externas en la PR #3 de foo_crayonshell_bridge, apilada sobre la PR #2 de identidad de volumen. No se crea un repositorio ni un Bridge adicional.
+
+- Allowlist cerrada: metaflac, mkvextract, mkvpropedit y MP4Box.
+- CrayonShell guarda las rutas configuradas dentro de la configuración local de herramientas externas. El diálogo ofrece **Guardar y verificar** por ejecutable.
+- El Bridge valida una ruta Windows absoluta, comprueba que el archivo sea un PE compatible con el sistema y lanza una consulta de versión de solo lectura usando argumentos fijos que selecciona el Bridge.
+- No hay endpoint de shell genérico ni el cliente puede enviar argumentos. Las rutas verificadas se conservan solo en memoria del Bridge y no salen en respuestas HTTP; después de reiniciar el Bridge hay que verificar de nuevo.
+- Los trabajos usan IDs CNG, dos workers, cola limitada a 16, historial terminal de 128, estados consultables, cancelación solo mientras el trabajo está en cola, timeout de 8 segundos y captura diagnóstica limitada a 64 KiB.
+- El proceso se ejecuta sin ventana de consola y pertenece a un Windows Job Object para que el Bridge pueda terminar el árbol de procesos al alcanzar el timeout o detectar un error.
+- El registro nativo puede devolver la ruta del ejecutable verificado únicamente a los adaptadores internos del Bridge. No la expone por HTTP.
+- La operación conectada en esta subetapa es la verificación de versión. Las operaciones de lectura/escritura por formato se incorporarán como adaptadores tipados dentro de 5.8, 5.9 y 5.10.
+
+**Validación pendiente:** compilar y ejecutar las suites Win32/x64 en CI, verificar el servicio desde el foobar2000 instalado y comprobar el flujo de lectura del descriptor, autenticación loopback, verificación y estado del trabajo desde CrayonShell. Hasta terminar esas pruebas, 5.0 está integrada en código pero no cerrada funcionalmente.
 
 ## 9. Transacción y recuperación del editor de estructura
 
@@ -512,7 +525,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 | 5.5 | Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
 | 5.6 | Detección y lectura de capítulos | Cerrada y aceptada como estable por el usuario; las incidencias FLAC futuras se revisarán cuando se reproduzcan con un archivo real. |
 | 5.7 | CUE externo y tags CUE | 5.7.1 parser, 5.7.2 editor visual, 5.7.3 guardado transaccional y 5.7.4 tags de subsongs con preservación de fechas integrados; ejecución de pruebas y validación en el host pendientes. |
-| 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; se desarrolla en paralelo y debe concluir antes de las escrituras que dependan de ejecutables externos. |
+| 5.0 transversal | Soporte nativo de procesos | Administrador de trabajos, allowlist/verificación de cuatro herramientas y UI de configuración/verificación integrados en código; CI x86/x64 y prueba en host pendientes. La PR #3 del Bridge está apilada sobre su PR #2 de identidad de volumen. |
 | 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
 | 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
 | 5.10 | Capítulos MP4/MOV | GPAC/MP4Box, preservación de señalización y salida temporal validada. |
