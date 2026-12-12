@@ -340,6 +340,7 @@ export function parseCueTimeToFrames(value) {
 }
 
 export function formatCueFrames(value) {
+    if (value === null || value === undefined || value === '') return '—';
     const frames = Number(value);
     if (!Number.isSafeInteger(frames) || frames < 0) return '—';
     const secondsTotal = Math.floor(frames / 75);
