@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_EXTERNAL_TOOLS_CONFIG } from '../../features/activitybar/config/externalTools.js';
 import {
     getWindowsBridgeMediaToolJob,
+    listWindowsBridgeMediaTools,
     verifyWindowsBridgeMediaTool
 } from '../../services/windowsFileMetadata.js';
 
@@ -133,6 +134,39 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
             dialog.close();
         }
     }, [open, config]);
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        const controller = new AbortController();
+        listWindowsBridgeMediaTools(controller.signal)
+            .then((tools) => {
+                setToolVerification((current) => {
+                    const next = { ...current };
+                    tools.forEach((tool) => {
+                        const existing = next[tool.id];
+                        if (existing && existing.status !== 'pending') return;
+                        next[tool.id] = tool.verified
+                            ? {
+                                status: 'succeeded',
+                                result: {
+                                    version: tool.version,
+                                    architecture: tool.architecture
+                                }
+                            }
+                            : { status: 'pending' };
+                    });
+                    return next;
+                });
+            })
+            .catch((error) => {
+                if (error?.name === 'AbortError') return;
+                // Keep the per-tool status neutral; the explicit Verify action
+                // surfaces connection failures without blocking path editing.
+            });
+
+        return () => controller.abort();
+    }, [open]);
 
     function updateField(key, value) {
         setDraft((current) => ({ ...current, [key]: value }));
