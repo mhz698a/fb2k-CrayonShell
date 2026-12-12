@@ -317,7 +317,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.5 Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
 | 5.6 Detección y lectura de capítulos | Cerrada y aceptada como estable. Incluye el visor de solo lectura, lectura MP3 ID3v2.3/2.4 y la inspección de fuentes disponibles. El comportamiento FLAC actual queda aceptado sin requerir una muestra local; cualquier incidencia observada se tratará posteriormente. |
-| 5.7 CUE externo y tags CUE | En curso: parser/serializador sin pérdida integrado como base 5.7.1; editor, guardado seguro y tags de subsongs pendientes. |
+| 5.7 CUE externo y tags CUE | En curso: 5.7.1 parser sin pérdida y 5.7.2 editor visual de borradores integrados. 5.7.3 guardado transaccional y 5.7.4 tags de subsongs pendientes. |
 | 5.8 CUESHEET FLAC | Pendiente; requiere metaflac y Bridge. |
 | 5.9 Capítulos Matroska | Pendiente. |
 | 5.10 Capítulos MP4/MOV | Pendiente. |
