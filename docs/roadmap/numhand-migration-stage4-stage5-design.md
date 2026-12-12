@@ -444,13 +444,14 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 ### 5.7.2 — Editor visual de borradores
 
 - [x] Añadir **Editar CUE** en las fuentes CUE externas que tengan una asociación única y un documento estructural disponible. Las fuentes ambiguas permanecen bloqueadas para edición.
-- [x] Editar TITLE, PERFORMER y CATALOG de la hoja; TITLE, PERFORMER, SONGWRITER, ISRC y FLAGS de cada pista.
-- [x] Editar número/tipo TRACK, agregar o quitar índices 00–99 y cambiar sus tiempos exactos MM:SS:FF.
-- [x] Editar PREGAP y POSTGAP como frames CD. El serializador inserta PREGAP antes de los índices y POSTGAP después del último índice.
+- [x] Editar TITLE, PERFORMER y CATALOG de la hoja; TITLE, PERFORMER, SONGWRITER, ISRC y FLAGS de cada pista. FLAGS conserva su sintaxis de tokens sin comillas globales.
+- [x] Editar número/tipo TRACK, incluidos tipos estándar con barra como MODE1/2352; agregar o quitar índices 00–99 y cambiar sus tiempos exactos MM:SS:FF.
+- [x] Editar PREGAP y POSTGAP como frames CD. Los índices nuevos se insertan en orden numérico; PREGAP queda antes del primer índice y POSTGAP después del último, incluso cuando se agregan en el mismo borrador.
 - [x] Mostrar validación de tiempos, numeración TRACK, índices duplicados y orden temporal; no presentar una propuesta válida cuando el modelo detecta errores.
 - [x] Comparar el texto original completo con el texto propuesto sin tocar el archivo original.
 - [x] Exigir confirmación explícita para la interpretación Windows-1252 sin BOM, aun cuando solo se genere una propuesta.
-- [x] Extraer el modelo de borrador a cueEditorModel.js para separar la lógica de preparación/validación de la interfaz y cubrirla mediante pruebas unitarias.
+- [x] Extraer el modelo de borrador a cueEditorModel.js para separar la lógica de preparación/validación de la interfaz y cubrir campos, índices, gaps, tipos TRACK y FLAGS mediante pruebas unitarias.
+- [x] Mostrar los gaps ausentes como no disponibles, nunca como un tiempo ficticio 00:00:00.
 - [ ] Implementar escritura binaria atómica, control de cambios externos, respaldo y verificación posterior al guardado (5.7.3).
 - [ ] Integrar edición de tags de subsongs mediante metadata.write solo para campos y formatos confirmados por el componente (5.7.4).
 - [ ] Ejecutar pruebas unitarias y validar el comportamiento en foobar2000/WebView2.
