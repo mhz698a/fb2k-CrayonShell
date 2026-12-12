@@ -145,7 +145,7 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                     const next = { ...current };
                     tools.forEach((tool) => {
                         const existing = next[tool.id];
-                        if (existing && existing.status !== 'pending') return;
+                        if (existing && (existing.status !== 'pending' || existing.message)) return;
                         next[tool.id] = tool.verified
                             ? {
                                 status: 'succeeded',
