@@ -14,6 +14,7 @@ import {
     listWindowsBridgeMediaTools,
     readWindowsBridgeFlacCuesheet,
     resetWindowsFileMetadataConnection,
+    saveWindowsBridgeFlacCuesheet,
     verifyWindowsBridgeMediaTool
 } from './windowsFileMetadata.js';
 
@@ -149,6 +150,7 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
         expiresAt: Date.now() + 60_000
     };
     const jobId = '0123456789abcdef0123456789abcdef';
+    const editJobId = 'fedcba9876543210fedcba9876543210';
 
     globalThis.window = {
         location: { origin: 'http://localhost:5173' },
@@ -168,6 +170,48 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
 
     globalThis.fetch = async (url, init) => {
         calls.push({ url: String(url), init });
+
+        if (String(url).endsWith('/api/v1/playlists/1/items/7/flac-cuesheet')
+            && init.method === 'POST') {
+            return {
+                ok: true,
+                status: 202,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        jobId: editJobId,
+                        toolId: 'metaflac',
+                        operation: 'edit-flac-cuesheet',
+                        status: 'queued',
+                        phase: 'queued'
+                    }
+                })
+            };
+        }
+        if (String(url).endsWith('/api/v1/process-jobs/' + editJobId)) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        jobId: editJobId,
+                        toolId: 'metaflac',
+                        operation: 'edit-flac-cuesheet',
+                        status: 'succeeded',
+                        phase: 'committed',
+                        result: {
+                            success: true,
+                            errorCode: null,
+                            diagnostic: 'Committed',
+                            rollbackAttempted: false,
+                            rollbackSucceeded: false,
+                            recoveryFileRetained: false
+                        }
+                    }
+                })
+            };
+        }
         if (String(url).endsWith('/api/v1/playlists/1/items/7/flac-cuesheet')) {
             return {
                 ok: true,
@@ -351,6 +395,18 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
             /índices de playlist/
         );
 
+
+        const proposedCuesheet = 'FILE "album.flac" WAVE\\nTRACK 01 AUDIO\\nINDEX 01 00:00:00\\n';
+        const savedFlac = await saveWindowsBridgeFlacCuesheet(1, 7, proposedCuesheet);
+        assert.equal(savedFlac.jobId, editJobId);
+        assert.equal(savedFlac.result.success, true);
+        const writeCall = calls.find((entry) => (
+            entry.url.endsWith('/api/v1/playlists/1/items/7/flac-cuesheet')
+            && entry.init.method === 'POST'
+        ));
+        assert.ok(writeCall);
+        assert.equal(writeCall.init.headers.Authorization, 'Bearer ' + descriptor.token);
+        assert.deepEqual(JSON.parse(writeCall.init.body), { cuesheetText: proposedCuesheet });
         const tools = await listWindowsBridgeMediaTools();
         assert.equal(tools.length, 4);
         assert.equal(tools[1].verified, true);
