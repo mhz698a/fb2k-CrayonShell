@@ -8735,3 +8735,81 @@ button.play-btn {
     background: var(--cs-accent-strong);
     border-color: var(--cs-accent);
 }
+
+
+/* Contextual Assign Background: visual image selection */
+.auto-preset-compact-select-trigger > .auto-preset-compact-select-value {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+}
+
+.auto-preset-compact-select-label,
+.auto-preset-compact-select-option-label {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.auto-preset-background-thumbnail {
+    display: grid;
+    flex: 0 0 68px;
+    width: 68px;
+    height: 46px;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    background: var(--cs-surface-background);
+    color: var(--cs-text-secondary);
+}
+
+.auto-preset-background-thumbnail.is-selected {
+    flex-basis: 82px;
+    width: 82px;
+    height: 48px;
+}
+
+.auto-preset-background-thumbnail img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.auto-preset-background-thumbnail.is-unavailable {
+    color: var(--cs-warning);
+}
+
+.auto-preset-compact-select-list {
+    max-height: 320px;
+}
+
+.auto-preset-compact-select-option {
+    height: auto;
+    min-height: 58px;
+    padding: 6px 8px;
+}
+
+.auto-preset-compact-select-option > .auto-preset-compact-select-option-value {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: normal;
+}
+
+.auto-preset-compact-select-option-value .auto-preset-background-thumbnail {
+    flex-basis: 76px;
+    width: 76px;
+    height: 48px;
+}
+
