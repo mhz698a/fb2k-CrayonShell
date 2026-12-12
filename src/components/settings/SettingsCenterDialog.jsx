@@ -563,7 +563,7 @@ export default function SettingsCenterDialog({
             if (!hasId) {
                 const suggestedId = (String(definition.name || 'tema')
                     .normalize('NFD')
-                    .replace(/[\\u0300-\\u036f]/g, '')
+                    .replace(/[\u0300-\u036f]/g, '')
                     .toLocaleLowerCase()
                     .replace(/[^a-z0-9_-]+/g, '-')
                     .replace(/^-+|-+$/g, '')
