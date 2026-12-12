@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_EXTERNAL_TOOLS_CONFIG } from '../../features/activitybar/config/externalTools.js';
+import {
+    getWindowsBridgeMediaToolJob,
+    verifyWindowsBridgeMediaTool
+} from '../../services/windowsFileMetadata.js';
 
 const FIELDS = [
     {
@@ -35,7 +39,7 @@ const FIELDS = [
     {
         key: 'smbYearScript',
         label: 'Diálogo SMB Share',
-        description: 'El script recibe una ruta dentro de la carpeta objetivo; el diálogo comparte los primeros cuatro componentes de esa ruta (por ejemplo, \\2026\\23. music).',
+        description: 'El script recibe una ruta dentro de la carpeta objetivo; el diálogo comparte los primeros cuatro componentes de esa ruta (por ejemplo, \\\\2026\\\\23. music).',
         placeholder: 'Ruta completa al diálogo SMB Share'
     },
     {
@@ -48,20 +52,72 @@ const FIELDS = [
         key: 'internalBasePath',
         label: 'Raíz de Yearbook Explorer',
         description: 'Carpeta que contiene las carpetas organizadas por año.',
-        placeholder: 'E:\\_Internal'
+        placeholder: 'E:\\\\_Internal'
     },
     {
         key: 'recycleBinPath',
         label: 'Carpeta de reciclaje heredada',
         description: 'Ruta que abre la opción Open Recycle Bin del menú NumHand.',
-        placeholder: 'E:\\_Exclude\\l_reallydeleted'
-    },
+        placeholder: 'E:\\\\_Exclude\\\\l_reallydeleted'
+    }
 ];
+
+const MEDIA_TOOL_FIELDS = [
+    {
+        id: 'metaflac',
+        key: 'metaflacExecutable',
+        label: 'metaflac — CUESHEET FLAC',
+        placeholder: 'C:\\\\Tools\\\\FLAC\\\\metaflac.exe'
+    },
+    {
+        id: 'mkvextract',
+        key: 'mkvextractExecutable',
+        label: 'mkvextract — Matroska',
+        placeholder: 'C:\\\\Tools\\\\MKVToolNix\\\\mkvextract.exe'
+    },
+    {
+        id: 'mkvpropedit',
+        key: 'mkvpropeditExecutable',
+        label: 'mkvpropedit — Matroska',
+        placeholder: 'C:\\\\Tools\\\\MKVToolNix\\\\mkvpropedit.exe'
+    },
+    {
+        id: 'mp4box',
+        key: 'mp4boxExecutable',
+        label: 'MP4Box — MP4/MOV',
+        placeholder: 'C:\\\\Tools\\\\GPAC\\\\MP4Box.exe'
+    }
+];
+
+function delay(milliseconds) {
+    return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function describeToolVerification(state) {
+    if (!state) return 'Pendiente de verificación.';
+    if (state.status === 'checking') return 'Comprobando ejecutable...';
+    if (state.status === 'queued') return 'En cola de verificación...';
+    if (state.status === 'running') return 'Verificando versión y arquitectura...';
+    if (state.status === 'succeeded') {
+        const version = state.result?.version || 'versión detectada';
+        const architecture = state.result?.architecture || 'arquitectura detectada';
+        return 'Verificada: ' + version + ' (' + architecture + ').';
+    }
+    if (state.status === 'failed' || state.status === 'superseded') {
+        const code = state.result?.errorCode || state.errorCode || state.status;
+        const detail = state.result?.diagnostic || state.message;
+        return 'No verificada: ' + code + (detail ? ' — ' + detail : '');
+    }
+    if (state.status === 'timeout') return 'No se recibió un resultado dentro del plazo de espera.';
+    return state.message || 'Estado de verificación no disponible.';
+}
 
 export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
     const dialogRef = useRef(null);
     const [draft, setDraft] = useState({ ...DEFAULT_EXTERNAL_TOOLS_CONFIG });
     const [message, setMessage] = useState('');
+    const [toolVerification, setToolVerification] = useState({});
+    const [verifyingTool, setVerifyingTool] = useState(null);
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -69,7 +125,10 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
         if (open) {
             setDraft({ ...DEFAULT_EXTERNAL_TOOLS_CONFIG, ...config });
             setMessage('');
-            if (!dialog.open) dialog.showModal();
+            if (!dialog.open) {
+                setToolVerification({});
+                dialog.showModal();
+            }
         } else if (dialog.open) {
             dialog.close();
         }
@@ -77,6 +136,92 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
 
     function updateField(key, value) {
         setDraft((current) => ({ ...current, [key]: value }));
+        const field = MEDIA_TOOL_FIELDS.find((entry) => entry.key === key);
+        if (field) {
+            setToolVerification((current) => ({
+                ...current,
+                [field.id]: {
+                    status: 'pending',
+                    message: 'La ruta cambió; vuelve a verificar este ejecutable.'
+                }
+            }));
+        }
+    }
+
+    async function handleVerifyTool(field) {
+        if (verifyingTool) return;
+
+        const executablePath = String(draft[field.key] || '').trim();
+        if (!executablePath) {
+            setToolVerification((current) => ({
+                ...current,
+                [field.id]: { status: 'failed', message: 'Configura primero la ruta del ejecutable.' }
+            }));
+            return;
+        }
+
+        setVerifyingTool(field.id);
+        setToolVerification((current) => ({
+            ...current,
+            [field.id]: { status: 'checking' }
+        }));
+
+        try {
+            // Persist the configured path before asking the Bridge to verify it.
+            onSave(draft);
+
+            const queued = await verifyWindowsBridgeMediaTool(
+                field.id,
+                executablePath
+            );
+            setToolVerification((current) => ({
+                ...current,
+                [field.id]: { status: 'queued', jobId: queued.jobId }
+            }));
+
+            let completed = false;
+            for (let attempt = 0; attempt < 48; attempt += 1) {
+                await delay(250);
+                const snapshot = await getWindowsBridgeMediaToolJob(queued.jobId);
+                const state = {
+                    status: snapshot.status,
+                    jobId: queued.jobId,
+                    phase: snapshot.phase,
+                    result: snapshot.result || null
+                };
+                setToolVerification((current) => ({
+                    ...current,
+                    [field.id]: state
+                }));
+
+                if (!['queued', 'running'].includes(snapshot.status)) {
+                    completed = true;
+                    break;
+                }
+            }
+
+            if (!completed) {
+                setToolVerification((current) => ({
+                    ...current,
+                    [field.id]: {
+                        status: 'timeout',
+                        jobId: queued.jobId,
+                        message: 'El trabajo sigue consultable en el Bridge; no se marcó como verificado.'
+                    }
+                }));
+            }
+        } catch (error) {
+            setToolVerification((current) => ({
+                ...current,
+                [field.id]: {
+                    status: 'failed',
+                    errorCode: error?.code || 'VERIFICATION_FAILED',
+                    message: error?.message || 'No se pudo verificar el ejecutable.'
+                }
+            }));
+        } finally {
+            setVerifyingTool(null);
+        }
     }
 
     function handleSubmit(event) {
@@ -132,6 +277,53 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                             <small>{field.description}</small>
                         </label>
                     ))}
+                </section>
+
+                <section className="activitybar-manager-section external-tools-media-tools">
+                    <div className="activitybar-manager-section-heading">
+                        <strong>Herramientas de capítulos y contenedores</strong>
+                        <span>La verificación comprueba el ejecutable, su versión y su arquitectura. No ejecuta cambios sobre archivos multimedia.</span>
+                    </div>
+                    {MEDIA_TOOL_FIELDS.map((field) => {
+                        const state = toolVerification[field.id];
+                        const isVerifying = verifyingTool === field.id;
+                        return (
+                            <div className="external-tools-media-tool" key={field.id}>
+                                <label className="external-tools-field">
+                                    <span>{field.label}</span>
+                                    <input
+                                        type="text"
+                                        value={draft[field.key] || ''}
+                                        placeholder={field.placeholder}
+                                        onChange={(event) => updateField(field.key, event.target.value)}
+                                        spellCheck={false}
+                                        autoComplete="off"
+                                    />
+                                </label>
+                                <div className="external-tools-media-tool-actions">
+                                    <button
+                                        className="activitybar-manager-primary"
+                                        type="button"
+                                        disabled={Boolean(verifyingTool)}
+                                        onClick={() => handleVerifyTool(field)}
+                                    >
+                                        {isVerifying ? 'Verificando...' : 'Guardar y verificar'}
+                                    </button>
+                                    <span
+                                        className={'external-tools-verification-status'
+                                            + (state?.status === 'succeeded' ? ' is-success' : '')
+                                            + (state?.status === 'failed' || state?.status === 'timeout'
+                                                ? ' is-error'
+                                                : '')}
+                                        role="status"
+                                        aria-live="polite"
+                                    >
+                                        {describeToolVerification(state)}
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    })}
                 </section>
 
                 {message && (
