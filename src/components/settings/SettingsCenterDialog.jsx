@@ -388,6 +388,14 @@ export default function SettingsCenterDialog({
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
                 message = 'Tema importado y activado: ' + imported.name
                     + await getThemeBackgroundImportWarning(imported);
+            } else if (action.action === 'import-missing-id') {
+                const imported = await themeService.importThemeDefinition({
+                    ...pendingThemeImport,
+                    id: value
+                });
+                await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+                message = 'Tema importado y activado: ' + imported.name
+                    + await getThemeBackgroundImportWarning(imported);
             }
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage(message);
@@ -517,6 +525,92 @@ export default function SettingsCenterDialog({
                 + await getThemeBackgroundImportWarning(imported));
         } catch (error) {
             setThemeMessage(error?.message || 'No se pudo importar el tema.');
+        } finally {
+            setThemeBusy(false);
+        }
+    }
+
+    async function handlePasteThemeJson() {
+        setThemeMessage('');
+        try {
+            if (typeof navigator === 'undefined' || typeof navigator.clipboard?.readText !== 'function') {
+                throw new Error('El portapapeles de texto no está disponible en este WebView2.');
+            }
+            const text = await navigator.clipboard.readText();
+            if (!String(text || '').trim()) throw new Error('El portapapeles no contiene texto.');
+            if (text.length > 256 * 1024) throw new Error('El JSON del tema supera el límite de 256 KB.');
+            setThemeClipboardJson(text);
+            setThemeMessage('JSON pegado. Puedes revisarlo y editarlo antes de importarlo.');
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo leer el portapapeles.');
+        }
+    }
+
+    async function handleImportThemeClipboard() {
+        setThemeBusy(true);
+        setThemeMessage('');
+        try {
+            if (themeClipboardJson.length > 256 * 1024) {
+                throw new Error('El JSON del tema supera el límite de 256 KB.');
+            }
+            const definition = JSON.parse(themeClipboardJson);
+            if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+                throw new TypeError('La definición del tema debe ser un objeto JSON.');
+            }
+
+            const hasId = typeof definition.id === 'string' && definition.id.trim() !== '';
+            if (!hasId) {
+                const suggestedId = (String(definition.name || 'tema')
+                    .normalize('NFD')
+                    .replace(/[\\u0300-\\u036f]/g, '')
+                    .toLocaleLowerCase()
+                    .replace(/[^a-z0-9_-]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 32) || 'tema');
+                setPendingThemeImport(definition);
+                setThemeActionDialog({
+                    action: 'import-missing-id',
+                    mode: 'input',
+                    title: 'Añadir identificador al tema',
+                    description: 'El JSON no contiene un campo id. Asigna uno para guardarlo como tema independiente.',
+                    label: 'ID del tema',
+                    value: suggestedId,
+                    maxLength: 40,
+                    confirmLabel: 'Guardar e importar'
+                });
+                return;
+            }
+
+            let imported;
+            try {
+                imported = await themeService.importThemeDefinition(definition);
+            } catch (error) {
+                if (error?.code !== 'THEME_ID_CONFLICT') throw error;
+                const suggestedId = (String(definition.id)
+                    .toLocaleLowerCase()
+                    .replace(/[^a-z0-9_-]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 31) || 'tema') + '-importado';
+                setPendingThemeImport(definition);
+                setThemeActionDialog({
+                    action: 'import',
+                    mode: 'input',
+                    title: 'Identificador de tema duplicado',
+                    description: 'Ya existe un tema con ese identificador. Asigna uno nuevo para importar sin sobrescribir el existente.',
+                    label: 'Nuevo identificador',
+                    value: suggestedId,
+                    maxLength: 40,
+                    confirmLabel: 'Importar'
+                });
+                return;
+            }
+
+            await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+            setThemeSnapshot(themeService.getSnapshot());
+            setThemeMessage('Tema importado y activado: ' + imported.name
+                + await getThemeBackgroundImportWarning(imported));
+        } catch (error) {
+            setThemeMessage(error?.message || 'No se pudo importar el JSON del portapapeles.');
         } finally {
             setThemeBusy(false);
         }
