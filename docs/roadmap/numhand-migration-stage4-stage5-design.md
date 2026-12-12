@@ -2,7 +2,7 @@
 
 **Proyecto:** fb2k-CrayonShell  
 **Fecha:** 10 de diciembre de 2026  
-**Estado:** diseño de referencia; Etapa 5 en implementación. La 5.5 fue confirmada por el usuario como terminada y probada; la 5.6 está iniciada en modo de detección y lectura.  
+**Estado:** implementación parcial y temporalmente suspendida por decisión del usuario (12 de diciembre de 2026). La 5.5 está terminada y probada; la 5.6 está cerrada y aceptada; el trabajo de inspección/edición de capítulos de 5.7 y 5.8 permanece integrado en código, pero no debe seguir desarrollándose ni exponerse en la interfaz hasta que el usuario autorice reanudarlo. Los pendientes y las condiciones de reanudación están documentados en la sección [Pausa temporal y plan de reanudación](#pausa-temporal-y-plan-de-reanudación).  
 **Rama de trabajo:** `docs/numhand-migration-stage0-roadmap`  
 **PR de trabajo:** [#27](https://github.com/mhz698a/fb2k-CrayonShell/pull/27)
 
@@ -394,7 +394,7 @@ El Bridge existente ya incorpora la primera versión del administrador de trabaj
 - El registro nativo puede devolver la ruta del ejecutable verificado únicamente a los adaptadores internos del Bridge. No la expone por HTTP.
 - La operación conectada en esta subetapa es la verificación de versión. Las operaciones de lectura/escritura por formato se incorporarán como adaptadores tipados dentro de 5.8, 5.9 y 5.10.
 
-**Validación automatizada del Bridge:** completada en [GitHub Actions run #48925469222](https://github.com/mhz698a/foo_crayonshell_bridge/actions/runs/48925469222): compilación Win32 y x64, compilación y ejecución de ambas suites nativas, empaquetado multi-arquitectura y subida del artefacto, todo correcto. **Validación pendiente:** ejecutar las pruebas JS de CrayonShell (ya añadidas) y comprobar dentro del foobar2000 instalado el descriptor, la autenticación loopback, la verificación y el seguimiento/cancelación de trabajos desde WebView2. Hasta completar esta prueba en el host, 5.0 no se considera cerrada funcionalmente.
+**Validación automatizada del Bridge:** completada en [GitHub Actions run #49026297089](https://github.com/mhz698a/foo_crayonshell_bridge/actions/runs/49026297089), sobre el commit de código 54829e66ddc1bb8c295208c19a91d062017b1f24: compilación Win32/x64, compilación y ejecución de ambas suites nativas, empaquetado multi-arquitectura y subida del artefacto, todo correcto. La cabeza posterior dc92a879105465071ed87d49eeb8da3a829ffa6e solo añade documentación README. **Pendiente en CrayonShell:** ejecutar las pruebas JavaScript añadidas y obtener CI verde para la cabeza vigente de la PR #27. **Pendiente en el host:** comprobar descriptor, autenticación loopback, verificación, seguimiento/cancelación de trabajos desde WebView2 y las operaciones multimedia reales. 5.0 no se considera cerrada funcionalmente hasta completar esa validación.
 
 ## 9. Transacción y recuperación del editor de estructura
 
@@ -521,7 +521,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 
 ### 5.8 — CUESHEET FLAC embebido
 
-**Estado: implementación integrada en las ramas de trabajo; CI x86/x64, pruebas completas y validación en foobar2000/WebView2 pendientes.** La escritura de esta primera entrega se limita a CUESHEET CD-DA. Los bloques no CD-DA se inspeccionan y se muestran en unidades nativas de muestras, pero permanecen en solo lectura para evitar una conversión con pérdida a frames CUE de 75 Hz.
+**Estado: código de lectura, edición CD-DA y transacción integrado.** El Bridge superó CI Win32/x64 y ambas suites nativas en el run [#49026297089](https://github.com/mhz698a/foo_crayonshell_bridge/actions/runs/49026297089), sobre el commit 54829e66; la cabeza actual posterior del Bridge solo contiene un cambio README. En CrayonShell las pruebas JavaScript están añadidas, pero no se han ejecutado ni hay CI confirmado para la cabeza vigente de la PR #27. La validación dentro de foobar2000/WebView2 sigue pendiente. **La subetapa queda suspendida y no debe considerarse validada para uso real.** La escritura de esta primera entrega se limita a CUESHEET CD-DA. Los bloques no CD-DA se inspeccionan y se muestran en unidades nativas de muestras, pero permanecen en solo lectura para evitar una conversión con pérdida a frames CUE de 75 Hz.
 
 - [x] Añadir al Bridge un lector nativo del bloque FLAC CUESHEET y de STREAMINFO. Distingue CUESHEET ausente, bloque inválido, CD-DA y no CD-DA; conserva catálogo, lead-in, ISRC, banderas, números y offsets de pista/índice como enteros de muestras.
 - [x] Resolver la ruta exclusivamente desde la fila real de playlist de foobar2000; el cliente no suministra una ruta física ni argumentos de proceso.
@@ -539,7 +539,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 
 ### 5.8.1 — Embeber pistas seleccionadas desde un CUE externo
 
-**Estado: constructor del CUESHEET, selección por TRACK, confirmación de creación/reemplazo y conexión con el Bridge integrados; CI y validación real pendientes.**
+**Estado: constructor, selección por TRACK, confirmación de creación/reemplazo y conexión con el Bridge integrados.** El código nativo del Bridge está cubierto por CI Win32/x64 en el run [#49026297089](https://github.com/mhz698a/foo_crayonshell_bridge/actions/runs/49026297089). Quedan pendientes la ejecución de las pruebas JavaScript/CI de CrayonShell y la validación de creación, reemplazo, preservación y recuperación en foobar2000/WebView2. Subetapa suspendida.
 
 - [x] Añadir una casilla **Embeber** por TRACK del CUE externo cuando su directiva FILE resuelva exactamente al FLAC físico seleccionado.
 - [x] Permitir seleccionar una o varias pistas, pero exigir que todas pertenezcan al mismo bloque FILE y correspondan al mismo FLAC. Las fuentes ambiguas, rutas que solo coinciden por nombre y referencias a otros archivos se bloquean.
@@ -555,6 +555,100 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [ ] Validar creación desde un FLAC sin CUESHEET y reemplazo desde otro con CUESHEET, comprobando la selección parcial, reproducción/subsongs, metadata, artwork, SEEKTABLE, padding y las tres fechas de Windows.
 
 **Regla de preservación:** un código de salida cero de metaflac no confirma la operación. La transacción exige relectura y comparación de la hoja, hash del audio y STREAMINFO, igualdad de los bloques ajenos al CUESHEET (incluida SEEKTABLE, tags, imágenes y demás metadata), padding y lectura posterior de CreationTime, LastAccessTime y LastWriteTime. Si la verificación posterior falla, se intenta restaurar el original; si el rollback no puede confirmarse, se conserva y se muestra la ruta del archivo de recuperación. ChangeTime continúa siendo de solo lectura.
+
+## Pausa temporal y plan de reanudación
+
+**Decisión del usuario — 12 de diciembre de 2026.** Por prioridades de tiempo, se detiene el desarrollo de inspección y edición de capítulos. El diálogo **Inspeccionar capítulos** debe permanecer oculto y deshabilitado. No se continuará con nuevas funciones, correcciones o ampliaciones de este subsistema hasta recibir una nueva indicación explícita.
+
+### 1. Cambio de interfaz pendiente para dejar la función suspendida
+
+Este ajuste todavía debe implementarse en código; la documentación no equivale a que el diálogo ya esté oculto:
+
+- [ ] Retirar del menú contextual de la playlist el comando **Inspeccionar capítulos** (identificador interno: playlist.inspect-chapters).
+- [ ] Bloquear también su despacho en el manejador de comandos de App.jsx, de modo que una petición antigua o un menú ya abierto no pueda abrir el diálogo.
+- [ ] Impedir que ChapterInspectorDialog reciba un estado open verdadero o se abra mediante otra ruta de interfaz. El estado suspendido debe ser efectivo, no solo un ocultamiento visual por CSS.
+- [ ] Conservar ChapterInspectorDialog.jsx, sus componentes auxiliares, servicios, parsers, modelos, pruebas y código del Bridge. No eliminar ni revertir la implementación existente.
+- [ ] No introducir un interruptor visible para el usuario ni iniciar trabajos de inspección/edición desde otros componentes mientras la función esté suspendida.
+
+### 2. Estado que debe conservarse
+
+| Área | Estado al pausar | Tratamiento al reanudar |
+|---|---|---|
+| 5.6 — Detección y lectura | Cerrada y aceptada como estable por el usuario. La lectura de CUE, capítulos de contenedores y MP3 ID3v2 ya está integrada. | No rehacerla. Rehabilitar su acceso solo después de completar el cambio de interfaz suspendida y revisar incidencias reproducibles. |
+| 5.7.1 — Parser CUE | Modelo sin pérdida integrado: líneas, terminadores, orden, BOM, codificación, directivas y frames CD. | Conservar. Ejecutar pruebas y revisar casos de archivos reales antes de modificar el parser. |
+| 5.7.2 — Editor CUE | Editor visual integrado; edición de hoja/pistas/índices/gaps y botón **Añadir capítulo** implementados. | Conservar. Verificar creación de TRACK, validación temporal y que añadir un capítulo no altere directivas no editadas. |
+| 5.7.3 — Guardado CUE | Escritura binaria atómica, detección de cambios externos, respaldo y lectura posterior integrados. | Ejecutar pruebas automatizadas y validación real de respaldo, escritura, lectura posterior y recuperación. |
+| 5.7.4 — Tags de subsongs | Edición de los diez campos estándar mediante metadata.write, con destino físico/subsong exacto y preservación de tres fechas Windows, integrada. | Ejecutar pruebas y validar un CUE real en el host. Comprobar que una escritura rechazada no se reporte como exitosa y que las fechas se restauren/verifiquen. |
+| 5.8 — CUESHEET FLAC CD-DA | Lectura y edición nativa, creación del primer CUESHEET y reemplazo de uno existente integrados. No-CD-DA permanece en solo lectura. | Ejecutar pruebas de CrayonShell y validación real de creación/reemplazo, metadatos, audio, seekpoints, padding, fechas y rollback. |
+| 5.8.1 — Embeber pistas de CUE externo | Selección de TRACK, construcción del CUESHEET parcial, confirmación y conexión con Bridge integradas. | Validar selección parcial, renumeración, tiempos, pregap y preservación en archivos de prueba. No implica cortar ni reescribir el audio. |
+| 5.9 — Matroska/MKV | Pendiente de implementación de escritura. La lectura disponible no equivale a edición. | Implementar mediante MKVToolNix, preservando el XML completo y los nodos/atributos no modificados. |
+| 5.10 — MP4/MOV | Pendiente de implementación de escritura. La lectura disponible no equivale a edición. | Implementar mediante GPAC/MP4Box solo para variantes donde se pruebe la preservación de streams, señalización y contenido. |
+| 5.11 — Integración | Pendiente. | Integrar flujos, estados, progreso, recuperación, reproducción, selección/foco y pruebas por formato y arquitectura. |
+
+### 3. Trabajo pendiente al reanudar
+
+**Bloque A — Reactivar de forma controlada el acceso**
+
+1. Retirar la suspensión de la interfaz solo por indicación del usuario.
+2. Rehabilitar el comando de menú y su manejador sin cambiar el contrato de selección de fila, ruta, handle, índice y subsong.
+3. Comprobar que el diálogo se abre únicamente para la fila contextual válida y nunca inspecciona implícitamente la pista en reproducción.
+4. Verificar que las fuentes CUE ambiguas continúan bloqueadas para escritura.
+
+**Bloque B — Cerrar 5.7 CUE externo**
+
+1. Ejecutar las pruebas de cueDocument, cueEditorModel, cuePersistence y cueSubsongMetadata.
+2. Validar un CUE real con UTF-8 y otro con codificación heredada Windows-1252; comprobar BOM, líneas no editadas, directivas desconocidas, INDEX 00/01 y tiempos MM:SS:FF.
+3. Probar **Añadir capítulo** con y sin índices previos, números TRACK consecutivos, INDEX 01 válido, orden temporal y validación del documento completo antes de guardar.
+4. Verificar que el respaldo conserva los bytes originales y que la escritura atómica se relee y compara byte por byte.
+5. Editar tags de un subsong real y comprobar el índice 1-based, la ruta FILE correcta y CreationTime, LastAccessTime y LastWriteTime antes/después. ChangeTime no se considera restaurable.
+6. Probar errores: cambio externo durante el borrador, fallo de escritura, lectura posterior distinta, metadata no soportada y fallo de restauración de fechas.
+
+**Bloque C — Cerrar 5.8 CUESHEET FLAC y embeber selección**
+
+1. Ejecutar las pruebas JavaScript añadidas a CrayonShell, incluidas cueEmbedding y windowsFileMetadata.
+2. Obtener CI verde para la cabeza vigente de la PR #27.
+3. Probar con archivos de laboratorio CD-DA de 44,1 kHz, 16 bits, mono o estéreo y duración válida:
+   - FLAC sin CUESHEET: crear el primer bloque.
+   - FLAC con CUESHEET CD-DA: reemplazar el bloque existente.
+   - CUE externo con varias pistas en un mismo FILE: embeber una pista y después un subconjunto no contiguo.
+   - CUESHEET no CD-DA: confirmar que permanece en solo lectura.
+4. Comprobar que la selección de pistas se limita al FILE que coincide exactamente con el FLAC físico; CUE ambiguos, múltiples FILE o índices fuera de duración deben bloquearse.
+5. Comparar antes/después el hash del audio, STREAMINFO, tags, artwork, SEEKTABLE, bloques PADDING y las tres fechas Windows. Inyectar o provocar un fallo controlado para comprobar rollback y conservación del archivo de recuperación.
+6. Verificar reproducción, cambio de subsongs, selección y seek tras una creación/reemplazo.
+7. Mantener la regla funcional: embeber únicamente escribe marcadores de capítulos; no recorta, divide ni reescribe el audio. El audio de pistas omitidas permanece en el intervalo correspondiente de la pista seleccionada anterior.
+
+**Bloque D — Implementar 5.9 y 5.10**
+
+- Matroska: diseñar la transformación sobre el XML completo de capítulos; conservar UIDs, ediciones, flags, idiomas, jerarquías y elementos no modificados; editar una copia temporal, validar y comparar antes de sustituir el archivo.
+- MP4/MOV: definir una matriz de compatibilidad de variantes; usar MP4Box en una salida temporal; comparar streams, duración, metadatos y contenido. Si no se demuestra preservación para una variante, mantener escritura deshabilitada para ella.
+- Ambos formatos: usar operaciones tipadas del Bridge, no comandos ni argumentos de shell enviados desde JavaScript; respaldar, releer, verificar y conservar recuperación ante estado incierto.
+
+**Bloque E — Integración 5.11**
+
+- Unificar estados de lectura, borrador, validación, guardado, verificación, error y recuperación.
+- Actualizar la vista y resolver de nuevo handles/subsongs después de toda modificación estructural.
+- Conservar selección y foco; restaurar reproducción por identidad y tiempo absoluto, y esperar canSeek: true antes de restaurar posición.
+- Probar cancelación solo antes de iniciar una escritura; una modificación de contenedor ya iniciada no debe interrumpirse de manera que lo corrompa.
+- Ejecutar la matriz final de pruebas x86/x64 y formatos admitidos.
+
+### 4. Estado conocido de CI y ramas al suspender
+
+- **CrayonShell PR #27:** cabeza conocida e9b1f67119036005ac4ed96921e961a6aae1cd21. Las pruebas correspondientes están añadidas, pero no se habían ejecutado y no había un resultado CI confirmado para esa cabeza. Este SHA es una referencia histórica; se debe consultar el HEAD real antes de reanudar.
+- **Bridge PR #3:** cabeza conocida dc92a879105465071ed87d49eeb8da3a829ffa6e. El código de creación/reemplazo de CUESHEET y protección de padding quedó cubierto por GitHub Actions [run #49026297089](https://github.com/mhz698a/foo_crayonshell_bridge/actions/runs/49026297089), ejecutado sobre 54829e66ddc1bb8c295208c19a91d062017b1f24. La cabeza posterior dc92a87 fue un cambio de README. La CI del Bridge no sustituye la prueba de integración en foobar2000/WebView2.
+- Las PR #27 y #3 siguen siendo las ramas de referencia del trabajo existente. Al reanudar, revisar sus cabezas, estado de CI y dependencias antes de hacer commits. No crear PR nuevas, no cambiar a main, no resetear ni rebasar ramas como parte de la reanudación.
+
+### 5. Requisitos previos para continuar
+
+1. Indicación explícita del usuario para levantar la pausa y definir cuál bloque se retoma primero.
+2. Revisión de las cabezas actuales de CrayonShell PR #27 y Bridge PR #3, y del estado de sus dependencias.
+3. Bridge instalado en el host y versión/API compatibles con la implementación de CUESHEET; verificar conexión local, autenticación, descriptor y disponibilidad de las operaciones. Después de reiniciar el Bridge, volver a verificar las herramientas externas.
+4. metaflac instalado, ruta configurada y versión/arquitectura verificadas antes de habilitar las operaciones FLAC. MKVToolNix y GPAC/MP4Box se verificarán únicamente al iniciar sus respectivas subetapas.
+5. Archivos de laboratorio y respaldos controlados: CUE externo, FLAC CD-DA con y sin CUESHEET, CUE multi-TRACK, y muestras MKV/MP4 para las etapas futuras. No usar la biblioteca principal como primer banco de pruebas.
+6. Ejecutar pruebas unitarias, CI de cada arquitectura y validación en el foobar2000/WebView2 realmente instalado. Registrar por separado qué está cubierto por pruebas automatizadas y qué se comprobó en el host.
+
+**Criterio para declarar reanudado:** el diálogo vuelve a estar disponible solo después de que el usuario lo autorice. **Criterio para declarar estable el editor:** pruebas automatizadas y CI aprobadas, operaciones reales verificadas en el host, preservación comprobada, reproducción/playlist reconciliadas y rollback probado. Hasta entonces el subsistema se considera código integrado pero no validado para uso real.
+
+---
 
 ## 10. Secuencia de implementación de la Etapa 5
 
