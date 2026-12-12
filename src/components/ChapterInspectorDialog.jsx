@@ -5,8 +5,10 @@ import {
 } from '../features/chapters/chapterDetection.js';
 import {
     applyCueDocumentEdits,
+    encodeCueDocumentText,
     formatCueFrames
 } from '../features/chapters/cueDocument.js';
+import { saveCueDocumentTransaction } from '../features/chapters/cuePersistence.js';
 import {
     createCueDraft,
     createCueEditPayload,
@@ -144,10 +146,13 @@ function CueField({ label, value, onChange, placeholder = '', className = '' }) 
     );
 }
 
-function CueEditor({ source, onClose }) {
+function CueEditor({ source, onClose, onSaved }) {
     const document = source.cueDocument;
     const [draft, setDraft] = useState(() => createCueDraft(document));
     const [confirmWindows1252, setConfirmWindows1252] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
+    const [savedMessage, setSavedMessage] = useState('');
 
     const proposal = useMemo(() => {
         try {
@@ -163,6 +168,42 @@ function CueEditor({ source, onClose }) {
             };
         }
     }, [document, draft, confirmWindows1252]);
+
+    const saveCue = async () => {
+        if (!hasChanges || !proposal || proposal.error || saving || savedMessage) return;
+        setSaving(true);
+        setSaveError('');
+
+        try {
+            const updatedBytes = encodeCueDocumentText(proposal.text, {
+                encoding: document.encoding,
+                bom: document.bom,
+                confirmWindows1252
+            });
+            const result = await saveCueDocumentTransaction({
+                sdk: getFooSdk(),
+                cuePath: source.path,
+                originalBytes: source.originalBytes,
+                updatedBytes
+            });
+            setSavedMessage('Guardado y verificado. Respaldo conservado en: ' + result.backupPath);
+            try {
+                await onSaved?.(result);
+            } catch (refreshError) {
+                setSaveError(
+                    'El archivo ya se guardó y verificó, pero no se pudo actualizar la vista: '
+                    + (refreshError?.message || String(refreshError))
+                );
+            }
+        } catch (error) {
+            const backupNote = error?.backupPath
+                ? ' Respaldo conservado en: ' + error.backupPath
+                : '';
+            setSaveError((error?.message || String(error)) + backupNote);
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const updateSheet = (field, value) => {
         setDraft((current) => ({
@@ -257,7 +298,7 @@ function CueEditor({ source, onClose }) {
                     />
                     <span>
                         Confirmo que el CUE sin BOM se interpreta como Windows-1252. Esta confirmación
-                        solo habilita la vista previa; no guarda el archivo.
+                        permite generar y guardar la propuesta conservando esa codificación.
                     </span>
                 </label>
             )}
@@ -399,17 +440,27 @@ function CueEditor({ source, onClose }) {
                 </div>
             </details>
 
+            {saveError && <p className="chapter-inspector-error">{saveError}</p>}
+            {savedMessage && <p className="chapter-inspector-note">{savedMessage}</p>}
+
             <footer className="chapter-cue-editor-footer">
-                <span>Guardar se habilitará en la etapa 5.7.3, después de integrar respaldo, control de cambios externos y verificación de escritura.</span>
-                <button type="button" disabled>
-                    Guardar CUE · 5.7.3
+                <span>
+                    El original se compara antes de escribir. Se conserva un respaldo verificado y el
+                    reemplazo usa escritura binaria atómica del SDK.
+                </span>
+                <button
+                    type="button"
+                    onClick={saveCue}
+                    disabled={!hasChanges || Boolean(proposal?.error) || saving || Boolean(savedMessage) || !(source.originalBytes instanceof Uint8Array)}
+                >
+                    {saving ? 'Guardando…' : savedMessage ? 'Guardado' : 'Guardar CUE'}
                 </button>
             </footer>
         </section>
     );
 }
 
-function ChapterSource({ source }) {
+function ChapterSource({ source, onCueSaved }) {
     const [cueEditorOpen, setCueEditorOpen] = useState(false);
     const isEditableCue = source.kind === 'external-cue'
         && Boolean(source.cueDocument)
@@ -491,11 +542,16 @@ function ChapterSource({ source }) {
                     <button type="button" onClick={() => setCueEditorOpen((value) => !value)}>
                         {cueEditorOpen ? 'Ocultar editor CUE' : 'Editar CUE'}
                     </button>
-                    <span>Solo genera una propuesta local; todavía no escribe el archivo.</span>
+                    <span>El guardado crea un respaldo y verifica el contenido escrito.</span>
                 </div>
             )}
             {cueEditorOpen && isEditableCue && (
-                <CueEditor source={source} onClose={() => setCueEditorOpen(false)} />
+                <CueEditor
+                    key={source.cueDocument.text}
+                    source={source}
+                    onClose={() => setCueEditorOpen(false)}
+                    onSaved={onCueSaved}
+                />
             )}
 
             <ChapterTable source={source} />
@@ -563,6 +619,7 @@ export default function ChapterInspectorDialog({
     const [inspection, setInspection] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [cueSaveNotice, setCueSaveNotice] = useState('');
 
     useEffect(() => {
         const dialog = dialogRef.current;
@@ -580,12 +637,14 @@ export default function ChapterInspectorDialog({
             setInspection(null);
             setLoading(false);
             setError('');
+            setCueSaveNotice('');
             return undefined;
         }
 
         const requestId = ++requestIdRef.current;
         setInspection(null);
         setError('');
+        setCueSaveNotice('');
         setLoading(true);
 
         void inspectPlaylistChapterSource(item, { getSdk: getFooSdk })
@@ -606,6 +665,29 @@ export default function ChapterInspectorDialog({
         };
     }, [open, item]);
 
+    const handleCueSaved = async (saveResult) => {
+        const requestId = ++requestIdRef.current;
+        setLoading(true);
+        setError('');
+        try {
+            const refreshed = await inspectPlaylistChapterSource(item, { getSdk: getFooSdk });
+            if (requestIdRef.current !== requestId) return;
+            setInspection(refreshed);
+            setCueSaveNotice(
+                'CUE guardado y verificado. Respaldo conservado en: ' + saveResult.backupPath
+            );
+        } catch (refreshError) {
+            if (requestIdRef.current !== requestId) return;
+            setCueSaveNotice(
+                'CUE guardado y verificado. No se pudo actualizar la vista: '
+                + (refreshError?.message || String(refreshError))
+                + ' Respaldo: ' + saveResult.backupPath
+            );
+        } finally {
+            if (requestIdRef.current === requestId) setLoading(false);
+        }
+    };
+
     const close = () => onClose?.();
 
     return (
@@ -625,7 +707,7 @@ export default function ChapterInspectorDialog({
                 <header>
                     <div>
                         <strong id="ChapterInspectorTitle">Inspeccionar capítulos</strong>
-                        <span>Etapa 5.7.2 · Editor de borrador CUE disponible cuando corresponda · Sin escritura</span>
+                        <span>Etapa 5.7.3 · Edición CUE con respaldo y guardado atómico verificado</span>
                     </div>
                     <button type="button" aria-label="Cerrar" onClick={close}>×</button>
                 </header>
@@ -645,6 +727,7 @@ export default function ChapterInspectorDialog({
 
                     {loading && <p className="chapter-inspector-state">Leyendo estructuras del archivo…</p>}
                     {error && <p className="chapter-inspector-error">{error}</p>}
+                    {cueSaveNotice && <p className="chapter-inspector-note">{cueSaveNotice}</p>}
 
                     {!loading && !error && inspection?.status === 'no-structure-found' && (
                         <p className="chapter-inspector-state">
@@ -655,7 +738,11 @@ export default function ChapterInspectorDialog({
                     {!loading && inspection?.sources?.length > 0 && (
                         <>
                             {inspection.sources.map((source) => (
-                                <ChapterSource key={source.id} source={source} />
+                                <ChapterSource
+                                    key={source.id}
+                                    source={source}
+                                    onCueSaved={handleCueSaved}
+                                />
                             ))}
                         </>
                     )}
@@ -673,7 +760,7 @@ export default function ChapterInspectorDialog({
                 </div>
 
                 <footer>
-                    <span>Los cambios CUE son borradores locales. El guardado se habilitará en 5.7.3 después de incorporar respaldo y verificación.</span>
+                    <span>El editor CUE guarda de forma atómica, conserva un respaldo y verifica los bytes escritos.</span>
                     <button type="button" onClick={close}>Cerrar</button>
                 </footer>
             </div>
