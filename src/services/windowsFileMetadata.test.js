@@ -153,7 +153,7 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
         fb2k: {
             invoke: async (method, params) => {
                 if (method === 'misc.getProfilePath') {
-                    return { path: 'C:\\\\Users\\\\Test\\\\AppData\\\\Roaming\\\\foobar2000-v2' };
+                    return { path: 'C:/Users/Test/AppData/Roaming/foobar2000-v2' };
                 }
                 if (method === 'file.read') {
                     assert.ok(params.path.endsWith('service.json'));
@@ -230,7 +230,7 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
 
         const queued = await verifyWindowsBridgeMediaTool(
             'metaflac',
-            'C:\\\\Tools\\\\FLAC\\\\metaflac.exe'
+            'C:/Tools/FLAC/metaflac.exe'
         );
         assert.equal(queued.jobId, jobId);
 
@@ -242,7 +242,7 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
         assert.equal(verifyCall.init.method, 'POST');
         assert.equal(verifyCall.init.headers.Authorization, 'Bearer ' + descriptor.token);
         assert.deepEqual(JSON.parse(verifyCall.init.body), {
-            executablePath: 'C:\\\\Tools\\\\FLAC\\\\metaflac.exe'
+            executablePath: 'C:/Tools/FLAC/metaflac.exe'
         });
         assert.equal(verifyCall.init.credentials, 'omit');
         assert.equal(verifyCall.init.redirect, 'error');
@@ -256,7 +256,7 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
 
 test('rejects non-allowlisted media tool IDs and relative executable paths', async () => {
     await assert.rejects(
-        verifyWindowsBridgeMediaTool('powershell', 'C:\\\\Windows\\\\System32\\\\powershell.exe'),
+        verifyWindowsBridgeMediaTool('powershell', 'C:/Windows/System32/powershell.exe'),
         /lista permitida/
     );
     await assert.rejects(
