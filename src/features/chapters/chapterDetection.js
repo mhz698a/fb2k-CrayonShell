@@ -3,7 +3,10 @@ import {
     stripSubsongSuffix,
     toNativeWindowsPath
 } from '../fileOperations/fileName.js';
-import { readMp3Id3Chapters } from '../../services/windowsFileMetadata.js';
+import {
+    readMp3Id3Chapters,
+    readWindowsBridgeFlacCuesheet
+} from '../../services/windowsFileMetadata.js';
 import { decodeCueDocumentBytes, parseCueDocument } from './cueDocument.js';
 
 export const CHAPTER_CONTAINER_EXTENSIONS = Object.freeze([
@@ -682,7 +685,8 @@ export async function inspectPlaylistChapterSource(item, {
     getSdk = () => {
         throw new Error('No se configuró el SDK de foobar2000.');
     },
-    readMp3Chapters = readMp3Id3Chapters
+    readMp3Chapters = readMp3Id3Chapters,
+    readFlacCuesheet = readWindowsBridgeFlacCuesheet
 } = {}) {
     const identity = resolvePlaylistMediaIdentity(item);
     const sdk = getSdk();
@@ -690,19 +694,99 @@ export async function inspectPlaylistChapterSource(item, {
     const sources = [...externalCue.sources];
     const warnings = [...externalCue.warnings];
 
+
     if (identity.extension === '.flac') {
-        sources.push(Object.freeze({
-            id: 'flac-cuesheet:' + identity.normalizedPath,
-            kind: 'flac-embedded-cuesheet',
-            label: 'Posible CUESHEET embebido en FLAC',
-            path: identity.path,
-            status: 'reader-pending',
-            confirmed: false,
-            chapters: [],
-            editableInStage: '5.8',
-            readOnly: true,
-            readOnlyReason: 'No se puede confirmar la presencia del bloque CUESHEET hasta integrar el lector metaflac en el Bridge.'
-        }));
+        const sourceId = 'flac-cuesheet:' + identity.normalizedPath;
+        if (!Number.isSafeInteger(identity.playlistIndex)
+            || !Number.isSafeInteger(identity.playlistItemIndex)) {
+            sources.push(Object.freeze({
+                id: sourceId,
+                kind: 'flac-embedded-cuesheet',
+                label: 'CUESHEET embebido en FLAC',
+                path: identity.path,
+                status: 'bridge-unavailable',
+                confirmed: false,
+                chapters: [],
+                editableInStage: '5.8',
+                readOnly: true,
+                readOnlyReason: 'La inspección FLAC requiere el índice real de playlist y fila para consultar el Bridge.'
+            }));
+        } else {
+            try {
+                const response = await readFlacCuesheet(
+                    identity.playlistIndex,
+                    identity.playlistItemIndex
+                );
+                const cuesheetText = String(response?.cuesheetText || '');
+                const cueDocument = parseCueDocument(cuesheetText, {
+                    cuePath: identity.path,
+                    encoding: 'UTF-8',
+                    bom: '',
+                    requiresEncodingConfirmation: false
+                });
+                const preview = parseCueChapterPreview(cuesheetText, identity.path);
+                if (!cueDocument.validation.valid || preview.chapters.length === 0) {
+                    const firstError = cueDocument.validation.errors?.[0];
+                    sources.push(Object.freeze({
+                        id: sourceId,
+                        kind: 'flac-embedded-cuesheet',
+                        label: 'CUESHEET embebido en FLAC',
+                        path: identity.path,
+                        status: 'malformed-cuesheet',
+                        confirmed: false,
+                        chapters: [],
+                        cueDocument,
+                        originalText: cuesheetText,
+                        encoding: 'UTF-8',
+                        bom: '',
+                        error: firstError?.message || 'El CUESHEET exportado no contiene pistas válidas.',
+                        errorCode: firstError?.code || 'FLAC_CUESHEET_MALFORMED',
+                        editableInStage: '5.8',
+                        readOnly: true,
+                        readOnlyReason: 'No se habilita ninguna operación de escritura cuando el CUESHEET no supera la validación.'
+                    }));
+                } else {
+                    sources.push(Object.freeze({
+                        id: sourceId,
+                        kind: 'flac-embedded-cuesheet',
+                        label: 'CUESHEET embebido en FLAC',
+                        path: identity.path,
+                        status: 'chapters',
+                        confirmed: true,
+                        chapters: Object.freeze(preview.chapters),
+                        cueDocument,
+                        originalText: cuesheetText,
+                        encoding: 'UTF-8',
+                        bom: '',
+                        sheetTitle: preview.title,
+                        sheetPerformer: preview.performer,
+                        editableInStage: '5.8',
+                        readOnly: true,
+                        readOnlyReason: 'La lectura nativa está disponible. La escritura se habilitará cuando la transacción verifique los bloques de metadata, el audio y las fechas de Windows.'
+                    }));
+                }
+            } catch (error) {
+                const unavailable = error?.code === 'FLAC_CUESHEET_READER_UNAVAILABLE'
+                    || error?.code === 'LOCAL_HTTP_FETCH_FAILED'
+                    || error?.code === 'TOOL_NOT_VERIFIED';
+                sources.push(Object.freeze({
+                    id: sourceId,
+                    kind: 'flac-embedded-cuesheet',
+                    label: 'CUESHEET embebido en FLAC',
+                    path: identity.path,
+                    status: unavailable ? 'bridge-unavailable' : 'read-error',
+                    confirmed: false,
+                    chapters: [],
+                    error: error instanceof Error ? error.message : String(error),
+                    errorCode: typeof error?.code === 'string'
+                        ? error.code
+                        : 'FLAC_CUESHEET_READ_FAILED',
+                    editableInStage: '5.8',
+                    readOnly: true,
+                    readOnlyReason: 'No se confirmó la lectura del CUESHEET. El error no se interpreta como ausencia de capítulos.'
+                }));
+            }
+        }
     }
 
     const container = await inspectMediaContainer(identity, sdk);
