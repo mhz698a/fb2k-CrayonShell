@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../services/fooSdk.js';
 import { themeService } from '../features/theme/index.js';
 import { createThemeAutoPresetRule, normalizeThemeAutoPresetPath, readThemeAutoPresetSettings, writeThemeAutoPresetSettings } from '../features/themeAutoPreset/themeAutoPresetSettings.js';
@@ -100,8 +100,35 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
     const listRef = useRef(null);
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(-1);
+    const [listPlacement, setListPlacement] = useState({ side: 'below', maxHeight: 170 });
     const selectedIndex = options.findIndex(option => option.value === value);
+    const imageOptions = options.some(option => Boolean(option.imageReference));
+    const maximumListHeight = imageOptions ? 68 : 170;
     const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        const trigger = triggerRef.current;
+        if (!trigger) return;
+
+        const triggerBounds = trigger.getBoundingClientRect();
+        const dialog = trigger.closest('dialog');
+        const dialogBounds = dialog?.getBoundingClientRect();
+        const viewportTop = dialogBounds?.top ?? 0;
+        const viewportBottom = dialogBounds?.bottom ?? window.innerHeight;
+        const edgeGap = 8;
+        const spaceAbove = Math.max(0, triggerBounds.top - viewportTop - edgeGap);
+        const spaceBelow = Math.max(0, viewportBottom - triggerBounds.bottom - edgeGap);
+        const side = spaceBelow >= maximumListHeight || spaceBelow >= spaceAbove
+            ? 'below'
+            : 'above';
+        const availableSpace = side === 'below' ? spaceBelow : spaceAbove;
+
+        setListPlacement({
+            side,
+            maxHeight: Math.min(maximumListHeight, availableSpace)
+        });
+    }, [open, maximumListHeight, options.length]);
 
     useEffect(() => {
         if (!open) return undefined;
@@ -180,7 +207,14 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
             </span>
             <i className="fa fa-angle-down" aria-hidden="true" />
         </button>
-        {open && <div id="AutoPresetCompactOptions" ref={listRef} className="auto-preset-compact-select-list" role="listbox">
+        {open && <div
+            id="AutoPresetCompactOptions"
+            ref={listRef}
+            className={'auto-preset-compact-select-list'
+                + (listPlacement.side === 'above' ? ' is-above' : '')}
+            style={{ maxHeight: listPlacement.maxHeight + 'px' }}
+            role="listbox"
+        >
             {options.map((option, index) => <button
                 id={'AutoPresetCompactOption-' + index}
                 key={option.value}
