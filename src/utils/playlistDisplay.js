@@ -1,7 +1,7 @@
 import { DEFAULT_PLAYLIST_DISPLAY_SETTINGS } from '../features/playlist/playlistDisplaySettings.js';
 
 function fileName(path) {
-    const value = String(path || '').replace(/\\\\/g, '/');
+    const value = String(path || '').replace(/\\/g, '/');
     const tail = value.slice(value.lastIndexOf('/') + 1);
 
     try {
@@ -28,7 +28,7 @@ function getMetadataLabel(item) {
 
 function interpolateTemplate(template, values) {
     const source = typeof template === 'string' ? template : '';
-    return source.replace(/\\{([a-zA-Z][a-zA-Z0-9]*)\\}/g, (match, key) => (
+    return source.replace(/\{([a-zA-Z][a-zA-Z0-9]*)\}/g, (match, key) => (
         Object.hasOwn(values, key) ? String(values[key] ?? '') : match
     ));
 }
