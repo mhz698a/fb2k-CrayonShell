@@ -725,7 +725,9 @@ function applyEditsToLines(document, edits) {
             } else {
                 const indexNodes = track.indexes.map((entry) => entry.lineIndex);
                 const anchor = indexNodes.length
-                    ? Math.min(...indexNodes) - 1
+                    ? key === 'pregapFrames'
+                        ? Math.min(...indexNodes) - 1
+                        : Math.max(...indexNodes)
                     : track.headerLineIndex;
                 addAfter(Math.max(track.headerLineIndex, anchor),
                     command + ' ' + formatCueFrames(frames));
