@@ -20,6 +20,10 @@ test('Los valores predeterminados conservan Python y las rutas de herramientas e
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.pythonExecutable, 'pythonw.exe');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.internalBasePath, 'E:\\_Internal');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.recycleBinPath, 'E:\\_Exclude\\l_reallydeleted');
+    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.metaflacExecutable, '');
+    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.mkvextractExecutable, '');
+    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.mkvpropeditExecutable, '');
+    assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.mp4boxExecutable, '');
     assert.equal(DEFAULT_EXTERNAL_TOOLS_CONFIG.frameEtudeScript, '');
     assert.equal(Object.hasOwn(DEFAULT_EXTERNAL_TOOLS_CONFIG, 'structureRepositoryPath'), false);
 });
@@ -28,10 +32,14 @@ test('La normalización recorta espacios e ignora el antiguo campo de ruta Struc
     const config = normalizeExternalToolsConfig({
         pythonExecutable: '  python.exe  ',
         frameEtudeScript: ' C:\\Tools\\FrameEtude\\frame_etude.pyw ',
+        metaflacExecutable: ' C:\\Tools\\FLAC\\metaflac.exe ',
+        mkvextractExecutable: ' C:\\Tools\\MKVToolNix\\mkvextract.exe ',
         structureRepositoryPath: ' C:\\Legacy\\Structure '
     });
     assert.equal(config.pythonExecutable, 'python.exe');
     assert.equal(config.frameEtudeScript, 'C:\\Tools\\FrameEtude\\frame_etude.pyw');
+    assert.equal(config.metaflacExecutable, 'C:\\Tools\\FLAC\\metaflac.exe');
+    assert.equal(config.mkvextractExecutable, 'C:\\Tools\\MKVToolNix\\mkvextract.exe');
     assert.equal(config.internalBasePath, DEFAULT_EXTERNAL_TOOLS_CONFIG.internalBasePath);
     assert.equal(config.recycleBinPath, DEFAULT_EXTERNAL_TOOLS_CONFIG.recycleBinPath);
     assert.equal(Object.hasOwn(config, 'structureRepositoryPath'), false);
@@ -42,12 +50,14 @@ test('Guarda y carga la configuración externa bajo una clave versionada', () =>
     const saved = saveExternalToolsConfig({
         ...DEFAULT_EXTERNAL_TOOLS_CONFIG,
         catchEtudeScript: 'C:\\Tools\\CatchEtude\\catchetude.pyw',
+        mp4boxExecutable: 'C:\\Tools\\GPAC\\MP4Box.exe',
         structureRepositoryPath: 'D:\\Repos\\AnuarySignature\\Structure'
     }, storage);
     const loaded = loadExternalToolsConfig(storage);
     assert.equal(storage.getItem(EXTERNAL_TOOLS_STORAGE_KEY) !== null, true);
     assert.deepEqual(loaded, saved);
     assert.equal(loaded.catchEtudeScript, 'C:\\Tools\\CatchEtude\\catchetude.pyw');
+    assert.equal(loaded.mp4boxExecutable, 'C:\\Tools\\GPAC\\MP4Box.exe');
     assert.equal(Object.hasOwn(loaded, 'structureRepositoryPath'), false);
 });
 
