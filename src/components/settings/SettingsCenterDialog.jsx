@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
 import {
+    DEFAULT_PLAYLIST_DISPLAY_SETTINGS,
+    normalizePlaylistDisplaySettings
+} from '../../features/playlist/playlistDisplaySettings.js';
+import {
     backgroundImageService,
     DEFAULT_BACKGROUND_PRESENTATION,
     normalizeBackgroundPresentation
@@ -15,6 +19,7 @@ import '../../styles/background-presentation-settings.css';
 
 const SECTIONS = Object.freeze([
     { id: 'settings', label: 'Configuración', icon: 'sliders' },
+    { id: 'playlist', label: 'Playlist', icon: 'list-alt' },
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'windows-colors', label: 'Windows Color', icon: 'windows' },
     { id: 'diagnostics', label: 'Diagnósticos', icon: 'stethoscope' },
@@ -144,6 +149,11 @@ export default function SettingsCenterDialog({
     const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
+    const [themeClipboardJson, setThemeClipboardJson] = useState('');
+    const [playlistDisplayDraft, setPlaylistDisplayDraft] = useState(() => ({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS }));
+    const [playlistDisplayBusy, setPlaylistDisplayBusy] = useState(false);
+    const [playlistDisplayMessage, setPlaylistDisplayMessage] = useState('');
+    const [playlistDisplayError, setPlaylistDisplayError] = useState('');
     const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
 
@@ -179,6 +189,17 @@ export default function SettingsCenterDialog({
         }
     }, [open, initialSection, refreshSettings]);
 
+
+    useEffect(() => {
+        if (!open || section !== 'playlist') return;
+        try {
+            setPlaylistDisplayDraft(settingsService.getSettings('playlist.display'));
+            setPlaylistDisplayMessage('');
+            setPlaylistDisplayError('');
+        } catch (error) {
+            setPlaylistDisplayError(error?.message || 'No se pudo cargar el formato de playlist.');
+        }
+    }, [open, section]);
 
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
@@ -249,6 +270,29 @@ export default function SettingsCenterDialog({
         }[action.callback]);
     }
 
+    async function handleSavePlaylistDisplay() {
+        setPlaylistDisplayBusy(true);
+        setPlaylistDisplayMessage('');
+        setPlaylistDisplayError('');
+        try {
+            const saved = await settingsService.applySettings(
+                'playlist.display',
+                normalizePlaylistDisplaySettings(playlistDisplayDraft)
+            );
+            setPlaylistDisplayDraft(saved);
+            setPlaylistDisplayMessage('Formato de playlist guardado.');
+        } catch (error) {
+            setPlaylistDisplayError(error?.message || 'No se pudo guardar el formato de playlist.');
+        } finally {
+            setPlaylistDisplayBusy(false);
+        }
+    }
+
+    function handleResetPlaylistDisplay() {
+        setPlaylistDisplayDraft({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS });
+        setPlaylistDisplayMessage('');
+        setPlaylistDisplayError('');
+    }
     async function handleThemeSelection(themeId) {
         setThemeBusy(true);
         setThemeMessage('');
@@ -530,6 +574,47 @@ export default function SettingsCenterDialog({
                     </nav>
 
                     <main className="settings-center-content">
+                        {section === 'playlist' && (
+                            <section className="settings-center-page playlist-display-settings" aria-labelledby="PlaylistDisplaySettingsHeading">
+                                <div className="settings-center-page-heading">
+                                    <div>
+                                        <strong id="PlaylistDisplaySettingsHeading">Presentación de la playlist</strong>
+                                        <span>Modifica el contenido de la primera y segunda línea de cada canción.</span>
+                                    </div>
+                                </div>
+                                <label className="playlist-display-settings-field">
+                                    <span>Primera línea</span>
+                                    <textarea rows={3} maxLength={1024} value={playlistDisplayDraft.firstLine}
+                                        disabled={playlistDisplayBusy}
+                                        onChange={(event) => setPlaylistDisplayDraft((current) => ({ ...current, firstLine: event.target.value }))} />
+                                </label>
+                                <label className="playlist-display-settings-field">
+                                    <span>Segunda línea</span>
+                                    <textarea rows={3} maxLength={1024} value={playlistDisplayDraft.secondLine}
+                                        disabled={playlistDisplayBusy}
+                                        onChange={(event) => setPlaylistDisplayDraft((current) => ({ ...current, secondLine: event.target.value }))} />
+                                </label>
+                                <div className="playlist-display-settings-help">
+                                    <strong>Campos disponibles</strong>
+                                    <code>{'{index}'}</code> número de fila · <code>{'{details}'}</code> detalle actual ·
+                                    <code>{'{duration}'}</code> duración · <code>{'{title}'}</code> título ·
+                                    <code>{'{artist}'}</code> artista · <code>{'{metadata}'}</code> título/artista con fallback ·
+                                    <code>{'{filename}'}</code> nombre con extensión ·
+                                    <code>{'{filenameWithoutExtension}'}</code> nombre sin extensión ·
+                                    <code>{'{path}'}</code> ruta · <code>{'{subsong}'}</code> subsong.
+                                    Los campos desconocidos se conservan como texto.
+                                </div>
+                                {playlistDisplayError && <p className="settings-center-error" role="alert">{playlistDisplayError}</p>}
+                                {playlistDisplayMessage && <p className="settings-center-status" role="status">{playlistDisplayMessage}</p>}
+                                <div className="playlist-display-settings-actions">
+                                    <button type="button" onClick={handleResetPlaylistDisplay} disabled={playlistDisplayBusy}>Restaurar valores predeterminados</button>
+                                    <button type="button" className="is-primary" onClick={() => void handleSavePlaylistDisplay()} disabled={playlistDisplayBusy}>
+                                        {playlistDisplayBusy ? 'Guardando…' : 'Guardar formato'}
+                                    </button>
+                                </div>
+                            </section>
+                        )}
+
                         {section === 'appearance' && (
                             <section className="settings-center-page" aria-labelledby="SettingsAppearanceHeading">
                                 <div className="settings-center-page-heading">
