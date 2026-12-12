@@ -13,7 +13,11 @@ export const DEFAULT_EXTERNAL_TOOLS_CONFIG = Object.freeze({
     metaflacExecutable: '',
     mkvextractExecutable: '',
     mkvpropeditExecutable: '',
-    mp4boxExecutable: ''
+    mp4boxExecutable: '',
+    metaflacVerifiedPath: '',
+    mkvextractVerifiedPath: '',
+    mkvpropeditVerifiedPath: '',
+    mp4boxVerifiedPath: ''
 });
 
 const CONFIG_FIELDS = Object.keys(DEFAULT_EXTERNAL_TOOLS_CONFIG);
