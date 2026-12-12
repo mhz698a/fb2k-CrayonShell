@@ -474,13 +474,35 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [x] Tras un guardado verificado, volver a inspeccionar el archivo y actualizar la tabla de capítulos y la instantánea de bytes que servirá de base a la siguiente edición.
 - [x] Añadir pruebas para el camino exitoso, detección de cambios antes/durante la preparación, fallo de escritura atómica con original intacto y propuesta sin cambios.
 - [ ] Ejecutar las pruebas y comprobar el flujo real en foobar2000/WebView2, incluida la existencia del archivo de respaldo en la carpeta del CUE.
-- [ ] Integrar edición de tags de subsongs mediante **metadata.write** solo para campos y formatos confirmados por el componente (5.7.4).
+- [x] Integrar edición de tags de subsongs mediante **metadata.write** sobre el subsong exacto; usar solo los diez campos estándar del editor de etiquetas de CrayonShell y bloquear destinos que no coincidan con el archivo físico seleccionado (5.7.4).
 
 **Contrato de error y recuperación:** el guardado requiere **file.readBinary**, **file.writeBinary** y **file.exists** del SDK 2.3.0. Si falta una de estas capacidades, la operación falla cerrada. Se bloquean rutas que no dejen espacio para el temporal atómico y el respaldo dentro del límite de 259 caracteres. Un error de escritura se contrasta con una nueva lectura: si el destino sigue siendo exactamente el original, se informa que no hubo reemplazo; si contiene la propuesta exacta, se acepta solo después de verificarla; si contiene bytes de un tercer estado o no puede leerse, se indica recuperación necesaria y se conserva el respaldo sin sobrescribir el contenido desconocido.
 
 **Límite de concurrencia:** el SDK ofrece reemplazo atómico, pero no una operación compare-and-swap que condicione el reemplazo a un hash/versión del archivo. Por eso se compara dos veces el original, incluida una comprobación inmediatamente anterior al reemplazo; aun así, no es posible excluir una escritura externa que ocurra en el intervalo mínimo entre esa última lectura y la operación atómica. La verificación posterior detecta el contenido final y evita presentar éxito falso, pero no elimina esa ventana de carrera.
 
 **Límite de alcance:** esta subetapa guarda únicamente el archivo CUE externo. No escribe tags de subsongs, no altera los archivos referenciados por FILE y no crea, elimina ni reordena directivas TRACK. Esas capacidades permanecen fuera de 5.7.3.
+
+### 5.7.4 — Tags de subsongs y preservación de fechas
+
+**Estado: código integrado; pruebas añadidas, no ejecutadas todavía; validación real en foobar2000/WebView2 pendiente.**
+
+- [x] Añadir una acción **Editar tags** por TRACK dentro de la tabla CUE. El panel reutiliza los campos estándar de CrayonShell: TITLE, ARTIST, ALBUM, ALBUM ARTIST, DATE, TRACKNUMBER, DISCNUMBER, GENRE, COMPOSER y COMMENT.
+- [x] Leer los valores reales del subsong mediante **metadata.readRaw**, con el índice de TRACK como subsong 1-based. No se utiliza el texto TITLE/PERFORMER del CUE como sustituto de los tags del archivo.
+- [x] Conservar valores multivalor y su orden con una línea por valor. Comas y punto y coma son texto literal; un campo vacío elimina únicamente esa etiqueta.
+- [x] Escribir mediante **metadata.write** usando la ruta física seguida de **|subsong:N**. La escritura se restringe a los diez campos de etiqueta admitidos por el editor de CrayonShell.
+- [x] Esperar el evento final **metadata:writeComplete**. La aceptación del despacho no se considera confirmación de persistencia.
+- [x] Antes de escribir, consultar al Bridge las fechas **CreationTime**, **LastAccessTime** y **LastWriteTime** de la fila de playlist que representa el archivo físico seleccionado. Si una fecha no se puede leer o no se dispone de coordenadas de playlist, bloquear la escritura antes de llamar a metadata.write.
+- [x] Tras una confirmación exitosa de foobar2000, restaurar las tres fechas con **writeWindowsFileTimestamps** y esperar al estado terminal verificado del trabajo del Bridge. El editor solo informa que la operación quedó completa después de esa verificación.
+- [x] Si foobar2000 rechaza el formato/tag, presentar el error sin restaurar fechas de una escritura que no se aplicó. Si se guardan tags pero falla la restauración, informar ambos hechos por separado y no presentar la operación como completada.
+- [x] Habilitar la edición solamente cuando la directiva FILE del TRACK resuelva exactamente al archivo físico de la fila seleccionada. En CUE con varios FILE, las pistas pertenecientes a otros archivos quedan deshabilitadas desde esta vista; así no se usarían las fechas de un archivo para restaurar otro. La selección directa del archivo .cue tampoco habilita tags de subsong porque no identifica por sí sola el archivo multimedia que debe fecharse.
+- [x] Añadir pruebas para el índice subsong 1-based, resolución de destino físico, lectura de tags, lista de campos permitidos, cambios multivalor, espera del evento y restauración de las tres fechas; comprobar que la escritura no se despacha si falta una fecha.
+- [ ] Ejecutar pruebas/build y validar en foobar2000/WebView2 un CUE real, incluida la escritura de un subsong y la comprobación de sus tres fechas Windows antes/después.
+
+**Contrato de identidad y fechas:** el número TRACK se pasa como índice subsong 1-based según el contrato del SDK. El path usado por metadata.write es el archivo de audio al que apunta FILE, no la ruta del archivo .cue. Las tres fechas se capturan en la fila de playlist que identifica ese mismo archivo físico; solo se habilita el botón si la referencia resuelta coincide exactamente con esa ruta y el par playlistIndex/itemIndex es válido. No se intenta editar desde una fuente CUE ambigua ni desde un TRACK que apunta a otro archivo.
+
+**Campos y formatos:** el editor presenta los diez campos de etiquetas ya establecidos en Track Properties; no añade tags arbitrarios. El SDK delega la escritura al tag writer que foobar2000 tenga para el formato. Si el escritor rechaza el formato o un valor (por ejemplo, las restricciones de texto de WAV), se muestra el fallo y no se afirma que la etiqueta haya quedado guardada. No se modifica la estructura del CUE al editar esos tags.
+
+**Contrato de fallo de preservación:** la captura de fechas es una precondición, no una acción posterior opcional. Tras el evento de escritura exitoso, el Bridge restaura y verifica CreationTime, LastAccessTime y LastWriteTime. Si el Bridge falla, el editor distingue “tags aplicados, fechas no restauradas/verificadas” de “escritura no aplicada”; en ambos casos evita una notificación de éxito completo. ChangeTime continúa siendo de solo lectura y no forma parte de las tres fechas restaurables.
 
 ## 10. Secuencia de implementación de la Etapa 5
 
@@ -489,7 +511,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 | 5.1–5.4 | Selección, renombrados y acciones múltiples | Integración descrita en las secciones anteriores; continúan sus criterios de validación correspondientes. |
 | 5.5 | Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
 | 5.6 | Detección y lectura de capítulos | Cerrada y aceptada como estable por el usuario; las incidencias FLAC futuras se revisarán cuando se reproduzcan con un archivo real. |
-| 5.7 | CUE externo y tags CUE | 5.7.1 parser, 5.7.2 editor visual y 5.7.3 guardado transaccional integrados; 5.7.4 tags de subsongs pendiente. |
+| 5.7 | CUE externo y tags CUE | 5.7.1 parser, 5.7.2 editor visual, 5.7.3 guardado transaccional y 5.7.4 tags de subsongs con preservación de fechas integrados; ejecución de pruebas y validación en el host pendientes. |
 | 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; se desarrolla en paralelo y debe concluir antes de las escrituras que dependan de ejecutables externos. |
 | 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
 | 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
