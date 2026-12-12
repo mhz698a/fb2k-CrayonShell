@@ -154,6 +154,13 @@ function CueEditor({ source, onClose, onSaved }) {
     const [saveError, setSaveError] = useState('');
     const [savedMessage, setSavedMessage] = useState('');
 
+    useEffect(() => {
+        setDraft(createCueDraft(document));
+        setConfirmWindows1252(false);
+        setSaveError('');
+        setSavedMessage('');
+    }, [document]);
+
     const proposal = useMemo(() => {
         try {
             const edits = createCueEditPayload(document, draft);
@@ -474,7 +481,7 @@ function ChapterSource({ source, onCueSaved }) {
                     <span>{getSourceStatus(source)}</span>
                 </div>
                 <span className={isEditableCue ? 'chapter-inspector-editable' : 'chapter-inspector-readonly'}>
-                    {isEditableCue ? 'Borrador disponible' : 'Solo lectura'}
+                    {isEditableCue ? 'Edición disponible' : 'Solo lectura'}
                 </span>
             </header>
 
@@ -547,7 +554,6 @@ function ChapterSource({ source, onCueSaved }) {
             )}
             {cueEditorOpen && isEditableCue && (
                 <CueEditor
-                    key={source.cueDocument.text}
                     source={source}
                     onClose={() => setCueEditorOpen(false)}
                     onSaved={onCueSaved}
@@ -666,9 +672,7 @@ export default function ChapterInspectorDialog({
     }, [open, item]);
 
     const handleCueSaved = async (saveResult) => {
-        const requestId = ++requestIdRef.current;
-        setLoading(true);
-        setError('');
+        const requestId = requestIdRef.current;
         try {
             const refreshed = await inspectPlaylistChapterSource(item, { getSdk: getFooSdk });
             if (requestIdRef.current !== requestId) return;
@@ -683,8 +687,6 @@ export default function ChapterInspectorDialog({
                 + (refreshError?.message || String(refreshError))
                 + ' Respaldo: ' + saveResult.backupPath
             );
-        } finally {
-            if (requestIdRef.current === requestId) setLoading(false);
         }
     };
 
