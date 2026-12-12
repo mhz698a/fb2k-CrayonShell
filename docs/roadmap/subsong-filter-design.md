@@ -37,7 +37,7 @@ Esto tiene una consecuencia explícita: una política que excluya todos los valo
 - [Track — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.Track.html)
 - [LibraryBrowseTreeSuccess — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.LibraryBrowseTreeSuccess.html)
 - [LibraryQueryParams — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.LibraryQueryParams.html)
-- [LibraryAddHandlesParams — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.PlaylistAddHandlesParams.html)
+- [PlaylistAddHandlesParams — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.PlaylistAddHandlesParams.html)
 
 El proyecto fija `foo-webview-sdk` desde `package/foo-webview-sdk-2.3.0.tgz` en `package.json`. La implementación deberá conservar las APIs y los contratos de esa versión fijada; no deberá depender de capacidades experimentales o de versiones posteriores.
 
