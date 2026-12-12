@@ -180,40 +180,6 @@ async function openNewgroundsPage(context, sdk) {
 }
 
 
-async function showNumHandExtrasMenu(context, sdk) {
-    const items = [
-        { id: 'copy-names', label: 'Copy Names' },
-        { id: 'copy-paths', label: 'Copy Paths' },
-        { id: 'numhand', label: 'Open NumHand For This Folder' }
-    ];
-    const selectedId = await sdk.menu.popup(items, undefined, {
-        windowModel: 'contentSized'
-    });
-
-    switch (selectedId) {
-        case 'copy-names':
-            return copySelectedTracks(
-                context,
-                sdk,
-                (track) => getFileName(track.path || track.absolutePath, true),
-                'nombres'
-            );
-        case 'copy-paths':
-            return copySelectedTracks(
-                context,
-                sdk,
-                (track) => String(track.absolutePath || track.path || ''),
-                'rutas'
-            );
-        case 'numhand': {
-            const trackPath = await getExactlyOneSelectedTrackPath(context, sdk);
-            return spawnConfiguredPythonTool(context, sdk, 'numHandScript', [trackPath]);
-        }
-        default:
-            return { cancelled: true };
-    }
-}
-
 export function createLegacyActivityActions({
     getSdk = getFooSdk,
     isNativeAvailable = hasNativeBridge
@@ -335,20 +301,6 @@ export function createLegacyActivityActions({
             execute: (context) => spawnConfiguredPythonTool(context, getSdk(), 'anuarySignatureScript')
         },
         {
-            id: 'legacy.launchNumHand',
-            label: 'Abrir NumHand para el archivo seleccionado',
-            category: 'Herramientas externas',
-            description: 'Inicia NumHand pasando la ruta local del único archivo seleccionado.',
-            defaultIcon: 'sort-numeric-asc',
-            executionPolicy: 'single',
-            isAvailable: selectionAvailability,
-            execute: async (context) => {
-                const sdk = getSdk();
-                const trackPath = await getExactlyOneSelectedTrackPath(context, sdk);
-                return spawnConfiguredPythonTool(context, sdk, 'numHandScript', [trackPath]);
-            }
-        },
-        {
             id: 'legacy.connectYearToSmb',
             label: 'Conectar año a SMB',
             category: 'Herramientas externas',
@@ -372,15 +324,7 @@ export function createLegacyActivityActions({
             isActive: (context) => context.sidebarCollapsed === false && context.sidebarView === 'yearbook',
             execute: (context) => context.selectSidebarView('yearbook')
         },
-        {
-            id: 'legacy.numhand.extrasMenu',
-            label: 'NumHand: herramientas de selección',
-            category: 'Archivos y selección',
-            description: 'Menú para copiar nombres y rutas o iniciar NumHand con el archivo seleccionado.',
-            defaultIcon: 'files-o',
-            isAvailable: nativeAvailability,
-            execute: (context) => showNumHandExtrasMenu(context, getSdk())
-        }
+
     ];
 }
 
