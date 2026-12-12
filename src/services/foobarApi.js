@@ -10,7 +10,7 @@ const injectedBridge = () => {
         : null;
 };
 
-export const isDemoMode = import.meta.env.DEV && !injectedBridge();
+export const isDemoMode = Boolean(import.meta.env?.DEV) && !injectedBridge();
 
 function getBridge() {
     return injectedBridge() || (isDemoMode ? demoBridge : null);
