@@ -8,7 +8,7 @@
     color: var(--cs-text-primary);
     background: var(--cs-panel-background);
     border: var(--cs-border-width) solid var(--cs-border-strong);
-    border-radius: var(--cs-radius-md);
+    border-radius: var(--cs-radius-sm);
     box-shadow: var(--cs-shadow-lg);
 }
 
@@ -643,7 +643,7 @@
 .chapter-cue-tag-edit-button {
     padding: 4px 8px;
     color: var(--cs-text-primary);
-    background: var(--cs-surface-raised);
+    background: var(--cs-surface-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font-size: var(--cs-font-size-xxs);
@@ -668,7 +668,7 @@
     padding: 12px;
     background: var(--cs-surface-background);
     border: var(--cs-border-width) solid var(--cs-border);
-    border-radius: var(--cs-radius-md);
+    border-radius: var(--cs-radius-sm);
 }
 
 .chapter-cue-tags-editor-header {
@@ -725,7 +725,7 @@
     min-height: 54px;
     padding: 7px 8px;
     color: var(--cs-text-primary);
-    background: var(--cs-surface-raised);
+    background: var(--cs-surface-background);
     border: var(--cs-border-width) solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font: inherit;
