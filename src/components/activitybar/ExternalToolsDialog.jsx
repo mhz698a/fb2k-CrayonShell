@@ -68,24 +68,28 @@ const MEDIA_TOOL_FIELDS = [
     {
         id: 'metaflac',
         key: 'metaflacExecutable',
+        verifiedPathKey: 'metaflacVerifiedPath',
         label: 'metaflac — CUESHEET FLAC',
         placeholder: 'C:\\\\Tools\\\\FLAC\\\\metaflac.exe'
     },
     {
         id: 'mkvextract',
         key: 'mkvextractExecutable',
+        verifiedPathKey: 'mkvextractVerifiedPath',
         label: 'mkvextract — Matroska',
         placeholder: 'C:\\\\Tools\\\\MKVToolNix\\\\mkvextract.exe'
     },
     {
         id: 'mkvpropedit',
         key: 'mkvpropeditExecutable',
+        verifiedPathKey: 'mkvpropeditVerifiedPath',
         label: 'mkvpropedit — Matroska',
         placeholder: 'C:\\\\Tools\\\\MKVToolNix\\\\mkvpropedit.exe'
     },
     {
         id: 'mp4box',
         key: 'mp4boxExecutable',
+        verifiedPathKey: 'mp4boxVerifiedPath',
         label: 'MP4Box — MP4/MOV',
         placeholder: 'C:\\\\Tools\\\\GPAC\\\\MP4Box.exe'
     }
@@ -119,15 +123,19 @@ function describeToolVerification(state) {
 export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
     const dialogRef = useRef(null);
     const [draft, setDraft] = useState({ ...DEFAULT_EXTERNAL_TOOLS_CONFIG });
+    const draftRef = useRef({ ...DEFAULT_EXTERNAL_TOOLS_CONFIG });
     const [message, setMessage] = useState('');
     const [toolVerification, setToolVerification] = useState({});
     const [verifyingTool, setVerifyingTool] = useState(null);
+    draftRef.current = draft;
 
     useEffect(() => {
         const dialog = dialogRef.current;
         if (!dialog) return;
         if (open) {
-            setDraft({ ...DEFAULT_EXTERNAL_TOOLS_CONFIG, ...config });
+            const nextDraft = { ...DEFAULT_EXTERNAL_TOOLS_CONFIG, ...config };
+            draftRef.current = nextDraft;
+            setDraft(nextDraft);
             setMessage('');
             if (!dialog.open) {
                 setToolVerification({});
@@ -147,9 +155,17 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                 setToolVerification((current) => {
                     const next = { ...current };
                     tools.forEach((tool) => {
+                        const field = MEDIA_TOOL_FIELDS.find((entry) => entry.id === tool.id);
                         const existing = next[tool.id];
                         if (existing && (existing.status !== 'pending' || existing.message)) return;
-                        next[tool.id] = tool.verified
+
+                        const configuredPath = String(draftRef.current[field.key] || '').trim();
+                        const verifiedPath = String(draftRef.current[field.verifiedPathKey] || '').trim();
+                        const pathMatches = tool.verified
+                            && configuredPath
+                            && configuredPath === verifiedPath;
+
+                        next[tool.id] = pathMatches
                             ? {
                                 status: 'succeeded',
                                 result: {
@@ -157,7 +173,12 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                                     architecture: tool.architecture
                                 }
                             }
-                            : { status: 'pending' };
+                            : {
+                                status: 'pending',
+                                ...(tool.verified ? {
+                                    message: 'El Bridge tiene otra ruta verificada; verifica la ruta configurada.'
+                                } : {})
+                            };
                     });
                     return next;
                 });
@@ -172,8 +193,15 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
     }, [open]);
 
     function updateField(key, value) {
-        setDraft((current) => ({ ...current, [key]: value }));
         const field = MEDIA_TOOL_FIELDS.find((entry) => entry.key === key);
+        const nextDraft = {
+            ...draftRef.current,
+            [key]: value,
+            ...(field ? { [field.verifiedPathKey]: '' } : {})
+        };
+        draftRef.current = nextDraft;
+        setDraft(nextDraft);
+
         if (field) {
             setToolVerification((current) => ({
                 ...current,
@@ -198,14 +226,20 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
         }
 
         setVerifyingTool(field.id);
+        const verificationDraft = {
+            ...draftRef.current,
+            [field.verifiedPathKey]: ''
+        };
+        draftRef.current = verificationDraft;
+        setDraft(verificationDraft);
         setToolVerification((current) => ({
             ...current,
             [field.id]: { status: 'checking' }
         }));
 
         try {
-            // Persist the configured path before asking the Bridge to verify it.
-            onSave(draft);
+            // Persist the configured path and invalidate any previous verification.
+            onSave(verificationDraft);
 
             const queued = await verifyWindowsBridgeMediaTool(
                 field.id,
@@ -226,10 +260,31 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                     phase: snapshot.phase,
                     result: snapshot.result || null
                 };
-                setToolVerification((current) => ({
-                    ...current,
-                    [field.id]: state
-                }));
+                const currentPath = String(draftRef.current[field.key] || '').trim();
+                const pathChanged = currentPath !== executablePath;
+                setToolVerification((current) => {
+                    const previous = current[field.id];
+                    if (pathChanged || previous?.message === 'La ruta cambió; vuelve a verificar este ejecutable.') {
+                        return {
+                            ...current,
+                            [field.id]: {
+                                status: 'pending',
+                                message: 'La ruta cambió; vuelve a verificar este ejecutable.'
+                            }
+                        };
+                    }
+                    return { ...current, [field.id]: state };
+                });
+
+                if (snapshot.status === 'succeeded' && !pathChanged) {
+                    const verifiedDraft = {
+                        ...draftRef.current,
+                        [field.verifiedPathKey]: executablePath
+                    };
+                    draftRef.current = verifiedDraft;
+                    setDraft(verifiedDraft);
+                    onSave(verifiedDraft);
+                }
 
                 if (!['queued', 'running'].includes(snapshot.status)) {
                     completed = true;
