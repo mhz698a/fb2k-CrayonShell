@@ -650,6 +650,49 @@ export async function writeWindowsFileTimestamps(
     throw timeoutError;
 }
 
+
+export async function readWindowsBridgeFlacCuesheet(playlistIndex, itemIndex, signal) {
+    if (!Number.isInteger(playlistIndex) || playlistIndex < 0
+        || !Number.isInteger(itemIndex) || itemIndex < 0) {
+        throw new TypeError('Los índices de playlist y pista deben ser enteros no negativos.');
+    }
+
+    let data;
+    try {
+        data = await requestMediaToolBridge(
+            '/api/v1/playlists/' + playlistIndex
+                + '/items/' + itemIndex
+                + '/flac-cuesheet',
+            { signal }
+        );
+    } catch (failure) {
+        if (failure?.code === 'ROUTE_NOT_FOUND') {
+            const error = new Error(
+                'El Bridge instalado no incluye la lectura de CUESHEET FLAC. Se requiere la versión que incorpora la etapa 5.8.'
+            );
+            error.code = 'FLAC_CUESHEET_READER_UNAVAILABLE';
+            error.cause = failure;
+            throw error;
+        }
+        throw failure;
+    }
+
+    if (data.format !== 'flac'
+        || data.status !== 'cuesheet'
+        || typeof data.cuesheetText !== 'string'
+        || !data.cuesheetText.trim()) {
+        const error = new Error('El Bridge no devolvió un CUESHEET FLAC válido.');
+        error.code = 'FLAC_CUESHEET_RESPONSE_INVALID';
+        throw error;
+    }
+
+    return {
+        format: 'flac',
+        status: 'cuesheet',
+        cuesheetText: data.cuesheetText
+    };
+}
+
 export async function readMp3Id3Chapters(playlistIndex, itemIndex, signal) {
     if (!Number.isInteger(playlistIndex) || playlistIndex < 0
         || !Number.isInteger(itemIndex) || itemIndex < 0) {
