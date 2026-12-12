@@ -191,6 +191,7 @@ test('detects a sibling CUE by its FILE reference and reads its chapter preview'
     });
 
     const result = await inspectPlaylistChapterSource({
+        playlistIndex: 0,
         index: 4,
         handle: 'flac-handle',
         path: 'E:\\Music\\album.flac|subsong:1',
@@ -204,9 +205,14 @@ test('detects a sibling CUE by its FILE reference and reads its chapter preview'
     assert.equal(result.sources[0].match, 'exact');
     assert.equal(result.sources[0].readOnly, false);
     assert.equal(result.sources[0].originalBytes instanceof Uint8Array, true);
+    assert.equal(result.sources[0].mediaPath, 'E:\\Music\\album.flac');
+    assert.equal(result.sources[0].playlistIndex, 0);
+    assert.equal(result.sources[0].playlistItemIndex, 4);
     assert.equal(result.sources[0].chapters.length, 2);
     assert.equal(result.sources[0].chapters[1].title, 'Main');
-    assert.equal(result.sources[0].editableInStage, '5.7');
+    assert.equal(result.sources[0].chapters.every((chapter) => chapter.canEditSubsongTags), true);
+    assert.equal(result.sources[0].chapters[0].mediaPath, 'E:\\Music\\album.flac');
+    assert.equal(result.sources[0].editableInStage, '5.7.4');
     assert.equal(calls.listedPaths.length, 1);
     assert.equal(calls.readPaths[0].options.encoding, 'binary');
 });
@@ -416,4 +422,37 @@ test('does not treat a malformed container response as a container without chapt
 
     assert.equal(result.sources[0].status, 'read-error');
     assert.equal(result.sources[0].errorCode, 'OPERATION_FAILED');
+});
+
+test('enables CUE subsong tags only for TRACK entries that reference the selected physical file', async () => {
+    const cuePath = 'E:\\Music\\multi.cue';
+    const cue = [
+        'FILE "disc-a.flac" WAVE',
+        '  TRACK 01 AUDIO',
+        '    TITLE "A" ',
+        '    INDEX 01 00:00:00',
+        'FILE "disc-b.flac" WAVE',
+        '  TRACK 02 AUDIO',
+        '    TITLE "B"',
+        '    INDEX 01 00:00:00'
+    ].join('\\n');
+    const { sdk } = createSdk({
+        cueFiles: ['multi.cue'],
+        cueContents: { [cuePath]: cue }
+    });
+
+    const result = await inspectPlaylistChapterSource({
+        playlistIndex: 2,
+        index: 5,
+        handle: 'disc-a-handle',
+        path: 'E:\\Music\\disc-a.flac|subsong:1',
+        subsong: 1
+    }, { getSdk: () => sdk });
+
+    const source = result.sources.find((entry) => entry.kind === 'external-cue');
+    assert.equal(source.chapters.length, 2);
+    assert.equal(source.chapters[0].canEditSubsongTags, true);
+    assert.equal(source.chapters[0].mediaPath, 'E:\\Music\\disc-a.flac');
+    assert.equal(source.chapters[1].canEditSubsongTags, false);
+    assert.equal(source.chapters[1].mediaPath, 'E:\\Music\\disc-b.flac');
 });
