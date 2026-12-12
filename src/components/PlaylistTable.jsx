@@ -23,6 +23,7 @@ export default function PlaylistTable({
     playlistOrderModified = false,
     enumerationHighlightPaths = null,
     selectionLocked = false,
+    displaySettings,
     onSelect,
     onPlay,
     onRename,
@@ -319,8 +320,8 @@ export default function PlaylistTable({
                         const isEnumerationAffected = Boolean(
                             enumerationHighlightPaths?.has(normalizeMediaPath(item.absolutePath || item.path))
                         );
-                        const line = formatItemLine(item, playingItemIndex, playbackState);
-                        const subtitle = formatItemSubtitle(item);
+                        const line = formatItemLine(item, playingItemIndex, playbackState, displaySettings);
+                        const subtitle = formatItemSubtitle(item, displaySettings);
 
                         return (
                             <tr
