@@ -97,6 +97,22 @@ test('removes an index from the draft without altering other indexes', () => {
     assert.match(result.text, /INDEX 01 00:00:10/);
 });
 
+test('preserves slash-based CUE track types while editing another field', () => {
+    const document = parseCueDocument([
+        'FILE data.bin BINARY',
+        'TRACK 01 MODE1/2352',
+        'TITLE "Data track"',
+        'INDEX 01 00:00:00'
+    ].join('\n'));
+    const draft = createCueDraft(document);
+    draft.tracks[document.tracks[0].id].title = 'Updated data track';
+
+    const result = applyCueDocumentEdits(document, createCueEditPayload(document, draft));
+    assert.match(result.text, /TRACK 01 MODE1\/2352/);
+    assert.match(result.text, /TITLE "Updated data track"/);
+    assert.equal(result.validation.valid, true);
+});
+
 test('rejects invalid time notation and duplicate index numbers before serialization', () => {
     const document = parseCueDocument(source);
     const invalidTime = createCueDraft(document);
