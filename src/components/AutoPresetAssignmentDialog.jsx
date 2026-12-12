@@ -6,6 +6,94 @@ import { backgroundAutoPresetService, backgroundImageService, createBackgroundSo
 import { createDspAutoPresetRule, normalizeDspRulePath, readDspAutoPresetSettings, writeDspAutoPresetSettings } from '../features/dspAutoPreset/dspAutoPresetSettings.js';
 const LABELS = { theme: 'Tema', background: 'Fondo', dsp: 'DSP' };
 
+const imageThumbnailCache = new Map();
+const IMAGE_THUMBNAIL_CACHE_LIMIT = 96;
+
+async function loadBackgroundThumbnail(reference) {
+    const cached = imageThumbnailCache.get(reference);
+    if (cached) return cached;
+
+    const pending = (async () => {
+        const source = await backgroundImageService.loadImageDataUrl(reference);
+        return new Promise((resolve) => {
+            try {
+                const image = new Image();
+                image.onload = () => {
+                    try {
+                        const maxEdge = 144;
+                        const scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+                        const context = canvas.getContext('2d');
+                        if (!context) {
+                            resolve(source);
+                            return;
+                        }
+                        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/webp', 0.8));
+                    } catch {
+                        resolve(source);
+                    }
+                };
+                image.onerror = () => resolve(source);
+                image.src = source;
+            } catch {
+                resolve(source);
+            }
+        });
+    })();
+
+    imageThumbnailCache.set(reference, pending);
+    while (imageThumbnailCache.size > IMAGE_THUMBNAIL_CACHE_LIMIT) {
+        imageThumbnailCache.delete(imageThumbnailCache.keys().next().value);
+    }
+
+    try {
+        return await pending;
+    } catch (error) {
+        imageThumbnailCache.delete(reference);
+        throw error;
+    }
+}
+
+function BackgroundOptionThumbnail({ reference, selected = false }) {
+    const [source, setSource] = useState('');
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        setSource('');
+        setFailed(false);
+        if (!reference) return undefined;
+
+        void loadBackgroundThumbnail(reference)
+            .then((thumbnail) => {
+                if (active) setSource(thumbnail);
+            })
+            .catch(() => {
+                if (active) setFailed(true);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [reference]);
+
+    return (
+        <span
+            className={'auto-preset-background-thumbnail'
+                + (selected ? ' is-selected' : '')
+                + (failed ? ' is-unavailable' : '')}
+            aria-hidden="true"
+        >
+            {source
+                ? <img src={source} alt="" loading="lazy" />
+                : <i className="fa fa-picture-o" aria-hidden="true" />}
+        </span>
+    );
+}
+
 function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange }) {
     const rootRef = useRef(null);
     const triggerRef = useRef(null);
@@ -84,7 +172,12 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
             onClick={() => open ? setOpen(false) : openOptions()}
             onKeyDown={handleKeyDown}
         >
-            <span>{selectedOption?.label || placeholder}</span>
+            <span className="auto-preset-compact-select-value">
+                {selectedOption?.imageReference && (
+                    <BackgroundOptionThumbnail reference={selectedOption.imageReference} selected />
+                )}
+                <span className="auto-preset-compact-select-label">{selectedOption?.label || placeholder}</span>
+            </span>
             <i className="fa fa-angle-down" aria-hidden="true" />
         </button>
         {open && <div id="AutoPresetCompactOptions" ref={listRef} className="auto-preset-compact-select-list" role="listbox">
@@ -100,7 +193,10 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => choose(option)}
             >
-                <span>{option.label}</span>
+                <span className="auto-preset-compact-select-option-value">
+                    {option.imageReference && <BackgroundOptionThumbnail reference={option.imageReference} />}
+                    <span className="auto-preset-compact-select-option-label">{option.label}</span>
+                </span>
                 {option.value === value && <i className="fa fa-check" aria-hidden="true" />}
             </button>)}
         </div>}
@@ -124,7 +220,7 @@ export default function AutoPresetAssignmentDialog({ open = false, type = 'theme
                 } else if(type==='background'){
                     await backgroundAutoPresetService.initialize();const lib=await backgroundImageService.refreshLibrary(),config=backgroundAutoPresetService.getSnapshot();
                     const list=scope==='folder'?config.subfolderRules:config.songRules,old=list.find(x=>normalizeBackgroundRulePath(x.path)===normalizeBackgroundRulePath(path));
-                    if(active){setOptions((lib.images||[]).map(x=>({value:x.reference,label:x.name})));setSelectedValue(old?.image||config.defaultImage||lib.images?.[0]?.reference||'');}
+                    if(active){setOptions((lib.images||[]).map(x=>({value:x.reference,label:x.name,imageReference:x.reference})));setSelectedValue(old?.image||config.defaultImage||lib.images?.[0]?.reference||'');}
                 } else if(type==='dsp'){
                     const res=check(await getFooSdk().dsp.getPresets(),'la consulta de DSP Presets'),presets=Array.isArray(res.presets)?res.presets:[];
                     const config=readDspAutoPresetSettings(),list=scope==='folder'?config.folderRules:config.trackRules,old=list.find(x=>normalizeDspRulePath(x.path)===normalizeDspRulePath(path));
