@@ -136,7 +136,7 @@ test('rejects a chapter marker beyond the destination FLAC duration', () => {
             document,
             [document.tracks[0].id],
             'disc-a.flac',
-            { ...flacInfo, totalSamples: '352800' }
+            { ...flacInfo, totalSamples: '58800' }
         ),
         { code: 'CUE_EMBED_INDEX_BEYOND_STREAM' }
     );
