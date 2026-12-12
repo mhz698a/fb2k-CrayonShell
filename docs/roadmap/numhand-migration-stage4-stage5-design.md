@@ -394,7 +394,7 @@ El Bridge existente ya incorpora la primera versión del administrador de trabaj
 - El registro nativo puede devolver la ruta del ejecutable verificado únicamente a los adaptadores internos del Bridge. No la expone por HTTP.
 - La operación conectada en esta subetapa es la verificación de versión. Las operaciones de lectura/escritura por formato se incorporarán como adaptadores tipados dentro de 5.8, 5.9 y 5.10.
 
-**Validación pendiente:** compilar y ejecutar las suites Win32/x64 en CI, verificar el servicio desde el foobar2000 instalado y comprobar el flujo de lectura del descriptor, autenticación loopback, verificación y estado del trabajo desde CrayonShell. Hasta terminar esas pruebas, 5.0 está integrada en código pero no cerrada funcionalmente.
+**Validación automatizada del Bridge:** completada en [GitHub Actions run #48925469222](https://github.com/mhz698a/foo_crayonshell_bridge/actions/runs/48925469222): compilación Win32 y x64, compilación y ejecución de ambas suites nativas, empaquetado multi-arquitectura y subida del artefacto, todo correcto. **Validación pendiente:** ejecutar las pruebas JS de CrayonShell (ya añadidas) y comprobar dentro del foobar2000 instalado el descriptor, la autenticación loopback, la verificación y el seguimiento/cancelación de trabajos desde WebView2. Hasta completar esta prueba en el host, 5.0 no se considera cerrada funcionalmente.
 
 ## 9. Transacción y recuperación del editor de estructura
 
