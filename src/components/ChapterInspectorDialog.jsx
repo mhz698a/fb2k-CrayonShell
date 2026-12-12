@@ -41,6 +41,7 @@ function getSourceStatus(source) {
         'malformed-tag': 'Etiqueta ID3v2 malformada',
         'bridge-unavailable': 'Bridge no disponible',
         'reader-pending': 'Lector pendiente',
+        'malformed-cuesheet': 'CUESHEET no válido',
         'structure-omitted': 'Estructura no disponible',
         'read-error': 'Error de lectura',
         unrecognized: 'Formato no reconocido',
@@ -60,7 +61,9 @@ function getChapterTime(chapter, field) {
 
 function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
     if (!Array.isArray(source.chapters) || source.chapters.length === 0) return null;
-    const isCue = source.kind === 'external-cue';
+    const isCue = source.kind === 'external-cue'
+        || source.kind === 'flac-embedded-cuesheet';
+    const isExternalCue = source.kind === 'external-cue';
     const isMp3 = source.kind === 'mp3-id3v2';
 
     return (
@@ -79,7 +82,7 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                         {isCue && <th>PREGAP</th>}
                         {isCue && <th>POSTGAP</th>}
                         {isCue && <th>Tipo</th>}
-                        {isCue && <th>Tags</th>}
+                        {isExternalCue && <th>Tags</th>}
                         {isMp3 && <th>Offset inicial</th>}
                         {isMp3 && <th>Offset final</th>}
                         {!isCue && !isMp3 && <th>Edición / Subsong</th>}
@@ -112,7 +115,7 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                             {isCue && <td>{formatCueFrames(chapter.pregapFrames)}</td>}
                             {isCue && <td>{formatCueFrames(chapter.postgapFrames)}</td>}
                             {isCue && <td>{chapter.trackType || '—'}</td>}
-                            {isCue && <td>
+                            {isExternalCue && <td>
                                 {chapter.canEditSubsongTags && source.ambiguous !== true ? (
                                     <button
                                         type="button"
@@ -798,7 +801,7 @@ export default function ChapterInspectorDialog({
                 </div>
 
                 <footer>
-                    <span>El editor CUE guarda de forma atómica, conserva un respaldo y verifica los bytes escritos.</span>
+                    <span>Las estructuras se muestran sin modificar los archivos. La escritura se habilita únicamente cuando existe una transacción verificada para el formato.</span>
                     <button type="button" onClick={close}>Cerrar</button>
                 </footer>
             </div>
