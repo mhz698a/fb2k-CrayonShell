@@ -4,6 +4,11 @@ import { isFa4IconName } from '../icons/fa4Catalog.js';
 const MAX_BUTTONS = 80;
 const MAX_LABEL_LENGTH = 48;
 
+const RETIRED_ACTION_IDS = new Set([
+    'legacy.numhand.extrasMenu',
+    'legacy.launchNumHand'
+]);
+
 function cleanText(value, fallback, maxLength = MAX_LABEL_LENGTH) {
     const cleaned = String(value ?? '').trim().replace(/[\u0000-\u001f\u007f]/g, '');
     return (cleaned || fallback).slice(0, maxLength);
@@ -38,6 +43,7 @@ export function normalizeActivityBarConfig(value) {
 
         const actionId = cleanText(entry.actionId, '', 128);
         const id = cleanText(entry.id, actionId || 'button-' + index, 128);
+        if (RETIRED_ACTION_IDS.has(actionId)) return;
         if (!actionId || !id || seenIds.has(id) || seenActions.has(actionId)) return;
 
         seenIds.add(id);
