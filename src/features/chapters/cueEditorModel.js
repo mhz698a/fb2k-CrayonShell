@@ -126,7 +126,7 @@ export function createCueEditPayload(document, draft) {
         .map((trackDraft) => {
             const rawNumber = String(trackDraft.trackNumber || '').trim();
             const numericNumber = Number(rawNumber);
-            if (!/^\\d{1,2}$/.test(rawNumber)
+            if (!/^\d{1,2}$/.test(rawNumber)
                 || !Number.isSafeInteger(numericNumber)
                 || numericNumber < 1 || numericNumber > 99) {
                 throw new Error('El nuevo capítulo necesita un número TRACK entre 01 y 99.');
@@ -149,7 +149,7 @@ export function createCueEditPayload(document, draft) {
             const indexes = (Array.isArray(trackDraft.indexes) ? trackDraft.indexes : [])
                 .map((entry) => {
                     const number = String(entry.number || '').trim();
-                    if (!/^\\d{2}$/.test(number) || Number(number) > 99) {
+                    if (!/^\d{2}$/.test(number) || Number(number) > 99) {
                         throw new Error('Cada índice del nuevo capítulo debe tener dos dígitos entre 00 y 99.');
                     }
                     if (seenIndexes.has(number)) {

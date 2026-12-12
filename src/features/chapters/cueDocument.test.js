@@ -228,7 +228,7 @@ test('inserts a new TRACK block into its selected FILE section without crossing 
         'FILE second.flac WAVE',
         '  TRACK 02 AUDIO',
         '    INDEX 01 00:00:00'
-    ].join('\\r\\n');
+    ].join('\r\n');
     const document = parseCueDocument(source);
     const result = applyCueDocumentEdits(document, {
         addedTracks: [{
@@ -242,6 +242,6 @@ test('inserts a new TRACK block into its selected FILE section without crossing 
     const firstFileEnd = result.text.indexOf('FILE second.flac WAVE');
     const addedTrackAt = result.text.indexOf('TRACK 03 AUDIO');
     assert.ok(addedTrackAt >= 0 && addedTrackAt < firstFileEnd);
-    assert.match(result.text, /TRACK 03 AUDIO\\r\\n    TITLE "Added chapter"\\r\\n    INDEX 01 00:01:00\\r\\nFILE second.flac WAVE/);
+    assert.match(result.text, /TRACK 03 AUDIO\r\n    TITLE "Added chapter"\r\n    INDEX 01 00:01:00\r\nFILE second.flac WAVE/);
     assert.equal(result.validation.valid, true);
 });

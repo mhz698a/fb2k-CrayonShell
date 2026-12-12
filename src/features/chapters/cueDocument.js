@@ -779,7 +779,7 @@ function applyEditsToLines(document, edits) {
     addedTracks.forEach((track) => {
         const trackNumber = String(track?.trackNumber || '').trim().padStart(2, '0');
         const numericTrackNumber = Number(trackNumber);
-        if (!/^\\d{2}$/.test(trackNumber) || numericTrackNumber < 1 || numericTrackNumber > 99) {
+        if (!/^\d{2}$/.test(trackNumber) || numericTrackNumber < 1 || numericTrackNumber > 99) {
             throw cueError('El nuevo capítulo necesita un número TRACK entre 01 y 99.', 'CUE_TRACK_HEADER_INVALID');
         }
         if (usedTrackNumbers.has(trackNumber)) {
@@ -838,7 +838,7 @@ function applyEditsToLines(document, edits) {
         const seenIndexes = new Set();
         indexes.forEach((entry) => {
             const number = String(entry.number || '');
-            if (!/^\\d{2}$/.test(number) || Number(number) > 99
+            if (!/^\d{2}$/.test(number) || Number(number) > 99
                 || seenIndexes.has(number)
                 || !Number.isSafeInteger(entry.frames) || entry.frames < 0) {
                 throw cueError('Los índices del nuevo capítulo no son válidos.', 'CUE_INDEX_INVALID');
