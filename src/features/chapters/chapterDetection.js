@@ -505,7 +505,7 @@ async function inspectExternalCueFiles(identity, sdk) {
                 chapters: read.preview.chapters,
                 editableInStage: '5.7',
                 readOnly: true,
-                readOnlyReason: 'El parser sin pérdida ya está integrado. El editor y el guardado seguro se habilitarán en las siguientes subetapas 5.7.'
+                readOnlyReason: 'El editor permite preparar y validar un borrador local sin tocar el archivo. El guardado con respaldo y verificación se habilitará en la etapa 5.7.3.'
             }));
         } catch (error) {
             warnings.push(cuePath + ': ' + (error.message || String(error)));
