@@ -729,6 +729,7 @@ export async function inspectPlaylistChapterSource(item, {
                 // lead-out. It is structural metadata, not a playable chapter.
                 const flacChapters = preview.chapters.filter(
                     (chapter) => chapter.trackNumber !== '170'
+                        && chapter.trackNumber !== '255'
                 );
                 if (!cueDocument.validation.valid || flacChapters.length === 0) {
                     const firstError = cueDocument.validation.errors?.[0];
