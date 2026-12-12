@@ -695,6 +695,7 @@ export async function inspectPlaylistChapterSource(item, {
     const warnings = [...externalCue.warnings];
 
 
+
     if (identity.extension === '.flac') {
         const sourceId = 'flac-cuesheet:' + identity.normalizedPath;
         if (!Number.isSafeInteger(identity.playlistIndex)
@@ -717,58 +718,146 @@ export async function inspectPlaylistChapterSource(item, {
                     identity.playlistIndex,
                     identity.playlistItemIndex
                 );
-                const cuesheetText = String(response?.cuesheetText || '');
-                const cueDocument = parseCueDocument(cuesheetText, {
-                    cuePath: identity.path,
-                    encoding: 'UTF-8',
-                    bom: '',
-                    requiresEncodingConfirmation: false
-                });
-                const preview = parseCueChapterPreview(cuesheetText, identity.path);
-                // FLAC's native CUESHEET has a special track 170 for the
-                // lead-out. It is structural metadata, not a playable chapter.
-                const flacChapters = preview.chapters.filter(
-                    (chapter) => chapter.trackNumber !== '170'
-                        && chapter.trackNumber !== '255'
-                );
-                if (!cueDocument.validation.valid || flacChapters.length === 0) {
-                    const firstError = cueDocument.validation.errors?.[0];
+                if (response?.status === 'no-cuesheet') {
                     sources.push(Object.freeze({
                         id: sourceId,
                         kind: 'flac-embedded-cuesheet',
                         label: 'CUESHEET embebido en FLAC',
                         path: identity.path,
-                        status: 'malformed-cuesheet',
-                        confirmed: false,
+                        status: 'no-cuesheet',
+                        confirmed: true,
                         chapters: [],
-                        cueDocument,
-                        originalText: cuesheetText,
-                        encoding: 'UTF-8',
-                        bom: '',
-                        error: firstError?.message || 'El CUESHEET exportado no contiene pistas válidas.',
-                        errorCode: firstError?.code || 'FLAC_CUESHEET_MALFORMED',
+                        nativeCuesheet: null,
                         editableInStage: '5.8',
                         readOnly: true,
-                        readOnlyReason: 'No se habilita ninguna operación de escritura cuando el CUESHEET no supera la validación.'
+                        readOnlyReason: 'La lectura del bloque FLAC confirmó que este archivo no contiene un CUESHEET embebido.'
                     }));
                 } else {
+                    const nativeTracks = Array.isArray(response?.tracks)
+                        ? response.tracks
+                        : [];
+                    const isCd = response?.isCd === true;
+                    const leadOutNumber = isCd ? 170 : 255;
+                    const regularNativeTracks = nativeTracks.filter(
+                        (track) => track.number !== leadOutNumber
+                    );
+                    let chapters = [];
+                    let cueDocument = null;
+                    let preview = null;
+                    let status = 'chapters';
+                    let error = '';
+                    let errorCode = '';
+
+                    if (isCd) {
+                        const cuesheetText = String(response?.cuesheetText || '');
+                        cueDocument = parseCueDocument(cuesheetText, {
+                            cuePath: identity.path,
+                            encoding: 'UTF-8',
+                            bom: '',
+                            requiresEncodingConfirmation: false
+                        });
+                        preview = parseCueChapterPreview(cuesheetText, identity.path);
+                        if (!cueDocument.validation.valid) {
+                            status = 'malformed-cuesheet';
+                            const firstError = cueDocument.validation.errors?.[0];
+                            error = firstError?.message || 'El CUESHEET exportado no superó la validación.';
+                            errorCode = firstError?.code || 'FLAC_CUESHEET_MALFORMED';
+                        } else {
+                            const cueChapters = preview.chapters.filter(
+                                (chapter) => chapter.trackNumber !== '170'
+                                    && chapter.trackNumber !== '255'
+                            );
+                            if (cueChapters.length !== regularNativeTracks.length
+                                || cueChapters.length === 0) {
+                                status = 'malformed-cuesheet';
+                                error = 'La exportación CUE no coincide con las pistas del bloque CUESHEET nativo.';
+                                errorCode = 'FLAC_CUESHEET_EXPORT_MISMATCH';
+                            } else {
+                                chapters = cueChapters.map((chapter) => {
+                                    const native = regularNativeTracks.find(
+                                        (track) => track.number === Number(chapter.trackNumber)
+                                    );
+                                    if (!native) {
+                                        status = 'malformed-cuesheet';
+                                        error = 'La exportación CUE no coincide con los números de pista nativos.';
+                                        errorCode = 'FLAC_CUESHEET_TRACK_MISMATCH';
+                                    }
+                                    return Object.freeze({
+                                        ...chapter,
+                                        isrc: native?.isrc || '',
+                                        nonAudio: native?.nonAudio === true,
+                                        preEmphasis: native?.preEmphasis === true,
+                                        trackOffsetSamples: String(native?.offsetSamples || '0'),
+                                        indexesSamples: Object.freeze(
+                                            (native?.indexes || []).map((entry) => Object.freeze({
+                                                number: entry.number,
+                                                offsetSamples: String(entry.offsetSamples)
+                                            }))
+                                        )
+                                    });
+                                });
+                            }
+                        }
+                    } else {
+                        // Non-CD-DA FLAC CUESHEET offsets are stored as samples.
+                        // Do not convert them into 75 Hz CUE frames.
+                        chapters = regularNativeTracks.map((track, index) => Object.freeze({
+                            id: 'flac-sample-track-' + String(track.number),
+                            order: index,
+                            trackNumber: String(track.number),
+                            title: '',
+                            language: '',
+                            timeBase: 'samples',
+                            trackOffsetSamples: String(track.offsetSamples),
+                            isrc: String(track.isrc || ''),
+                            nonAudio: track.nonAudio === true,
+                            preEmphasis: track.preEmphasis === true,
+                            indexesSamples: Object.freeze(
+                                (track.indexes || []).map((entry) => Object.freeze({
+                                    number: entry.number,
+                                    offsetSamples: String(entry.offsetSamples)
+                                }))
+                            )
+                        }));
+                        if (chapters.length === 0) {
+                            status = 'malformed-cuesheet';
+                            error = 'El CUESHEET no contiene pistas reproducibles.';
+                            errorCode = 'FLAC_CUESHEET_TRACKS_EMPTY';
+                        }
+                    }
+
+                    const malformed = status === 'malformed-cuesheet';
                     sources.push(Object.freeze({
                         id: sourceId,
                         kind: 'flac-embedded-cuesheet',
                         label: 'CUESHEET embebido en FLAC',
                         path: identity.path,
-                        status: 'chapters',
-                        confirmed: true,
-                        chapters: Object.freeze(flacChapters),
-                        cueDocument,
-                        originalText: cuesheetText,
-                        encoding: 'UTF-8',
+                        status,
+                        confirmed: !malformed,
+                        chapters: Object.freeze(malformed ? [] : chapters),
+                        cueDocument: isCd && !malformed ? cueDocument : null,
+                        originalText: isCd && !malformed ? response.cuesheetText : '',
+                        encoding: isCd ? 'UTF-8' : '',
                         bom: '',
-                        sheetTitle: preview.title,
-                        sheetPerformer: preview.performer,
+                        sheetTitle: preview?.title || '',
+                        sheetPerformer: preview?.performer || '',
+                        nativeCuesheet: Object.freeze({
+                            isCd,
+                            leadInSamples: String(response.leadInSamples),
+                            sampleRate: response.sampleRate,
+                            totalSamples: String(response.totalSamples),
+                            mediaCatalogNumber: String(response.mediaCatalogNumber || ''),
+                            tracks: Object.freeze(nativeTracks)
+                        }),
+                        error,
+                        errorCode,
                         editableInStage: '5.8',
                         readOnly: true,
-                        readOnlyReason: 'La lectura nativa está disponible. La escritura se habilitará cuando la transacción verifique los bloques de metadata, el audio y las fechas de Windows.'
+                        readOnlyReason: malformed
+                            ? 'No se habilita ninguna operación de escritura cuando el bloque CUESHEET y su exportación no coinciden.'
+                            : isCd
+                                ? 'La lectura del bloque nativo se confirmó. La escritura sigue deshabilitada hasta validar preservación de metadata, SEEKTABLE, audio, fechas y rollback.'
+                                : 'Los offsets no CD-DA se conservan en muestras. La conversión a frames CUE no sería exacta; la edición permanece deshabilitada.'
                     }));
                 }
             } catch (error) {
