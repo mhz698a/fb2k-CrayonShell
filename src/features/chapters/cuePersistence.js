@@ -52,7 +52,10 @@ async function resolveBackupPath(fileApi, cuePath, now) {
         }
 
         if (typeof fileApi.exists !== 'function') {
-            return candidate;
+            throw createCuePersistenceError(
+                'El SDK no expone file.exists para reservar un nombre de respaldo sin sobrescribir otro archivo.',
+                'CUE_BACKUP_CHECK_UNAVAILABLE'
+            );
         }
 
         const response = await fileApi.exists(candidate);
