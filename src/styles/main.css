@@ -8813,3 +8813,12 @@ button.play-btn {
     height: 48px;
 }
 
+/* Keep contextual background choices inside the native quick dialog. */
+.auto-preset-compact-select-list {
+    max-height: 68px;
+}
+
+.auto-preset-compact-select-list.is-above {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
