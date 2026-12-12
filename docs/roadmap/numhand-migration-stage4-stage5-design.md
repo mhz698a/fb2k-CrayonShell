@@ -537,6 +537,23 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [ ] Probar en el foobar2000/WebView2 instalado con FLAC CD-DA con CUESHEET, FLAC CD-DA sin CUESHEET, y al menos un CUESHEET no CD-DA. Comprobar tags, artwork, SEEKTABLE, reproducción/seek, fechas y recuperación ante fallo.
 - [ ] Cerrar la subetapa solo después de verificar el estado de la playlist y del archivo en el host.
 
+### 5.8.1 — Embeber pistas seleccionadas desde un CUE externo
+
+**Estado: constructor del CUESHEET, selección por TRACK, confirmación de creación/reemplazo y conexión con el Bridge integrados; CI y validación real pendientes.**
+
+- [x] Añadir una casilla **Embeber** por TRACK del CUE externo cuando su directiva FILE resuelva exactamente al FLAC físico seleccionado.
+- [x] Permitir seleccionar una o varias pistas, pero exigir que todas pertenezcan al mismo bloque FILE y correspondan al mismo FLAC. Las fuentes ambiguas, rutas que solo coinciden por nombre y referencias a otros archivos se bloquean.
+- [x] Generar un CUESHEET nativo con únicamente las pistas seleccionadas, renumeradas consecutivamente desde TRACK 01. Se conserva el orden de origen y se mantienen los tiempos absolutos de los índices.
+- [x] Preparar tanto la creación del primer bloque CUESHEET como el reemplazo de un CUESHEET CD-DA existente. La confirmación identifica claramente cuál de las dos operaciones se ejecutará.
+- [x] Derivar lead-out y duración del STREAMINFO real del FLAC; usar el lead-in predeterminado de CD-DA cuando no existía CUESHEET y conservar el lead-in existente al reemplazarlo.
+- [x] Preservar únicamente los campos que el CUESHEET nativo puede representar: catálogo válido, ISRC, PRE e índices. No trasladar TITLE, PERFORMER, SONGWRITER, DCP, PREGAP, POSTGAP ni comentarios a campos que no existen en el bloque nativo.
+- [x] Bloquear streams que no sean CD-DA: se exige 44,1 kHz, 16 bits, uno o dos canales y una duración alineada a frames de 588 muestras. También se validan la estructura CUE y los límites de tiempo antes de enviar la transacción.
+- [x] Explicar que embeber no corta, separa ni reescribe el audio. Si se omiten pistas intermedias, sus muestras permanecen en el archivo y forman parte del intervalo de la pista seleccionada anterior. Si la primera pista seleccionada empieza después del inicio del archivo, el tramo anterior queda representado como pregap desde 00:00:00.
+- [x] Ampliar el Bridge para leer STREAMINFO aun cuando no exista CUESHEET y para crear el primer bloque. Cuando ya existe uno CD-DA, lo elimina únicamente de la copia temporal antes de importar el reemplazo.
+- [x] Desactivar el uso de padding durante la eliminación/importación para que los bloques PADDING existentes no se consuman; la transacción sigue verificando audio, STREAMINFO, metadata protegida, SEEKTABLE, padding, fechas y rollback.
+- [ ] Obtener CI verde x86/x64 para la cabeza final del Bridge y ejecutar las pruebas JS de CrayonShell.
+- [ ] Validar creación desde un FLAC sin CUESHEET y reemplazo desde otro con CUESHEET, comprobando la selección parcial, reproducción/subsongs, metadata, artwork, SEEKTABLE, padding y las tres fechas de Windows.
+
 **Regla de preservación:** un código de salida cero de metaflac no confirma la operación. La transacción exige relectura y comparación de la hoja, hash del audio y STREAMINFO, igualdad de los bloques ajenos al CUESHEET (incluida SEEKTABLE, tags, imágenes y demás metadata), padding y lectura posterior de CreationTime, LastAccessTime y LastWriteTime. Si la verificación posterior falla, se intenta restaurar el original; si el rollback no puede confirmarse, se conserva y se muestra la ruta del archivo de recuperación. ChangeTime continúa siendo de solo lectura.
 
 ## 10. Secuencia de implementación de la Etapa 5
@@ -548,7 +565,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 | 5.6 | Detección y lectura de capítulos | Cerrada y aceptada como estable por el usuario; las incidencias FLAC futuras se revisarán cuando se reproduzcan con un archivo real. |
 | 5.7 | CUE externo y tags CUE | 5.7.1 parser, 5.7.2 editor visual, 5.7.3 guardado transaccional y 5.7.4 tags de subsongs con preservación de fechas integrados; ejecución de pruebas y validación en el host pendientes. |
 | 5.0 transversal | Soporte nativo de procesos | Administrador de trabajos, allowlist/verificación de cuatro herramientas y UI de configuración/verificación integrados en código; CI x86/x64 y prueba en host pendientes. La PR #3 del Bridge está apilada sobre su PR #2 de identidad de volumen. |
-| 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
+| 5.8 | CUESHEET FLAC | Lectura/edición CD-DA, creación del primer bloque y embeber desde un subconjunto de pistas CUE externo; preservación de bloques, seekpoints, padding, fechas y rollback. |
 | 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
 | 5.10 | Capítulos MP4/MOV | GPAC/MP4Box, preservación de señalización y salida temporal validada. |
 | 5.11 | Integración y estabilización | Pruebas por formato, x86/x64, reproducción, actualización de playlist y recuperación ante fallos/interrupciones. |
