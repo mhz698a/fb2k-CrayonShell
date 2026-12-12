@@ -628,7 +628,7 @@ function applyEditsToLines(document, edits) {
 
     const addBeforeIndexes = (lineIndex, text) => {
         const values = insertions.get(lineIndex) || [];
-        const firstIndex = values.findIndex((value) => /^\\s*INDEX\\s/i.test(value));
+        const firstIndex = values.findIndex((value) => /^\s*INDEX\s/i.test(value));
         if (firstIndex >= 0) values.splice(firstIndex, 0, text);
         else values.push(text);
         insertions.set(lineIndex, values);
