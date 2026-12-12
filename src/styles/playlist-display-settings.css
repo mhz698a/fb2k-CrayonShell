@@ -1,0 +1,82 @@
+.playlist-display-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.playlist-display-settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+.playlist-display-settings-field > span {
+    font-weight: 600;
+}
+
+.playlist-display-settings-field textarea,
+.theme-clipboard-json-editor {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 72px;
+    resize: vertical;
+    padding: 10px 12px;
+    border: 1px solid var(--cs-border, rgba(128, 128, 128, .35));
+    border-radius: 6px;
+    background: var(--cs-input-background, transparent);
+    color: inherit;
+    font: 13px/1.5 Consolas, "Cascadia Mono", monospace;
+}
+
+.playlist-display-settings-help {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    line-height: 1.7;
+    opacity: .85;
+}
+
+.playlist-display-settings-help strong {
+    flex-basis: 100%;
+    opacity: 1;
+}
+
+.playlist-display-settings-help code {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--cs-surface, rgba(128, 128, 128, .12));
+}
+
+.playlist-display-settings-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.theme-clipboard-import {
+    align-items: flex-start;
+}
+
+.theme-clipboard-import > div:first-child {
+    flex: 1 1 420px;
+    min-width: 0;
+}
+
+.theme-clipboard-json-editor {
+    display: block;
+    margin-top: 10px;
+    min-height: 180px;
+}
+
+@media (max-width: 720px) {
+    .playlist-display-settings-actions {
+        justify-content: stretch;
+    }
+
+    .playlist-display-settings-actions button {
+        flex: 1 1 100%;
+    }
+}
