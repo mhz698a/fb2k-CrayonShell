@@ -162,6 +162,150 @@ async function requestFileMetadata(playlistIndex, itemIndex, signal, retryUnauth
     return payload.data;
 }
 
+
+const MEDIA_TOOL_IDS = Object.freeze([
+    'metaflac',
+    'mkvextract',
+    'mkvpropedit',
+    'mp4box'
+]);
+
+const PROCESS_JOB_ID_PATTERN = /^[0-9a-f]{32}$/;
+
+async function requestMediaToolBridge(path, options = {}, retry = true) {
+    const current = await getConnection();
+    let response;
+
+    try {
+        response = await fetch(current.baseUrl + path, {
+            method: options.method || 'GET',
+            headers: {
+                Authorization: 'Bearer ' + current.token,
+                ...(options.body ? { 'Content-Type': 'application/json' } : {})
+            },
+            ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+            cache: 'no-store',
+            credentials: 'omit',
+            redirect: 'error',
+            targetAddressSpace: 'loopback',
+            signal: options.signal
+        });
+    } catch (failure) {
+        if (failure?.name === 'AbortError') throw failure;
+        if (retry && !options.signal?.aborted) {
+            connection = null;
+            await getConnection(true);
+            return requestMediaToolBridge(path, options, false);
+        }
+
+        const permissionState = await getLocalNetworkAccessState();
+        const error = new Error(
+            'No se pudo conectar con el administrador de herramientas del Bridge. '
+            + 'Permiso de red local: ' + permissionState + '.'
+            + (failure?.message ? ' Detalle: ' + failure.message : '')
+        );
+        error.code = 'LOCAL_HTTP_FETCH_FAILED';
+        error.cause = failure;
+        throw error;
+    }
+
+    if (response.status === 401 && retry) {
+        connection = null;
+        await getConnection(true);
+        return requestMediaToolBridge(path, options, false);
+    }
+
+    let payload;
+    try {
+        payload = await response.json();
+    } catch {
+        throw new Error('El Bridge devolvió una respuesta de herramientas que no es JSON válido.');
+    }
+
+    if (!response.ok || payload?.success !== true || !payload.data) {
+        const error = new Error(
+            payload?.error?.message
+            || payload?.error?.code
+            || 'La operación de herramientas externas no se pudo completar.'
+        );
+        error.code = payload?.error?.code || 'HTTP_' + response.status;
+        error.status = response.status;
+        throw error;
+    }
+
+    return payload.data;
+}
+
+export async function listWindowsBridgeMediaTools(signal) {
+    const data = await requestMediaToolBridge('/api/v1/tools', { signal });
+    if (!Array.isArray(data.tools)) {
+        throw new Error('El Bridge no devolvió una lista válida de herramientas.');
+    }
+
+    const tools = data.tools.filter((entry) => (
+        entry && MEDIA_TOOL_IDS.includes(entry.id)
+    ));
+    return MEDIA_TOOL_IDS.map((id) => {
+        const entry = tools.find((candidate) => candidate.id === id);
+        return {
+            id,
+            verified: entry?.verified === true,
+            version: typeof entry?.version === 'string' ? entry.version : null,
+            architecture: typeof entry?.architecture === 'string'
+                ? entry.architecture
+                : null
+        };
+    });
+}
+
+export async function verifyWindowsBridgeMediaTool(toolId, executablePath, signal) {
+    if (!MEDIA_TOOL_IDS.includes(toolId)) {
+        throw new TypeError('La herramienta seleccionada no pertenece a la lista permitida.');
+    }
+    if (typeof executablePath !== 'string' || !executablePath.trim()
+        || executablePath.trim().length > 2048) {
+        throw new TypeError('Indica la ruta completa del ejecutable.');
+    }
+
+    const normalizedPath = executablePath.trim();
+    if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(normalizedPath)) {
+        throw new TypeError('La ruta del ejecutable debe ser absoluta en Windows.');
+    }
+
+    const data = await requestMediaToolBridge(
+        '/api/v1/tools/' + toolId + '/verify',
+        {
+            method: 'POST',
+            body: { executablePath: normalizedPath },
+            signal
+        }
+    );
+
+    if (typeof data.jobId !== 'string'
+        || !PROCESS_JOB_ID_PATTERN.test(data.jobId)
+        || data.toolId !== toolId) {
+        throw new Error('El Bridge devolvió un identificador de verificación inválido.');
+    }
+    return data;
+}
+
+export async function getWindowsBridgeMediaToolJob(jobId, signal) {
+    if (typeof jobId !== 'string' || !PROCESS_JOB_ID_PATTERN.test(jobId)) {
+        throw new TypeError('El identificador del trabajo de verificación no es válido.');
+    }
+    return requestMediaToolBridge('/api/v1/process-jobs/' + jobId, { signal });
+}
+
+export async function cancelWindowsBridgeMediaToolJob(jobId, signal) {
+    if (typeof jobId !== 'string' || !PROCESS_JOB_ID_PATTERN.test(jobId)) {
+        throw new TypeError('El identificador del trabajo de verificación no es válido.');
+    }
+    return requestMediaToolBridge(
+        '/api/v1/process-jobs/' + jobId,
+        { method: 'DELETE', signal }
+    );
+}
+
 export function resetWindowsFileMetadataConnection() {
     connection = null;
     connectionPromise = null;
