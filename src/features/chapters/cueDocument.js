@@ -700,11 +700,17 @@ function applyEditsToLines(document, edits) {
                 } else if (existing) {
                     replacements.set(existing.lineIndex, replaceIndexTime(lines[existing.lineIndex].text, frames));
                 } else {
+                    const followingIndex = track.indexes
+                        .filter((entry) => Number(entry.number) > Number(indexNumber))
+                        .sort((left, right) => Number(left.number) - Number(right.number))[0];
                     const candidates = track.indexes.map((entry) => entry.lineIndex);
-                    const anchor = candidates.length
-                        ? Math.max(...candidates)
-                        : track.headerLineIndex;
-                    addAfter(anchor, '    INDEX ' + indexNumber + ' ' + formatCueFrames(frames));
+                    const anchor = followingIndex
+                        ? followingIndex.lineIndex - 1
+                        : candidates.length
+                            ? Math.max(...candidates)
+                            : track.headerLineIndex;
+                    addAfter(Math.max(track.headerLineIndex, anchor),
+                        '    INDEX ' + indexNumber + ' ' + formatCueFrames(frames));
                 }
             });
         }
