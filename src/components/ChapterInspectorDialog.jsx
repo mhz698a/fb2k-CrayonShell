@@ -42,12 +42,19 @@ function getSourceStatus(source) {
         'bridge-unavailable': 'Bridge no disponible',
         'reader-pending': 'Lector pendiente',
         'malformed-cuesheet': 'CUESHEET no válido',
+        'no-cuesheet': 'El FLAC no contiene CUESHEET',
         'structure-omitted': 'Estructura no disponible',
         'read-error': 'Error de lectura',
         unrecognized: 'Formato no reconocido',
         'api-unavailable': 'API no disponible'
     };
     return labels[source.status] || source.status || 'Estado desconocido';
+}
+
+function formatSampleCount(value) {
+    if (value === null || value === undefined || value === '') return '—';
+    const text = String(value);
+    return text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 function getChapterTime(chapter, field) {
@@ -59,10 +66,11 @@ function getChapterTime(chapter, field) {
     return formatSeconds(field === 'start' ? chapter.startSeconds : chapter.endSeconds);
 }
 
+
 function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
     if (!Array.isArray(source.chapters) || source.chapters.length === 0) return null;
-    const isCue = source.kind === 'external-cue'
-        || source.kind === 'flac-embedded-cuesheet';
+    const isCue = source.kind === 'external-cue';
+    const isFlac = source.kind === 'flac-embedded-cuesheet';
     const isExternalCue = source.kind === 'external-cue';
     const isMp3 = source.kind === 'mp3-id3v2';
 
@@ -75,24 +83,30 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                         <th>Título</th>
                         {isCue && <th>Archivo</th>}
                         {isMp3 && <th>Elemento CHAP</th>}
-                        <th>Inicio</th>
-                        <th>Fin</th>
+                        {isFlac
+                            ? <th>Offset de pista (muestras)</th>
+                            : <th>Inicio</th>}
+                        {!isFlac && <th>Fin</th>}
                         {isCue && <th>INDEX 00</th>}
                         {isCue && <th>Otros índices</th>}
                         {isCue && <th>PREGAP</th>}
                         {isCue && <th>POSTGAP</th>}
                         {isCue && <th>Tipo</th>}
+                        {isFlac && <th>ISRC</th>}
+                        {isFlac && <th>Tipo</th>}
+                        {isFlac && <th>Preénfasis</th>}
+                        {isFlac && <th>Índices (muestras)</th>}
                         {isExternalCue && <th>Tags</th>}
                         {isMp3 && <th>Offset inicial</th>}
                         {isMp3 && <th>Offset final</th>}
-                        {!isCue && !isMp3 && <th>Edición / Subsong</th>}
-                        {!isCue && !isMp3 && <th>Idioma</th>}
+                        {!isCue && !isFlac && !isMp3 && <th>Edición / Subsong</th>}
+                        {!isCue && !isFlac && !isMp3 && <th>Idioma</th>}
                     </tr>
                 </thead>
                 <tbody>
                     {source.chapters.map((chapter) => (
                         <tr key={chapter.id}>
-                            <td>{isCue ? chapter.trackNumber : chapter.order + 1}</td>
+                            <td>{isCue || isFlac ? chapter.trackNumber : chapter.order + 1}</td>
                             <td>
                                 {chapter.title || '(sin título)'}
                                 {isMp3 && chapter.description && (
@@ -103,8 +117,10 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                             </td>
                             {isCue && <td>{chapter.fileReference || '—'}</td>}
                             {isMp3 && <td><code>{chapter.elementId || '—'}</code></td>}
-                            <td>{getChapterTime(chapter, 'start')}</td>
-                            <td>{getChapterTime(chapter, 'end')}</td>
+                            {isFlac
+                                ? <td><code>{formatSampleCount(chapter.trackOffsetSamples)}</code></td>
+                                : <td>{getChapterTime(chapter, 'start')}</td>}
+                            {!isFlac && <td>{getChapterTime(chapter, 'end')}</td>}
                             {isCue && <td>{chapter.index00?.time || '—'}</td>}
                             {isCue && <td>
                                 {chapter.indexes
@@ -115,6 +131,17 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                             {isCue && <td>{formatCueFrames(chapter.pregapFrames)}</td>}
                             {isCue && <td>{formatCueFrames(chapter.postgapFrames)}</td>}
                             {isCue && <td>{chapter.trackType || '—'}</td>}
+                            {isFlac && <td>{chapter.isrc || '—'}</td>}
+                            {isFlac && <td>{chapter.nonAudio ? 'No audio' : 'Audio'}</td>}
+                            {isFlac && <td>{chapter.preEmphasis ? 'Sí' : 'No'}</td>}
+                            {isFlac && <td>
+                                {chapter.indexesSamples?.map((index) => (
+                                    <span key={index.number} className="chapter-inspector-index-sample">
+                                        {index.number}: {formatSampleCount(index.offsetSamples)}
+                                    </span>
+                                )) || '—'}
+                                {(!chapter.indexesSamples || chapter.indexesSamples.length === 0) && '—'}
+                            </td>}
                             {isExternalCue && <td>
                                 {chapter.canEditSubsongTags && source.ambiguous !== true ? (
                                     <button
@@ -134,7 +161,7 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                                 ? '—' : chapter.startOffsetBytes.toLocaleString('es-MX')}</td>}
                             {isMp3 && <td>{chapter.endOffsetBytes == null
                                 ? '—' : chapter.endOffsetBytes.toLocaleString('es-MX')}</td>}
-                            {!isCue && !isMp3 && <td>
+                            {!isCue && !isFlac && !isMp3 && <td>
                                 {chapter.edition === null || chapter.edition === undefined
                                     ? '—'
                                     : chapter.edition + 1}
@@ -143,7 +170,7 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                                     ? '—'
                                     : chapter.subsong}
                             </td>}
-                            {!isCue && !isMp3 && <td>{chapter.language || '—'}</td>}
+                            {!isCue && !isFlac && !isMp3 && <td>{chapter.language || '—'}</td>}
                         </tr>
                     ))}
                 </tbody>
@@ -531,6 +558,17 @@ function ChapterSource({ source, onCueSaved }) {
                         <strong>
                             {source.trackCount || 0} pistas · {source.attachmentCount || 0} adjuntos
                             {source.durationSeconds == null ? '' : ' · ' + formatSeconds(source.durationSeconds)}
+                        </strong>
+                    </div>
+                )}
+
+                {source.nativeCuesheet && (
+                    <div>
+                        <span>CUESHEET nativo</span>
+                        <strong>
+                            {source.nativeCuesheet.isCd ? 'CD-DA' : 'No CD-DA'}
+                            {' · ' + source.nativeCuesheet.sampleRate.toLocaleString('es-MX') + ' Hz'}
+                            {' · ' + formatSampleCount(source.nativeCuesheet.totalSamples) + ' muestras'}
                         </strong>
                     </div>
                 )}
