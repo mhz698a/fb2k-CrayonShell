@@ -10,7 +10,7 @@ const CP1252_SPECIAL = new Map([
 const CP1252_BYTES = new Map(Array.from(CP1252_SPECIAL, ([codePoint, byte]) => [byte, codePoint]));
 
 const STRING_DIRECTIVES = new Set([
-    'TITLE', 'PERFORMER', 'SONGWRITER', 'ISRC', 'CATALOG', 'FLAGS'
+    'TITLE', 'PERFORMER', 'SONGWRITER', 'ISRC', 'CATALOG'
 ]);
 const TIME_DIRECTIVES = new Set(['PREGAP', 'POSTGAP']);
 const KNOWN_DIRECTIVES = new Set([
@@ -608,6 +608,12 @@ function replaceDirectiveValue(line, value, quoted) {
     return match[1] + match[2] + match[3] + formatCueStringValue(value, quoted) + match[5];
 }
 
+function replaceRawDirectiveValue(line, value) {
+    const match = line.match(/^(\s*)([A-Za-z]+)([ \t]+)([\s\S]*?)(\s*)$/);
+    if (!match) throw cueError('No se pudo conservar el formato de la directiva CUE.', 'CUE_SERIALIZE_FAILED');
+    return match[1] + match[2] + match[3] + String(value).trim() + match[5];
+}
+
 function replaceIndexTime(line, frames) {
     const match = line.match(/^(\s*)(INDEX)([ \t]+)(\d{2})([ \t]+)(\d+:\d{2}:\d{2})(\s*)$/i);
     if (!match) throw cueError('No se pudo conservar el formato de INDEX.', 'CUE_SERIALIZE_FAILED');
@@ -643,9 +649,13 @@ function applyEditsToLines(document, edits) {
             return;
         }
         if (node) {
-            const rawValue = node.args.trim();
-            const quoted = rawValue.startsWith('"');
-            replacements.set(node.lineIndex, replaceDirectiveValue(lines[node.lineIndex].text, value, quoted));
+            if (command === 'FLAGS') {
+                replacements.set(node.lineIndex, replaceRawDirectiveValue(lines[node.lineIndex].text, value));
+            } else {
+                const rawValue = node.args.trim();
+                const quoted = rawValue.startsWith('"');
+                replacements.set(node.lineIndex, replaceDirectiveValue(lines[node.lineIndex].text, value, quoted));
+            }
             return;
         }
 
@@ -659,7 +669,10 @@ function applyEditsToLines(document, edits) {
             anchor = firstTrack ? firstTrack.startLine - 1 : lines.length - 1;
             if (anchor < 0) anchor = 0;
         }
-        addAfter(anchor, command + ' "' + String(value).replace(/"/g, '""') + '"');
+        const serializedValue = command === 'FLAGS'
+            ? String(value).trim()
+            : '"' + String(value).replace(/"/g, '""') + '"';
+        addAfter(anchor, command + ' ' + serializedValue);
     };
 
     Object.entries(edits?.sheet || {}).forEach(([key, value]) => {
