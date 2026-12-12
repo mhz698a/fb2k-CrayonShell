@@ -759,12 +759,21 @@ function ChapterSource({ source, onCueSaved }) {
         && source.ambiguous !== true
         && /\.flac$/i.test(String(source.mediaPath || ''))
         && Number.isSafeInteger(source.playlistIndex)
-        && Number.isSafeInteger(source.playlistItemIndex);
+        && Number.isSafeInteger(source.playlistItemIndex)
+        && source.chapters?.some((chapter) => chapter.canEmbedCuesheet === true);
 
     const selectedCueTrackSet = useMemo(
         () => new Set(selectedCueTrackIds),
         [selectedCueTrackIds]
     );
+
+    useEffect(() => {
+        setSelectedCueTrackIds([]);
+        setEmbedError('');
+        setEmbedStatus('');
+        setPreparedEmbed(null);
+        setEmbedConfirmation(null);
+    }, [source.id, source.cueDocument]);
 
     const toggleEmbedTrack = (chapter, checked) => {
         setEmbedError('');

@@ -511,6 +511,7 @@ async function inspectExternalCueFiles(identity, sdk) {
                     cueTrackId: cueTrack?.id || '',
                     cueFileId: cueTrack?.fileId || '',
                     canEmbedCuesheet: identity.extension === '.flac'
+                        && read.document.validation?.valid === true
                         && referencesSelectedMedia
                         && validPlaylistCoordinates
                         && Boolean(cueTrack?.fileId)
