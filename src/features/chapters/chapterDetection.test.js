@@ -134,6 +134,7 @@ test('parses CUE times as exact 75 Hz frames without millisecond rounding', () =
     assert.equal(parseCueTimeToFrames('00:60:00'), null);
     assert.equal(parseCueTimeToFrames('00:00:75'), null);
     assert.equal(formatCueFrames(76), '00:01:01');
+    assert.equal(formatCueFrames(null), '—');
 });
 
 test('creates a read-only CUE chapter preview grouped by source file', () => {
