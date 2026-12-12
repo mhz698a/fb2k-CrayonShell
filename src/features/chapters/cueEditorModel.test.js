@@ -7,7 +7,8 @@ import {
 import {
     createCueDraft,
     createCueEditPayload,
-    firstAvailableCueIndex
+    firstAvailableCueIndex,
+    firstAvailableCueTrackNumber
 } from './cueEditorModel.js';
 
 const source = [
@@ -178,4 +179,52 @@ test('chooses the first unused two-digit index identifier', () => {
     assert.equal(firstAvailableCueIndex(Array.from({ length: 100 }, (_, index) => ({
         number: String(index).padStart(2, '0')
     }))), '');
+});
+
+
+test('creates a new chapter with the first unused TRACK number and selected FILE reference', () => {
+    const document = parseCueDocument(source);
+    const draft = createCueDraft(document);
+    const trackNumber = firstAvailableCueTrackNumber(document, draft.newTracks);
+    assert.equal(trackNumber, '03');
+
+    draft.newTracks.push({
+        id: 'new-track-1',
+        trackNumber,
+        trackType: 'AUDIO',
+        fileId: document.fileReferences[0].id,
+        title: 'New chapter',
+        performer: 'New performer',
+        songwriter: '',
+        isrc: '',
+        indexes: [{ number: '01', time: '06:00:00' }]
+    });
+
+    const edits = createCueEditPayload(document, draft);
+    const result = applyCueDocumentEdits(document, edits);
+    assert.match(result.text, /TRACK 03 AUDIO\\r\\n    TITLE "New chapter"\\r\\n    PERFORMER "New performer"\\r\\n    INDEX 01 06:00:00/);
+    assert.equal(result.document.tracks.length, 3);
+    assert.equal(result.document.tracks[2].trackNumber, '03');
+    assert.equal(result.document.tracks[2].fileReference, 'album.flac');
+    assert.equal(result.validation.valid, true);
+});
+
+test('requires a valid INDEX 01 time and rejects duplicate new TRACK numbers', () => {
+    const document = parseCueDocument(source);
+    const draft = createCueDraft(document);
+    draft.newTracks.push({
+        id: 'new-track-1',
+        trackNumber: '03',
+        trackType: 'AUDIO',
+        fileId: document.fileReferences[0].id,
+        indexes: [{ number: '01', time: '' }]
+    });
+    assert.throws(() => createCueEditPayload(document, draft), /tiempo válido para INDEX 01/);
+
+    draft.newTracks[0].indexes[0].time = '06:00:00';
+    draft.newTracks.push({
+        ...draft.newTracks[0],
+        id: 'new-track-2'
+    });
+    assert.throws(() => createCueEditPayload(document, draft), /ya existe/);
 });

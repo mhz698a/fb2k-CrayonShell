@@ -772,6 +772,91 @@ function applyEditsToLines(document, edits) {
         });
     });
 
+    const addedTracks = Array.isArray(edits?.addedTracks) ? edits.addedTracks : [];
+    const usedTrackNumbers = new Set(
+        document.tracks.map((track) => String(track.trackNumber).padStart(2, '0'))
+    );
+    addedTracks.forEach((track) => {
+        const trackNumber = String(track?.trackNumber || '').trim().padStart(2, '0');
+        const numericTrackNumber = Number(trackNumber);
+        if (!/^\\d{2}$/.test(trackNumber) || numericTrackNumber < 1 || numericTrackNumber > 99) {
+            throw cueError('El nuevo capítulo necesita un número TRACK entre 01 y 99.', 'CUE_TRACK_HEADER_INVALID');
+        }
+        if (usedTrackNumbers.has(trackNumber)) {
+            throw cueError('El número TRACK ' + trackNumber + ' ya existe.', 'CUE_TRACK_NUMBER_DUPLICATE');
+        }
+        usedTrackNumbers.add(trackNumber);
+
+        const fileReference = document.fileReferences.find((entry) => entry.id === track.fileId);
+        if (!fileReference) {
+            throw cueError('El nuevo capítulo debe pertenecer a una directiva FILE válida.', 'CUE_FILE_REFERENCE_MISSING');
+        }
+        const fileNode = nodes.find((node) => node.command === 'FILE' && node.fileId === fileReference.id);
+        if (!fileNode) {
+            throw cueError('No se encontró la directiva FILE del nuevo capítulo.', 'CUE_FILE_REFERENCE_MISSING');
+        }
+
+        const nextFileNode = nodes.find((node) =>
+            node.command === 'FILE' && node.lineIndex > fileNode.lineIndex
+        );
+        const anchor = nextFileNode
+            ? Math.max(fileNode.lineIndex, nextFileNode.lineIndex - 1)
+            : Math.max(fileNode.lineIndex, lines.length - 1);
+
+        const templateTrack = document.tracks.find((entry) => entry.fileId === fileReference.id)
+            || document.tracks[0]
+            || null;
+        const trackIndent = templateTrack
+            ? (lines[templateTrack.headerLineIndex].text.match(/^\\s*/) || ['  '])[0]
+            : '  ';
+        const templateDirective = templateTrack?.directives?.[0];
+        const directiveIndent = templateDirective
+            ? (lines[templateDirective.lineIndex].text.match(/^\\s*/) || [trackIndent + '  '])[0]
+            : trackIndent + '  ';
+        const trackType = String(track.trackType || 'AUDIO').trim();
+        if (!/^[A-Za-z0-9_/-]+$/.test(trackType)) {
+            throw cueError('El tipo del nuevo TRACK no es válido.', 'CUE_TRACK_HEADER_INVALID');
+        }
+
+        const block = [
+            trackIndent + 'TRACK ' + trackNumber + ' ' + trackType
+        ];
+        [
+            ['title', 'TITLE'],
+            ['performer', 'PERFORMER'],
+            ['songwriter', 'SONGWRITER'],
+            ['isrc', 'ISRC']
+        ].forEach(([key, command]) => {
+            const value = String(track[key] || '');
+            if (value !== '') {
+                block.push(directiveIndent + command + ' '
+                    + formatCueStringValue(value, true));
+            }
+        });
+
+        const indexes = Array.isArray(track.indexes) ? track.indexes : [];
+        const seenIndexes = new Set();
+        indexes.forEach((entry) => {
+            const number = String(entry.number || '');
+            if (!/^\\d{2}$/.test(number) || Number(number) > 99
+                || seenIndexes.has(number)
+                || !Number.isSafeInteger(entry.frames) || entry.frames < 0) {
+                throw cueError('Los índices del nuevo capítulo no son válidos.', 'CUE_INDEX_INVALID');
+            }
+            seenIndexes.add(number);
+        });
+        if (!seenIndexes.has('01')) {
+            throw cueError('El nuevo capítulo necesita INDEX 01 para definir su inicio.', 'CUE_INDEX_01_MISSING');
+        }
+        indexes
+            .slice()
+            .sort((left, right) => Number(left.number) - Number(right.number))
+            .forEach((entry) => {
+                block.push(directiveIndent + 'INDEX ' + entry.number + ' ' + formatCueFrames(entry.frames));
+            });
+        block.forEach((line) => addAfter(anchor, line));
+    });
+
     const output = [];
     lines.forEach((line, index) => {
         if (!removals.has(index)) {

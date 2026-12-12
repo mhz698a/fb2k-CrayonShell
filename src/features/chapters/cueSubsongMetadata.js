@@ -52,15 +52,19 @@ export function createCueSubsongMetadataTarget({
 }
 
 export async function readCueSubsongMetadata(sdk, target) {
-    if (typeof sdk?.metadata?.readRaw !== 'function') {
-        const error = new Error('El SDK no ofrece metadata.readRaw para verificar las etiquetas reales del subsong.');
+    if (typeof sdk?.metadata?.read !== 'function') {
+        const error = new Error('El SDK no ofrece metadata.read para consultar las etiquetas resueltas del subsong CUE.');
         error.code = 'CUE_SUBSONG_READ_UNAVAILABLE';
         throw error;
     }
-    const response = await sdk.metadata.readRaw(target.path);
+    // External CUE track tags are supplied by foobar2000's resolved subsong
+    // metadata. readRaw bypasses that cache and attempts to read the media
+    // file as though it contained an embedded CUESHEET, which is not true for
+    // an external .cue sidecar.
+    const response = await sdk.metadata.read(target.path);
     if (!response || response.success !== true) {
         const error = new Error(
-            response?.error || 'No se pudieron leer las etiquetas del subsong seleccionado.'
+            response?.error || 'foobar2000 no pudo resolver las etiquetas del subsong CUE seleccionado.'
         );
         error.code = response?.code || 'CUE_SUBSONG_READ_FAILED';
         throw error;

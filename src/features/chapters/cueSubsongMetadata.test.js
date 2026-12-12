@@ -69,11 +69,11 @@ test('refuses a CUE file path, virtual path, invalid track index or missing play
     );
 });
 
-test('reads subsong tags directly from the media file and normalizes only supported editor fields', async () => {
+test('reads foobar2000-resolved external CUE subsong tags and normalizes only supported editor fields', async () => {
     let requestedPath = '';
     const tags = await readCueSubsongMetadata({
         metadata: {
-            async readRaw(path) {
+            async read(path) {
                 requestedPath = path;
                 return {
                     success: true,

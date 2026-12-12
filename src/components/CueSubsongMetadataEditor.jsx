@@ -176,13 +176,13 @@ export default function CueSubsongMetadataEditor({
             </header>
 
             <p className="chapter-cue-tags-editor-note">
-                Se escriben las etiquetas estándar del subsong en el archivo multimedia referenciado.
+                Se leen las etiquetas que foobar2000 resuelve para el subsong del CUE externo y se escriben sobre ese mismo subsong.
                 Antes de escribir se capturan CreationTime, LastAccessTime y LastWriteTime; después
                 de metadata:writeComplete, el Bridge las restaura y verifica. Si no se pueden leer
                 las fechas originales, la escritura se bloquea.
             </p>
 
-            {loading && <p className="chapter-inspector-state">Leyendo etiquetas reales del subsong…</p>}
+            {loading && <p className="chapter-inspector-state">Leyendo las etiquetas del subsong resueltas por foobar2000…</p>}
             {error && <p className="chapter-inspector-error" role="alert">{error}</p>}
             {status && <p className="chapter-inspector-note" role="status">{status}</p>}
 

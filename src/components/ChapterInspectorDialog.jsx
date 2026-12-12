@@ -14,7 +14,8 @@ import CueSubsongMetadataEditor from './CueSubsongMetadataEditor.jsx';
 import {
     createCueDraft,
     createCueEditPayload,
-    firstAvailableCueIndex
+    firstAvailableCueIndex,
+    firstAvailableCueTrackNumber
 } from '../features/chapters/cueEditorModel.js';
 import '../styles/chapter-inspector-dialog.css';
 
@@ -205,6 +206,7 @@ function CueEditor({ source, onClose, onSaved }) {
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState('');
     const [savedMessage, setSavedMessage] = useState('');
+    const newTrackSequence = useRef(0);
 
     useEffect(() => {
         setDraft(createCueDraft(document));
@@ -357,6 +359,59 @@ function CueEditor({ source, onClose, onSaved }) {
         });
     };
 
+    const addChapter = () => {
+        const sequence = ++newTrackSequence.current;
+        setDraft((current) => {
+            const trackNumber = firstAvailableCueTrackNumber(document, current.newTracks);
+            const fileReference = document.fileReferences.at(-1);
+            if (!trackNumber || !fileReference) return current;
+            return {
+                ...current,
+                newTracks: [...current.newTracks, {
+                    id: 'new-cue-track-' + sequence,
+                    trackNumber,
+                    trackType: 'AUDIO',
+                    fileId: fileReference.id,
+                    title: '',
+                    performer: '',
+                    songwriter: '',
+                    isrc: '',
+                    indexes: [{ number: '01', time: '' }]
+                }]
+            };
+        });
+    };
+
+    const updateNewTrack = (trackId, field, value) => {
+        setDraft((current) => ({
+            ...current,
+            newTracks: current.newTracks.map((track) =>
+                track.id === trackId ? { ...track, [field]: value } : track
+            )
+        }));
+    };
+
+    const updateNewTrackIndex = (trackId, indexPosition, patch) => {
+        setDraft((current) => ({
+            ...current,
+            newTracks: current.newTracks.map((track) => track.id !== trackId
+                ? track
+                : {
+                    ...track,
+                    indexes: track.indexes.map((entry, index) =>
+                        index === indexPosition ? { ...entry, ...patch } : entry
+                    )
+                })
+        }));
+    };
+
+    const removeNewTrack = (trackId) => {
+        setDraft((current) => ({
+            ...current,
+            newTracks: current.newTracks.filter((track) => track.id !== trackId)
+        }));
+    };
+
     const hasChanges = Boolean(proposal && !proposal.error && proposal.text !== document.text);
     const validation = proposal?.document?.validation || document.validation;
 
@@ -408,6 +463,20 @@ function CueEditor({ source, onClose, onSaved }) {
             </section>
 
             <div className="chapter-cue-track-list">
+                {!isFlacCuesheet && (
+                    <div className="chapter-cue-subsection-heading chapter-cue-new-track-heading">
+                        <strong>Capítulos / TRACK</strong>
+                        <button
+                            type="button"
+                            className="chapter-cue-secondary-button"
+                            onClick={addChapter}
+                            disabled={!document.fileReferences.length
+                                || !firstAvailableCueTrackNumber(document, draft.newTracks)}
+                        >
+                            Añadir capítulo
+                        </button>
+                    </div>
+                )}
                 {editableTracks.map((track, trackPosition) => {
                     const trackDraft = draft.tracks[track.id];
                     if (!trackDraft) return null;
@@ -503,6 +572,74 @@ function CueEditor({ source, onClose, onSaved }) {
                         </section>
                     );
                 })}
+                {!isFlacCuesheet && draft.newTracks.map((track) => (
+                    <section className="chapter-cue-editor-track chapter-cue-new-track" key={track.id}>
+                        <header>
+                            <div>
+                                <strong>Nuevo capítulo · TRACK {track.trackNumber}</strong>
+                                <span>Define el archivo y el tiempo exacto de inicio.</span>
+                            </div>
+                            <button
+                                type="button"
+                                className="chapter-cue-remove-button"
+                                onClick={() => removeNewTrack(track.id)}
+                            >
+                                Quitar capítulo
+                            </button>
+                        </header>
+                        <div className="chapter-cue-fields-grid">
+                            <label className="chapter-cue-field">
+                                <span>Archivo FILE</span>
+                                <select
+                                    value={track.fileId}
+                                    onChange={(event) => updateNewTrack(track.id, 'fileId', event.target.value)}
+                                >
+                                    {document.fileReferences.map((reference) => (
+                                        <option key={reference.id} value={reference.id}>
+                                            {reference.fileName}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <CueField label="Número TRACK" value={track.trackNumber}
+                                onChange={(value) => updateNewTrack(track.id, 'trackNumber', value)} />
+                            <CueField label="Tipo" value={track.trackType}
+                                onChange={(value) => updateNewTrack(track.id, 'trackType', value)} />
+                            <CueField label="TITLE" value={track.title}
+                                onChange={(value) => updateNewTrack(track.id, 'title', value)} />
+                            <CueField label="PERFORMER" value={track.performer}
+                                onChange={(value) => updateNewTrack(track.id, 'performer', value)} />
+                            <CueField label="SONGWRITER" value={track.songwriter}
+                                onChange={(value) => updateNewTrack(track.id, 'songwriter', value)} />
+                            <CueField label="ISRC" value={track.isrc}
+                                onChange={(value) => updateNewTrack(track.id, 'isrc', value)} />
+                        </div>
+                        <div className="chapter-cue-indexes">
+                            <div className="chapter-cue-subsection-heading">
+                                <strong>Inicio del capítulo</strong>
+                            </div>
+                            {track.indexes.map((entry, indexPosition) => (
+                                <div className="chapter-cue-index-row" key={entry.number}>
+                                    <span>INDEX {entry.number}</span>
+                                    <CueField
+                                        label="Tiempo MM:SS:FF"
+                                        value={entry.time}
+                                        placeholder="MM:SS:FF"
+                                        onChange={(value) => updateNewTrackIndex(
+                                            track.id,
+                                            indexPosition,
+                                            { time: value }
+                                        )}
+                                    />
+                                </div>
+                            ))}
+                            <p className="chapter-inspector-note">
+                                INDEX 01 establece el inicio exacto del capítulo. Debe ser posterior o igual
+                                al inicio de la pista anterior del mismo archivo.
+                            </p>
+                        </div>
+                    </section>
+                ))}
             </div>
 
             <section className="chapter-cue-validation">

@@ -218,3 +218,30 @@ test('preserves unknown lines and reports non-monotonic indexes as a structural 
     assert.equal(document.nodes.find((node) => node.command === 'MYSTERY').recognized, false);
     assert.ok(document.validation.errors.some((entry) => entry.code === 'CUE_TIMELINE_NOT_MONOTONIC'));
 });
+
+
+test('inserts a new TRACK block into its selected FILE section without crossing into the next FILE', () => {
+    const source = [
+        'FILE first.flac WAVE',
+        '  TRACK 01 AUDIO',
+        '    INDEX 01 00:00:00',
+        'FILE second.flac WAVE',
+        '  TRACK 02 AUDIO',
+        '    INDEX 01 00:00:00'
+    ].join('\\r\\n');
+    const document = parseCueDocument(source);
+    const result = applyCueDocumentEdits(document, {
+        addedTracks: [{
+            trackNumber: '03',
+            trackType: 'AUDIO',
+            fileId: document.fileReferences[0].id,
+            title: 'Added chapter',
+            indexes: [{ number: '01', frames: 75 }]
+        }]
+    });
+    const firstFileEnd = result.text.indexOf('FILE second.flac WAVE');
+    const addedTrackAt = result.text.indexOf('TRACK 03 AUDIO');
+    assert.ok(addedTrackAt >= 0 && addedTrackAt < firstFileEnd);
+    assert.match(result.text, /TRACK 03 AUDIO\\r\\n    TITLE "Added chapter"\\r\\n    INDEX 01 00:01:00\\r\\nFILE second.flac WAVE/);
+    assert.equal(result.validation.valid, true);
+});
