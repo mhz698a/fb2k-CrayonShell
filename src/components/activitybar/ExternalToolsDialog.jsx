@@ -264,7 +264,7 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                 const pathChanged = currentPath !== executablePath;
                 setToolVerification((current) => {
                     const previous = current[field.id];
-                    if (pathChanged || previous?.message === 'La ruta cambió; vuelve a verificar este ejecutable.') {
+                    if (pathChanged) {
                         return {
                             ...current,
                             [field.id]: {
