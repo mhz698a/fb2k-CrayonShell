@@ -97,6 +97,8 @@ test('reads embedded FLAC CUESHEET only for the selected playlist row', async ()
                     '    TITLE "Second"',
                     '    INDEX 01 03:00:00',
                     '  TRACK 170 AUDIO',
+                    '    INDEX 01 42:00:00',
+                    '  TRACK 255 AUDIO',
                     '    INDEX 01 42:00:00'
                 ].join('\\n')
             };
