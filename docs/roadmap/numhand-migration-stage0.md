@@ -4,7 +4,7 @@
 
 **Proyecto:** fb2k-CrayonShell  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Las capacidades de las etapas 1–3 están integradas en la rama de trabajo de la PR #27. La Etapa 4 especifica la implementación de la Etapa 5 en [numhand-migration-stage4-stage5-design.md](./numhand-migration-stage4-stage5-design.md). La validación funcional en foobar2000/WebView2 se mantiene como criterio independiente de CI.  
+**Estado:** Las capacidades previas y parte de la Etapa 5 están integradas en la PR #27. Por decisión del usuario del 12 de diciembre de 2026, el subsistema de inspección y edición de capítulos queda temporalmente suspendido: el diálogo debe permanecer oculto y deshabilitado, sin eliminar el código ya integrado. La Etapa 5.5 está probada; la 5.6 está aceptada como estable; 5.7 y 5.8 conservan código integrado con validación pendiente; 5.9–5.11 siguen pendientes. El detalle de trabajo faltante y requisitos de reanudación está en [Pausa temporal y plan de reanudación](./numhand-migration-stage4-stage5-design.md#pausa-temporal-y-plan-de-reanudación).  
 **Alcance inicial:** documentación y contratos de diseño; la implementación se está realizando incrementalmente en la misma PR #27.
 
 ---
