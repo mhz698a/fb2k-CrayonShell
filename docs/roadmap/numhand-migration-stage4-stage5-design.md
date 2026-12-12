@@ -562,9 +562,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 
 ### 1. Cambio de interfaz pendiente para dejar la función suspendida
 
-Este ajuste todavía debe implementarse en código; la documentación no equivale a que el diálogo ya esté oculto:
-
-- [ ] Retirar del menú contextual de la playlist el comando **Inspeccionar capítulos** (identificador interno: playlist.inspect-chapters).
+- [x] Retirar del menú contextual de las canciones el comando **Inspeccionar capítulos** (identificador interno: playlist.inspect-chapters). Aplicado en el commit be01b51d2cbfbee122eae9b09302c87abb2ffd27.
 - [ ] Bloquear también su despacho en el manejador de comandos de App.jsx, de modo que una petición antigua o un menú ya abierto no pueda abrir el diálogo.
 - [ ] Impedir que ChapterInspectorDialog reciba un estado open verdadero o se abra mediante otra ruta de interfaz. El estado suspendido debe ser efectivo, no solo un ocultamiento visual por CSS.
 - [ ] Conservar ChapterInspectorDialog.jsx, sus componentes auxiliares, servicios, parsers, modelos, pruebas y código del Bridge. No eliminar ni revertir la implementación existente.
