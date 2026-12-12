@@ -9,6 +9,7 @@ import {
     formatCueFrames
 } from '../features/chapters/cueDocument.js';
 import { saveCueDocumentTransaction } from '../features/chapters/cuePersistence.js';
+import CueSubsongMetadataEditor from './CueSubsongMetadataEditor.jsx';
 import {
     createCueDraft,
     createCueEditPayload,
@@ -57,7 +58,7 @@ function getChapterTime(chapter, field) {
     return formatSeconds(field === 'start' ? chapter.startSeconds : chapter.endSeconds);
 }
 
-function ChapterTable({ source }) {
+function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
     if (!Array.isArray(source.chapters) || source.chapters.length === 0) return null;
     const isCue = source.kind === 'external-cue';
     const isMp3 = source.kind === 'mp3-id3v2';
@@ -78,6 +79,7 @@ function ChapterTable({ source }) {
                         {isCue && <th>PREGAP</th>}
                         {isCue && <th>POSTGAP</th>}
                         {isCue && <th>Tipo</th>}
+                        {isCue && <th>Tags</th>}
                         {isMp3 && <th>Offset inicial</th>}
                         {isMp3 && <th>Offset final</th>}
                         {!isCue && !isMp3 && <th>Edición / Subsong</th>}
@@ -110,6 +112,21 @@ function ChapterTable({ source }) {
                             {isCue && <td>{formatCueFrames(chapter.pregapFrames)}</td>}
                             {isCue && <td>{formatCueFrames(chapter.postgapFrames)}</td>}
                             {isCue && <td>{chapter.trackType || '—'}</td>}
+                            {isCue && <td>
+                                {chapter.canEditSubsongTags && source.ambiguous !== true ? (
+                                    <button
+                                        type="button"
+                                        className="chapter-cue-tag-edit-button"
+                                        onClick={() => onEditSubsongTags?.(chapter)}
+                                    >
+                                        {activeSubsongTrackId === chapter.id ? 'Cerrar' : 'Editar tags'}
+                                    </button>
+                                ) : (
+                                    <span className="chapter-cue-tag-unavailable" title="Solo se editan tags cuando el TRACK referencia exactamente el archivo físico seleccionado y sus fechas pueden preservarse.">
+                                        No disponible
+                                    </span>
+                                )}
+                            </td>}
                             {isMp3 && <td>{chapter.startOffsetBytes == null
                                 ? '—' : chapter.startOffsetBytes.toLocaleString('es-MX')}</td>}
                             {isMp3 && <td>{chapter.endOffsetBytes == null
@@ -469,6 +486,7 @@ function CueEditor({ source, onClose, onSaved }) {
 
 function ChapterSource({ source, onCueSaved }) {
     const [cueEditorOpen, setCueEditorOpen] = useState(false);
+    const [activeSubsongTrackId, setActiveSubsongTrackId] = useState(null);
     const isEditableCue = source.kind === 'external-cue'
         && Boolean(source.cueDocument)
         && source.ambiguous !== true;
@@ -560,7 +578,25 @@ function ChapterSource({ source, onCueSaved }) {
                 />
             )}
 
-            <ChapterTable source={source} />
+            <ChapterTable
+                source={source}
+                activeSubsongTrackId={activeSubsongTrackId}
+                onEditSubsongTags={(chapter) => {
+                    setActiveSubsongTrackId((current) => current === chapter.id ? null : chapter.id);
+                }}
+            />
+            {activeSubsongTrackId && source.kind === 'external-cue' && source.ambiguous !== true && (() => {
+                const chapter = source.chapters?.find((entry) => entry.id === activeSubsongTrackId);
+                if (!chapter?.canEditSubsongTags) return null;
+                return (
+                    <CueSubsongMetadataEditor
+                        key={source.id + '|' + chapter.id + '|' + source.mediaPath}
+                        source={source}
+                        chapter={chapter}
+                        onClose={() => setActiveSubsongTrackId(null)}
+                    />
+                );
+            })()}
             {source.kind === 'mp3-id3v2' && source.truncated && (
                 <p className="chapter-inspector-warning">
                     El tag contiene más marcos CHAP de los que permite mostrar el límite de seguridad.
