@@ -517,6 +517,27 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 
 **Contrato de fallo de preservación:** la captura de fechas es una precondición, no una acción posterior opcional. Tras el evento de escritura exitoso, el Bridge restaura y verifica CreationTime, LastAccessTime y LastWriteTime. Si el Bridge falla, el editor distingue “tags aplicados, fechas no restauradas/verificadas” de “escritura no aplicada”; en ambos casos evita una notificación de éxito completo. ChangeTime continúa siendo de solo lectura y no forma parte de las tres fechas restaurables.
 
+
+### 5.8 — CUESHEET FLAC embebido
+
+**Estado: implementación integrada en las ramas de trabajo; CI x86/x64, pruebas completas y validación en foobar2000/WebView2 pendientes.** La escritura de esta primera entrega se limita a CUESHEET CD-DA. Los bloques no CD-DA se inspeccionan y se muestran en unidades nativas de muestras, pero permanecen en solo lectura para evitar una conversión con pérdida a frames CUE de 75 Hz.
+
+- [x] Añadir al Bridge un lector nativo del bloque FLAC CUESHEET y de STREAMINFO. Distingue CUESHEET ausente, bloque inválido, CD-DA y no CD-DA; conserva catálogo, lead-in, ISRC, banderas, números y offsets de pista/índice como enteros de muestras.
+- [x] Resolver la ruta exclusivamente desde la fila real de playlist de foobar2000; el cliente no suministra una ruta física ni argumentos de proceso.
+- [x] Para CD-DA, exportar la representación CUE mediante el ejecutable metaflac verificado, con salida y tiempo limitados. Comparar la estructura exportada con el bloque nativo antes de mostrar capítulos editables.
+- [x] Mantener los offsets no CD-DA como cadenas decimales de muestras para no perder precisión en JavaScript. Rechazar la edición no CD-DA en esta entrega.
+- [x] Añadir al Bridge un adaptador tipado de importación, sin shell genérico, que usa --preserve-modtime y --no-cued-seekpoints. La importación se realiza sobre una copia temporal del mismo directorio/volumen.
+- [x] Añadir una transacción de escritura CD-DA: captura de las tres fechas Windows restaurables; snapshot/hash de STREAMINFO, audio y bloques de metadata protegidos; importación; exportación posterior; comparación estructural; verificación de las fechas; reemplazo atómico; rollback cuando falla la verificación posterior.
+- [x] Ejecutar la edición como trabajo asíncrono del administrador de procesos existente. Solo se acepta si metaflac está verificado. POST acepta únicamente cuesheetText y devuelve un jobId; GET del trabajo informa éxito, fallo, rollback y ruta de recuperación cuando se conserva un archivo auxiliar.
+- [x] Conectar el inspector de CrayonShell. El editor CD-DA reutiliza el núcleo de CUE sin exponer campos TITLE/PERFORMER/SONGWRITER que el bloque FLAC no almacena. Lead-out 170 se conserva en la propuesta, pero no se ofrece como pista editable.
+- [x] Añadir pruebas para el parser nativo, CUESHEET no CD-DA, rutas, salida de metaflac, JSON de actualización, cola de trabajos y cliente WebView2.
+- [ ] Completar la transacción con pruebas de integración que confirmen preservación de metadata/SEEKTABLE, audio, fechas y rollback en archivos FLAC sintéticos y reales.
+- [ ] Obtener CI verde en x86/x64 para la cabeza final de la PR del Bridge y ejecutar las pruebas JS de CrayonShell.
+- [ ] Probar en el foobar2000/WebView2 instalado con FLAC CD-DA con CUESHEET, FLAC CD-DA sin CUESHEET, y al menos un CUESHEET no CD-DA. Comprobar tags, artwork, SEEKTABLE, reproducción/seek, fechas y recuperación ante fallo.
+- [ ] Cerrar la subetapa solo después de verificar el estado de la playlist y del archivo en el host.
+
+**Regla de preservación:** un código de salida cero de metaflac no confirma la operación. La transacción exige relectura y comparación de la hoja, hash del audio y STREAMINFO, igualdad de los bloques ajenos al CUESHEET (incluida SEEKTABLE, tags, imágenes y demás metadata), padding y lectura posterior de CreationTime, LastAccessTime y LastWriteTime. Si la verificación posterior falla, se intenta restaurar el original; si el rollback no puede confirmarse, se conserva y se muestra la ruta del archivo de recuperación. ChangeTime continúa siendo de solo lectura.
+
 ## 10. Secuencia de implementación de la Etapa 5
 
 | Orden | Subetapa | Entregable |
