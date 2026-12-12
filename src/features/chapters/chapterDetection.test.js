@@ -88,6 +88,29 @@ test('reads embedded FLAC CUESHEET only for the selected playlist row', async ()
             return {
                 format: 'flac',
                 status: 'cuesheet',
+                isCd: true,
+                leadInSamples: '88200',
+                sampleRate: 44100,
+                totalSamples: '8820000',
+                mediaCatalogNumber: '',
+                tracks: [
+                    {
+                        number: 1,
+                        offsetSamples: '0',
+                        isrc: '',
+                        nonAudio: false,
+                        preEmphasis: false,
+                        indexes: [{ number: 1, offsetSamples: '0' }]
+                    },
+                    {
+                        number: 170,
+                        offsetSamples: '8820000',
+                        isrc: '',
+                        nonAudio: false,
+                        preEmphasis: false,
+                        indexes: []
+                    }
+                ],
                 cuesheetText: [
                     'FILE "Album.flac" WAVE',
                     '  TRACK 01 AUDIO',
@@ -97,8 +120,6 @@ test('reads embedded FLAC CUESHEET only for the selected playlist row', async ()
                     '    TITLE "Second"',
                     '    INDEX 01 03:00:00',
                     '  TRACK 170 AUDIO',
-                    '    INDEX 01 42:00:00',
-                    '  TRACK 255 AUDIO',
                     '    INDEX 01 42:00:00'
                 ].join('\\n')
             };
@@ -116,6 +137,81 @@ test('reads embedded FLAC CUESHEET only for the selected playlist row', async ()
     assert.equal(source.chapters[1].trackNumber, '02');
     assert.equal(source.cueDocument.text, source.originalText);
 });
+
+
+test('keeps non-CDDA FLAC CUESHEET offsets in native samples and excludes lead-out 255', async () => {
+    const { sdk } = createSdk();
+    const result = await inspectPlaylistChapterSource({
+        playlistIndex: 1,
+        index: 8,
+        path: 'E:\\Music\\NonCd.flac'
+    }, {
+        getSdk: () => sdk,
+        readFlacCuesheet: async () => ({
+            format: 'flac',
+            status: 'cuesheet',
+            isCd: false,
+            leadInSamples: '0',
+            sampleRate: 48000,
+            totalSamples: '4800000',
+            mediaCatalogNumber: '',
+            tracks: [
+                {
+                    number: 1,
+                    offsetSamples: '12345',
+                    isrc: 'USABC1234567',
+                    nonAudio: false,
+                    preEmphasis: true,
+                    indexes: [{ number: 1, offsetSamples: '123' }]
+                },
+                {
+                    number: 255,
+                    offsetSamples: '4800000',
+                    isrc: '',
+                    nonAudio: false,
+                    preEmphasis: false,
+                    indexes: []
+                }
+            ],
+            cuesheetText: null
+        })
+    });
+
+    const source = result.sources.find((entry) => entry.kind === 'flac-embedded-cuesheet');
+    assert.ok(source);
+    assert.equal(source.status, 'chapters');
+    assert.equal(source.readOnly, true);
+    assert.equal(source.nativeCuesheet.isCd, false);
+    assert.equal(source.chapters.length, 1);
+    assert.equal(source.chapters[0].trackOffsetSamples, '12345');
+    assert.equal(source.chapters[0].indexesSamples[0].offsetSamples, '123');
+    assert.equal(source.chapters[0].isrc, 'USABC1234567');
+    assert.equal(source.chapters[0].preEmphasis, true);
+    assert.match(source.readOnlyReason, /muestras/);
+});
+
+test('reports a native FLAC file without an embedded CUESHEET', async () => {
+    const { sdk } = createSdk();
+    const result = await inspectPlaylistChapterSource({
+        playlistIndex: 1,
+        index: 9,
+        path: 'E:\\Music\\NoCue.flac'
+    }, {
+        getSdk: () => sdk,
+        readFlacCuesheet: async () => ({
+            format: 'flac',
+            status: 'no-cuesheet',
+            tracks: []
+        })
+    });
+
+    const source = result.sources.find((entry) => entry.kind === 'flac-embedded-cuesheet');
+    assert.ok(source);
+    assert.equal(source.status, 'no-cuesheet');
+    assert.equal(source.confirmed, true);
+    assert.equal(source.chapters.length, 0);
+});
+
 
 test('does not convert FLAC CUESHEET read failures into an empty chapter list', async () => {
     const { sdk } = createSdk();
