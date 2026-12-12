@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_EXTERNAL_TOOLS_CONFIG } from '../../features/activitybar/config/externalTools.js';
 import {
+    cancelWindowsBridgeMediaToolJob,
     getWindowsBridgeMediaToolJob,
     listWindowsBridgeMediaTools,
     verifyWindowsBridgeMediaTool
@@ -98,6 +99,8 @@ function describeToolVerification(state) {
     if (!state) return 'Pendiente de verificación.';
     if (state.status === 'checking') return 'Comprobando ejecutable...';
     if (state.status === 'queued') return 'En cola de verificación...';
+    if (state.status === 'cancelling') return 'Cancelando mientras sigue en cola...';
+    if (state.status === 'cancelled') return 'Verificación cancelada antes de iniciar el proceso.';
     if (state.status === 'running') return 'Verificando versión y arquitectura...';
     if (state.status === 'succeeded') {
         const version = state.result?.version || 'versión detectada';
@@ -258,6 +261,40 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
         }
     }
 
+    async function handleCancelVerification(field) {
+        const current = toolVerification[field.id];
+        if (!current?.jobId || current.status !== 'queued') return;
+
+        setToolVerification((previous) => ({
+            ...previous,
+            [field.id]: { ...previous[field.id], status: 'cancelling' }
+        }));
+
+        try {
+            await cancelWindowsBridgeMediaToolJob(current.jobId);
+            setToolVerification((previous) => ({
+                ...previous,
+                [field.id]: {
+                    status: 'cancelled',
+                    jobId: current.jobId
+                }
+            }));
+        } catch (error) {
+            const isRunning = error?.code === 'PROCESS_JOB_ALREADY_RUNNING';
+            setToolVerification((previous) => ({
+                ...previous,
+                [field.id]: {
+                    ...previous[field.id],
+                    status: isRunning ? 'running' : 'failed',
+                    errorCode: error?.code || 'CANCEL_FAILED',
+                    message: isRunning
+                        ? 'El proceso ya comenzó; el Bridge no permite interrumpirlo.'
+                        : error?.message || 'No se pudo cancelar la verificación.'
+                }
+            }));
+        }
+    }
+
     function handleSubmit(event) {
         event.preventDefault();
         try {
@@ -343,6 +380,15 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                                     >
                                         {isVerifying ? 'Verificando...' : 'Guardar y verificar'}
                                     </button>
+                                    {state?.status === 'queued' && (
+                                        <button
+                                            type="button"
+                                            disabled={Boolean(verifyingTool) && !isVerifying}
+                                            onClick={() => handleCancelVerification(field)}
+                                        >
+                                            Cancelar
+                                        </button>
+                                    )}
                                     <span
                                         className={'external-tools-verification-status'
                                             + (state?.status === 'succeeded' ? ' is-success' : '')
