@@ -95,7 +95,7 @@ test('refuses to save when the CUE changed after inspection', async () => {
     );
 
     assert.equal(file.writes.length, 0);
-    assert.equal(file.files.has(cuePath + '.backup-2026-12-11T19-30-00-000Z-1'), false);
+    assert.equal(file.files.size, 1);
 });
 
 test('keeps the verified backup and the original when the atomic write fails', async () => {
@@ -180,4 +180,39 @@ test('does not treat identical proposed bytes as a save operation', async () => 
         { code: 'CUE_NO_CHANGES' }
     );
     assert.equal(file.writes.length, 0);
+});
+
+test('requires recovery when the atomic write leaves an unexpected third state', async () => {
+    const cuePath = 'E:\\Music\\album.cue';
+    const original = new Uint8Array([1, 2, 3]);
+    const updated = new Uint8Array([1, 2, 4]);
+    const unexpected = new Uint8Array([9, 9, 9]);
+    const file = createFileApi({ [cuePath]: original });
+    const writeBinary = file.api.writeBinary.bind(file.api);
+    file.api.writeBinary = async (path, bytes, options) => {
+        if (path === cuePath) {
+            file.files.set(path, new Uint8Array(unexpected));
+            return { success: true, bytesWritten: unexpected.byteLength };
+        }
+        return writeBinary(path, bytes, options);
+    };
+
+    await assert.rejects(
+        saveCueDocumentTransaction({
+            sdk: { file: file.api },
+            cuePath,
+            originalBytes: original,
+            updatedBytes: updated,
+            now: fixedDate
+        }),
+        (error) => {
+            assert.equal(error.code, 'CUE_RECOVERY_REQUIRED');
+            assert.ok(error.backupPath);
+            return true;
+        }
+    );
+
+    assert.equal(areCueByteArraysEqual(file.files.get(cuePath), unexpected), true);
+    const backupPath = file.writes[0].path;
+    assert.equal(areCueByteArraysEqual(file.files.get(backupPath), original), true);
 });
