@@ -119,6 +119,25 @@ test('removes an index from the draft without altering other indexes', () => {
     assert.match(result.text, /INDEX 01 00:00:10/);
 });
 
+test('preserves FLAGS as unquoted space-separated tokens', () => {
+    const document = parseCueDocument([
+        'FILE a.flac WAVE',
+        'TRACK 01 AUDIO',
+        'TITLE "Opening"',
+        'FLAGS DCP PRE',
+        'INDEX 01 00:00:00'
+    ].join('\n'));
+    const draft = createCueDraft(document);
+    const track = draft.tracks[document.tracks[0].id];
+    assert.equal(track.flags, 'DCP PRE');
+    track.title = 'Revised opening';
+
+    const result = applyCueDocumentEdits(document, createCueEditPayload(document, draft));
+    assert.match(result.text, /FLAGS DCP PRE/);
+    assert.doesNotMatch(result.text, /FLAGS "DCP PRE"/);
+    assert.equal(result.validation.valid, true);
+});
+
 test('preserves slash-based CUE track types while editing another field', () => {
     const document = parseCueDocument([
         'FILE data.bin BINARY',
