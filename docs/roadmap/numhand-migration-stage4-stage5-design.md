@@ -460,6 +460,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [x] Editar TITLE, PERFORMER y CATALOG de la hoja; TITLE, PERFORMER, SONGWRITER, ISRC y FLAGS de cada pista. FLAGS conserva su sintaxis de tokens sin comillas globales.
 - [x] Editar número/tipo TRACK, incluidos tipos estándar con barra como MODE1/2352; agregar o quitar índices 00–99 y cambiar sus tiempos exactos MM:SS:FF.
 - [x] Editar PREGAP y POSTGAP como frames CD. Los índices nuevos se insertan en orden numérico; PREGAP queda antes del primer índice y POSTGAP después del último, incluso cuando se agregan en el mismo borrador.
+- [x] Crear un capítulo nuevo mediante **Añadir capítulo**: asigna el siguiente número TRACK consecutivo, lo añade al último bloque FILE y exige un INDEX 01 con tiempo válido. La propuesta completa se valida antes de guardar.
 - [x] Mostrar validación de tiempos, numeración TRACK, índices duplicados y orden temporal; no presentar una propuesta válida cuando el modelo detecta errores.
 - [x] Comparar el texto original completo con el texto propuesto sin tocar el archivo original.
 - [x] Exigir confirmación explícita para la interpretación Windows-1252 sin BOM, aun cuando solo se genere una propuesta.
@@ -469,7 +470,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [ ] Integrar edición de tags de subsongs mediante metadata.write solo para campos y formatos confirmados por el componente (5.7.4).
 - [ ] Ejecutar pruebas unitarias y validar el comportamiento en foobar2000/WebView2.
 
-**Límite de 5.7.2:** durante esa subetapa todos los cambios eran estado local del editor y el botón de guardado permanecía deshabilitado. Desde 5.7.3 el editor puede guardar mediante el contrato transaccional descrito abajo. La creación/eliminación/reordenación de pistas TRACK y la edición de referencias FILE permanecen fuera de esta primera entrega del editor.
+**Límite de 5.7.2:** durante esa subetapa todos los cambios eran estado local del editor y el botón de guardado permanecía deshabilitado. Desde 5.7.3 el editor puede guardar mediante el contrato transaccional descrito abajo. En esta entrega se permite añadir un nuevo TRACK al final del último bloque FILE. La eliminación/reordenación de pistas TRACK y la edición de referencias FILE permanecen fuera de alcance.
 
 ### 5.7.3 — Guardado transaccional y verificado
 
@@ -500,7 +501,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 **Estado: código integrado; pruebas añadidas, no ejecutadas todavía; validación real en foobar2000/WebView2 pendiente.**
 
 - [x] Añadir una acción **Editar tags** por TRACK dentro de la tabla CUE. El panel reutiliza los campos estándar de CrayonShell: TITLE, ARTIST, ALBUM, ALBUM ARTIST, DATE, TRACKNUMBER, DISCNUMBER, GENRE, COMPOSER y COMMENT.
-- [x] Leer los valores reales del subsong mediante **metadata.readRaw**, con el índice de TRACK como subsong 1-based. No se utiliza el texto TITLE/PERFORMER del CUE como sustituto de los tags del archivo.
+- [x] Leer los valores del subsong mediante **metadata.read** con el índice de TRACK como subsong 1-based. Esta API consulta primero la metadata resuelta por foobar2000; **metadata.readRaw** omite la caché del host e intenta abrir directamente el archivo multimedia, por lo que no debe usarse para leer tags procedentes de un CUE externo.
 - [x] Conservar valores multivalor y su orden con una línea por valor. Comas y punto y coma son texto literal; un campo vacío elimina únicamente esa etiqueta.
 - [x] Escribir mediante **metadata.write** usando la ruta física seguida de **|subsong:N**. La escritura se restringe a los diez campos de etiqueta admitidos por el editor de CrayonShell.
 - [x] Esperar el evento final **metadata:writeComplete**. La aceptación del despacho no se considera confirmación de persistencia.
