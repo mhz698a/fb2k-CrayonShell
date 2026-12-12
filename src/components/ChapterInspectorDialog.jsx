@@ -9,6 +9,7 @@ import {
     formatCueFrames
 } from '../features/chapters/cueDocument.js';
 import { saveCueDocumentTransaction } from '../features/chapters/cuePersistence.js';
+import { saveWindowsBridgeFlacCuesheet } from '../services/windowsFileMetadata.js';
 import CueSubsongMetadataEditor from './CueSubsongMetadataEditor.jsx';
 import {
     createCueDraft,
@@ -195,6 +196,10 @@ function CueField({ label, value, onChange, placeholder = '', className = '' }) 
 
 function CueEditor({ source, onClose, onSaved }) {
     const document = source.cueDocument;
+    const isFlacCuesheet = source.kind === 'flac-embedded-cuesheet';
+    const editableTracks = isFlacCuesheet
+        ? document.tracks.filter((track) => !['170', '255'].includes(String(track.trackNumber)))
+        : document.tracks;
     const [draft, setDraft] = useState(() => createCueDraft(document));
     const [confirmWindows1252, setConfirmWindows1252] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -234,18 +239,29 @@ function CueEditor({ source, onClose, onSaved }) {
                 bom: document.bom,
                 confirmWindows1252
             });
-            const result = await saveCueDocumentTransaction({
-                sdk: getFooSdk(),
-                cuePath: source.path,
-                originalBytes: source.originalBytes,
-                updatedBytes
-            });
-            setSavedMessage('Guardado y verificado. Respaldo conservado en: ' + result.backupPath);
+            const result = isFlacCuesheet
+                ? await saveWindowsBridgeFlacCuesheet(
+                    source.playlistIndex,
+                    source.playlistItemIndex,
+                    proposal.text
+                )
+                : await saveCueDocumentTransaction({
+                    sdk: getFooSdk(),
+                    cuePath: source.path,
+                    originalBytes: source.originalBytes,
+                    updatedBytes
+                });
+            setSavedMessage(isFlacCuesheet
+                ? 'CUESHEET FLAC guardado y verificado. Trabajo: ' + result.jobId
+                : 'Guardado y verificado. Respaldo conservado en: ' + result.backupPath);
             try {
                 await onSaved?.(result);
             } catch (refreshError) {
                 setSaveError(
-                    'El archivo ya se guardó y verificó, pero no se pudo actualizar la vista: '
+                    (isFlacCuesheet
+                        ? 'El CUESHEET FLAC ya se guardó y verificó, '
+                        : 'El archivo ya se guardó y verificó, ')
+                    + 'pero no se pudo actualizar la vista: '
                     + (refreshError?.message || String(refreshError))
                 );
             }
@@ -253,7 +269,11 @@ function CueEditor({ source, onClose, onSaved }) {
             const backupNote = error?.backupPath
                 ? ' Respaldo conservado en: ' + error.backupPath
                 : '';
-            setSaveError((error?.message || String(error)) + backupNote);
+            const recoveryNote = error?.recoveryFileRetained
+                ? ' El rollback no pudo confirmarse. El Bridge conservó un archivo de recuperación; no vuelvas a enviar la edición hasta revisar el estado del archivo.'
+                : '';
+            const jobNote = error?.jobId ? ' Trabajo: ' + error.jobId : '';
+            setSaveError((error?.message || String(error)) + backupNote + recoveryNote + jobNote);
         } finally {
             setSaving(false);
         }
@@ -335,7 +355,7 @@ function CueEditor({ source, onClose, onSaved }) {
         <section className="chapter-cue-editor">
             <header className="chapter-cue-editor-header">
                 <div>
-                    <strong>Editor de CUE · Borrador</strong>
+                    <strong>{isFlacCuesheet ? 'Editor de CUESHEET FLAC · Borrador' : 'Editor de CUE · Borrador'}</strong>
                     <span>El archivo original permanece intacto mientras editas.</span>
                 </div>
                 <button type="button" className="chapter-cue-secondary-button" onClick={onClose}>
@@ -370,7 +390,7 @@ function CueEditor({ source, onClose, onSaved }) {
             </section>
 
             <div className="chapter-cue-track-list">
-                {document.tracks.map((track, trackPosition) => {
+                {editableTracks.map((track, trackPosition) => {
                     const trackDraft = draft.tracks[track.id];
                     if (!trackDraft) return null;
                     return (
@@ -499,13 +519,19 @@ function CueEditor({ source, onClose, onSaved }) {
 
             <footer className="chapter-cue-editor-footer">
                 <span>
-                    El original se compara antes de escribir. Se conserva un respaldo verificado y el
-                    reemplazo usa escritura binaria atómica del SDK.
+                    {isFlacCuesheet
+                        ? 'La importación se realiza sobre una copia temporal. El Bridge comprueba el audio, STREAMINFO, metadata (incluida SEEKTABLE), las tres fechas de Windows y el resultado antes de sustituir el original.'
+                        : 'El original se compara antes de escribir. Se conserva un respaldo verificado y el reemplazo usa escritura binaria atómica del SDK.'}
                 </span>
                 <button
                     type="button"
                     onClick={saveCue}
-                    disabled={!hasChanges || Boolean(proposal?.error) || saving || Boolean(savedMessage) || !(source.originalBytes instanceof Uint8Array)}
+                    disabled={!hasChanges || Boolean(proposal?.error) || saving || Boolean(savedMessage)
+                        || (isFlacCuesheet
+                            ? !Number.isSafeInteger(source.playlistIndex)
+                                || !Number.isSafeInteger(source.playlistItemIndex)
+                                || source.nativeCuesheet?.isCd !== true
+                            : !(source.originalBytes instanceof Uint8Array))}
                 >
                     {saving ? 'Guardando…' : savedMessage ? 'Guardado' : 'Guardar CUE'}
                 </button>
@@ -520,6 +546,10 @@ function ChapterSource({ source, onCueSaved }) {
     const isEditableCue = source.kind === 'external-cue'
         && Boolean(source.cueDocument)
         && source.ambiguous !== true;
+    const isEditableFlac = source.kind === 'flac-embedded-cuesheet'
+        && Boolean(source.cueDocument)
+        && source.nativeCuesheet?.isCd === true
+        && source.confirmed === true;
 
     return (
         <section className="chapter-inspector-source">
@@ -528,8 +558,8 @@ function ChapterSource({ source, onCueSaved }) {
                     <strong>{source.label}</strong>
                     <span>{getSourceStatus(source)}</span>
                 </div>
-                <span className={isEditableCue ? 'chapter-inspector-editable' : 'chapter-inspector-readonly'}>
-                    {isEditableCue ? 'Edición disponible' : 'Solo lectura'}
+                <span className={isEditableCue || isEditableFlac ? 'chapter-inspector-editable' : 'chapter-inspector-readonly'}>
+                    {isEditableCue || isEditableFlac ? 'Edición disponible' : 'Solo lectura'}
                 </span>
             </header>
 
@@ -603,15 +633,19 @@ function ChapterSource({ source, onCueSaved }) {
                 {source.sheetPerformer ? ' · ' + source.sheetPerformer : ''}
             </p>}
 
-            {isEditableCue && (
+            {(isEditableCue || isEditableFlac) && (
                 <div className="chapter-cue-editor-toggle">
                     <button type="button" onClick={() => setCueEditorOpen((value) => !value)}>
-                        {cueEditorOpen ? 'Ocultar editor CUE' : 'Editar CUE'}
+                        {cueEditorOpen
+                            ? 'Ocultar editor'
+                            : isEditableFlac ? 'Editar CUESHEET FLAC' : 'Editar CUE'}
                     </button>
-                    <span>El guardado crea un respaldo y verifica el contenido escrito.</span>
+                    <span>{isEditableFlac
+                        ? 'Escritura CD-DA transaccional; los offsets no CD-DA permanecen en solo lectura.'
+                        : 'El guardado crea un respaldo y verifica el contenido escrito.'}</span>
                 </div>
             )}
-            {cueEditorOpen && isEditableCue && (
+            {cueEditorOpen && (isEditableCue || isEditableFlac) && (
                 <CueEditor
                     source={source}
                     onClose={() => setCueEditorOpen(false)}
@@ -750,19 +784,21 @@ export default function ChapterInspectorDialog({
 
     const handleCueSaved = async (saveResult) => {
         const requestId = requestIdRef.current;
+        const isFlacCuesheet = saveResult?.operation === 'edit-flac-cuesheet';
+        const successMessage = isFlacCuesheet
+            ? 'CUESHEET FLAC guardado, reimportado y verificado. Trabajo: ' + saveResult.jobId
+            : 'CUE guardado y verificado. Respaldo conservado en: ' + saveResult.backupPath;
         try {
             const refreshed = await inspectPlaylistChapterSource(item, { getSdk: getFooSdk });
             if (requestIdRef.current !== requestId) return;
             setInspection(refreshed);
-            setCueSaveNotice(
-                'CUE guardado y verificado. Respaldo conservado en: ' + saveResult.backupPath
-            );
+            setCueSaveNotice(successMessage);
         } catch (refreshError) {
             if (requestIdRef.current !== requestId) return;
             setCueSaveNotice(
-                'CUE guardado y verificado. No se pudo actualizar la vista: '
+                successMessage
+                + ' No se pudo actualizar la vista: '
                 + (refreshError?.message || String(refreshError))
-                + ' Respaldo: ' + saveResult.backupPath
             );
         }
     };
@@ -786,7 +822,7 @@ export default function ChapterInspectorDialog({
                 <header>
                     <div>
                         <strong id="ChapterInspectorTitle">Inspeccionar capítulos</strong>
-                        <span>Etapa 5.7.3 · Edición CUE con respaldo y guardado atómico verificado</span>
+                        <span>Edición estructural por formato · Etapas 5.7 y 5.8</span>
                     </div>
                     <button type="button" aria-label="Cerrar" onClick={close}>×</button>
                 </header>
