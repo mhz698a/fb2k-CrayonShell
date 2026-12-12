@@ -498,6 +498,10 @@ async function inspectExternalCueFiles(identity, sdk) {
                     ...chapter,
                     mediaPath: referencedPath,
                     canEditSubsongTags: referencesSelectedMedia
+                        && Number.isSafeInteger(identity.playlistIndex)
+                        && identity.playlistIndex >= 0
+                        && Number.isSafeInteger(identity.playlistItemIndex)
+                        && identity.playlistItemIndex >= 0
                         && Number.isSafeInteger(Number(chapter.trackNumber))
                         && Number(chapter.trackNumber) > 0
                 });
