@@ -224,8 +224,11 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
                         format: 'flac',
                         status: 'cuesheet',
                         isCd: true,
+                        isCdStream: true,
                         leadInSamples: '88200',
                         sampleRate: 44100,
+                        channels: 2,
+                        bitsPerSample: 16,
                         totalSamples: '8820000',
                         mediaCatalogNumber: '',
                         tracks: [
@@ -264,8 +267,11 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
                         format: 'flac',
                         status: 'cuesheet',
                         isCd: false,
+                        isCdStream: false,
                         leadInSamples: '0',
                         sampleRate: 48000,
+                        channels: 2,
+                        bitsPerSample: 24,
                         totalSamples: '4800000',
                         mediaCatalogNumber: '',
                         tracks: [
@@ -301,7 +307,12 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
                         playlistIndex: 1,
                         itemIndex: 9,
                         format: 'flac',
-                        status: 'no-cuesheet'
+                        status: 'no-cuesheet',
+                        sampleRate: 44100,
+                        channels: 2,
+                        bitsPerSample: 16,
+                        totalSamples: '8820000',
+                        isCdStream: true
                     }
                 })
             };
@@ -386,6 +397,11 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
 
         const noCuesheet = await readWindowsBridgeFlacCuesheet(1, 9);
         assert.equal(noCuesheet.status, 'no-cuesheet');
+        assert.equal(noCuesheet.sampleRate, 44100);
+        assert.equal(noCuesheet.channels, 2);
+        assert.equal(noCuesheet.bitsPerSample, 16);
+        assert.equal(noCuesheet.totalSamples, '8820000');
+        assert.equal(noCuesheet.isCdStream, true);
         assert.deepEqual(noCuesheet.tracks, []);
         const flacCuesheet = await readWindowsBridgeFlacCuesheet(1, 7);
         assert.equal(flacCuesheet.format, 'flac');

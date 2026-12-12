@@ -202,7 +202,8 @@ export function buildEmbeddedCueSheet(document, selectedTrackIds, targetFileName
             indexes,
             index01,
             isrc,
-            preEmphasis: String(track.flags || '').split(/[\s,]+/).includes('PRE')
+            preEmphasis: String(track.flags || '').split(/[\s,]+/)
+                .some((flag) => flag.toUpperCase() === 'PRE')
         };
     });
 
@@ -210,7 +211,7 @@ export function buildEmbeddedCueSheet(document, selectedTrackIds, targetFileName
         const previous = normalized[index - 1];
         const current = normalized[index];
         const currentFirstIndex = current.indexes[0].frames;
-        if (currentFirstIndex <= previous.index01.frames) {
+        if (currentFirstIndex <= previous.indexes[previous.indexes.length - 1].frames) {
             throw cueEmbedError(
                 'Las pistas seleccionadas no conservan un orden temporal estricto.',
                 'CUE_EMBED_TIMELINE_INVALID'

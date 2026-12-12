@@ -770,18 +770,20 @@ function ChapterSource({ source, onCueSaved }) {
         setEmbedError('');
         setEmbedStatus('');
         if (!chapter?.canEmbedCuesheet || !chapter.cueTrackId) return;
-        setSelectedCueTrackIds((current) => {
-            if (!checked) return current.filter((id) => id !== chapter.cueTrackId);
+        if (checked) {
             const currentTracks = source.chapters.filter(
-                (entry) => current.includes(entry.cueTrackId)
+                (entry) => selectedCueTrackIds.includes(entry.cueTrackId)
             );
             if (currentTracks.some((entry) => entry.cueFileId !== chapter.cueFileId)) {
                 setEmbedError('Selecciona pistas de un solo bloque FILE. No se pueden mezclar archivos fuente en un mismo CUESHEET FLAC.');
-                return current;
+                return;
             }
-            if (current.includes(chapter.cueTrackId)) return current;
-            return [...current, chapter.cueTrackId];
-        });
+            setSelectedCueTrackIds((current) => current.includes(chapter.cueTrackId)
+                ? current
+                : [...current, chapter.cueTrackId]);
+        } else {
+            setSelectedCueTrackIds((current) => current.filter((id) => id !== chapter.cueTrackId));
+        }
     };
 
     const prepareCueEmbedding = async () => {
