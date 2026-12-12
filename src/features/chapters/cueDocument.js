@@ -626,6 +626,14 @@ function applyEditsToLines(document, edits) {
         insertions.set(lineIndex, values);
     };
 
+    const addBeforeIndexes = (lineIndex, text) => {
+        const values = insertions.get(lineIndex) || [];
+        const firstIndex = values.findIndex((value) => /^\\s*INDEX\\s/i.test(value));
+        if (firstIndex >= 0) values.splice(firstIndex, 0, text);
+        else values.push(text);
+        insertions.set(lineIndex, values);
+    };
+
     const updateString = (scope, trackId, command, value) => {
         const node = findFirstNode(nodes, scope, trackId, command);
         if (value === undefined) return;
@@ -730,13 +738,22 @@ function applyEditsToLines(document, edits) {
                     replaceDirectiveValue(lines[existing.lineIndex].text, formatCueFrames(frames), false));
             } else {
                 const indexNodes = track.indexes.map((entry) => entry.lineIndex);
-                const anchor = indexNodes.length
+                const pendingIndexAnchors = Array.from(insertions.entries())
+                    .filter(([, values]) => values.some((value) => /^\s*INDEX\s/i.test(value)))
+                    .map(([lineIndex]) => lineIndex);
+                const anchorCandidates = [
+                    ...indexNodes.map((lineIndex) => key === 'pregapFrames' ? lineIndex - 1 : lineIndex),
+                    ...pendingIndexAnchors
+                ];
+                const anchor = anchorCandidates.length
                     ? key === 'pregapFrames'
-                        ? Math.min(...indexNodes) - 1
-                        : Math.max(...indexNodes)
+                        ? Math.min(...anchorCandidates)
+                        : Math.max(...anchorCandidates)
                     : track.headerLineIndex;
-                addAfter(Math.max(track.headerLineIndex, anchor),
-                    command + ' ' + formatCueFrames(frames));
+                const targetLine = Math.max(track.headerLineIndex, anchor);
+                const directive = command + ' ' + formatCueFrames(frames);
+                if (key === 'pregapFrames') addBeforeIndexes(targetLine, directive);
+                else addAfter(targetLine, directive);
             }
         });
     });
