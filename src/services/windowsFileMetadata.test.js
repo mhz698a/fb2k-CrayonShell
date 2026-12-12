@@ -9,6 +9,7 @@ import {
     validateBridgeBootstrap
 } from './windowsFileMetadataFormat.js';
 import {
+    cancelWindowsBridgeMediaToolJob,
     getWindowsBridgeMediaToolJob,
     listWindowsBridgeMediaTools,
     resetWindowsFileMetadataConnection,
@@ -198,6 +199,20 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
                 })
             };
         }
+        if (String(url).endsWith('/api/v1/process-jobs/' + jobId)
+            && init.method === 'DELETE') {
+            return {
+                ok: false,
+                status: 409,
+                json: async () => ({
+                    success: false,
+                    error: {
+                        code: 'PROCESS_JOB_ALREADY_COMPLETED',
+                        message: 'A completed or cancelled tool job cannot be cancelled.'
+                    }
+                })
+            };
+        }
         if (String(url).endsWith('/api/v1/process-jobs/' + jobId)) {
             return {
                 ok: true,
@@ -237,6 +252,17 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
         const snapshot = await getWindowsBridgeMediaToolJob(jobId);
         assert.equal(snapshot.status, 'succeeded');
         assert.equal(snapshot.result.version, '1.4.3');
+
+        await assert.rejects(
+            cancelWindowsBridgeMediaToolJob(jobId),
+            (error) => error.code === 'PROCESS_JOB_ALREADY_COMPLETED'
+        );
+
+        const cancelCall = calls.find((entry) => (
+            entry.url.endsWith('/api/v1/process-jobs/' + jobId)
+            && entry.init.method === 'DELETE'
+        ));
+        assert.equal(cancelCall.init.headers.Authorization, 'Bearer ' + descriptor.token);
 
         const verifyCall = calls.find((entry) => entry.url.endsWith('/api/v1/tools/metaflac/verify'));
         assert.equal(verifyCall.init.method, 'POST');
