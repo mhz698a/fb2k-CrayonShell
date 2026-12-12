@@ -497,14 +497,27 @@ async function inspectExternalCueFiles(identity, sdk) {
                 const referencesSelectedMedia = !directCue
                     && Boolean(referencedPath)
                     && normalizeForComparison(referencedPath) === identity.normalizedPath;
+                const cueTrack = read.document.tracks.find(
+                    (track) => track.startLine + 1 === chapter.line
+                );
+                const validPlaylistCoordinates =
+                    Number.isSafeInteger(identity.playlistIndex)
+                    && identity.playlistIndex >= 0
+                    && Number.isSafeInteger(identity.playlistItemIndex)
+                    && identity.playlistItemIndex >= 0;
                 return Object.freeze({
                     ...chapter,
                     mediaPath: referencedPath,
+                    cueTrackId: cueTrack?.id || '',
+                    cueFileId: cueTrack?.fileId || '',
+                    canEmbedCuesheet: identity.extension === '.flac'
+                        && referencesSelectedMedia
+                        && validPlaylistCoordinates
+                        && Boolean(cueTrack?.fileId)
+                        && String(cueTrack?.trackType || '').toUpperCase() === 'AUDIO'
+                        && cueTrack.indexes.some((entry) => entry.number === '01'),
                     canEditSubsongTags: referencesSelectedMedia
-                        && Number.isSafeInteger(identity.playlistIndex)
-                        && identity.playlistIndex >= 0
-                        && Number.isSafeInteger(identity.playlistItemIndex)
-                        && identity.playlistItemIndex >= 0
+                        && validPlaylistCoordinates
                         && Number.isSafeInteger(Number(chapter.trackNumber))
                         && Number(chapter.trackNumber) > 0
                 });

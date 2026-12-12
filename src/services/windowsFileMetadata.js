@@ -822,22 +822,37 @@ export async function readWindowsBridgeFlacCuesheet(playlistIndex, itemIndex, si
     }
 
     if (data.status === 'no-cuesheet') {
-        return {
+        if (!Number.isInteger(data.sampleRate) || data.sampleRate < 0
+            || !Number.isInteger(data.channels) || data.channels < 1
+            || !Number.isInteger(data.bitsPerSample) || data.bitsPerSample < 1
+            || typeof data.totalSamples !== 'string' || !/^\d+$/.test(data.totalSamples)
+            || typeof data.isCdStream !== 'boolean') {
+            const error = new Error('El Bridge no devolvió STREAMINFO suficiente para crear un CUESHEET.');
+            error.code = 'FLAC_CUESHEET_STREAMINFO_INVALID';
+            throw error;
+        }
+        return Object.freeze({
             format: 'flac',
             status: 'no-cuesheet',
             isCd: null,
+            isCdStream: data.isCdStream,
             leadInSamples: null,
-            sampleRate: null,
-            totalSamples: null,
+            sampleRate: data.sampleRate,
+            channels: data.channels,
+            bitsPerSample: data.bitsPerSample,
+            totalSamples: data.totalSamples,
             mediaCatalogNumber: '',
             tracks: [],
             cuesheetText: null
-        };
+        });
     }
 
     if (typeof data.isCd !== 'boolean'
         || !Number.isInteger(data.sampleRate)
         || data.sampleRate < 0
+        || !Number.isInteger(data.channels) || data.channels < 1
+        || !Number.isInteger(data.bitsPerSample) || data.bitsPerSample < 1
+        || typeof data.isCdStream !== 'boolean'
         || typeof data.leadInSamples !== 'string'
         || !/^\d+$/.test(data.leadInSamples)
         || typeof data.totalSamples !== 'string'
@@ -893,8 +908,11 @@ export async function readWindowsBridgeFlacCuesheet(playlistIndex, itemIndex, si
         format: 'flac',
         status: 'cuesheet',
         isCd: data.isCd,
+        isCdStream: data.isCdStream,
         leadInSamples: data.leadInSamples,
         sampleRate: data.sampleRate,
+        channels: data.channels,
+        bitsPerSample: data.bitsPerSample,
         totalSamples: data.totalSamples,
         mediaCatalogNumber: typeof data.mediaCatalogNumber === 'string'
             ? data.mediaCatalogNumber : '',

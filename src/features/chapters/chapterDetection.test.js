@@ -635,7 +635,11 @@ test('enables CUE subsong tags only for TRACK entries that reference the selecte
     const source = result.sources.find((entry) => entry.kind === 'external-cue');
     assert.equal(source.chapters.length, 2);
     assert.equal(source.chapters[0].canEditSubsongTags, true);
+    assert.equal(source.chapters[0].canEmbedCuesheet, true);
+    assert.equal(source.chapters[0].cueTrackId, source.cueDocument.tracks[0].id);
+    assert.equal(source.chapters[0].cueFileId, source.cueDocument.tracks[0].fileId);
     assert.equal(source.chapters[0].mediaPath, 'E:\\Music\\disc-a.flac');
     assert.equal(source.chapters[1].canEditSubsongTags, false);
+    assert.equal(source.chapters[1].canEmbedCuesheet, false);
     assert.equal(source.chapters[1].mediaPath, 'E:\\Music\\disc-b.flac');
 });

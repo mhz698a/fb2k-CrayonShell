@@ -9,7 +9,12 @@ import {
     formatCueFrames
 } from '../features/chapters/cueDocument.js';
 import { saveCueDocumentTransaction } from '../features/chapters/cuePersistence.js';
-import { saveWindowsBridgeFlacCuesheet } from '../services/windowsFileMetadata.js';
+import {
+    readWindowsBridgeFlacCuesheet,
+    saveWindowsBridgeFlacCuesheet
+} from '../services/windowsFileMetadata.js';
+import { buildEmbeddedCueSheet } from '../features/chapters/cueEmbedding.js';
+import ConfirmationDialog from './ConfirmationDialog.jsx';
 import CueSubsongMetadataEditor from './CueSubsongMetadataEditor.jsx';
 import {
     createCueDraft,
@@ -69,7 +74,13 @@ function getChapterTime(chapter, field) {
 }
 
 
-function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
+function ChapterTable({
+    source,
+    activeSubsongTrackId,
+    onEditSubsongTags,
+    selectedCueTrackIds,
+    onToggleEmbedTrack
+}) {
     if (!Array.isArray(source.chapters) || source.chapters.length === 0) return null;
     const isCue = source.kind === 'external-cue';
     const isFlac = source.kind === 'flac-embedded-cuesheet';
@@ -98,6 +109,7 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                         {isFlac && <th>Tipo</th>}
                         {isFlac && <th>Preénfasis</th>}
                         {isFlac && <th>Índices (muestras)</th>}
+                        {isExternalCue && <th>Embeber</th>}
                         {isExternalCue && <th>Tags</th>}
                         {isMp3 && <th>Offset inicial</th>}
                         {isMp3 && <th>Offset final</th>}
@@ -143,6 +155,18 @@ function ChapterTable({ source, activeSubsongTrackId, onEditSubsongTags }) {
                                     </span>
                                 )) || '—'}
                                 {(!chapter.indexesSamples || chapter.indexesSamples.length === 0) && '—'}
+                            </td>}
+                            {isExternalCue && <td>
+                                {chapter.canEmbedCuesheet && source.ambiguous !== true ? (
+                                    <input
+                                        type="checkbox"
+                                        aria-label={'Seleccionar TRACK ' + chapter.trackNumber + ' para embeber'}
+                                        checked={selectedCueTrackIds?.has(chapter.cueTrackId) === true}
+                                        onChange={(event) => onToggleEmbedTrack?.(chapter, event.target.checked)}
+                                    />
+                                ) : (
+                                    <span className="chapter-cue-tag-unavailable">—</span>
+                                )}
                             </td>}
                             {isExternalCue && <td>
                                 {chapter.canEditSubsongTags && source.ambiguous !== true ? (
@@ -717,6 +741,12 @@ function CueEditor({ source, onClose, onSaved }) {
 function ChapterSource({ source, onCueSaved }) {
     const [cueEditorOpen, setCueEditorOpen] = useState(false);
     const [activeSubsongTrackId, setActiveSubsongTrackId] = useState(null);
+    const [selectedCueTrackIds, setSelectedCueTrackIds] = useState([]);
+    const [embedBusy, setEmbedBusy] = useState(false);
+    const [embedError, setEmbedError] = useState('');
+    const [embedStatus, setEmbedStatus] = useState('');
+    const [embedConfirmation, setEmbedConfirmation] = useState(null);
+    const [preparedEmbed, setPreparedEmbed] = useState(null);
     const isEditableCue = source.kind === 'external-cue'
         && Boolean(source.cueDocument)
         && source.ambiguous !== true;
@@ -724,6 +754,124 @@ function ChapterSource({ source, onCueSaved }) {
         && Boolean(source.cueDocument)
         && source.nativeCuesheet?.isCd === true
         && source.confirmed === true;
+    const isEmbeddableExternalCue = source.kind === 'external-cue'
+        && Boolean(source.cueDocument)
+        && source.ambiguous !== true
+        && /\.flac$/i.test(String(source.mediaPath || ''))
+        && Number.isSafeInteger(source.playlistIndex)
+        && Number.isSafeInteger(source.playlistItemIndex);
+
+    const selectedCueTrackSet = useMemo(
+        () => new Set(selectedCueTrackIds),
+        [selectedCueTrackIds]
+    );
+
+    const toggleEmbedTrack = (chapter, checked) => {
+        setEmbedError('');
+        setEmbedStatus('');
+        if (!chapter?.canEmbedCuesheet || !chapter.cueTrackId) return;
+        setSelectedCueTrackIds((current) => {
+            if (!checked) return current.filter((id) => id !== chapter.cueTrackId);
+            const currentTracks = source.chapters.filter(
+                (entry) => current.includes(entry.cueTrackId)
+            );
+            if (currentTracks.some((entry) => entry.cueFileId !== chapter.cueFileId)) {
+                setEmbedError('Selecciona pistas de un solo bloque FILE. No se pueden mezclar archivos fuente en un mismo CUESHEET FLAC.');
+                return current;
+            }
+            if (current.includes(chapter.cueTrackId)) return current;
+            return [...current, chapter.cueTrackId];
+        });
+    };
+
+    const prepareCueEmbedding = async () => {
+        if (!isEmbeddableExternalCue || selectedCueTrackIds.length === 0 || embedBusy) return;
+        setEmbedBusy(true);
+        setEmbedError('');
+        setEmbedStatus('');
+        try {
+            const fileName = String(source.mediaPath || '').split(/[\\/]/).pop();
+            const flacInfo = await readWindowsBridgeFlacCuesheet(
+                source.playlistIndex,
+                source.playlistItemIndex
+            );
+            const proposal = buildEmbeddedCueSheet(
+                source.cueDocument,
+                selectedCueTrackIds,
+                fileName,
+                flacInfo
+            );
+            const replacement = flacInfo.status === 'cuesheet';
+            const limitationText = proposal.limitations.join(' ');
+            setPreparedEmbed({ ...proposal, replacement, flacInfo });
+            setEmbedConfirmation({
+                title: replacement ? 'Reemplazar CUESHEET FLAC' : 'Crear CUESHEET FLAC',
+                message: (replacement
+                    ? 'El CUESHEET embebido actual se reemplazará.'
+                    : 'Se creará el primer CUESHEET embebido en este FLAC.')
+                    + ' Se incluirán únicamente las pistas seleccionadas y se renumerarán de forma consecutiva.',
+                details: proposal.selectedTrackNumbers.join(', ')
+                    + ' · archivo fuente: ' + proposal.selectedFileReference
+                    + ' · destino: ' + fileName
+                    + ' · ' + proposal.outputTrackCount + ' pista(s). '
+                    + limitationText,
+                confirmLabel: replacement ? 'Reemplazar CUESHEET' : 'Embeber CUESHEET',
+                cancelLabel: 'Cancelar'
+            });
+        } catch (failure) {
+            setEmbedError(failure?.message || String(failure));
+        } finally {
+            setEmbedBusy(false);
+        }
+    };
+
+    const confirmCueEmbedding = async () => {
+        if (!preparedEmbed || embedBusy) return;
+        setEmbedBusy(true);
+        setEmbedError('');
+        setEmbedConfirmation((current) => current ? { ...current, busy: true } : current);
+        try {
+            const result = await saveWindowsBridgeFlacCuesheet(
+                source.playlistIndex,
+                source.playlistItemIndex,
+                preparedEmbed.text
+            );
+            setEmbedConfirmation(null);
+            setPreparedEmbed(null);
+            setSelectedCueTrackIds([]);
+            setEmbedStatus(
+                (preparedEmbed.replacement
+                    ? 'CUESHEET FLAC reemplazado y verificado. '
+                    : 'CUESHEET FLAC creado y verificado. ')
+                + 'Trabajo: ' + result.jobId
+                + '. El audio original no se recortó ni se reescribió.'
+            );
+            try {
+                await onCueSaved?.(result);
+            } catch (refreshFailure) {
+                setEmbedError(
+                    'El CUESHEET se guardó y verificó, pero no se pudo actualizar la vista: '
+                    + (refreshFailure?.message || String(refreshFailure))
+                );
+            }
+        } catch (failure) {
+            const recovery = failure?.recoveryFileRetained
+                ? ' El Bridge conservó un archivo de recuperación. '
+                    + (failure.recoveryFilePath || '')
+                    + ' No vuelvas a enviar la operación hasta revisar el archivo.'
+                : '';
+            const uncertain = failure?.mutationOutcomeUnknown
+                ? ' El resultado del envío es incierto; no repitas la operación hasta consultar el Bridge.'
+                : '';
+            setEmbedError(
+                (failure?.message || String(failure))
+                + recovery + uncertain
+            );
+            setEmbedConfirmation(null);
+        } finally {
+            setEmbedBusy(false);
+        }
+    };
 
     return (
         <section className="chapter-inspector-source">
@@ -827,9 +975,55 @@ function ChapterSource({ source, onCueSaved }) {
                 />
             )}
 
+            {isEmbeddableExternalCue && (
+                <section className="chapter-cue-embed-panel">
+                    <div className="chapter-cue-embed-heading">
+                        <strong>Embeber pistas seleccionadas en FLAC</strong>
+                        <span>
+                            Selecciona una o varias pistas del mismo bloque FILE. El CUESHEET nuevo
+                            contendrá solo sus marcadores y conservará la duración completa del FLAC.
+                        </span>
+                    </div>
+                    <div className="chapter-cue-embed-actions">
+                        <button
+                            type="button"
+                            className="chapter-cue-secondary-button"
+                            disabled={embedBusy || selectedCueTrackIds.length === 0}
+                            onClick={prepareCueEmbedding}
+                        >
+                            {embedBusy ? 'Preparando…' : 'Embeber seleccionadas'}
+                            {' · ' + selectedCueTrackIds.length}
+                        </button>
+                        <button
+                            type="button"
+                            className="chapter-cue-secondary-button"
+                            disabled={embedBusy || selectedCueTrackIds.length === 0}
+                            onClick={() => {
+                                setSelectedCueTrackIds([]);
+                                setEmbedError('');
+                                setEmbedStatus('');
+                            }}
+                        >
+                            Limpiar selección
+                        </button>
+                    </div>
+                    <p className="chapter-inspector-note">
+                        No se corta ni se reescribe el audio. Si se omiten pistas intermedias,
+                        su audio queda dentro del intervalo de la pista seleccionada anterior.
+                        TITLE, PERFORMER, SONGWRITER, PREGAP, POSTGAP y DCP no se almacenan
+                        en el bloque CUESHEET nativo. El primer marcador empieza en 00:00:00;
+                        si la pista seleccionada comienza después, el tramo anterior se trata como pregap.
+                    </p>
+                    {embedError && <p className="chapter-inspector-error" role="alert">{embedError}</p>}
+                    {embedStatus && <p className="chapter-inspector-note" role="status">{embedStatus}</p>}
+                </section>
+            )}
+
             <ChapterTable
                 source={source}
                 activeSubsongTrackId={activeSubsongTrackId}
+                selectedCueTrackIds={selectedCueTrackSet}
+                onToggleEmbedTrack={toggleEmbedTrack}
                 onEditSubsongTags={(chapter) => {
                     setActiveSubsongTrackId((current) => current === chapter.id ? null : chapter.id);
                 }}
@@ -897,6 +1091,16 @@ function ChapterSource({ source, onCueSaved }) {
                     </ul>
                 </details>
             )}
+            <ConfirmationDialog
+                request={embedConfirmation}
+                onCancel={() => {
+                    if (!embedBusy) {
+                        setEmbedConfirmation(null);
+                        setPreparedEmbed(null);
+                    }
+                }}
+                onConfirm={confirmCueEmbedding}
+            />
         </section>
     );
 }
