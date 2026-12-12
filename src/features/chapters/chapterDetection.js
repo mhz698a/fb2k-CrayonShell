@@ -725,7 +725,12 @@ export async function inspectPlaylistChapterSource(item, {
                     requiresEncodingConfirmation: false
                 });
                 const preview = parseCueChapterPreview(cuesheetText, identity.path);
-                if (!cueDocument.validation.valid || preview.chapters.length === 0) {
+                // FLAC's native CUESHEET has a special track 170 for the
+                // lead-out. It is structural metadata, not a playable chapter.
+                const flacChapters = preview.chapters.filter(
+                    (chapter) => chapter.trackNumber !== '170'
+                );
+                if (!cueDocument.validation.valid || flacChapters.length === 0) {
                     const firstError = cueDocument.validation.errors?.[0];
                     sources.push(Object.freeze({
                         id: sourceId,
@@ -753,7 +758,7 @@ export async function inspectPlaylistChapterSource(item, {
                         path: identity.path,
                         status: 'chapters',
                         confirmed: true,
-                        chapters: Object.freeze(preview.chapters),
+                        chapters: Object.freeze(flacChapters),
                         cueDocument,
                         originalText: cuesheetText,
                         encoding: 'UTF-8',
