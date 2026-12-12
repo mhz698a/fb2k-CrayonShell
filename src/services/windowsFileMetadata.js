@@ -651,6 +651,7 @@ export async function writeWindowsFileTimestamps(
 }
 
 
+
 export async function readWindowsBridgeFlacCuesheet(playlistIndex, itemIndex, signal) {
     if (!Number.isInteger(playlistIndex) || playlistIndex < 0
         || !Number.isInteger(itemIndex) || itemIndex < 0) {
@@ -678,19 +679,93 @@ export async function readWindowsBridgeFlacCuesheet(playlistIndex, itemIndex, si
     }
 
     if (data.format !== 'flac'
-        || data.status !== 'cuesheet'
-        || typeof data.cuesheetText !== 'string'
-        || !data.cuesheetText.trim()) {
-        const error = new Error('El Bridge no devolvió un CUESHEET FLAC válido.');
+        || !['cuesheet', 'no-cuesheet'].includes(data.status)) {
+        const error = new Error('El Bridge no devolvió un estado FLAC CUESHEET válido.');
         error.code = 'FLAC_CUESHEET_RESPONSE_INVALID';
         throw error;
     }
 
-    return {
+    if (data.status === 'no-cuesheet') {
+        return {
+            format: 'flac',
+            status: 'no-cuesheet',
+            isCd: null,
+            leadInSamples: null,
+            sampleRate: null,
+            totalSamples: null,
+            mediaCatalogNumber: '',
+            tracks: [],
+            cuesheetText: null
+        };
+    }
+
+    if (typeof data.isCd !== 'boolean'
+        || !Number.isInteger(data.sampleRate)
+        || data.sampleRate < 0
+        || typeof data.leadInSamples !== 'string'
+        || !/^\d+$/.test(data.leadInSamples)
+        || typeof data.totalSamples !== 'string'
+        || !/^\d+$/.test(data.totalSamples)
+        || !Array.isArray(data.tracks)) {
+        const error = new Error('El Bridge devolvió metadatos nativos FLAC incompletos.');
+        error.code = 'FLAC_CUESHEET_NATIVE_METADATA_INVALID';
+        throw error;
+    }
+
+    const tracks = data.tracks.map((track) => {
+        if (!Number.isInteger(track?.number)
+            || typeof track.offsetSamples !== 'string'
+            || !/^\d+$/.test(track.offsetSamples)
+            || typeof track.isrc !== 'string'
+            || typeof track.nonAudio !== 'boolean'
+            || typeof track.preEmphasis !== 'boolean'
+            || !Array.isArray(track.indexes)) {
+            const error = new Error('El Bridge devolvió una pista CUESHEET nativa inválida.');
+            error.code = 'FLAC_CUESHEET_TRACK_INVALID';
+            throw error;
+        }
+        return Object.freeze({
+            number: track.number,
+            offsetSamples: track.offsetSamples,
+            isrc: track.isrc,
+            nonAudio: track.nonAudio,
+            preEmphasis: track.preEmphasis,
+            indexes: Object.freeze(track.indexes.map((index) => {
+                if (!Number.isInteger(index?.number)
+                    || typeof index.offsetSamples !== 'string'
+                    || !/^\d+$/.test(index.offsetSamples)) {
+                    const error = new Error('El Bridge devolvió un índice CUESHEET nativo inválido.');
+                    error.code = 'FLAC_CUESHEET_INDEX_INVALID';
+                    throw error;
+                }
+                return Object.freeze({
+                    number: index.number,
+                    offsetSamples: index.offsetSamples
+                });
+            }))
+        });
+    });
+
+    if (data.isCd && (typeof data.cuesheetText !== 'string'
+        || !data.cuesheetText.trim())) {
+        const error = new Error('El Bridge no devolvió el CUE exportado para el CUESHEET CD-DA.');
+        error.code = 'FLAC_CUESHEET_EXPORT_MISSING';
+        throw error;
+    }
+
+    return Object.freeze({
         format: 'flac',
         status: 'cuesheet',
-        cuesheetText: data.cuesheetText
-    };
+        isCd: data.isCd,
+        leadInSamples: data.leadInSamples,
+        sampleRate: data.sampleRate,
+        totalSamples: data.totalSamples,
+        mediaCatalogNumber: typeof data.mediaCatalogNumber === 'string'
+            ? data.mediaCatalogNumber : '',
+        tracks: Object.freeze(tracks),
+        cuesheetText: typeof data.cuesheetText === 'string'
+            ? data.cuesheetText : null
+    });
 }
 
 export async function readMp3Id3Chapters(playlistIndex, itemIndex, signal) {
