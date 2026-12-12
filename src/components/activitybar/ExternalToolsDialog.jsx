@@ -176,7 +176,7 @@ export default function ExternalToolsDialog({ open, config, onClose, onSave }) {
                             : {
                                 status: 'pending',
                                 ...(tool.verified ? {
-                                    message: 'El Bridge tiene otra ruta verificada; verifica la ruta configurada.'
+                                    message: 'No hay constancia local de que la ruta configurada coincida con la verificación; verifica de nuevo.'
                                 } : {})
                             };
                     });
