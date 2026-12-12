@@ -487,6 +487,21 @@ async function inspectExternalCueFiles(identity, sdk) {
             const match = matchLevels.includes('exact') ? 'exact'
                 : matchLevels.includes('basename') ? 'basename'
                     : 'direct';
+            const chapters = read.preview.chapters.map((chapter) => {
+                const referencedPath = chapter.fileReference
+                    ? resolveCueReferencePath(cuePath, chapter.fileReference)
+                    : '';
+                const referencesSelectedMedia = !directCue
+                    && Boolean(referencedPath)
+                    && normalizeForComparison(referencedPath) === identity.normalizedPath;
+                return Object.freeze({
+                    ...chapter,
+                    mediaPath: referencedPath,
+                    canEditSubsongTags: referencesSelectedMedia
+                        && Number.isSafeInteger(Number(chapter.trackNumber))
+                        && Number(chapter.trackNumber) > 0
+                });
+            });
             sources.push(Object.freeze({
                 id: 'external-cue:' + normalizeForComparison(cuePath),
                 kind: 'external-cue',
@@ -505,8 +520,11 @@ async function inspectExternalCueFiles(identity, sdk) {
                 sheetTitle: read.preview.title,
                 sheetPerformer: read.preview.performer,
                 fileReferences: references,
-                chapters: read.preview.chapters,
-                editableInStage: '5.7.3',
+                mediaPath: identity.path,
+                playlistIndex: identity.playlistIndex,
+                playlistItemIndex: identity.playlistItemIndex,
+                chapters: Object.freeze(chapters),
+                editableInStage: '5.7.4',
                 readOnly: false,
                 readOnlyReason: null
             }));
