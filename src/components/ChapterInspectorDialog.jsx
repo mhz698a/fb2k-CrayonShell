@@ -624,8 +624,8 @@ export default function ChapterInspectorDialog({
             <div className="chapter-inspector-layout">
                 <header>
                     <div>
-                        <strong id="ChapterInspectorTitle">Inspeccionar y editar CUE</strong>
-                        <span>Etapa 5.7.2 · Editor de borrador · Sin escritura</span>
+                        <strong id="ChapterInspectorTitle">Inspeccionar capítulos</strong>
+                        <span>Etapa 5.7.2 · Editor de borrador CUE disponible cuando corresponda · Sin escritura</span>
                     </div>
                     <button type="button" aria-label="Cerrar" onClick={close}>×</button>
                 </header>
