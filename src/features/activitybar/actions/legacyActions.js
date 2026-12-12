@@ -99,14 +99,6 @@ function getFileName(path, includeExtension = true) {
     return extensionIndex > 0 ? name.slice(0, extensionIndex) : name;
 }
 
-async function copySelectedTracks(context, sdk, getValue, label) {
-    const tracks = await getSelectedTracks(context, sdk);
-    const value = tracks.map(getValue).filter((item) => item !== '').join('\r\n');
-    if (!value) throw new Error('La selección no contiene valores para copiar.');
-    requireSuccessfulResult(await sdk.clipboard.write(value), 'clipboard.write');
-    return { count: tracks.length, label };
-}
-
 async function runContextCommand(sdk, command) {
     return requireSuccessfulResult(
         await sdk.menu.runContextCommand(command),
