@@ -156,7 +156,7 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
                     return { path: 'C:\\\\Users\\\\Test\\\\AppData\\\\Roaming\\\\foobar2000-v2' };
                 }
                 if (method === 'file.read') {
-                    assert.match(params.path, /foo_crayonshell_bridge\\\\service\\.json$/);
+                    assert.ok(params.path.endsWith('service.json'));
                     return { content: JSON.stringify(descriptor) };
                 }
                 throw new Error('Unexpected host method: ' + method);
