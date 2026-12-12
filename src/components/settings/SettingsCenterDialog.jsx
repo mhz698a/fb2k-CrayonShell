@@ -961,6 +961,31 @@ export default function SettingsCenterDialog({
                                     </div>
                                 </div>
 
+                                <div className="settings-center-theme-files theme-clipboard-import">
+                                    <div>
+                                        <strong>Importar tema desde el portapapeles</strong>
+                                        <span>Pega el JSON, edítalo antes de guardarlo y conserva el identificador existente cuando sea válido.</span>
+                                        <textarea
+                                            className="theme-clipboard-json-editor"
+                                            rows={8}
+                                            maxLength={256 * 1024}
+                                            value={themeClipboardJson}
+                                            disabled={themeBusy}
+                                            spellCheck={false}
+                                            placeholder='{"id":"mi-tema","name":"Mi tema","tokens":{...}}'
+                                            onChange={(event) => setThemeClipboardJson(event.target.value)}
+                                        />
+                                    </div>
+                                    <div className="settings-center-theme-file-actions">
+                                        <button type="button" disabled={themeBusy} onClick={() => void handlePasteThemeJson()}>
+                                            <FaIcon name="clipboard"/> Pegar JSON
+                                        </button>
+                                        <button type="button" disabled={themeBusy || !themeClipboardJson.trim()} onClick={() => void handleImportThemeClipboard()}>
+                                            <FaIcon name="plus"/> Guardar tema editado
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <div className="settings-center-theme-files">
                                     <div>
                                         <strong>Theme Auto-Presets</strong>
