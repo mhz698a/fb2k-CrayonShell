@@ -928,12 +928,6 @@ function AppContent() {
             {type:'separator'},
             createContextCommand('playlist.set-theme','Set Theme'),
             createContextCommand('playlist.set-background','Set Background'),
-            createContextCommand(
-                'playlist.inspect-chapters',
-                'Inspeccionar capítulos',
-                localFile,
-                localFile ? 'Detecta y muestra estructuras CUE o capítulos del contenedor en modo solo lectura.' : 'La inspección requiere un archivo local.'
-            ),
             createContextCommand('playlist.rename-file','Rename File',localFile,
                 localFile?'':'Rename File requires a local Windows file.'),
             createContextSubmenu('Enumeración',[
