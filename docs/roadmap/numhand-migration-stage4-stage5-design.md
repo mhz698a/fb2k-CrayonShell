@@ -386,7 +386,7 @@ La configuración de ejecutables se añadirá a la sección existente de herrami
 El Bridge existente ya incorpora la primera versión del administrador de trabajos para herramientas externas en la PR #3 de foo_crayonshell_bridge, apilada sobre la PR #2 de identidad de volumen. No se crea un repositorio ni un Bridge adicional.
 
 - Allowlist cerrada: metaflac, mkvextract, mkvpropedit y MP4Box.
-- CrayonShell guarda las rutas configuradas dentro de la configuración local de herramientas externas. El diálogo ofrece **Guardar y verificar** por ejecutable.
+- CrayonShell guarda las rutas configuradas y la última ruta verificada por herramienta dentro de la configuración local. El diálogo ofrece **Guardar y verificar**, consulta el registro vivo del Bridge y permite cancelar trabajos que siguen en cola. La UI solo muestra el estado verificado cuando la ruta actual coincide con la ruta que se verificó localmente.
 - El Bridge valida una ruta Windows absoluta, comprueba que el archivo sea un PE compatible con el sistema y lanza una consulta de versión de solo lectura usando argumentos fijos que selecciona el Bridge.
 - No hay endpoint de shell genérico ni el cliente puede enviar argumentos. Las rutas verificadas se conservan solo en memoria del Bridge y no salen en respuestas HTTP; después de reiniciar el Bridge hay que verificar de nuevo.
 - Los trabajos usan IDs CNG, dos workers, cola limitada a 16, historial terminal de 128, estados consultables, cancelación solo mientras el trabajo está en cola, timeout de 8 segundos y captura diagnóstica limitada a 64 KiB.
