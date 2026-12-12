@@ -456,7 +456,31 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [ ] Integrar edición de tags de subsongs mediante metadata.write solo para campos y formatos confirmados por el componente (5.7.4).
 - [ ] Ejecutar pruebas unitarias y validar el comportamiento en foobar2000/WebView2.
 
-**Límite de 5.7.2:** todos los cambios son estado local del editor. El botón de guardado permanece deshabilitado; cerrar el editor descarta su borrador. No se escribe ni modifica ningún CUE. La creación/eliminación/reordenación de pistas TRACK y la edición de referencias FILE permanecen fuera de esta primera entrega del editor.
+**Límite de 5.7.2:** durante esa subetapa todos los cambios eran estado local del editor y el botón de guardado permanecía deshabilitado. Desde 5.7.3 el editor puede guardar mediante el contrato transaccional descrito abajo. La creación/eliminación/reordenación de pistas TRACK y la edición de referencias FILE permanecen fuera de esta primera entrega del editor.
+
+### 5.7.3 — Guardado transaccional y verificado
+
+**Estado: lógica integrada en la rama; pruebas automatizadas añadidas, todavía no ejecutadas; validación en foobar2000/WebView2 pendiente.**
+
+- [x] Capturar los bytes originales exactos del CUE al inspeccionarlo, además del texto, codificación y BOM. La instantánea se conserva en memoria y se usa como base de comparación al guardar.
+- [x] Codificar la propuesta con la codificación y BOM originales. UTF-8, UTF-16LE/BE y Windows-1252 conservan la ruta de codificación ya definida por 5.7.1; Windows-1252 sigue exigiendo confirmación explícita y los caracteres no representables bloquean la operación.
+- [x] Antes de crear archivos auxiliares, releer el CUE y comparar sus bytes con la instantánea de apertura. Si difieren, cancelar por modificación externa.
+- [x] Crear un respaldo independiente junto al CUE, con nombre único y comprobación previa de colisión. Escribirlo con **file.writeBinary(..., { atomic: true })**, releerlo y exigir igualdad byte por byte con el original.
+- [x] Volver a leer y comparar el CUE después de preparar el respaldo, inmediatamente antes de reemplazarlo.
+- [x] Reemplazar el original mediante **file.writeBinary(path, bytes, { atomic: true })** del SDK 2.3.0. El host escribe un temporal junto al destino, lo vacía a disco y sustituye el destino mediante un único renombrado; no se usa una operación manual de borrar/mover.
+- [x] Releer el destino y verificar igualdad binaria exacta con la propuesta. El éxito de la llamada de escritura por sí solo no se muestra como confirmación.
+- [x] Conservar el respaldo tras el éxito y mostrar su ruta en la interfaz. No se elimina automáticamente ni se sobrescribe uno preexistente.
+- [x] Si la escritura falla y el original permanece intacto, informar el fallo y conservar el respaldo. Si la lectura posterior revela contenido distinto tanto del original como de la propuesta, no intentar sobrescribirlo: informar recuperación necesaria y conservar la copia de seguridad.
+- [x] Tras un guardado verificado, volver a inspeccionar el archivo y actualizar la tabla de capítulos y la instantánea de bytes que servirá de base a la siguiente edición.
+- [x] Añadir pruebas para el camino exitoso, detección de cambios antes/durante la preparación, fallo de escritura atómica con original intacto y propuesta sin cambios.
+- [ ] Ejecutar las pruebas y comprobar el flujo real en foobar2000/WebView2, incluida la existencia del archivo de respaldo en la carpeta del CUE.
+- [ ] Integrar edición de tags de subsongs mediante **metadata.write** solo para campos y formatos confirmados por el componente (5.7.4).
+
+**Contrato de error y recuperación:** el guardado requiere **file.readBinary**, **file.writeBinary** y **file.exists** del SDK 2.3.0. Si falta una de estas capacidades, la operación falla cerrada. Se bloquean rutas que no dejen espacio para el temporal atómico y el respaldo dentro del límite de 259 caracteres. Un error de escritura se contrasta con una nueva lectura: si el destino sigue siendo exactamente el original, se informa que no hubo reemplazo; si contiene la propuesta exacta, se acepta solo después de verificarla; si contiene bytes de un tercer estado o no puede leerse, se indica recuperación necesaria y se conserva el respaldo sin sobrescribir el contenido desconocido.
+
+**Límite de concurrencia:** el SDK ofrece reemplazo atómico, pero no una operación compare-and-swap que condicione el reemplazo a un hash/versión del archivo. Por eso se compara dos veces el original, incluida una comprobación inmediatamente anterior al reemplazo; aun así, no es posible excluir una escritura externa que ocurra en el intervalo mínimo entre esa última lectura y la operación atómica. La verificación posterior detecta el contenido final y evita presentar éxito falso, pero no elimina esa ventana de carrera.
+
+**Límite de alcance:** esta subetapa guarda únicamente el archivo CUE externo. No escribe tags de subsongs, no altera los archivos referenciados por FILE y no crea, elimina ni reordena directivas TRACK. Esas capacidades permanecen fuera de 5.7.3.
 
 ## 10. Secuencia de implementación de la Etapa 5
 
@@ -465,7 +489,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 | 5.1–5.4 | Selección, renombrados y acciones múltiples | Integración descrita en las secciones anteriores; continúan sus criterios de validación correspondientes. |
 | 5.5 | Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
 | 5.6 | Detección y lectura de capítulos | Cerrada y aceptada como estable por el usuario; las incidencias FLAC futuras se revisarán cuando se reproduzcan con un archivo real. |
-| 5.7 | CUE externo y tags CUE | 5.7.1 parser y 5.7.2 editor de borradores integrados; guardado atómico y tags de subsongs pendientes. |
+| 5.7 | CUE externo y tags CUE | 5.7.1 parser, 5.7.2 editor visual y 5.7.3 guardado transaccional integrados; 5.7.4 tags de subsongs pendiente. |
 | 5.0 transversal | Soporte nativo de procesos | Extender el Bridge existente con administrador de procesos y verificación de herramientas; se desarrolla en paralelo y debe concluir antes de las escrituras que dependan de ejecutables externos. |
 | 5.8 | CUESHEET FLAC | Integración de `metaflac`, preservación de bloques, seekpoints, fechas y rollback. |
 | 5.9 | Capítulos Matroska | MKVToolNix, XML completo, ediciones/jerarquías, reemplazo seguro y validación. |
