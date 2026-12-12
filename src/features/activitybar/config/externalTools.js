@@ -5,7 +5,6 @@ export const DEFAULT_EXTERNAL_TOOLS_CONFIG = Object.freeze({
     frameEtudeScript: '',
     catchEtudeScript: '',
     anuarySignatureScript: '',
-    numHandScript: '',
     smbYearScript: '',
     galleryAnuaryScript: '',
     internalBasePath: 'E:\\_Internal',
