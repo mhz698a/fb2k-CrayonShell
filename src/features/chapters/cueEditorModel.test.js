@@ -63,6 +63,8 @@ test('converts a modified sheet, track, index and gap draft into exact CUE edits
     assert.match(result.text, /INDEX 02 00:01:10/);
     assert.match(result.text, /PREGAP 00:00:05/);
     assert.match(result.text, /POSTGAP 00:00:02/);
+    assert.ok(result.text.indexOf('PREGAP 00:00:05') < result.text.indexOf('INDEX 00'));
+    assert.ok(result.text.indexOf('INDEX 02 00:01:10') < result.text.indexOf('POSTGAP 00:00:02'));
     assert.match(result.text, /REM CUSTOM keep-me/);
     assert.equal(result.validation.valid, true);
 });
