@@ -677,7 +677,7 @@ function applyEditsToLines(document, edits) {
             const number = patch.trackNumber === undefined ? track.trackNumber : String(patch.trackNumber);
             const type = patch.trackType === undefined ? track.trackType : String(patch.trackType);
             if (!/^\d{1,3}$/.test(number) || Number(number) < 1 || Number(number) > 999
-                || !/^[A-Za-z0-9_-]+$/.test(type)) {
+                || !/^[A-Za-z0-9_/-]+$/.test(type)) {
                 throw cueError('El número o tipo TRACK no es válido.', 'CUE_TRACK_HEADER_INVALID');
             }
             const lineMatch = lines[node.lineIndex].text.match(/^(\s*)(TRACK)([ \t]+)(\d{1,3})([ \t]+)(\S+)(\s*)$/i);
