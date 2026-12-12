@@ -3,7 +3,10 @@ import { getFooSdk } from '../services/fooSdk.js';
 import {
     inspectPlaylistChapterSource
 } from '../features/chapters/chapterDetection.js';
-import { formatCueFrames } from '../features/chapters/cueDocument.js';
+import {
+    applyCueDocumentEdits,
+    formatCueFrames
+} from '../features/chapters/cueDocument.js';
 import {
     createCueDraft,
     createCueEditPayload,
@@ -145,7 +148,6 @@ function CueEditor({ source, onClose }) {
     const document = source.cueDocument;
     const [draft, setDraft] = useState(() => createCueDraft(document));
     const [confirmWindows1252, setConfirmWindows1252] = useState(false);
-    const [comparisonOpen, setComparisonOpen] = useState(false);
 
     const proposal = useMemo(() => {
         try {
@@ -378,8 +380,7 @@ function CueEditor({ source, onClose }) {
                 )}
             </section>
 
-            <details className="chapter-cue-comparison" open={comparisonOpen}
-                onToggle={(event) => setComparisonOpen(event.currentTarget.open)}>
+            <details className="chapter-cue-comparison">
                 <summary>Comparar original y propuesta</summary>
                 <div className="chapter-cue-comparison-grid">
                     <label>
