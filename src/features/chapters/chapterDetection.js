@@ -423,6 +423,7 @@ async function readCueFile(sdk, cuePath) {
     });
     return {
         ...decoded,
+        bytes: bytes.slice(),
         document,
         preview: parseCueChapterPreview(decoded.text, cuePath)
     };
@@ -497,6 +498,7 @@ async function inspectExternalCueFiles(identity, sdk) {
                 bom: read.bom,
                 encodingRequiresConfirmation: read.requiresEncodingConfirmation === true,
                 cueDocument: read.document,
+                originalBytes: read.bytes,
                 validation: read.document.validation,
                 match,
                 ambiguous: false,
@@ -504,9 +506,9 @@ async function inspectExternalCueFiles(identity, sdk) {
                 sheetPerformer: read.preview.performer,
                 fileReferences: references,
                 chapters: read.preview.chapters,
-                editableInStage: '5.7',
-                readOnly: true,
-                readOnlyReason: 'El editor permite preparar y validar un borrador local sin tocar el archivo. El guardado con respaldo y verificación se habilitará en la etapa 5.7.3.'
+                editableInStage: '5.7.3',
+                readOnly: false,
+                readOnlyReason: null
             }));
         } catch (error) {
             warnings.push(cuePath + ': ' + (error.message || String(error)));
