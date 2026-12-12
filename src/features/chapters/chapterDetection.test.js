@@ -202,6 +202,8 @@ test('detects a sibling CUE by its FILE reference and reads its chapter preview'
     assert.equal(result.sources.length, 1);
     assert.equal(result.sources[0].kind, 'external-cue');
     assert.equal(result.sources[0].match, 'exact');
+    assert.equal(result.sources[0].readOnly, false);
+    assert.equal(result.sources[0].originalBytes instanceof Uint8Array, true);
     assert.equal(result.sources[0].chapters.length, 2);
     assert.equal(result.sources[0].chapters[1].title, 'Main');
     assert.equal(result.sources[0].editableInStage, '5.7');
