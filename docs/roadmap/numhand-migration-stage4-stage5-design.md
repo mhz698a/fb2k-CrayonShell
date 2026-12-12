@@ -452,7 +452,7 @@ La selección explícita del mapa Architecture/Business se usa porque el esquema
 - [x] Exigir confirmación explícita para la interpretación Windows-1252 sin BOM, aun cuando solo se genere una propuesta.
 - [x] Extraer el modelo de borrador a cueEditorModel.js para separar la lógica de preparación/validación de la interfaz y cubrir campos, índices, gaps, tipos TRACK y FLAGS mediante pruebas unitarias.
 - [x] Mostrar los gaps ausentes como no disponibles, nunca como un tiempo ficticio 00:00:00.
-- [ ] Implementar escritura binaria atómica, control de cambios externos, respaldo y verificación posterior al guardado (5.7.3).
+- [x] Integrar escritura binaria atómica, control de cambios externos, respaldo verificado y lectura posterior al guardado (5.7.3; ejecución de pruebas y validación en el host pendientes).
 - [ ] Integrar edición de tags de subsongs mediante metadata.write solo para campos y formatos confirmados por el componente (5.7.4).
 - [ ] Ejecutar pruebas unitarias y validar el comportamiento en foobar2000/WebView2.
 
