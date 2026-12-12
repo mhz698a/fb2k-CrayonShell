@@ -5,7 +5,9 @@ export const TRACK_TAG_FIELDS = Object.freeze([
     ['Album Artist', 'ALBUM ARTIST'],
     ['Date / Year', 'DATE'],
     ['Track Number', 'TRACKNUMBER'],
+    ['Total Tracks', 'TOTALTRACKS'],
     ['Disc Number', 'DISCNUMBER'],
+    ['Total Discs', 'TOTALDISCS'],
     ['Genre', 'GENRE'],
     ['Composer', 'COMPOSER'],
     ['Comment', 'COMMENT']
