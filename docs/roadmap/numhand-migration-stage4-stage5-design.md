@@ -602,6 +602,9 @@ Cada subetapa se mantendrá en la misma PR/branch activa mientras este siga sien
 - [foo-webview-sdk 2.2.0 — file namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/file.ts)
 - [foo-webview-sdk 2.2.0 — media namespace](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/bridge/namespaces/media.ts)
 - [foo-webview-sdk 2.2.0 — parameters](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/types/generated/params.ts)
+- [foo-webview-sdk 2.3.0 — file namespace y helpers binarios](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.3.0/sdk/src/bridge/namespaces/file.ts)
+- [foo-webview-sdk 2.3.0 — parámetros de escritura atómica](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.3.0/sdk/src/types/generated/params.ts)
+- [foo-webview-sdk 2.3.0 — contrato de file.write y file.exists](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.3.0/docs/vitepress/api/file.md)
 - [foo-webview-sdk 2.2.0 — response and event types](https://github.com/NereaFantasia/foo_ui_webview2/blob/v2.2.0/sdk/src/types/generated/events.ts)
 - [foo_crayonshell_bridge — API HTTP v1](https://github.com/mhz698a/foo_crayonshell_bridge/blob/main/docs/http-api-v1.md)
 
