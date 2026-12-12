@@ -380,13 +380,22 @@ function CueEditor({ source, onClose, onSaved }) {
             <section className="chapter-cue-editor-section">
                 <h4>Datos de la hoja</h4>
                 <div className="chapter-cue-fields-grid">
-                    <CueField label="TITLE" value={draft.sheet.title}
-                        onChange={(value) => updateSheet('title', value)} />
-                    <CueField label="PERFORMER" value={draft.sheet.performer}
-                        onChange={(value) => updateSheet('performer', value)} />
-                    <CueField label="CATALOG" value={draft.sheet.catalog}
+                    {!isFlacCuesheet && (
+                        <>
+                            <CueField label="TITLE" value={draft.sheet.title}
+                                onChange={(value) => updateSheet('title', value)} />
+                            <CueField label="PERFORMER" value={draft.sheet.performer}
+                                onChange={(value) => updateSheet('performer', value)} />
+                        </>
+                    )}
+                    <CueField label="CATALOG · MCN" value={draft.sheet.catalog}
                         onChange={(value) => updateSheet('catalog', value)} />
                 </div>
+                {isFlacCuesheet && (
+                    <p className="chapter-inspector-note">
+                        El bloque FLAC no almacena TITLE, PERFORMER ni SONGWRITER. Estos campos no se ofrecen para evitar cambios que metaflac no pueda conservar.
+                    </p>
+                )}
             </section>
 
             <div className="chapter-cue-track-list">
@@ -410,16 +419,38 @@ function CueEditor({ source, onClose, onSaved }) {
                                     onChange={(value) => updateTrack(track.id, 'trackNumber', value)} />
                                 <CueField label="Tipo" value={trackDraft.trackType}
                                     onChange={(value) => updateTrack(track.id, 'trackType', value)} />
-                                <CueField label="TITLE" value={trackDraft.title}
-                                    onChange={(value) => updateTrack(track.id, 'title', value)} />
-                                <CueField label="PERFORMER" value={trackDraft.performer}
-                                    onChange={(value) => updateTrack(track.id, 'performer', value)} />
-                                <CueField label="SONGWRITER" value={trackDraft.songwriter}
-                                    onChange={(value) => updateTrack(track.id, 'songwriter', value)} />
+                                {!isFlacCuesheet && (
+                                    <>
+                                        <CueField label="TITLE" value={trackDraft.title}
+                                            onChange={(value) => updateTrack(track.id, 'title', value)} />
+                                        <CueField label="PERFORMER" value={trackDraft.performer}
+                                            onChange={(value) => updateTrack(track.id, 'performer', value)} />
+                                        <CueField label="SONGWRITER" value={trackDraft.songwriter}
+                                            onChange={(value) => updateTrack(track.id, 'songwriter', value)} />
+                                    </>
+                                )}
                                 <CueField label="ISRC" value={trackDraft.isrc}
                                     onChange={(value) => updateTrack(track.id, 'isrc', value)} />
-                                <CueField label="FLAGS" value={trackDraft.flags}
-                                    onChange={(value) => updateTrack(track.id, 'flags', value)} />
+                                {isFlacCuesheet ? (
+                                    <label className="chapter-cue-confirmation">
+                                        <input
+                                            type="checkbox"
+                                            checked={String(trackDraft.flags || '').split(/[ ,]+/).includes('PRE')}
+                                            onChange={(event) => {
+                                                const flags = String(trackDraft.flags || '')
+                                                    .split(/[ ,]+/)
+                                                    .filter(Boolean)
+                                                    .filter((flag) => flag !== 'PRE');
+                                                if (event.target.checked) flags.push('PRE');
+                                                updateTrack(track.id, 'flags', flags.join(' '));
+                                            }}
+                                        />
+                                        <span>Preénfasis (PRE)</span>
+                                    </label>
+                                ) : (
+                                    <CueField label="FLAGS" value={trackDraft.flags}
+                                        onChange={(value) => updateTrack(track.id, 'flags', value)} />
+                                )}
                             </div>
 
                             <div className="chapter-cue-indexes">
@@ -450,14 +481,16 @@ function CueEditor({ source, onClose, onSaved }) {
                                 ))}
                             </div>
 
-                            <div className="chapter-cue-fields-grid chapter-cue-gap-fields">
-                                <CueField label="PREGAP · MM:SS:FF" value={trackDraft.pregap}
-                                    placeholder="Vacío"
-                                    onChange={(value) => updateTrack(track.id, 'pregap', value)} />
-                                <CueField label="POSTGAP · MM:SS:FF" value={trackDraft.postgap}
-                                    placeholder="Vacío"
-                                    onChange={(value) => updateTrack(track.id, 'postgap', value)} />
-                            </div>
+                            {!isFlacCuesheet && (
+                                <div className="chapter-cue-fields-grid chapter-cue-gap-fields">
+                                    <CueField label="PREGAP · MM:SS:FF" value={trackDraft.pregap}
+                                        placeholder="Vacío"
+                                        onChange={(value) => updateTrack(track.id, 'pregap', value)} />
+                                    <CueField label="POSTGAP · MM:SS:FF" value={trackDraft.postgap}
+                                        placeholder="Vacío"
+                                        onChange={(value) => updateTrack(track.id, 'postgap', value)} />
+                                </div>
+                            )}
                         </section>
                     );
                 })}
