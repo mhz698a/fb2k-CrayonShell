@@ -317,7 +317,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 | 5.4 Edición masiva de metadatos | Diálogo, lectura por lotes, valores mixtos, transformaciones, escritura por subsong, eventos de resultado y preservación de fechas por archivo integrados; pendiente CI y prueba en foobar2000/WebView2. |
 | 5.5 Cut/Paste múltiple | Completada e integrada; el usuario confirmó la prueba funcional en foobar2000/WebView2. |
 | 5.6 Detección y lectura de capítulos | Cerrada y aceptada como estable. Incluye el visor de solo lectura, lectura MP3 ID3v2.3/2.4 y la inspección de fuentes disponibles. El comportamiento FLAC actual queda aceptado sin requerir una muestra local; cualquier incidencia observada se tratará posteriormente. |
-| 5.7 CUE externo y tags CUE | 5.7.1 parser sin pérdida, 5.7.2 editor visual y 5.7.3 guardado transaccional integrados. 5.7.4 tags de subsongs pendiente. Las pruebas y la validación en foobar2000/WebView2 siguen pendientes. |
+| 5.7 CUE externo y tags CUE | 5.7.1 parser sin pérdida, 5.7.2 editor visual, 5.7.3 guardado transaccional y 5.7.4 tags de subsongs con preservación de fechas integrados. Pruebas y validación en foobar2000/WebView2 pendientes. |
 | 5.8 CUESHEET FLAC | Pendiente; requiere metaflac y Bridge. |
 | 5.9 Capítulos Matroska | Pendiente. |
 | 5.10 Capítulos MP4/MOV | Pendiente. |
@@ -325,7 +325,7 @@ La Etapa 4 define el alcance y los contratos de la Etapa 5:
 
 La secuencia continúa desde 5.6, ya cerrada por decisión del usuario, y desarrolla 5.0 en paralelo con las subetapas que no dependen de herramientas externas:
 
-1. **5.7 — CUE externo:** parser/serializador sin pérdida, editor de índices/títulos/tiempos y guardado transaccional ya integrados. El guardado conserva los bytes originales, detecta cambios externos, genera un respaldo verificado y sustituye mediante escritura binaria atómica del SDK 2.3.0. Quedan pendientes las pruebas ejecutadas y la validación real; la edición de tags de subsongs compatibles sigue en 5.7.4. El CUE externo no requiere el administrador de procesos.
+1. **5.7 — CUE externo:** parser/serializador sin pérdida, editor visual, guardado transaccional y edición de tags de subsongs ya integrados. El guardado CUE conserva bytes originales, detecta cambios externos, genera respaldo verificado y sustituye mediante escritura binaria atómica del SDK 2.3.0. La edición de tags usa metadata.readRaw/metadata.write sobre el subsong exacto; captura CreationTime, LastAccessTime y LastWriteTime antes de escribir y espera la restauración/verificación del Bridge tras metadata:writeComplete. Si las fechas no pueden capturarse, bloquea la escritura; si no pueden restaurarse, muestra el fallo sin informar éxito completo. Pruebas ejecutadas y validación real todavía pendientes. El CUE externo no requiere el administrador de procesos.
 2. **5.0 transversal — Bridge:** completar el administrador de procesos y verificar metaflac, MKVToolNix y GPAC antes de habilitar las escrituras que dependen de herramientas externas.
 3. **5.8 — CUESHEET FLAC:** usar metaflac, preservar bloques, seekpoints y fechas, con rollback.
 4. **5.8 — CUESHEET FLAC:** usar metaflac, preservar bloques, seekpoints y fechas, con rollback.
