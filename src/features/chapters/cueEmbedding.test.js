@@ -123,3 +123,35 @@ test('rejects non-CD-DA streams, invalid indexes, and non-CUE track selections',
         { code: 'CUE_EMBED_SELECTION_STALE' }
     );
 });
+
+
+test('rejects a chapter marker beyond the destination FLAC duration', () => {
+    const document = parseCueDocument([
+        'FILE "disc-a.flac" WAVE',
+        'TRACK 01 AUDIO',
+        'INDEX 01 00:04:00'
+    ].join('\n'));
+    assert.throws(
+        () => buildEmbeddedCueSheet(
+            document,
+            [document.tracks[0].id],
+            'disc-a.flac',
+            { ...flacInfo, totalSamples: '352800' }
+        ),
+        { code: 'CUE_EMBED_INDEX_BEYOND_STREAM' }
+    );
+});
+
+test('rejects a CUE document with structural errors before generating a native CUESHEET', () => {
+    const invalid = parseCueDocument([
+        'FILE "disc-a.flac" WAVE',
+        'TRACK 01 AUDIO',
+        'INDEX 01 00:00:00',
+        'TRACK 01 AUDIO',
+        'INDEX 01 01:00:00'
+    ].join('\n'));
+    assert.throws(
+        () => buildEmbeddedCueSheet(invalid, [invalid.tracks[0].id], 'disc-a.flac', flacInfo),
+        { code: 'CUE_EMBED_DOCUMENT_INVALID' }
+    );
+});

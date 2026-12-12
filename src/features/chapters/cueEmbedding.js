@@ -140,6 +140,12 @@ export function buildEmbeddedCueSheet(document, selectedTrackIds, targetFileName
         || !Array.isArray(document.fileReferences)) {
         throw cueEmbedError('No se dispone de un documento CUE estructural válido.');
     }
+    if (document.validation?.valid !== true) {
+        throw cueEmbedError(
+            'El CUE externo contiene errores estructurales. Corrígelos antes de embeber pistas.',
+            'CUE_EMBED_DOCUMENT_INVALID'
+        );
+    }
 
     const selected = Array.from(new Set(
         Array.isArray(selectedTrackIds) ? selectedTrackIds.map(String) : []
@@ -178,8 +184,15 @@ export function buildEmbeddedCueSheet(document, selectedTrackIds, targetFileName
     }
 
     const { totalSamples, leadInSamples } = validateCddaStream(flacInfo);
-    if (!Array.isArray(document.fileReferences) || !fileReference.fileName) {
+    if (!fileReference.fileName) {
         throw cueEmbedError('La directiva FILE seleccionada no tiene un nombre válido.', 'CUE_EMBED_FILE_REFERENCE_MISSING');
+    }
+    const referencedBaseName = String(fileReference.fileName).split(/[\\/]/).pop();
+    if (referencedBaseName.toLocaleLowerCase('en-US') !== fileName.toLocaleLowerCase('en-US')) {
+        throw cueEmbedError(
+            'La referencia FILE seleccionada no coincide con el nombre del FLAC destino.',
+            'CUE_EMBED_TARGET_MISMATCH'
+        );
     }
 
     const normalized = tracks.map((track) => {
@@ -205,6 +218,19 @@ export function buildEmbeddedCueSheet(document, selectedTrackIds, targetFileName
             preEmphasis: String(track.flags || '').split(/[\s,]+/)
                 .some((flag) => flag.toUpperCase() === 'PRE')
         };
+    });
+
+    const totalFrames = totalSamples / CDDA_SAMPLES_PER_FRAME;
+    normalized.forEach((entry) => {
+        entry.indexes.forEach((index) => {
+            if (BigInt(index.frames) >= totalFrames) {
+                throw cueEmbedError(
+                    'Un índice de la pista ' + entry.track.trackNumber
+                    + ' queda fuera de la duración real del FLAC.',
+                    'CUE_EMBED_INDEX_BEYOND_STREAM'
+                );
+            }
+        });
     });
 
     for (let index = 1; index < normalized.length; index += 1) {
