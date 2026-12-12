@@ -48,6 +48,7 @@ import {
     resolveActivePlaylistPlaybackIndex,
     resolvePlaylistPhysicalFilePlaybackRow
 } from './features/playlist/playlistFileReferences.js';
+import { reloadSelectedFileInfo } from './features/playlist/reloadInfoFromFiles.js';
 import {
     buildFolderRenameTarget,
     classifyFolderPlaylistRowPath,
@@ -818,6 +819,11 @@ function AppContent() {
         const sourcePath=getNativeWindowsFilePath(item?.absolutePath)
             || getNativeWindowsFilePath(item?.path || '');
         const localFile=Boolean(sourcePath);
+        const contextRows=selectedRows.length?selectedRows:[item];
+        const selectionIsLocalFiles=contextRows.length>0&&contextRows.every((row)=>{
+            const path=String(row?.absolutePath||row?.path||'');
+            return Boolean(getNativeWindowsFilePath(path));
+        });
         const cutPlaylist = playlists.find((entry) => entry.guid === activePlaylistGuid);
         let cutSelectionPreview = [];
         let cutSelectionError = '';
@@ -944,6 +950,14 @@ function AppContent() {
             createContextCommand('playlist.set-background','Set Background'),
             createContextCommand('playlist.rename-file','Rename File',localFile,
                 localFile?'':'Rename File requires a local Windows file.'),
+            createContextSubmenu('Tagging',[
+                createContextCommand(
+                    'playlist.reload-info-from-files',
+                    'Reload info from files',
+                    selectionIsLocalFiles,
+                    selectionIsLocalFiles?'':'Reload info from files requires local files in the selection.'
+                )
+            ],selectionIsLocalFiles),
             createContextSubmenu('Enumeración',[
                 createContextCommand(
                     'playlist.enumeration.revert',
@@ -2143,6 +2157,78 @@ function AppContent() {
                 case 'playlist.rename-file':
                     handleRequestRenameFile(item.index);
                     break;
+                case 'playlist.reload-info-from-files': {
+                    const contextPlaylist=playlists.find(
+                        (entry)=>entry.guid===popup.playlistGuid
+                    );
+                    const currentPlaylistIndex=contextPlaylist?.index==null
+                        ?NaN:Number(contextPlaylist.index);
+                    if(popup.playlistGuid!==activePlaylistGuid
+                        ||!contextPlaylist
+                        ||!Number.isSafeInteger(popup.playlistIndex)
+                        ||popup.playlistIndex<0
+                        ||!Number.isSafeInteger(currentPlaylistIndex)
+                        ||currentPlaylistIndex!==popup.playlistIndex){
+                        throw new Error(
+                            'La playlist activa cambió después de abrir el menú. Vuelve a abrirlo sobre los archivos que quieres actualizar.'
+                        );
+                    }
+
+                    const rowsToRefresh=selectedItems.map((snapshot)=>{
+                        const currentRow=items.find(
+                            (entry)=>Number(entry.index)===Number(snapshot.index)
+                        );
+                        const expectedPath=normalizeMediaPath(
+                            snapshot.absolutePath||snapshot.path||''
+                        );
+                        const currentPath=normalizeMediaPath(
+                            currentRow?.absolutePath||currentRow?.path||''
+                        );
+                        const handleMismatch=Boolean(
+                            snapshot.handle&&currentRow?.handle
+                            &&String(snapshot.handle)!==String(currentRow.handle)
+                        );
+                        if(!currentRow
+                            ||!expectedPath
+                            ||expectedPath!==currentPath
+                            ||normalizePlaylistSubsong(snapshot.subsong)
+                                !==normalizePlaylistSubsong(currentRow.subsong)
+                            ||handleMismatch){
+                            throw new Error(
+                                'Cambió la identidad de la fila '+(Number(snapshot.index)+1)
+                                +' después de abrir el menú. No se ejecutó Reload info from files.'
+                            );
+                        }
+                        return currentRow;
+                    });
+
+                    await reloadSelectedFileInfo(getFooSdk());
+
+                    const refreshFailures=[];
+                    for(const row of rowsToRefresh){
+                        try{
+                            const refreshed=await refreshPlaylistItem({
+                                index:Number(row.index),
+                                handle:String(row.handle||'')
+                            });
+                            if(refreshed!==true){
+                                throw new Error('No se confirmó la actualización de la fila '+(Number(row.index)+1)+'.');
+                            }
+                        }catch(failure){
+                            refreshFailures.push(
+                                'Fila '+(Number(row.index)+1)+': '+(failure?.message||String(failure))
+                            );
+                        }
+                    }
+                    if(refreshFailures.length){
+                        throw new Error(
+                            'foobar2000 ejecutó Reload info from files, pero CrayonShell no pudo actualizar todas las filas. '
+                            +refreshFailures.join(' ')
+                        );
+                    }
+                    setActivityActionError('');
+                    break;
+                }
                 case 'playlist.inspect-chapters': {
                     const contextPlaylist=playlists.find(
                         (entry)=>entry.guid===popup.playlistGuid
