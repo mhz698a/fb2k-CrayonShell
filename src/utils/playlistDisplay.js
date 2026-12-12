@@ -1,33 +1,7 @@
-export function formatItemLine(item, playingItemIndex, playbackState) {
-    const marker = item.index !== playingItemIndex
-        ? '        '
-        : playbackState === 'paused'
-            ? '❚❚   '
-            : '▶   ';
-    const details = item.details || fileName(item.path) || '(sin nombre)';
-
-    return marker + (item.index + 1) + ' :: ' + details;
-}
-
-export function formatItemSubtitle(item) {
-    const duration = item.duration || '00:00:00';
-    const title = String(item.title || '').trim();
-    const artist = String(item.artist || '').trim();
-
-    let metadata;
-    if (title) {
-        metadata = title + ' - ' + (artist || '?');
-    } else if (artist) {
-        metadata = artist;
-    } else {
-        metadata = fileNameWithoutExtension(item.path) || '(sin nombre)';
-    }
-
-    return duration + ' - ' + metadata;
-}
+import { DEFAULT_PLAYLIST_DISPLAY_SETTINGS } from '../features/playlist/playlistDisplaySettings.js';
 
 function fileName(path) {
-    const value = String(path || '').replace(/\\/g, '/');
+    const value = String(path || '').replace(/\\\\/g, '/');
     const tail = value.slice(value.lastIndexOf('/') + 1);
 
     try {
@@ -41,4 +15,53 @@ function fileNameWithoutExtension(path) {
     const name = fileName(path);
     const extensionIndex = name.lastIndexOf('.');
     return extensionIndex > 0 ? name.slice(0, extensionIndex) : name;
+}
+
+function getMetadataLabel(item) {
+    const title = String(item.title || '').trim();
+    const artist = String(item.artist || '').trim();
+
+    if (title) return title + ' - ' + (artist || '?');
+    if (artist) return artist;
+    return fileNameWithoutExtension(item.path) || '(sin nombre)';
+}
+
+function interpolateTemplate(template, values) {
+    const source = typeof template === 'string' ? template : '';
+    return source.replace(/\\{([a-zA-Z][a-zA-Z0-9]*)\\}/g, (match, key) => (
+        Object.hasOwn(values, key) ? String(values[key] ?? '') : match
+    ));
+}
+
+function buildTemplateValues(item) {
+    const filename = fileName(item.path);
+    return {
+        index: Number.isInteger(Number(item.index)) ? Number(item.index) + 1 : '',
+        details: item.details || filename || '(sin nombre)',
+        filename,
+        filenameWithoutExtension: fileNameWithoutExtension(item.path),
+        path: String(item.absolutePath || item.path || ''),
+        duration: item.duration || '00:00:00',
+        title: String(item.title || '').trim(),
+        artist: String(item.artist || '').trim(),
+        metadata: getMetadataLabel(item),
+        subsong: item.subsong === null || item.subsong === undefined ? '' : String(item.subsong)
+    };
+}
+
+export function formatItemLine(item, playingItemIndex, playbackState, settings = DEFAULT_PLAYLIST_DISPLAY_SETTINGS) {
+    const marker = item.index !== playingItemIndex
+        ? '        '
+        : playbackState === 'paused'
+            ? '❚❚   '
+            : '▶   ';
+    const values = buildTemplateValues(item);
+    const template = settings?.firstLine ?? DEFAULT_PLAYLIST_DISPLAY_SETTINGS.firstLine;
+    return marker + interpolateTemplate(template, values);
+}
+
+export function formatItemSubtitle(item, settings = DEFAULT_PLAYLIST_DISPLAY_SETTINGS) {
+    const values = buildTemplateValues(item);
+    const template = settings?.secondLine ?? DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine;
+    return interpolateTemplate(template, values);
 }
