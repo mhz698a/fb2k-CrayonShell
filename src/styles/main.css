@@ -2520,6 +2520,47 @@ button.play-btn {
     line-height: var(--cs-line-height-normal);
 }
 
+.external-tools-media-tools {
+    max-height: min(42vh, 420px);
+    overflow: auto;
+    gap: 12px;
+}
+
+.external-tools-media-tool {
+    display: grid;
+    gap: 7px;
+    padding: 8px 0;
+    border-top: var(--cs-border-width) solid var(--cs-border-subtle);
+}
+
+.external-tools-media-tool-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-left: 202px;
+}
+
+.external-tools-media-tool-actions .activitybar-manager-primary {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.external-tools-verification-status {
+    min-width: 0;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+    overflow-wrap: anywhere;
+}
+
+.external-tools-verification-status.is-success {
+    color: var(--cs-status-success, var(--cs-text-primary));
+}
+
+.external-tools-verification-status.is-error {
+    color: var(--cs-status-danger, var(--cs-text-primary));
+}
+
 .external-tools-form > .activitybar-manager-import-message {
     padding: 0 15px;
 }
@@ -2538,6 +2579,15 @@ button.play-btn {
     .external-tools-field small {
         grid-column: 1;
         margin-bottom: 8px;
+    }
+    .external-tools-media-tool-actions {
+        align-items: flex-start;
+        flex-direction: column;
+        padding-left: 0;
+    }
+
+    .external-tools-media-tools {
+        max-height: 42vh;
     }
 
     .external-tools-form .activitybar-manager-footer {
