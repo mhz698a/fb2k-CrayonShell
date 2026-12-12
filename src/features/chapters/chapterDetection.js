@@ -698,10 +698,15 @@ export async function inspectPlaylistChapterSource(item, {
 
     if (identity.extension === '.flac') {
         const sourceId = 'flac-cuesheet:' + identity.normalizedPath;
+        const sourceCoordinates = Object.freeze({
+            playlistIndex: identity.playlistIndex,
+            playlistItemIndex: identity.playlistItemIndex
+        });
         if (!Number.isSafeInteger(identity.playlistIndex)
             || !Number.isSafeInteger(identity.playlistItemIndex)) {
             sources.push(Object.freeze({
                 id: sourceId,
+                ...sourceCoordinates,
                 kind: 'flac-embedded-cuesheet',
                 label: 'CUESHEET embebido en FLAC',
                 path: identity.path,
@@ -721,6 +726,7 @@ export async function inspectPlaylistChapterSource(item, {
                 if (response?.status === 'no-cuesheet') {
                     sources.push(Object.freeze({
                         id: sourceId,
+                ...sourceCoordinates,
                         kind: 'flac-embedded-cuesheet',
                         label: 'CUESHEET embebido en FLAC',
                         path: identity.path,
@@ -829,6 +835,7 @@ export async function inspectPlaylistChapterSource(item, {
                     const malformed = status === 'malformed-cuesheet';
                     sources.push(Object.freeze({
                         id: sourceId,
+                ...sourceCoordinates,
                         kind: 'flac-embedded-cuesheet',
                         label: 'CUESHEET embebido en FLAC',
                         path: identity.path,
@@ -866,6 +873,7 @@ export async function inspectPlaylistChapterSource(item, {
                     || error?.code === 'TOOL_NOT_VERIFIED';
                 sources.push(Object.freeze({
                     id: sourceId,
+                ...sourceCoordinates,
                     kind: 'flac-embedded-cuesheet',
                     label: 'CUESHEET embebido en FLAC',
                     path: identity.path,
