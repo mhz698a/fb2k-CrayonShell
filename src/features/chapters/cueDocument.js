@@ -809,7 +809,7 @@ function applyEditsToLines(document, edits) {
             : '  ';
         const templateDirective = templateTrack?.directives?.[0];
         const directiveIndent = templateDirective
-            ? (lines[templateDirective.lineIndex].text.match(/^\\s*/) || [trackIndent + '  '])[0]
+            ? (lines[templateDirective.lineIndex].text.match(/^\s*/) || [trackIndent + '  '])[0]
             : trackIndent + '  ';
         const trackType = String(track.trackType || 'AUDIO').trim();
         if (!/^[A-Za-z0-9_/-]+$/.test(trackType)) {
