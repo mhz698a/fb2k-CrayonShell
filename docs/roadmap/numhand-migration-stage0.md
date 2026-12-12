@@ -337,11 +337,16 @@ Cada operación se entregará por subetapa, con pruebas unitarias y validación 
 
 ### Etapa 6 — Retiro de NumHand
 
-1. Completar inventario de funciones migradas y excepciones deliberadas.
-2. Actualizar documentación técnica y de usuario de CrayonShell.
-3. Añadir aviso de obsolescencia al README de NumHand.
-4. Publicar una última versión identificada como legado.
-5. Mantener NumHand como referencia histórica; no archivarlo hasta confirmar que no quedan dependencias operativas.
+**Estado: retirada de las integraciones de NumHand en CrayonShell aplicada; declaración de legado en el repositorio original preparada en PR #27 de NumHand; publicación final todavía pendiente.** El usuario confirmó que la migración funcional de NumHand a CrayonShell está completa.
+
+1. [x] Completar el inventario de funciones migradas y excepciones deliberadas. La decisión de cierre funcional la confirmó el usuario.
+2. [x parcial] Actualizar la documentación de migración y contratos técnicos de CrayonShell en este roadmap y en el documento de diseño de etapas 4–5. No se localizó un manual independiente de usuario en las rutas estándar consultadas; su actualización debe considerarse pendiente si existe un artefacto adicional de manual.
+3. [x] Retirar de CrayonShell las acciones ActivityBar `legacy.numhand.extrasMenu` y `legacy.launchNumHand`; retirar `numHandScript` del esquema de herramientas externas y del diálogo de configuración; eliminar las pruebas de esas rutas retiradas. La normalización de ActivityBar descarta esos IDs en perfiles guardados antiguos para que no reaparezcan. Se añadió prueba de regresión para esa depuración.
+4. [x parcial] Añadir el aviso de obsolescencia al README de NumHand y preparar `LEGACY_RELEASE_NOTES.md` en la rama `docs/declare-numhand-legacy`. Se abrió [NumHand PR #27](https://github.com/mhz698a/NumHand/pull/27) como Draft. Falta revisar y fusionar esa PR.
+5. [ ] Publicar la última versión con designación **Legacy**, tag y artefacto final. Las notas de publicación ya incluyen el checklist, pero esta conexión no permite crear GitHub Releases ni tags; la publicación sigue pendiente de una acción disponible en GitHub.
+6. [x] Mantener NumHand como referencia histórica sin archivar el repositorio. No se archivará hasta verificar que no quedan dependencias externas o instalaciones que requieran el ejecutable independiente.
+
+**Verificación de dependencias:** las rutas ejecutables de NumHand se retiraron del catálogo de acciones, la configuración y la interfaz de herramientas externas de CrayonShell. La rama actual de CrayonShell conserva los scripts de otras herramientas externas —FrameEtude, CatchEtude, AnuarySignature, SMB y GalleryAnuary—; no se retiraron porque no pertenecen a NumHand.
 
 ## 5. Contratos comunes
 
