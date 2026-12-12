@@ -33,12 +33,6 @@ const FIELDS = [
         placeholder: 'Ruta completa a app.py'
     },
     {
-        key: 'numHandScript',
-        label: 'NumHand',
-        description: 'Script que recibe la ruta del archivo seleccionado.',
-        placeholder: 'Ruta completa a main.py'
-    },
-    {
         key: 'smbYearScript',
         label: 'Diálogo SMB Share',
         description: 'El script recibe una ruta dentro de la carpeta objetivo; el diálogo comparte los primeros cuatro componentes de esa ruta (por ejemplo, \\\\2026\\\\23. music).',
@@ -59,7 +53,7 @@ const FIELDS = [
     {
         key: 'recycleBinPath',
         label: 'Carpeta de reciclaje heredada',
-        description: 'Ruta que abre la opción Open Recycle Bin del menú NumHand.',
+        description: 'Ruta que abre la carpeta de reciclaje configurada.',
         placeholder: 'E:\\\\_Exclude\\\\l_reallydeleted'
     }
 ];
