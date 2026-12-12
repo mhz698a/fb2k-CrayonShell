@@ -134,6 +134,7 @@ import {
     readSidebarWidth
 } from './features/settings/providers/coreUiSettings.js';
 import { settingsRegistry, settingsService, diagnosticsRegistry } from './features/settings/index.js';
+import { DEFAULT_PLAYLIST_DISPLAY_SETTINGS } from './features/playlist/playlistDisplaySettings.js';
 import { registerCoreSettingsProviders } from './features/settings/providers/coreSettingsProviders.js';
 import {
     createStructureService,
@@ -294,6 +295,9 @@ function AppContent() {
     const contextMenuRequestRef = useRef(0);
     const renameSubfolderRequestRef = useRef(0);
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
+    const [playlistDisplaySettings, setPlaylistDisplaySettings] = useState(
+        () => settingsService.getSettings('playlist.display')
+    );
     const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
     const [windowsColorAutoPresetManagerOpen, setWindowsColorAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
@@ -483,6 +487,16 @@ function AppContent() {
             ));
         } catch (error) {
             console.error('[Settings] No se pudieron actualizar las preferencias de fondo.', error);
+        }
+    }), []);
+
+    useEffect(() => settingsService.subscribe((event) => {
+        if (event?.type !== 'settings-applied'
+            || !event.providerIds?.includes('playlist.display')) return;
+        try {
+            setPlaylistDisplaySettings(settingsService.getSettings('playlist.display'));
+        } catch (error) {
+            console.error('[Settings] No se pudo actualizar el formato de playlist.', error);
         }
     }), []);
 
@@ -4973,6 +4987,7 @@ function AppContent() {
                                     playlistOrderModified={currentViewOrderModified}
                                     enumerationHighlightPaths={enumerationHighlightPaths}
                                     selectionLocked={bulkTagEditorBusy || cutPasteBusy}
+                                    displaySettings={playlistDisplaySettings || DEFAULT_PLAYLIST_DISPLAY_SETTINGS}
                                     onSelect={selectItems}
                                     onPlay={playItem}
                                     onRename={handleRequestRenameFile}
