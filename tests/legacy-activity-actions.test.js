@@ -88,7 +88,6 @@ const context = {
         frameEtudeScript: 'C:\\Tools\\FrameEtude\\frame_etude.pyw',
         catchEtudeScript: 'C:\\Tools\\CatchEtude\\catchetude.pyw',
         anuarySignatureScript: 'C:\\Tools\\AnuarySignature\\app.py',
-        numHandScript: 'C:\\Tools\\NumHand\\main.py',
         smbYearScript: 'C:\\Tools\\smb_year_dialog.pyw',
         galleryAnuaryScript: 'C:\\Tools\\GalleryAnuary\\app.py',
         internalBasePath: 'E:\\_Internal',
@@ -112,12 +111,10 @@ test('Registra acciones nativas heredadas para menús, DSP y servicios', () => {
         'legacy.effects.iirFilter',
         'legacy.youtube.omniget',
         'legacy.youtube.searcher',
-        'legacy.numhand.extrasMenu',
         'legacy.yearbookExplorer',
         'legacy.launchFrameEtude',
         'legacy.launchCatchEtude',
         'legacy.launchAnuarySignature',
-        'legacy.launchNumHand',
         'legacy.connectYearToSmb'
     ]) {
         assert.ok(ids.includes(id), 'Falta la acción ' + id);
@@ -130,10 +127,8 @@ test('Deshabilita acciones nativas fuera de foobar2000/WebView2', () => {
         isNativeAvailable: () => false
     });
     const shazam = findAction(actions, 'legacy.shazam');
-    const extras = findAction(actions, 'legacy.numhand.extrasMenu');
 
     assert.equal(shazam.isAvailable(context).available, false);
-    assert.equal(extras.isAvailable(context).available, false);
 });
 
 test('Adapta los servicios nativos de Shazam y DSP al SDK tipado', async () => {
@@ -149,33 +144,6 @@ test('Adapta los servicios nativos de Shazam y DSP al SDK tipado', async () => {
     assert.deepEqual(calls, [
         ['runContextCommand', 'Run service/Search with Shazam'],
         ['runMainMenuCommand', 'View/DSP/Tempo']
-    ]);
-});
-
-test('Copia los nombres y rutas de la selección real de foobar2000', async () => {
-    const { sdk, calls } = createSdk({
-        menu: {
-            popup: async (items) => {
-                calls.push(['popup', items]);
-                return 'copy-names';
-            }
-        }
-    });
-    const actions = createLegacyActivityActions({
-        getSdk: () => sdk,
-        isNativeAvailable: () => true
-    });
-
-    await findAction(actions, 'legacy.numhand.extrasMenu').execute(context);
-
-    assert.deepEqual(calls, [
-        ['popup', [
-            { id: 'copy-names', label: 'Copy Names' },
-            { id: 'copy-paths', label: 'Copy Paths' },
-            { id: 'numhand', label: 'Open NumHand For This Folder' }
-        ]],
-        ['getSelectedTracks', context.activePlaylistGuid],
-        ['clipboard.write', 'Track Name (η).mp3']
     ]);
 });
 
@@ -245,7 +213,7 @@ test('Yearbook Explorer activa la vista lateral sin abrir menús nativos', async
     }), true);
 });
 
-test('Inicia las herramientas Python con argumentos separados y ventana oculta', async () => {
+test('Inicia las herramientas Python restantes con argumentos separados y ventana oculta', async () => {
     const { sdk, calls } = createSdk();
     const actions = createLegacyActivityActions({
         getSdk: () => sdk,
@@ -253,7 +221,6 @@ test('Inicia las herramientas Python con argumentos separados y ventana oculta',
     });
 
     await findAction(actions, 'legacy.launchFrameEtude').execute(context);
-    await findAction(actions, 'legacy.launchNumHand').execute(context);
 
     assert.deepEqual(calls.filter((call) => call[0] === 'spawn'), [
         [
@@ -265,25 +232,12 @@ test('Inicia las herramientas Python con argumentos separados y ventana oculta',
                 ],
                 hidden: false
             }
-        ],
-        [
-            'spawn',
-            'pythonw.exe',
-            {
-                args: [
-                    'C:\\Tools\\NumHand\\main.py',
-                    'C:\\Music\\Track Name (η).mp3'
-                ],
-                hidden: false
-            }
         ]
     ]);
-    assert.deepEqual(calls.filter((call) => call[0] === 'file.exists'), [
-        ['file.exists', 'C:\\Music\\Track Name (η).mp3']
-    ]);
+    assert.deepEqual(calls.filter((call) => call[0] === 'file.exists'), []);
 });
 
-test('NumHand y SMB rechazan selecciones múltiples o archivos inexistentes', async () => {
+test('SMB rechaza selecciones múltiples', async () => {
     const { sdk, calls } = createSdk({
         playlist: {
             getSelectedTracks: async (playlistGuid) => ({
@@ -302,17 +256,13 @@ test('NumHand y SMB rechazan selecciones múltiples o archivos inexistentes', as
     });
 
     await assert.rejects(
-        () => findAction(actions, 'legacy.launchNumHand').execute(context),
-        /solo acepta UN archivo seleccionado/
-    );
-    await assert.rejects(
         () => findAction(actions, 'legacy.connectYearToSmb').execute(context),
         /solo acepta UN archivo seleccionado/
     );
     assert.equal(calls.some((call) => call[0] === 'spawn'), false);
 });
 
-test('NumHand y SMB no se ejecutan si el archivo seleccionado no existe', async () => {
+test('SMB no se ejecuta si el archivo seleccionado no existe', async () => {
     const { sdk, calls } = createSdk({
         file: {
             exists: async (path) => {
@@ -326,10 +276,6 @@ test('NumHand y SMB no se ejecutan si el archivo seleccionado no existe', async 
         isNativeAvailable: () => true
     });
 
-    await assert.rejects(
-        () => findAction(actions, 'legacy.launchNumHand').execute(context),
-        /no existe o no es válido/
-    );
     await assert.rejects(
         () => findAction(actions, 'legacy.connectYearToSmb').execute(context),
         /no existe o no es válido/
