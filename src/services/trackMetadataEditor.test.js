@@ -30,10 +30,33 @@ test('normalizes single and multivalue tags without changing value order', () =>
         'ALBUM ARTIST': [],
         DATE: [],
         TRACKNUMBER: [],
+        TOTALTRACKS: [],
         DISCNUMBER: [],
+        TOTALDISCS: [],
         GENRE: ['Ambient', 'Electronic'],
         COMPOSER: [],
         COMMENT: []
+    });
+});
+
+test('lee y escribe los campos TOTALTRACKS y TOTALDISCS', () => {
+    const normalized = normalizeTrackTagMetadata({
+        totaltracks: '12',
+        TOTALDISCS: ['2']
+    });
+    assert.deepEqual(normalized.TOTALTRACKS, ['12']);
+    assert.deepEqual(normalized.TOTALDISCS, ['2']);
+
+    const updates = buildTrackTagWritePayload({
+        TOTALTRACKS: ['13'],
+        TOTALDISCS: ['3']
+    }, {
+        TOTALTRACKS: ['12'],
+        TOTALDISCS: ['2']
+    });
+    assert.deepEqual(updates, {
+        TOTALTRACKS: ['13'],
+        TOTALDISCS: ['3']
     });
 });
 
