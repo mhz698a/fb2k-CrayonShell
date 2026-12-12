@@ -273,7 +273,16 @@ function CueEditor({ source, onClose, onSaved }) {
                 ? ' El rollback no pudo confirmarse. El Bridge conservó un archivo de recuperación; no vuelvas a enviar la edición hasta revisar el estado del archivo.'
                 : '';
             const jobNote = error?.jobId ? ' Trabajo: ' + error.jobId : '';
-            setSaveError((error?.message || String(error)) + backupNote + recoveryNote + jobNote);
+            const recoveryPathNote = error?.recoveryFilePath
+                ? ' Archivo de recuperación conservado: ' + error.recoveryFilePath
+                : '';
+            const uncertainNote = error?.mutationOutcomeUnknown
+                ? ' Resultado de envío incierto: revisa el archivo y el Bridge antes de volver a intentar.'
+                : '';
+            setSaveError(
+                (error?.message || String(error))
+                + backupNote + recoveryNote + recoveryPathNote + jobNote + uncertainNote
+            );
         } finally {
             setSaving(false);
         }
