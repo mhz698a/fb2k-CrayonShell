@@ -12,6 +12,7 @@ import {
     cancelWindowsBridgeMediaToolJob,
     getWindowsBridgeMediaToolJob,
     listWindowsBridgeMediaTools,
+    readWindowsBridgeFlacCuesheet,
     resetWindowsFileMetadataConnection,
     verifyWindowsBridgeMediaTool
 } from './windowsFileMetadata.js';
@@ -167,6 +168,22 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
 
     globalThis.fetch = async (url, init) => {
         calls.push({ url: String(url), init });
+        if (String(url).endsWith('/api/v1/playlists/1/items/7/flac-cuesheet')) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        playlistIndex: 1,
+                        itemIndex: 7,
+                        format: 'flac',
+                        status: 'cuesheet',
+                        cuesheetText: 'FILE "album.flac" WAVE\\nTRACK 01 AUDIO\\nINDEX 01 00:00:00\\n'
+                    }
+                })
+            };
+        }
         if (String(url).endsWith('/api/v1/tools')) {
             return {
                 ok: true,
@@ -238,6 +255,14 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
 
     resetWindowsFileMetadataConnection();
     try {
+        const flacCuesheet = await readWindowsBridgeFlacCuesheet(1, 7);
+        assert.equal(flacCuesheet.format, 'flac');
+        assert.match(flacCuesheet.cuesheetText, /TRACK 01 AUDIO/);
+        await assert.rejects(
+            readWindowsBridgeFlacCuesheet(-1, 7),
+            /índices de playlist/
+        );
+
         const tools = await listWindowsBridgeMediaTools();
         assert.equal(tools.length, 4);
         assert.equal(tools[1].verified, true);
