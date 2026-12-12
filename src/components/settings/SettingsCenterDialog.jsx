@@ -16,6 +16,7 @@ import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
 import WindowsColorAutoPresetSettings from './WindowsColorAutoPresetSettings.jsx';
 import '../../styles/background-presentation-settings.css';
+import '../../styles/playlist-display-settings.css';
 
 const SECTIONS = Object.freeze([
     { id: 'settings', label: 'Configuración', icon: 'sliders' },
