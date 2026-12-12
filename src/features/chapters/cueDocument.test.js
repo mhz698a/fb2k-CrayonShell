@@ -220,7 +220,7 @@ test('preserves unknown lines and reports non-monotonic indexes as a structural 
 });
 
 
-test('inserts a new TRACK block into its selected FILE section without crossing into the next FILE', () => {
+test('appends a new TRACK to the final FILE section and maintains CUE track order', () => {
     const source = [
         'FILE first.flac WAVE',
         '  TRACK 01 AUDIO',
@@ -234,14 +234,31 @@ test('inserts a new TRACK block into its selected FILE section without crossing 
         addedTracks: [{
             trackNumber: '03',
             trackType: 'AUDIO',
-            fileId: document.fileReferences[0].id,
+            fileId: document.fileReferences.at(-1).id,
             title: 'Added chapter',
             indexes: [{ number: '01', frames: 75 }]
         }]
     });
-    const firstFileEnd = result.text.indexOf('FILE second.flac WAVE');
-    const addedTrackAt = result.text.indexOf('TRACK 03 AUDIO');
-    assert.ok(addedTrackAt >= 0 && addedTrackAt < firstFileEnd);
-    assert.match(result.text, /TRACK 03 AUDIO\r\n    TITLE "Added chapter"\r\n    INDEX 01 00:01:00\r\nFILE second.flac WAVE/);
+    assert.match(result.text, /FILE second.flac WAVE\r\n  TRACK 02 AUDIO\r\n    INDEX 01 00:00:00\r\n  TRACK 03 AUDIO\r\n    TITLE "Added chapter"\r\n    INDEX 01 00:01:00/);
     assert.equal(result.validation.valid, true);
+});
+
+test('rejects adding a new TRACK to an earlier FILE section', () => {
+    const source = [
+        'FILE first.flac WAVE',
+        'TRACK 01 AUDIO',
+        'INDEX 01 00:00:00',
+        'FILE second.flac WAVE',
+        'TRACK 02 AUDIO',
+        'INDEX 01 00:00:00'
+    ].join('\n');
+    const document = parseCueDocument(source);
+    assert.throws(() => applyCueDocumentEdits(document, {
+        addedTracks: [{
+            trackNumber: '03',
+            trackType: 'AUDIO',
+            fileId: document.fileReferences[0].id,
+            indexes: [{ number: '01', frames: 75 }]
+        }]
+    }), { code: 'CUE_FILE_REFERENCE_ORDER_INVALID' });
 });

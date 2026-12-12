@@ -15,7 +15,7 @@ import {
     createCueDraft,
     createCueEditPayload,
     firstAvailableCueIndex,
-    firstAvailableCueTrackNumber
+    nextCueTrackNumber
 } from '../features/chapters/cueEditorModel.js';
 import '../styles/chapter-inspector-dialog.css';
 
@@ -362,7 +362,7 @@ function CueEditor({ source, onClose, onSaved }) {
     const addChapter = () => {
         const sequence = ++newTrackSequence.current;
         setDraft((current) => {
-            const trackNumber = firstAvailableCueTrackNumber(document, current.newTracks);
+            const trackNumber = nextCueTrackNumber(document, current.newTracks);
             const fileReference = document.fileReferences.at(-1);
             if (!trackNumber || !fileReference) return current;
             return {
@@ -471,7 +471,7 @@ function CueEditor({ source, onClose, onSaved }) {
                             className="chapter-cue-secondary-button"
                             onClick={addChapter}
                             disabled={!document.fileReferences.length
-                                || !firstAvailableCueTrackNumber(document, draft.newTracks)}
+                                || !nextCueTrackNumber(document, draft.newTracks)}
                         >
                             Añadir capítulo
                         </button>
@@ -577,7 +577,7 @@ function CueEditor({ source, onClose, onSaved }) {
                         <header>
                             <div>
                                 <strong>Nuevo capítulo · TRACK {track.trackNumber}</strong>
-                                <span>Define el archivo y el tiempo exacto de inicio.</span>
+                                <span>Se añade después de los capítulos existentes del último archivo FILE.</span>
                             </div>
                             <button
                                 type="button"
@@ -589,17 +589,12 @@ function CueEditor({ source, onClose, onSaved }) {
                         </header>
                         <div className="chapter-cue-fields-grid">
                             <label className="chapter-cue-field">
-                                <span>Archivo FILE</span>
-                                <select
-                                    value={track.fileId}
-                                    onChange={(event) => updateNewTrack(track.id, 'fileId', event.target.value)}
-                                >
-                                    {document.fileReferences.map((reference) => (
-                                        <option key={reference.id} value={reference.id}>
-                                            {reference.fileName}
-                                        </option>
-                                    ))}
-                                </select>
+                                <span>Archivo FILE · último bloque</span>
+                                <input
+                                    type="text"
+                                    value={document.fileReferences.find((reference) => reference.id === track.fileId)?.fileName || ''}
+                                    readOnly
+                                />
                             </label>
                             <CueField label="Número TRACK" value={track.trackNumber}
                                 onChange={(value) => updateNewTrack(track.id, 'trackNumber', value)} />

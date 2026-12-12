@@ -787,27 +787,25 @@ function applyEditsToLines(document, edits) {
         }
         usedTrackNumbers.add(trackNumber);
 
-        const fileReference = document.fileReferences.find((entry) => entry.id === track.fileId);
-        if (!fileReference) {
-            throw cueError('El nuevo capítulo debe pertenecer a una directiva FILE válida.', 'CUE_FILE_REFERENCE_MISSING');
+        const fileReference = document.fileReferences.at(-1);
+        if (!fileReference || fileReference.id !== track.fileId) {
+            throw cueError(
+                'El nuevo capítulo debe añadirse al último archivo FILE para conservar el orden del CUE.',
+                'CUE_FILE_REFERENCE_ORDER_INVALID'
+            );
         }
         const fileNode = nodes.find((node) => node.command === 'FILE' && node.fileId === fileReference.id);
         if (!fileNode) {
             throw cueError('No se encontró la directiva FILE del nuevo capítulo.', 'CUE_FILE_REFERENCE_MISSING');
         }
 
-        const nextFileNode = nodes.find((node) =>
-            node.command === 'FILE' && node.lineIndex > fileNode.lineIndex
-        );
-        const anchor = nextFileNode
-            ? Math.max(fileNode.lineIndex, nextFileNode.lineIndex - 1)
-            : Math.max(fileNode.lineIndex, lines.length - 1);
+        const anchor = Math.max(fileNode.lineIndex, lines.length - 1);
 
         const templateTrack = document.tracks.find((entry) => entry.fileId === fileReference.id)
             || document.tracks[0]
             || null;
         const trackIndent = templateTrack
-            ? (lines[templateTrack.headerLineIndex].text.match(/^\\s*/) || ['  '])[0]
+            ? (lines[templateTrack.headerLineIndex].text.match(/^\s*/) || ['  '])[0]
             : '  ';
         const templateDirective = templateTrack?.directives?.[0];
         const directiveIndent = templateDirective

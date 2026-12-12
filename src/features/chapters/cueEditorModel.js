@@ -46,19 +46,15 @@ export function firstAvailableCueIndex(indexes) {
     return '';
 }
 
-export function firstAvailableCueTrackNumber(document, pendingTracks = []) {
-    const used = new Set([
+export function nextCueTrackNumber(document, pendingTracks = []) {
+    const numbers = [
         ...(Array.isArray(document?.tracks) ? document.tracks : [])
-            .map((track) => Number(track.trackNumber))
-            .filter((number) => Number.isSafeInteger(number)),
+            .map((track) => Number(track.trackNumber)),
         ...(Array.isArray(pendingTracks) ? pendingTracks : [])
             .map((track) => Number(track.trackNumber))
-            .filter((number) => Number.isSafeInteger(number))
-    ]);
-    for (let number = 1; number <= 99; number += 1) {
-        if (!used.has(number)) return String(number).padStart(2, '0');
-    }
-    return '';
+    ].filter((number) => Number.isSafeInteger(number) && number >= 1 && number <= 99);
+    const next = (numbers.length ? Math.max(...numbers) : 0) + 1;
+    return next <= 99 ? String(next).padStart(2, '0') : '';
 }
 
 export function createCueEditPayload(document, draft) {
@@ -136,9 +132,10 @@ export function createCueEditPayload(document, draft) {
             }
             usedTrackNumbers.add(numericNumber);
 
+            const finalFileReference = document.fileReferences.at(-1);
             const fileId = String(trackDraft.fileId || '');
-            if (!document.fileReferences.some((reference) => reference.id === fileId)) {
-                throw new Error('Selecciona un archivo FILE válido para el nuevo capítulo.');
+            if (!finalFileReference || fileId !== finalFileReference.id) {
+                throw new Error('El nuevo capítulo debe añadirse al último archivo FILE para conservar el orden del CUE.');
             }
             const trackType = String(trackDraft.trackType || 'AUDIO').trim();
             if (!/^[A-Za-z0-9_/-]+$/.test(trackType)) {

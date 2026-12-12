@@ -8,7 +8,7 @@ import {
     createCueDraft,
     createCueEditPayload,
     firstAvailableCueIndex,
-    firstAvailableCueTrackNumber
+    nextCueTrackNumber
 } from './cueEditorModel.js';
 
 const source = [
@@ -185,7 +185,7 @@ test('chooses the first unused two-digit index identifier', () => {
 test('creates a new chapter with the first unused TRACK number and selected FILE reference', () => {
     const document = parseCueDocument(source);
     const draft = createCueDraft(document);
-    const trackNumber = firstAvailableCueTrackNumber(document, draft.newTracks);
+    const trackNumber = nextCueTrackNumber(document, draft.newTracks);
     assert.equal(trackNumber, '03');
 
     draft.newTracks.push({
@@ -227,4 +227,17 @@ test('requires a valid INDEX 01 time and rejects duplicate new TRACK numbers', (
         id: 'new-track-2'
     });
     assert.throws(() => createCueEditPayload(document, draft), /ya existe/);
+});
+
+
+test('allocates the next consecutive TRACK number rather than filling a hole out of order', () => {
+    const document = parseCueDocument([
+        'FILE album.flac WAVE',
+        'TRACK 01 AUDIO',
+        'INDEX 01 00:00:00',
+        'TRACK 03 AUDIO',
+        'INDEX 01 03:00:00'
+    ].join('\n'));
+    assert.equal(nextCueTrackNumber(document), '04');
+    assert.equal(nextCueTrackNumber(document, [{ trackNumber: '04' }]), '05');
 });
