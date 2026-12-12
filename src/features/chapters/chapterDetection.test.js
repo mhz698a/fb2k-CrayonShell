@@ -435,7 +435,7 @@ test('enables CUE subsong tags only for TRACK entries that reference the selecte
         '  TRACK 02 AUDIO',
         '    TITLE "B"',
         '    INDEX 01 00:00:00'
-    ].join('\\n');
+    ].join('\n');
     const { sdk } = createSdk({
         cueFiles: ['multi.cue'],
         cueContents: { [cuePath]: cue }
