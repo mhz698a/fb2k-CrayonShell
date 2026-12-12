@@ -70,6 +70,8 @@ test('parses exact CD frame times and rejects invalid second/frame ranges', () =
     assert.equal(parseCueTimeToFrames('00:60:00'), null);
     assert.equal(parseCueTimeToFrames('00:00:75'), null);
     assert.equal(formatCueFrames(76), '00:01:01');
+    assert.equal(formatCueFrames(null), '—');
+    assert.equal(formatCueFrames(undefined), '—');
 });
 
 test('preserves no-final-newline and mixed line endings when no edit is made', () => {
