@@ -1,34 +1,73 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    findContextMenuCommandByGuid,
-    reloadSelectedFileInfo,
-    RELOAD_INFO_FROM_FILES_COMMAND_GUID
+    findReloadInfoFromFilesCommand,
+    reloadSelectedFileInfo
 } from './reloadInfoFromFiles.js';
 
 const reloadCommand = {
     type: 'command',
-    guid: RELOAD_INFO_FROM_FILES_COMMAND_GUID,
+    source: 'hmenu_fallback',
     commandId: 73,
-    path: 'Tagging/Reload info from files',
-    enabled: true
+    path: 'Tagging/Reload Info from File(s)',
+    displayPath: 'Tagging/Reload Info from File(s)',
+    label: 'Reload Info from File(s)',
+    displayLabel: 'Reload Info from File(s)',
+    enabled: true,
+    executable: false
 };
 
-test('finds Reload info from files inside the nested Tagging submenu', () => {
-    const result = findContextMenuCommandByGuid([
+test('finds Reload Info from File(s) under the Tagging submenu without requiring a GUID', () => {
+    const result = findReloadInfoFromFilesCommand([
         { type: 'submenu', label: 'Tagging', children: [reloadCommand] }
-    ], RELOAD_INFO_FROM_FILES_COMMAND_GUID.toLowerCase());
+    ]);
 
     assert.equal(result, reloadCommand);
 });
 
-test('returns null when the standard command is not in the native menu', () => {
-    assert.equal(findContextMenuCommandByGuid([
-        { type: 'command', guid: '{00000000-0000-0000-0000-000000000000}' }
-    ], RELOAD_INFO_FROM_FILES_COMMAND_GUID), null);
+test('also accepts the plural Reload Info from Files label', () => {
+    const result = findReloadInfoFromFilesCommand([
+        {
+            type: 'command',
+            commandId: 4,
+            path: 'Tagging/Reload Info from Files',
+            label: 'Reload Info from Files'
+        }
+    ]);
+
+    assert.equal(result.commandId, 4);
 });
 
-test('executes the command using the guarded selection target', async () => {
+test('does not confuse the conditional reload command with the regular command', () => {
+    assert.equal(findReloadInfoFromFilesCommand([
+        {
+            type: 'command',
+            commandId: 4,
+            path: 'Tagging/Reload Info from File(s) if changed',
+            label: 'Reload Info from File(s) if changed'
+        }
+    ]), null);
+});
+
+test('does not select a similarly named command outside Tagging', () => {
+    assert.equal(findReloadInfoFromFilesCommand([
+        {
+            type: 'command',
+            commandId: 4,
+            path: 'Utilities/Reload Info from File(s)',
+            label: 'Reload Info from File(s)'
+        }
+    ]), null);
+});
+
+test('refuses ambiguous matches rather than choosing an arbitrary command', () => {
+    assert.throws(() => findReloadInfoFromFilesCommand([
+        { type: 'command', commandId: 4, path: 'Tagging/Reload Info from File(s)' },
+        { type: 'command', commandId: 5, path: 'Tagging/Reload Info from Files' }
+    ]), /más de una entrada/);
+});
+
+test('executes the command with the transient commandId and guarded selection target', async () => {
     const calls = [];
     const sdk = {
         menu: {
@@ -36,13 +75,14 @@ test('executes the command using the guarded selection target', async () => {
                 calls.push(['getContextMenu', options]);
                 return {
                     success: true,
+                    mode: 'selection',
                     targetKey: 'selection-target-1',
-                    items: [{ type: 'submenu', children: [reloadCommand] }]
+                    items: [{ type: 'submenu', label: 'Tagging', children: [reloadCommand] }]
                 };
             },
             runContextCommandById: async (commandId, options) => {
                 calls.push(['runContextCommandById', commandId, options]);
-                return { success: true, executionConfirmed: true, itemCount: 2 };
+                return { success: true, itemCount: 2 };
             }
         }
     };
@@ -51,10 +91,10 @@ test('executes the command using the guarded selection target', async () => {
 
     assert.equal(result.itemCount, 2);
     assert.deepEqual(calls, [
-        ['getContextMenu', { mode: 'selection' }],
+        ['getContextMenu', { mode: 'selection', locale: 'en' }],
         ['runContextCommandById', 73, {
             mode: 'selection',
-            expectPath: 'Tagging/Reload info from files',
+            expectPath: 'Tagging/Reload Info from File(s)',
             expectTarget: 'selection-target-1'
         }]
     ]);
@@ -71,7 +111,7 @@ test('does not execute if the host does not expose the standard command', async 
 
     await assert.rejects(
         () => reloadSelectedFileInfo(sdk),
-        /no expuso Tagging > Reload info from files/
+        /no expuso "Tagging > Reload info from file\(s\)"/
     );
     assert.equal(executed, false);
 });
@@ -91,7 +131,7 @@ test('does not execute a command without a verifiable target identity', async ()
 
     await assert.rejects(
         () => reloadSelectedFileInfo(sdk),
-        /no entregó la identidad necesaria/
+        /no entregó commandId, ruta o identidad/
     );
     assert.equal(executed, false);
 });
