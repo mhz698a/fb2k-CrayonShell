@@ -311,17 +311,27 @@ export async function saveWindowsBridgeFlacCuesheet(
 
     // A lost response after POST is ambiguous: do not automatically replay a
     // mutation that may already have been queued by the Bridge.
-    const queued = await requestMediaToolBridge(
-        '/api/v1/playlists/' + playlistIndex
-            + '/items/' + itemIndex
-            + '/flac-cuesheet',
-        {
-            method: 'POST',
-            body: { cuesheetText },
-            signal,
-            retryOnConnectionFailure: false
+    let queued;
+    try {
+        queued = await requestMediaToolBridge(
+            '/api/v1/playlists/' + playlistIndex
+                + '/items/' + itemIndex
+                + '/flac-cuesheet',
+            {
+                method: 'POST',
+                body: { cuesheetText },
+                signal,
+                retryOnConnectionFailure: false
+            }
+        );
+    } catch (failure) {
+        failure.mutationOutcomeUnknown = failure?.code === 'LOCAL_HTTP_FETCH_FAILED';
+        if (failure.mutationOutcomeUnknown) {
+            failure.message = (failure.message || 'No se pudo confirmar la respuesta del Bridge.')
+                + ' La solicitud pudo haber sido aceptada antes de perderse la conexión; no vuelvas a enviar la edición hasta revisar el estado del archivo.';
         }
-    );
+        throw failure;
+    }
 
     if (typeof queued.jobId !== 'string'
         || !PROCESS_JOB_ID_PATTERN.test(queued.jobId)
@@ -334,7 +344,17 @@ export async function saveWindowsBridgeFlacCuesheet(
 
     const deadline = Date.now() + (10 * 60 * 1000);
     while (Date.now() < deadline) {
-        const snapshot = await getWindowsBridgeMediaToolJob(queued.jobId, signal);
+        let snapshot;
+        try {
+            snapshot = await getWindowsBridgeMediaToolJob(queued.jobId, signal);
+        } catch (failure) {
+            failure.jobId = queued.jobId;
+            failure.code = failure.code || 'FLAC_CUESHEET_STATUS_UNAVAILABLE';
+            failure.message = (failure.message || 'No se pudo consultar el trabajo.')
+                + ' El trabajo puede continuar en el Bridge. Identificador: '
+                + queued.jobId + '. No vuelvas a enviar la edición.';
+            throw failure;
+        }
         if (snapshot.operation !== 'edit-flac-cuesheet') {
             const error = new Error('El Bridge devolvió un trabajo que no corresponde a edición CUESHEET FLAC.');
             error.code = 'FLAC_CUESHEET_JOB_TYPE_MISMATCH';
@@ -371,18 +391,24 @@ export async function saveWindowsBridgeFlacCuesheet(
             error.rollbackAttempted = result.rollbackAttempted === true;
             error.rollbackSucceeded = result.rollbackSucceeded === true;
             error.recoveryFileRetained = result.recoveryFileRetained === true;
+            error.recoveryFilePath = typeof result.recoveryFilePath === 'string'
+                ? result.recoveryFilePath : '';
             throw error;
         }
 
         await new Promise((resolve, reject) => {
-            const timeout = setTimeout(resolve, 400);
+            let onAbort = null;
+            const timeout = setTimeout(() => {
+                if (onAbort) signal.removeEventListener('abort', onAbort);
+                resolve();
+            }, 400);
             if (!signal) return;
             if (signal.aborted) {
                 clearTimeout(timeout);
                 reject(signal.reason || new DOMException('Operación cancelada.', 'AbortError'));
                 return;
             }
-            const onAbort = () => {
+            onAbort = () => {
                 clearTimeout(timeout);
                 signal.removeEventListener('abort', onAbort);
                 reject(signal.reason || new DOMException('Operación cancelada.', 'AbortError'));
