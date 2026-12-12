@@ -86,6 +86,28 @@ test('inserts a newly added INDEX 00 before an existing INDEX 01', () => {
     assert.match(result.text, /TRACK 01 AUDIO\nTITLE "Only index one"\n    INDEX 00 00:00:00\nINDEX 01 00:00:12/);
 });
 
+test('keeps PREGAP before newly added indexes and POSTGAP after them', () => {
+    const document = parseCueDocument([
+        'FILE a.flac WAVE',
+        'TRACK 01 AUDIO',
+        'TITLE "Opening"',
+        'INDEX 01 00:00:12'
+    ].join('\n'));
+    const draft = createCueDraft(document);
+    const track = draft.tracks[document.tracks[0].id];
+    track.indexes.unshift({ number: '00', time: '00:00:00' });
+    track.pregap = '00:00:05';
+    track.postgap = '00:00:02';
+
+    const result = applyCueDocumentEdits(document, createCueEditPayload(document, draft));
+    const pregapAt = result.text.indexOf('PREGAP 00:00:05');
+    const index00At = result.text.indexOf('INDEX 00 00:00:00');
+    const index01At = result.text.indexOf('INDEX 01 00:00:12');
+    const postgapAt = result.text.indexOf('POSTGAP 00:00:02');
+    assert.ok(pregapAt >= 0 && pregapAt < index00At);
+    assert.ok(index00At < index01At && index01At < postgapAt);
+});
+
 test('removes an index from the draft without altering other indexes', () => {
     const document = parseCueDocument(source);
     const draft = createCueDraft(document);
