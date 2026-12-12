@@ -73,6 +73,91 @@ test('resolves local file URI to physical path and keeps the playlist subsong id
     assert.equal(identity.extension, '.flac');
 });
 
+
+test('reads embedded FLAC CUESHEET only for the selected playlist row', async () => {
+    const { sdk } = createSdk();
+    const calls = [];
+    const result = await inspectPlaylistChapterSource({
+        playlistIndex: 2,
+        index: 9,
+        path: 'E:\\Music\\Album.flac'
+    }, {
+        getSdk: () => sdk,
+        readFlacCuesheet: async (playlistIndex, itemIndex) => {
+            calls.push({ playlistIndex, itemIndex });
+            return {
+                format: 'flac',
+                status: 'cuesheet',
+                cuesheetText: [
+                    'FILE "Album.flac" WAVE',
+                    '  TRACK 01 AUDIO',
+                    '    TITLE "Opening"',
+                    '    INDEX 01 00:00:00',
+                    '  TRACK 02 AUDIO',
+                    '    TITLE "Second"',
+                    '    INDEX 01 03:00:00',
+                    '  TRACK 170 AUDIO',
+                    '    INDEX 01 42:00:00'
+                ].join('\\n')
+            };
+        }
+    });
+
+    assert.deepEqual(calls, [{ playlistIndex: 2, itemIndex: 9 }]);
+    const source = result.sources.find((entry) => entry.kind === 'flac-embedded-cuesheet');
+    assert.ok(source);
+    assert.equal(source.confirmed, true);
+    assert.equal(source.readOnly, true);
+    assert.equal(source.encoding, 'UTF-8');
+    assert.equal(source.chapters.length, 2);
+    assert.equal(source.chapters[0].title, 'Opening');
+    assert.equal(source.chapters[1].trackNumber, '02');
+    assert.equal(source.cueDocument.text, source.originalText);
+});
+
+test('does not convert FLAC CUESHEET read failures into an empty chapter list', async () => {
+    const { sdk } = createSdk();
+    const result = await inspectPlaylistChapterSource({
+        playlistIndex: 0,
+        index: 4,
+        path: 'E:\\Music\\Unavailable.flac'
+    }, {
+        getSdk: () => sdk,
+        readFlacCuesheet: async () => {
+            const error = new Error('metaflac no está verificado.');
+            error.code = 'TOOL_NOT_VERIFIED';
+            throw error;
+        }
+    });
+
+    const source = result.sources.find((entry) => entry.kind === 'flac-embedded-cuesheet');
+    assert.ok(source);
+    assert.equal(source.status, 'bridge-unavailable');
+    assert.equal(source.confirmed, false);
+    assert.equal(source.chapters.length, 0);
+    assert.equal(source.errorCode, 'TOOL_NOT_VERIFIED');
+});
+
+test('keeps the FLAC CUESHEET source unavailable when playlist coordinates are missing', async () => {
+    const { sdk } = createSdk();
+    let called = false;
+    const result = await inspectPlaylistChapterSource({
+        path: 'E:\\Music\\NoPlaylistIdentity.flac'
+    }, {
+        getSdk: () => sdk,
+        readFlacCuesheet: async () => {
+            called = true;
+            throw new Error('Unexpected Bridge invocation');
+        }
+    });
+
+    const source = result.sources.find((entry) => entry.kind === 'flac-embedded-cuesheet');
+    assert.equal(called, false);
+    assert.equal(source.status, 'bridge-unavailable');
+    assert.equal(source.confirmed, false);
+});
+
+
 test('does not coerce omitted playlist identity or chapter fields to zero', async () => {
     const identity = resolvePlaylistMediaIdentity({
         index: null,
