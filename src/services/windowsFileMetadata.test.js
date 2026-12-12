@@ -179,7 +179,85 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
                         itemIndex: 7,
                         format: 'flac',
                         status: 'cuesheet',
+                        isCd: true,
+                        leadInSamples: '88200',
+                        sampleRate: 44100,
+                        totalSamples: '8820000',
+                        mediaCatalogNumber: '',
+                        tracks: [
+                            {
+                                number: 1,
+                                offsetSamples: '0',
+                                isrc: '',
+                                nonAudio: false,
+                                preEmphasis: false,
+                                indexes: [{ number: 1, offsetSamples: '0' }]
+                            },
+                            {
+                                number: 170,
+                                offsetSamples: '8820000',
+                                isrc: '',
+                                nonAudio: false,
+                                preEmphasis: false,
+                                indexes: []
+                            }
+                        ],
                         cuesheetText: 'FILE "album.flac" WAVE\\nTRACK 01 AUDIO\\nINDEX 01 00:00:00\\n'
+                    }
+                })
+            };
+        }
+
+        if (String(url).endsWith('/api/v1/playlists/1/items/8/flac-cuesheet')) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        playlistIndex: 1,
+                        itemIndex: 8,
+                        format: 'flac',
+                        status: 'cuesheet',
+                        isCd: false,
+                        leadInSamples: '0',
+                        sampleRate: 48000,
+                        totalSamples: '4800000',
+                        mediaCatalogNumber: '',
+                        tracks: [
+                            {
+                                number: 1,
+                                offsetSamples: '12345',
+                                isrc: '',
+                                nonAudio: false,
+                                preEmphasis: false,
+                                indexes: [{ number: 1, offsetSamples: '123' }]
+                            },
+                            {
+                                number: 255,
+                                offsetSamples: '4800000',
+                                isrc: '',
+                                nonAudio: false,
+                                preEmphasis: false,
+                                indexes: []
+                            }
+                        ],
+                        cuesheetText: null
+                    }
+                })
+            };
+        }
+        if (String(url).endsWith('/api/v1/playlists/1/items/9/flac-cuesheet')) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        playlistIndex: 1,
+                        itemIndex: 9,
+                        format: 'flac',
+                        status: 'no-cuesheet'
                     }
                 })
             };
@@ -255,6 +333,16 @@ test('uses the authenticated loopback Bridge API to list and verify allowlisted 
 
     resetWindowsFileMetadataConnection();
     try {
+
+        const nonCdCuesheet = await readWindowsBridgeFlacCuesheet(1, 8);
+        assert.equal(nonCdCuesheet.isCd, false);
+        assert.equal(nonCdCuesheet.tracks[0].offsetSamples, '12345');
+        assert.equal(nonCdCuesheet.tracks[0].indexes[0].offsetSamples, '123');
+        assert.equal(nonCdCuesheet.cuesheetText, null);
+
+        const noCuesheet = await readWindowsBridgeFlacCuesheet(1, 9);
+        assert.equal(noCuesheet.status, 'no-cuesheet');
+        assert.deepEqual(noCuesheet.tracks, []);
         const flacCuesheet = await readWindowsBridgeFlacCuesheet(1, 7);
         assert.equal(flacCuesheet.format, 'flac');
         assert.match(flacCuesheet.cuesheetText, /TRACK 01 AUDIO/);
