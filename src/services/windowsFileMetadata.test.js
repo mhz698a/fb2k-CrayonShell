@@ -8,6 +8,12 @@ import {
     parseServiceDescriptor,
     validateBridgeBootstrap
 } from './windowsFileMetadataFormat.js';
+import {
+    getWindowsBridgeMediaToolJob,
+    listWindowsBridgeMediaTools,
+    resetWindowsFileMetadataConnection,
+    verifyWindowsBridgeMediaTool
+} from './windowsFileMetadata.js';
 
 test('accepts only a local-loopback bootstrap with a versioned 256-bit bearer token', () => {
     const result = validateBridgeBootstrap({
@@ -123,4 +129,142 @@ test('parses the JSON descriptor and validates its process identity', () => {
     assert.equal(descriptor.pid, 4321);
     assert.equal(descriptor.instanceId, 'B'.repeat(43));
     assert.throws(() => parseServiceDescriptor('{invalid'));
+});
+
+
+test('uses the authenticated loopback Bridge API to list and verify allowlisted tools', async () => {
+    const previousWindow = globalThis.window;
+    const previousFetch = globalThis.fetch;
+    const calls = [];
+    const descriptor = {
+        success: true,
+        service: 'crayonshell',
+        protocolVersion: 1,
+        pid: 4321,
+        baseUrl: 'http://127.0.0.1:43210',
+        token: 'A'.repeat(43),
+        instanceId: 'B'.repeat(43),
+        expiresAt: Date.now() + 60_000
+    };
+    const jobId = '0123456789abcdef0123456789abcdef';
+
+    globalThis.window = {
+        location: { origin: 'http://localhost:5173' },
+        fb2k: {
+            invoke: async (method, params) => {
+                if (method === 'misc.getProfilePath') {
+                    return { path: 'C:\\\\Users\\\\Test\\\\AppData\\\\Roaming\\\\foobar2000-v2' };
+                }
+                if (method === 'file.read') {
+                    assert.match(params.path, /foo_crayonshell_bridge\\\\service\\.json$/);
+                    return { content: JSON.stringify(descriptor) };
+                }
+                throw new Error('Unexpected host method: ' + method);
+            }
+        }
+    };
+
+    globalThis.fetch = async (url, init) => {
+        calls.push({ url: String(url), init });
+        if (String(url).endsWith('/api/v1/tools')) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        tools: [
+                            { id: 'metaflac', verified: false, version: null, architecture: null },
+                            { id: 'mkvextract', verified: true, version: '89.0', architecture: 'x64' },
+                            { id: 'mkvpropedit', verified: false, version: null, architecture: null },
+                            { id: 'mp4box', verified: false, version: null, architecture: null }
+                        ]
+                    }
+                })
+            };
+        }
+        if (String(url).endsWith('/api/v1/tools/metaflac/verify')) {
+            return {
+                ok: true,
+                status: 202,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        jobId,
+                        toolId: 'metaflac',
+                        status: 'queued',
+                        phase: 'queued'
+                    }
+                })
+            };
+        }
+        if (String(url).endsWith('/api/v1/process-jobs/' + jobId)) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    success: true,
+                    data: {
+                        jobId,
+                        toolId: 'metaflac',
+                        status: 'succeeded',
+                        phase: 'verified',
+                        result: {
+                            success: true,
+                            version: '1.4.3',
+                            architecture: 'x64'
+                        }
+                    }
+                })
+            };
+        }
+        throw new Error('Unexpected Bridge URL: ' + url);
+    };
+
+    resetWindowsFileMetadataConnection();
+    try {
+        const tools = await listWindowsBridgeMediaTools();
+        assert.equal(tools.length, 4);
+        assert.equal(tools[1].verified, true);
+        assert.equal(tools[1].version, '89.0');
+
+        const queued = await verifyWindowsBridgeMediaTool(
+            'metaflac',
+            'C:\\\\Tools\\\\FLAC\\\\metaflac.exe'
+        );
+        assert.equal(queued.jobId, jobId);
+
+        const snapshot = await getWindowsBridgeMediaToolJob(jobId);
+        assert.equal(snapshot.status, 'succeeded');
+        assert.equal(snapshot.result.version, '1.4.3');
+
+        const verifyCall = calls.find((entry) => entry.url.endsWith('/api/v1/tools/metaflac/verify'));
+        assert.equal(verifyCall.init.method, 'POST');
+        assert.equal(verifyCall.init.headers.Authorization, 'Bearer ' + descriptor.token);
+        assert.deepEqual(JSON.parse(verifyCall.init.body), {
+            executablePath: 'C:\\\\Tools\\\\FLAC\\\\metaflac.exe'
+        });
+        assert.equal(verifyCall.init.credentials, 'omit');
+        assert.equal(verifyCall.init.redirect, 'error');
+    } finally {
+        resetWindowsFileMetadataConnection();
+        if (previousWindow === undefined) delete globalThis.window;
+        else globalThis.window = previousWindow;
+        globalThis.fetch = previousFetch;
+    }
+});
+
+test('rejects non-allowlisted media tool IDs and relative executable paths', async () => {
+    await assert.rejects(
+        verifyWindowsBridgeMediaTool('powershell', 'C:\\\\Windows\\\\System32\\\\powershell.exe'),
+        /lista permitida/
+    );
+    await assert.rejects(
+        verifyWindowsBridgeMediaTool('metaflac', 'metaflac.exe'),
+        /ruta completa/
+    );
+    await assert.rejects(
+        getWindowsBridgeMediaToolJob('not-a-job-id'),
+        /identificador/
+    );
 });
