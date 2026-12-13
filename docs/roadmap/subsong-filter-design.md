@@ -1,8 +1,8 @@
 # CrayonShell — Filtro de subsongs
 ## Diseño funcional y técnico
 
-**Estado:** D0 — auditoría técnica completada; diseño documentado para revisión.  
-**Tipo de cambio:** documentación únicamente; no modifica la aplicación.  
+**Estado:** D0 completada; D1 implementada en la PR actual. La integración funcional con ReFacets comienza en D2.  
+**Tipo de cambio:** D0 documentación y D1 ajustes/predicado; todavía no cambia la composición de las playlists.  
 **Alcance inicial recomendado:** filtrar subsongs al generar la playlist `Library Viewer Selection` desde ReFacets.  
 **Repositorio:** `mhz698a/fb2k-CrayonShell`.
 
@@ -285,7 +285,45 @@ La inspección de `main` confirma estos puntos de integración:
 - [x] Definir pruebas automáticas y validación host, incluida la continuidad de reproducción.
 - [x] Mantener esta etapa limitada a documentación; no cambiar `src/`, `tests/` ni el Bridge.
 
-## 11. Etapas de trabajo después de aprobar el diseño
+## 11. Etapa D1 — ajustes, persistencia y predicado puro
+
+D1 implementa el contrato de ajustes y deja preparado el predicado aislado que D2 conectará con la sincronización real de ReFacets.
+
+### Cambios incorporados
+
+| Archivo | Responsabilidad |
+|---|---|
+| `src/features/playlist/playlistSubsongFilterSettings.js` | Clave de almacenamiento, valor predeterminado apagado, normalización, lectura tolerante a datos corruptos y escritura persistente. |
+| `src/features/playlist/subsongFilter.js` | Predicado puro `shouldExcludeTrackForSubsongFilter(track, enabled)`. Solo excluye si el filtro está explícitamente habilitado y `subsong` es un número finito mayor que cero. |
+| `src/features/settings/providers/coreSettingsProviders.js` | Proveedor independiente `playlist.subsong-filter`, separado de `playlist.display`. |
+| `src/components/settings/SettingsCenterDialog.jsx` | Control dentro de la sección existente **Ajustes → Playlist**, con guardar y restaurar valor predeterminado. La interfaz advierte sobre el efecto posible en pistas CUE y señala que el filtrado efectivo llegará en D2. |
+| `src/styles/playlist-display-settings.css` | Presentación del bloque nuevo dentro de los ajustes de Playlist. |
+| `src/features/playlist/playlistSubsongFilterSettings.test.js` | Pruebas de default, normalización, JSON corrupto y round-trip de persistencia. |
+| `src/features/playlist/subsongFilter.test.js` | Pruebas de estado desactivado, subsong cero/positivo, tipos desconocidos y entradas inválidas. |
+| `src/features/settings/providers/coreSettingsProviders.playlistSubsongFilter.test.js` | Pruebas del proveedor y su persistencia. |
+| `src/features/settings/settingsBackupService.test.js` | Actualiza el inventario de proveedores y prueba que el ajuste aparece en exportaciones de respaldo. |
+
+La preferencia usa la clave `crayonshell.playlist.subsong-filter.v1` y el esquema `{ version: 1, enabled: false }`. Se incluye automáticamente en los respaldos porque está registrada como proveedor del sistema.
+
+El predicado tiene valor predeterminado `enabled = false`: si D2 no le entrega explícitamente un estado habilitado, no excluye filas. Cuando está habilitado, no convierte strings numéricos ni infiere subsongs a partir de rutas, extensiones o tags. Los valores ausentes, no numéricos, no finitos y negativos se conservan.
+
+**Límite de D1:** el proveedor y la interfaz ya guardan la preferencia, pero el predicado aún no se aplica a `library.browseTree()` ni a `library.query()`. No cambia todavía el contenido de `Library Viewer Selection`; eso corresponde a D2.
+
+### Checklist de D1
+
+- [x] Crear el esquema versionado y el default desactivado.
+- [x] Implementar lectura/escritura y normalización segura.
+- [x] Registrar el proveedor independiente `playlist.subsong-filter`.
+- [x] Añadir el control a la sección existente Ajustes → Playlist.
+- [x] Mantener independiente el proveedor `playlist.display`.
+- [x] Crear el predicado puro con opt-in explícito y exclusión solo de números finitos positivos.
+- [x] Añadir pruebas de settings, predicado y proveedor.
+- [x] Incluir el nuevo proveedor en el contrato de exportación de respaldos.
+- [x] Ejecutar las 8 pruebas focalizadas de settings y predicado en Node; 8 aprobadas, 0 fallidas.
+- [ ] Ejecutar la suite completa y build de producción en CI; actualmente bloqueados por la ausencia del archivo local `package/foo-webview-sdk-2.3.0.tgz` requerido por `package.json`.
+- [ ] Validar visualmente el control de ajustes dentro de foobar2000/WebView2.
+
+## 12. Etapas de trabajo después de D1
 
 | Etapa | Entregable | Estado |
 |---|---|---|
@@ -296,15 +334,14 @@ La inspección de `main` confirma estos puntos de integración:
 | D4 | Pruebas automatizadas y validación repetida en foobar2000/WebView2 | Pendiente |
 | D5 | Evaluación separada de excepciones por archivo o componente nativo, solo si hace falta | Fuera de la primera entrega |
 
-## 12. Fuera de esta PR
+## 13. Límites del trabajo en esta PR
 
-Esta PR contiene exclusivamente el diseño. No se deben incluir:
+Esta PR incorpora el documento de diseño D0 y la infraestructura de ajustes/predicado puro D1. No debe incluir:
 
-- Cambios en `src/` o `tests/`.
-- Cambios en el Bridge.
-- Cambios en NumHand.
-- Nuevos componentes nativos.
+- La integración del predicado en `syncLibraryViewerSelection()` ni cambios en la composición real de `Library Viewer Selection`; corresponde a D2.
+- Cambios en el Bridge o en NumHand.
+- Un nuevo componente nativo.
 - Alteraciones de CUE, capítulos, tags o archivos de audio.
-- Cambios en el comportamiento general de playlists que no administra ReFacets.
+- Filtrado de playlists distintas a la que administra ReFacets.
 
-La implementación empezará en una PR posterior, una vez revisado y aprobado este contrato.
+D2 continuará sobre el contrato establecido aquí. La preferencia guardada no tiene efecto en las filas hasta completar esa integración.
