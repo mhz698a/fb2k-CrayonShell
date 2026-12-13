@@ -243,7 +243,7 @@ export default function PropertiesPanel({
                 }
 
                 const sdk = getFooSdk();
-                const isMp4 = /\\.mp4$/i.test(stripSubsongSuffix(path));
+                const isMp4 = /\.mp4$/i.test(stripSubsongSuffix(path));
                 let fileHasChapters = false;
                 if (isMp4 && typeof sdk?.media?.getContainerInfo === 'function') {
                     try {
