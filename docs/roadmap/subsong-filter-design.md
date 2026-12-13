@@ -1,8 +1,8 @@
 # CrayonShell — Filtro de subsongs
 ## Diseño funcional y técnico
 
-**Estado:** D0 completada; implementación D1 incorporada. La validación de D1 en el proyecto completo y en el host sigue pendiente.  
-**Tipo de cambio:** D0 documentación y D1 ajustes/predicado; todavía no cambia la composición de las playlists.  
+**Estado:** D0 y D1 completadas; integración D2 incorporada. La validación completa de la suite y en foobar2000/WebView2 sigue pendiente.  
+**Tipo de cambio:** D0 diseño, D1 ajustes/predicado y D2 filtrado en la sincronización de ReFacets.  
 **Alcance inicial recomendado:** filtrar subsongs al generar la playlist `Library Viewer Selection` desde ReFacets.  
 **Repositorio:** `mhz698a/fb2k-CrayonShell`.
 
@@ -308,7 +308,7 @@ La preferencia usa la clave `crayonshell.playlist.subsong-filter.v1` y el esquem
 
 El predicado tiene valor predeterminado `enabled = false`: si D2 no le entrega explícitamente un estado habilitado, no excluye filas. Cuando está habilitado, no convierte strings numéricos ni infiere subsongs a partir de rutas, extensiones o tags. Los valores ausentes, no numéricos, no finitos y negativos se conservan.
 
-**Límite de D1:** el proveedor y la interfaz ya guardan la preferencia, pero el predicado aún no se aplica a `library.browseTree()` ni a `library.query()`. No cambia todavía el contenido de `Library Viewer Selection`; eso corresponde a D2.
+**Cierre de D1:** el proveedor, la interfaz y el predicado quedaron listos, pero todavía no se aplicaba el filtro a las filas que leía ReFacets. Esa integración se incorporó en D2.
 
 ### Checklist de D1
 
@@ -324,7 +324,64 @@ El predicado tiene valor predeterminado `enabled = false`: si D2 no le entrega e
 - [ ] Ejecutar la suite completa y build de producción en CI; actualmente bloqueados por la ausencia del archivo local `package/foo-webview-sdk-2.3.0.tgz` requerido por `package.json`.
 - [ ] Validar visualmente el control de ajustes dentro de foobar2000/WebView2.
 
-## 12. Etapas de trabajo después de D1
+## 12. Etapa D2 — integración en la sincronización de ReFacets
+
+D2 conecta la preferencia guardada con la reconstrucción de `Library Viewer Selection`, sin modificar la lectura de la Media Library ni otras playlists.
+
+### Cambios incorporados
+
+| Archivo | Responsabilidad |
+|---|---|
+| `src/App.jsx` | Lee `playlist.subsong-filter` mediante SettingsService y escucha `settings-applied` para actualizar el estado efectivo. |
+| `src/components/Sidebar.jsx` | Propaga el booleano de configuración hasta el panel ReFacets. |
+| `src/components/refacets/ReFacetsPanel.jsx` | Entrega la preferencia a `useLibraryFacets`. |
+| `src/hooks/useLibraryFacets.js` | Incluye el estado del filtro en las dependencias de sincronización y lo pasa como opción explícita; se conserva la cola, la generación y `shouldApply`. |
+| `src/services/libraryFacets.js` | Aplica el predicado común sobre las filas originales después de leerlas desde `browseTree` o `library.query` y antes de deduplicar por `handle` o construir los handles de playlist. |
+| `src/services/libraryFacets.subsongFilter.test.js` | Prueba ambos modos de acceso, el comportamiento desactivado y la selección vacía cuando se excluyen todas las filas. |
+
+La fuente de verdad sigue siendo el proveedor `playlist.subsong-filter`. El cambio de la preferencia provoca una nueva sincronización de la selección actual sin recargar la aplicación. El filtro solo afecta a las filas que ReFacets va a agregar a `Library Viewer Selection`.
+
+El contador devuelto `excludedSubsongCount` se calcula por identidad de handle y acompaña a `trackCount` en el resultado del servicio. D2 todavía no altera los contadores visuales de Years/Subfolders ni añade un panel de diagnóstico; eso permanece en D3.
+
+Cuando todas las filas quedan excluidas, una playlist existente se limpia y no se añade ningún resultado alternativo. Si todavía no existe la playlist y no hay handles válidos, no se crea una playlist vacía.
+
+### Checklist de D2
+
+- [x] Leer el ajuste persistente desde `settingsService` y reaccionar al evento `settings-applied`.
+- [x] Propagar la preferencia por `App → Sidebar → ReFacetsPanel → useLibraryFacets`.
+- [x] Incluir el booleano en las dependencias de la sincronización para aplicar cambios en vivo.
+- [x] Mantener la cola, el control de generación y la protección contra respuestas obsoletas.
+- [x] Aplicar el mismo predicado a `browseTree` y `library.query` en el punto común.
+- [x] Filtrar antes de deduplicar y antes de `playlist.addHandles()`.
+- [x] Devolver `excludedSubsongCount` y mantener intacto `trackCount` como número de filas agregadas.
+- [x] Añadir pruebas de ambos modos, filtro desactivado y todos los resultados excluidos.
+- [ ] Ejecutar suite completa y build; la verificación CI sigue condicionada por la dependencia local `package/foo-webview-sdk-2.3.0.tgz` ausente del repositorio.
+- [ ] Validar en foobar2000/WebView2 la recarga repetida, los dos modos, activación/desactivación, CUE y continuidad de reproducción.
+
+**Límite de validación:** la integración está implementada en código, pero todavía no se declara estable. Las pruebas automatizadas nuevas están añadidas; no se ha ejecutado la suite del repositorio ni la verificación dentro del host.
+
+## 13. Etapas siguientes
+
+| Etapa | Entregable | Estado |
+|---|---|---|
+| D0 | Auditoría de SDK y flujo actual; contrato técnico | Completada |
+| D1 | Ajustes, persistencia, UI y predicado puro | Implementada; validación completa pendiente |
+| D2 | Integración en ambos modos de sincronización de ReFacets | Implementada; validación pendiente |
+| D3 | Contadores visibles, selección/foco y diagnósticos de entradas excluidas | Pendiente |
+| D4 | Suite automatizada completa y validación repetida en foobar2000/WebView2 | Pendiente |
+| D5 | Excepciones por archivo o componente nativo, solo si hace falta | Fuera de la primera entrega |
+
+## 14. Límites del trabajo en esta PR
+
+Esta PR incorpora D0, D1 y D2. No incluye:
+
+- Cambios en el Bridge o en NumHand.
+- Un componente nativo nuevo.
+- Alteraciones de CUE, capítulos, tags o archivos de audio.
+- Filtrado de playlists distintas a `Library Viewer Selection` administrada por ReFacets.
+- Cambios en la base de datos o en los contadores agregados de Media Library.
+
+D2 no introduce heurísticas por extensión: los subsongs positivos de CUE también se excluyen cuando el filtro está activado. La validación de reproducción y reconciliación de selección/foco sigue siendo parte de D3/D4.
 
 | Etapa | Entregable | Estado |
 |---|---|---|
