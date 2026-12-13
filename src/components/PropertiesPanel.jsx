@@ -774,54 +774,59 @@ export default function PropertiesPanel({
     }
 
     async function reloadTagsAfterWrite(requestKey, expectedUpdates = {}) {
-        const result = await readTrackTagMetadataForDisplay(getFooSdk(), tagHostReadPath);
+        const sdk = getFooSdk();
+        // metadata.readRaw bypasses the decoder/metadb view and verifies the
+        // values physically stored in the file. metadata.read remains the
+        // presentation source because it can include decoder/CUE metadata.
+        const verification = await readTrackTagMetadata(sdk, tagReadPath);
         if (tagSelectionRef.current !== requestKey) return { stale: true };
 
-        // Verification uses the correct source for the track kind:
-        // raw-file metadata for normal tracks, host-resolved metadata for subsongs.
-        const verificationTags = result.verificationTags;
-        if (!verificationTags || (result.rawReadError && !result.verificationTags)) {
-            const error = new Error(
-                'No se pudo obtener una lectura de verificación después de escribir las etiquetas. '
-                + (result.rawReadError?.message || result.cachedReadError?.message || '')
-            );
-            error.code = result.rawReadError?.code || result.cachedReadError?.code || 'METADATA_READBACK_FAILED';
-            error.cause = result.rawReadError || result.cachedReadError || undefined;
-            error.details = {
-                path: tagReadPath,
-                source: result.source,
-                verificationSource: result.verificationSource || '',
-                rawTagNames: result.rawTagNames || [],
-                cachedTagNames: result.cachedTagNames || []
-            };
-            throw error;
+        let displayTags = tagMetadata;
+        let displayTagNames = [];
+        try {
+            const displayResult = await readTrackTagMetadataForDisplay(sdk, tagHostReadPath);
+            if (tagSelectionRef.current !== requestKey) return { stale: true };
+            displayTags = displayResult.tags || tagMetadata;
+            displayTagNames = displayResult.rawTagNames || [];
+        } catch {
+            // A display-reader failure must not invalidate a successful
+            // physical readback of the fields that were just written.
         }
 
+        const verificationTags = verification.rawTags;
+        const rawTagNames = Object.keys(verificationTags || {});
+        const verificationSource = 'metadata.readRaw';
         const mismatches = verifyTrackTagWritePayload(verificationTags, expectedUpdates);
         if (mismatches.length > 0) {
             return {
                 stale: false,
                 verified: false,
                 mismatches,
-                source: result.source,
-                verificationSource: result.verificationSource || '',
-                rawTagNames: result.rawTagNames || [],
-                cachedTagNames: result.cachedTagNames || []
+                source: verification.source || 'file',
+                verificationSource,
+                rawTagNames,
+                displayTagNames
             };
         }
 
-        // Do not replace the visible form until the changed fields have been
-        // verified. The merged display model preserves untouched fields.
-        setTagMetadata(result.tags);
-        setTagDrafts(result.tags);
+        // Keep host-resolved values for untouched fields, but take every
+        // modified field from the verified physical file readback.
+        const verifiedDrafts = {
+            ...(displayTags || {}),
+            ...Object.fromEntries(
+                Object.keys(expectedUpdates).map((key) => [key, verification.tags[key] || []])
+            )
+        };
+        setTagMetadata(verifiedDrafts);
+        setTagDrafts(verifiedDrafts);
         return {
             stale: false,
             verified: true,
             mismatches: [],
-            source: result.source,
-            verificationSource: result.verificationSource || '',
-            rawTagNames: result.rawTagNames || [],
-            cachedTagNames: result.cachedTagNames || []
+            source: verification.source || 'file',
+            verificationSource,
+            rawTagNames,
+            displayTagNames
         };
     }
 
