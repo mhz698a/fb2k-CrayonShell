@@ -1,3 +1,5 @@
+import { toNativeWindowsPath } from '../features/fileOperations/fileName.js';
+
 export const TRACK_TAG_FIELDS = Object.freeze([
     ['Title', 'TITLE'],
     ['Artist', 'ARTIST'],
@@ -27,26 +29,270 @@ export function normalizeTrackTagValues(value) {
         .filter((entry) => entry.trim() !== '');
 }
 
+const TRACK_TAG_NAME_ALIASES = Object.freeze({
+    TITLE: ['TITLE', '©nam'],
+    ARTIST: ['ARTIST', '©ART'],
+    ALBUM: ['ALBUM', '©alb'],
+    'ALBUM ARTIST': ['ALBUM ARTIST', 'ALBUMARTIST', 'aART'],
+    DATE: ['DATE', 'YEAR', '©day'],
+    TRACKNUMBER: ['TRACKNUMBER', 'TRACK NUMBER', 'trkn'],
+    TOTALTRACKS: ['TOTALTRACKS', 'TRACKTOTAL'],
+    DISCNUMBER: ['DISCNUMBER', 'DISC NUMBER', 'disk'],
+    TOTALDISCS: ['TOTALDISCS', 'DISCTOTAL'],
+    GENRE: ['GENRE', '©gen'],
+    COMPOSER: ['COMPOSER', '©wrt'],
+    COMMENT: ['COMMENT', '©cmt']
+});
+
+function compactTrackTagName(value) {
+    let name = String(value || '').normalize('NFC').trim().toUpperCase();
+    if (name.startsWith('----:') && name.includes(':')) {
+        name = name.slice(name.lastIndexOf(':') + 1);
+    }
+    return name.replace(/[\s_-]+/g, '');
+}
+
+const TRACK_TAG_KEY_BY_NAME = new Map();
+TRACK_TAG_FIELDS.forEach(([, key]) => {
+    const aliases = TRACK_TAG_NAME_ALIASES[key] || [key];
+    [key, ...aliases].forEach((alias) => {
+        TRACK_TAG_KEY_BY_NAME.set(compactTrackTagName(alias), key);
+    });
+});
+
+function parseMp4IndexTotal(value) {
+    const values = normalizeTrackTagValues(value);
+    if (values.length !== 1) return null;
+    const match = values[0].match(/^\s*(\d+)\s*\/\s*(\d+)\s*$/);
+    return match ? [match[1], match[2]] : null;
+}
+
 export function normalizeTrackTagMetadata(source = {}) {
     const tags = source && typeof source === 'object' && !Array.isArray(source)
         ? source
         : {};
-    const result = {};
+    const result = Object.fromEntries(
+        TRACK_TAG_FIELDS.map(([, key]) => [key, []])
+    );
+    const priorities = Object.fromEntries(
+        TRACK_TAG_FIELDS.map(([, key]) => [key, 0])
+    );
 
-    TRACK_TAG_FIELDS.forEach(([, key]) => {
-        const entry = Object.entries(tags).find(
-            ([name]) => String(name).toUpperCase() === key
-        );
-        result[key] = normalizeTrackTagValues(entry ? entry[1] : []);
+    Object.entries(tags).forEach(([name, value]) => {
+        const normalizedName = compactTrackTagName(name);
+        const key = TRACK_TAG_KEY_BY_NAME.get(normalizedName);
+        if (!key) return;
+
+        // Prefer the canonical foobar2000 field when both it and a format alias
+        // are present, so an old MP4 atom alias cannot hide a newer tag value.
+        const priority = String(name).trim().toUpperCase() === key ? 2 : 1;
+        const values = normalizeTrackTagValues(value);
+        const mp4Pair = normalizedName === 'TRKN' || normalizedName === 'DISK'
+            ? parseMp4IndexTotal(value)
+            : null;
+        const fieldValues = mp4Pair ? [mp4Pair[0]] : values;
+        if (priority > priorities[key] || (mp4Pair && priority === priorities[key])) {
+            result[key] = fieldValues;
+            priorities[key] = priority;
+        }
+
+        // MP4 stores track/disc number and their totals in paired atoms.
+        // The read facade may expose these pairs as "3/12"; split them only
+        // when the source key is the native MP4 atom and no canonical total
+        // field takes precedence.
+        if (mp4Pair) {
+            const totalKey = normalizedName === 'TRKN' ? 'TOTALTRACKS' : 'TOTALDISCS';
+            if (priority > priorities[totalKey]) {
+                result[totalKey] = [mp4Pair[1]];
+                priorities[totalKey] = priority;
+            }
+        }
     });
 
     return result;
 }
 
+export function verifyTrackTagWritePayload(source, updates) {
+    const actual = normalizeTrackTagMetadata(source);
+    const expectedUpdates = updates && typeof updates === 'object' && !Array.isArray(updates)
+        ? updates
+        : {};
+
+    return Object.entries(expectedUpdates).flatMap(([key, value]) => {
+        if (!TRACK_TAG_FIELDS.some(([, field]) => field === key)) return [];
+        const expected = value === null ? [] : normalizeTrackTagValues(value);
+        const received = actual[key] || [];
+        return arraysEqual(expected, received)
+            ? []
+            : [{ key, expected, actual: received }];
+    });
+}
+
 /**
- * The editor uses one line per tag value. Commas and semicolons are ordinary
- * characters and are never treated as separators.
+ * Builds a metadata API path while preserving the logical identity of a
+ * container subsong. The suffix is authoritative when the separate subsong
+ * field was omitted or normalized to zero by a playlist caller.
  */
+export function buildTrackMetadataReadPath(path, subsong) {
+    const rawPath = String(path || '').trim();
+    if (!rawPath) return '';
+
+    const suffixMatch = rawPath.match(/(?:\|subsong:|#)(\d+)$/i);
+    const rawBasePath = rawPath.replace(/(?:\|subsong:|#)\d+$/i, '');
+    // The SDK's path property is a file:// URI. Metadata endpoints expect
+    // the native Windows/UNC path used by the track handle.
+    const basePath = toNativeWindowsPath(rawBasePath) || rawBasePath;
+    const pathSubsong = suffixMatch ? Number(suffixMatch[1]) : null;
+    const hasExplicitSubsong = subsong !== undefined && subsong !== null && subsong !== '';
+    const explicitSubsong = hasExplicitSubsong ? Number(subsong) : null;
+    const validExplicitSubsong = Number.isSafeInteger(explicitSubsong) && explicitSubsong >= 0
+        ? explicitSubsong
+        : null;
+
+    const resolvedSubsong = pathSubsong > 0
+        ? pathSubsong
+        : (validExplicitSubsong ?? pathSubsong ?? 0);
+
+    return resolvedSubsong > 0
+        ? basePath + '|subsong:' + resolvedSubsong
+        : basePath;
+}
+
+export async function readTrackTagMetadata(sdk, path) {
+    if (typeof path !== 'string' || !path.trim()) {
+        throw new TypeError('La ruta del archivo para leer etiquetas está vacía.');
+    }
+    if (typeof sdk?.metadata?.readRaw !== 'function') {
+        const error = new Error('El SDK no expone metadata.readRaw(); no se pueden leer las etiquetas directamente desde el archivo.');
+        error.code = 'METADATA_RAW_READ_UNAVAILABLE';
+        throw error;
+    }
+
+    const response = await sdk.metadata.readRaw(path);
+    if (!response || response.success !== true) {
+        const error = new Error(
+            response?.error?.message
+                || response?.error
+                || 'No se pudieron leer las etiquetas directamente desde el archivo.'
+        );
+        error.code = response?.code || 'METADATA_RAW_READ_FAILED';
+        error.response = response || null;
+        error.details = { path, response: response || null };
+        throw error;
+    }
+
+    const rawTags = response.tags && typeof response.tags === 'object' && !Array.isArray(response.tags)
+        ? response.tags
+        : {};
+
+    return {
+        rawTags,
+        tags: normalizeTrackTagMetadata(rawTags),
+        info: response.info || null,
+        source: response.source || 'file'
+    };
+}
+
+/**
+ * Reads the logical track in the way appropriate to its identity:
+ * - subsongs use metadata.read so foobar2000 resolves chapter/CUE metadata;
+ * - ordinary tracks merge metadata.readRaw with metadata.read, preferring
+ *   direct file values and using the host cache for fields not exposed raw.
+ *
+ * verificationTags identifies the authoritative source for post-write checks.
+ */
+/**
+ * Reads actual on-disk tags first for every track, including MP4/CUE/container
+ * subsongs. metadata.readRaw accepts the same |subsong:N selector as
+ * metadata.read, but bypasses foobar2000's metadb cache.
+ *
+ * metadata.read is only a supplement for fields omitted by the direct reader,
+ * or a display-only fallback when direct file reading fails. Cached values
+ * are never considered post-write verification.
+ */
+export async function readTrackTagMetadataForDisplay(sdk, path) {
+    if (typeof path !== 'string' || !path.trim()) {
+        throw new TypeError('La ruta del archivo para leer etiquetas está vacía.');
+    }
+
+    const metadataPath = buildTrackMetadataReadPath(path);
+    if (!metadataPath) {
+        throw new TypeError('No se pudo resolver una ruta válida para leer las etiquetas.');
+    }
+
+    let direct = null;
+    let directFailure = null;
+    try {
+        direct = await readTrackTagMetadata(sdk, metadataPath);
+    } catch (failure) {
+        directFailure = failure;
+    }
+
+    let cachedResponse = null;
+    let cachedRawTags = null;
+    let cachedFailure = null;
+    try {
+        if (typeof sdk?.metadata?.read !== 'function') {
+            throw new Error('El SDK no expone metadata.read().');
+        }
+        cachedResponse = await sdk.metadata.read(metadataPath);
+        if (!cachedResponse || cachedResponse.success !== true) {
+            const failure = new Error(
+                cachedResponse?.error?.message
+                    || cachedResponse?.error
+                    || 'No se pudieron leer las etiquetas resueltas por foobar2000.'
+            );
+            failure.code = cachedResponse?.code || 'METADATA_READ_FAILED';
+            failure.response = cachedResponse || null;
+            failure.details = { path: metadataPath, response: cachedResponse || null };
+            throw failure;
+        }
+        cachedRawTags = cachedResponse.tags && typeof cachedResponse.tags === 'object'
+            && !Array.isArray(cachedResponse.tags)
+            ? cachedResponse.tags
+            : {};
+    } catch (failure) {
+        cachedFailure = failure;
+    }
+
+    const cachedTags = cachedResponse
+        ? normalizeTrackTagMetadata(cachedRawTags)
+        : null;
+
+    if (!direct && !cachedTags) {
+        const error = directFailure || cachedFailure || new Error('No se pudieron leer las etiquetas.');
+        error.cachedReadError = cachedFailure || null;
+        error.rawReadError = directFailure || null;
+        error.details = {
+            ...(error.details || {}),
+            path: metadataPath,
+            rawReadError: directFailure?.message || '',
+            cachedReadError: cachedFailure?.message || ''
+        };
+        throw error;
+    }
+
+    const tags = Object.fromEntries(TRACK_TAG_FIELDS.map(([, key]) => {
+        const directValues = direct?.tags?.[key] || [];
+        const cachedValues = cachedTags?.[key] || [];
+        return [key, directValues.length ? directValues : cachedValues];
+    }));
+
+    const rawTags = direct?.rawTags || null;
+    return {
+        tags,
+        source: direct ? 'file' : 'host-cache',
+        rawTags,
+        verificationTags: rawTags,
+        verificationSource: direct ? 'metadata.readRaw' : '',
+        rawTagNames: Object.keys(rawTags || {}),
+        cachedTagNames: Object.keys(cachedRawTags || {}),
+        rawReadError: directFailure,
+        cachedReadError: cachedFailure,
+        info: direct?.info || cachedResponse?.info || null
+    };
+}
+
 export function parseTrackTagEditorValue(value) {
     if (Array.isArray(value)) return normalizeTrackTagValues(value);
     return String(value ?? '')
@@ -93,13 +339,13 @@ function normalizePathForEventMatch(value) {
     path = path.replace(/^file:\/\//i, '');
     path = path.replace(/^\/(?=[a-z]:[\\/])/i, '');
     path = path.replace(/\//g, '\\').replace(/[\\]+$/, '');
-    const subsong = path.match(/\|subsong:\d+$/i);
+    const subsong = path.match(/(?:\|subsong:|#)\d+$/i);
     if (subsong) path = path.slice(0, subsong.index);
     return path.toLocaleLowerCase('en-US');
 }
 
 function readPathSubsong(value) {
-    const match = String(value || '').match(/\|subsong:(\d+)$/i);
+    const match = String(value || '').match(/(?:\|subsong:|#)(\d+)$/i);
     return match ? Number(match[1]) : null;
 }
 
@@ -111,14 +357,112 @@ export function matchesMetadataWriteComplete(event, path, subsong) {
     if (!expectedPath || actualPath !== expectedPath) return false;
 
     const pathSubsong = readPathSubsong(path);
-    const requestedSubsong = Number.isInteger(Number(subsong))
-        ? Number(subsong)
-        : (pathSubsong ?? 0);
+    const hasExplicitSubsong = subsong !== undefined && subsong !== null && subsong !== '';
+    const explicitSubsong = hasExplicitSubsong ? Number(subsong) : null;
+    const validExplicitSubsong = Number.isSafeInteger(explicitSubsong) && explicitSubsong >= 0
+        ? explicitSubsong
+        : null;
+    const requestedSubsong = pathSubsong ?? validExplicitSubsong ?? 0;
     const eventSubsong = Number.isInteger(Number(event.subsong))
         ? Number(event.subsong)
         : 0;
 
     return eventSubsong === requestedSubsong;
+}
+
+function normalizeTrackHandleForEventMatch(value) {
+    const source = String(value || '').trim();
+    if (!source) return '';
+
+    const suffix = source.match(/(?:\|subsong:|#)(\d+)$/i);
+    const subsong = suffix ? Number(suffix[1]) : 0;
+    const basePath = suffix ? source.slice(0, suffix.index) : source;
+    const normalizedPath = normalizePathForEventMatch(basePath);
+    if (!normalizedPath) return '';
+
+    return normalizedPath + (subsong > 0 ? '|subsong:' + subsong : '');
+}
+
+export function matchesMetadataChanged(event, path) {
+    if (!event) return false;
+
+    const expectedHandle = normalizeTrackHandleForEventMatch(path);
+    if (!expectedHandle) return false;
+
+    const handles = Array.isArray(event.handles) ? event.handles : [];
+    const trackHandles = Array.isArray(event.tracks)
+        ? event.tracks.map((track) => track?.handle).filter(Boolean)
+        : [];
+
+    return [...handles, ...trackHandles].some((handle) => (
+        normalizeTrackHandleForEventMatch(handle) === expectedHandle
+    ));
+}
+
+/**
+ * Waits briefly for foobar2000 to invalidate the metadata cache for this exact
+ * track identity. A timeout is non-fatal: the file write may have succeeded
+ * even when a host build does not emit the event.
+ */
+export function createMetadataChangedWaiter(sdk, path, options = {}) {
+    const timeoutMs = Number.isFinite(options.timeoutMs)
+        ? Math.max(0, Number(options.timeoutMs))
+        : 2_000;
+
+    let unsubscribe = null;
+    let timeoutId = null;
+    let settled = false;
+    let resolvePromise;
+
+    const promise = new Promise((resolve) => {
+        resolvePromise = resolve;
+    });
+
+    function dispose() {
+        if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+            timeoutId = null;
+        }
+        if (typeof unsubscribe === 'function') {
+            try {
+                unsubscribe();
+            } catch {
+                // An already-disposed SDK subscription is harmless.
+            }
+            unsubscribe = null;
+        }
+    }
+
+    function settle(event) {
+        if (settled) return;
+        settled = true;
+        dispose();
+        resolvePromise(event || null);
+    }
+
+    if (typeof sdk?.on !== 'function') {
+        settle(null);
+        return { promise, dispose };
+    }
+
+    try {
+        const subscription = sdk.on('metadb:changed', (event) => {
+            if (matchesMetadataChanged(event, path)) settle(event);
+        });
+        unsubscribe = typeof subscription === 'function' ? subscription : null;
+        if (settled && unsubscribe) {
+            unsubscribe();
+            unsubscribe = null;
+        }
+    } catch {
+        settle(null);
+    }
+
+    if (!settled) {
+        timeoutId = setTimeout(() => settle(null), timeoutMs);
+    }
+
+    return { promise, dispose };
 }
 
 export function createMetadataWriteCompletionWaiter(sdk, path, subsong, options = {}) {
@@ -176,6 +520,7 @@ export function createMetadataWriteCompletionWaiter(sdk, path, subsong, options 
             'foobar2000 no confirmó la escritura de las etiquetas dentro del tiempo permitido.'
         );
         error.code = 'METADATA_WRITE_TIMEOUT';
+        error.details = { path, subsong: readPathSubsong(path) ?? subsong ?? 0, timeoutMs };
         rejectPromise(error);
     }, timeoutMs);
 
@@ -209,6 +554,12 @@ function extractWritableWindowsTimestamps(snapshot) {
 function createWriteError(response, fallback) {
     const error = new Error(response?.error?.message || response?.error || fallback);
     if (response?.code) error.code = response.code;
+    error.response = response || null;
+    error.details = {
+        code: response?.code,
+        details: response?.details,
+        response: response || null
+    };
     return error;
 }
 
@@ -225,7 +576,8 @@ export async function writeTrackMetadataWithPreservedDates({
     subsong,
     readTimestamps,
     restoreTimestamps,
-    timeoutMs = 30_000
+    timeoutMs = 30_000,
+    metadbChangedTimeoutMs = 2_000
 }) {
     if (!path || typeof path !== 'string') {
         throw new TypeError('La ruta de la pista para escribir etiquetas está vacía.');
@@ -248,7 +600,17 @@ export async function writeTrackMetadataWithPreservedDates({
     // Capture the dates immediately before dispatching the native metadata write.
     const timestampSnapshot = await readTimestamps(playlistIndex, itemIndex);
     const timestamps = extractWritableWindowsTimestamps(timestampSnapshot);
-    const waiter = createMetadataWriteCompletionWaiter(sdk, path, subsong, { timeoutMs });
+    const metadbWaiter = createMetadataChangedWaiter(sdk, path, {
+        timeoutMs: metadbChangedTimeoutMs
+    });
+    let waiter;
+    try {
+        waiter = createMetadataWriteCompletionWaiter(sdk, path, subsong, { timeoutMs });
+    } catch (failure) {
+        metadbWaiter.dispose();
+        throw failure;
+    }
+    let metadbChangedEvent = null;
     let tagsApplied = false;
 
     try {
@@ -274,10 +636,14 @@ export async function writeTrackMetadataWithPreservedDates({
             );
             error.code = completion.code || 'METADATA_WRITE_FAILED';
             error.completion = completion;
+            error.details = { path, subsong: completion.subsong, completion };
             throw error;
         }
 
         tagsApplied = true;
+        // metadata:writeComplete confirms the disk write; metadb:changed confirms
+        // the matching cached track has been invalidated before playlist readback.
+        metadbChangedEvent = await metadbWaiter.promise;
         try {
             await restoreTimestamps(playlistIndex, itemIndex, timestamps);
         } catch (failure) {
@@ -289,6 +655,7 @@ export async function writeTrackMetadataWithPreservedDates({
             error.code = failure?.code || 'TIMESTAMP_RESTORE_FAILED';
             error.tagsApplied = true;
             error.timestampsRestored = false;
+            error.metadbChanged = Boolean(metadbChangedEvent);
             error.cause = failure;
             throw error;
         }
@@ -297,15 +664,18 @@ export async function writeTrackMetadataWithPreservedDates({
             tagsApplied: true,
             timestampsRestored: true,
             unchanged: false,
+            metadbChanged: Boolean(metadbChangedEvent),
             timestamps
         };
     } catch (failure) {
         if (tagsApplied && failure.tagsApplied !== true) {
             failure.tagsApplied = true;
             failure.timestampsRestored = false;
+            failure.metadbChanged = Boolean(metadbChangedEvent);
         }
         throw failure;
     } finally {
         waiter.dispose();
+        metadbWaiter.dispose();
     }
 }

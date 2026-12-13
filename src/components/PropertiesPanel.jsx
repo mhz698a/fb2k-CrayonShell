@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import BulkTagEditorDialog from './BulkTagEditorDialog.jsx';
+import FileOperationErrorDialog from './FileOperationErrorDialog.jsx';
+import { buildFileOperationTraceback } from '../features/fileOperations/fileOperationError.js';
 import { getFooSdk } from '../services/fooSdk.js';
 import { transformTagTextSelection, appendIdToTagTitle, formatCalendarDateForTag } from '../services/tagTextUtilities.js';
 import { fetchNewgroundsAudioMetadata, buildNewgroundsAudioUrl, extractNewgroundsIdFromText, normalizeNewgroundsId } from '../services/newgroundsMetadata.js';
 import { runWithPreservedWindowsTimestamps } from '../services/fileMetadataPreservation.js';
 import { copyArtworkDataUrlToClipboard } from '../services/artworkClipboard.js';
+import { stripSubsongSuffix, toNativeWindowsPath } from '../features/fileOperations/fileName.js';
 import { TRACK_PROPERTY_GROUPS } from '../services/trackProperties.js';
 import {
     TRACK_TAG_FIELDS,
+    buildTrackMetadataReadPath,
     buildTrackTagWritePayload,
-    normalizeTrackTagMetadata,
+    readTrackTagMetadataForDisplay,
     normalizeTrackTagValues,
     parseTrackTagEditorValue,
+    verifyTrackTagWritePayload,
     writeTrackMetadataWithPreservedDates
 } from '../services/trackMetadataEditor.js';
 import {
@@ -30,6 +35,41 @@ function displayValue(value) {
 }
 
 const TAG_FIELDS = TRACK_TAG_FIELDS;
+
+function createPropertiesTagErrorDialog({
+    title = 'Error al procesar etiquetas',
+    operation = 'Etiquetas',
+    error,
+    context = {}
+} = {}) {
+    const normalized = error instanceof Error
+        ? error
+        : new Error(String(error?.message || error?.error || error || 'Error no identificado.'));
+
+    if (error?.code && !normalized.code) normalized.code = String(error.code);
+    const diagnosticContext = {
+        ...context,
+        response: error?.response || undefined,
+        completion: error?.completion || undefined,
+        details: error?.details || undefined
+    };
+    normalized.details = {
+        ...(normalized.details && typeof normalized.details === 'object' ? normalized.details : {}),
+        ...diagnosticContext
+    };
+
+    return {
+        title,
+        operation,
+        message: normalized.message || 'La operación de etiquetas no se pudo completar.',
+        traceback: buildFileOperationTraceback({
+            operation,
+            error: normalized,
+            context: diagnosticContext,
+            url: globalThis.location?.href || ''
+        })
+    };
+}
 
 function PropertySection({ title, fields, values }) {
     const rows = fields
@@ -79,10 +119,26 @@ export default function PropertiesPanel({
     }
     const activeBulkSelection = bulkEditorBusy ? bulkSelectionRef.current : selectionItems;
     const values = properties?.formats || {};
-    const path = properties?.path || selectedItem?.absolutePath || selectedItem?.path || '';
-    const metadataPath = properties?.handle || selectedItem?.handle || path;
+    const metadataHandle = properties?.handle || selectedItem?.handle || '';
+    const nativePath = properties?.absolutePath || selectedItem?.absolutePath || '';
+    const metadataPath = metadataHandle
+        || nativePath
+        || properties?.path
+        || selectedItem?.path
+        || '';
+    const fallbackPhysicalPath = metadataHandle
+        ? stripSubsongSuffix(metadataHandle)
+        : toNativeWindowsPath(metadataPath);
+    const path = nativePath
+        || fallbackPhysicalPath
+        || properties?.path
+        || selectedItem?.path
+        || '';
+    const tagSubsong = selectedItem?.subsong ?? properties?.subsong ?? properties?.formats?.subsong;
+    const tagReadPath = buildTrackMetadataReadPath(metadataPath || path, tagSubsong);
     const itemIndex = Number.isInteger(selectedItem?.index) ? selectedItem.index : -1;
-    const tagSelectionKey = String(selectedItem?.handle || path) + '|' + String(metadataPath);
+    const tagSelectionKey = String(metadataHandle || metadataPath || path)
+        + '|subsong:' + String(tagSubsong ?? 'path');
     const tagSelectionRef = useRef(tagSelectionKey);
     tagSelectionRef.current = tagSelectionKey;
     const [artworkType, setArtworkType] = useState('front');
@@ -94,6 +150,7 @@ export default function PropertiesPanel({
     const [tagSaving, setTagSaving] = useState(false);
     const [tagMetadataError, setTagMetadataError] = useState('');
     const [tagMetadataStatus, setTagMetadataStatus] = useState('');
+    const [tagErrorDialog, setTagErrorDialog] = useState(null);
     const [tagUtilityMenu, setTagUtilityMenu] = useState(null);
     const [newgroundsBusy, setNewgroundsBusy] = useState(false);
     const [artworkTarget, setArtworkTarget] = useState('embedded');
@@ -149,6 +206,7 @@ export default function PropertiesPanel({
             setTagSaving(false);
             setTagMetadataError('');
             setTagMetadataStatus('');
+            setTagErrorDialog(null);
             return () => { active = false; };
         }
 
@@ -158,21 +216,98 @@ export default function PropertiesPanel({
         setTagSaving(false);
         setTagMetadataError('');
         setTagMetadataStatus('');
+        setTagErrorDialog(null);
+
+        const readContext = {
+            path: tagReadPath,
+            physicalPath: path,
+            handle: selectedItem?.handle || '',
+            subsong: tagSubsong ?? null,
+            playlistGuid,
+            playlistIndex,
+            itemIndex
+        };
 
         Promise.resolve()
-            .then(() => getFooSdk().metadata.read(metadataPath))
+            .then(() => {
+                if (!tagReadPath) {
+                    const failure = new Error('No se pudo resolver una ruta válida para leer las etiquetas.');
+                    failure.code = 'METADATA_TRACK_PATH_MISSING';
+                    throw failure;
+                }
+                return readTrackTagMetadataForDisplay(getFooSdk(), tagReadPath);
+            })
             .then((result) => {
                 if (!active || tagSelectionRef.current !== requestKey) return;
-                if (!result || result.success === false) {
-                    throw new Error(result?.error || 'No se pudieron leer las etiquetas.');
+                setTagMetadata(result.tags);
+                setTagDrafts(result.tags);
+
+                const recognizedFieldCount = Object.values(result.tags || {})
+                    .reduce((count, values) => count + (Array.isArray(values) ? values.length : 0), 0);
+                const rawTagNames = result.rawTagNames || Object.keys(result.rawTags || {});
+                const cachedTagNames = result.cachedTagNames || [];
+                if (recognizedFieldCount === 0) {
+                    const failure = new Error(rawTagNames.length || cachedTagNames.length
+                        ? 'El SDK devolvió etiquetas, pero ninguna coincide con los campos reconocidos por el editor.'
+                        : 'La lectura terminó correctamente, pero no devolvió etiquetas reconocibles para este archivo.');
+                    failure.code = rawTagNames.length || cachedTagNames.length
+                        ? 'METADATA_TAGS_UNRECOGNIZED'
+                        : 'METADATA_TAGS_EMPTY';
+                    failure.details = {
+                        rawTagNames,
+                        cachedTagNames,
+                        source: result.source,
+                        rawReadError: result.rawReadError?.message || '',
+                        cachedReadError: result.cachedReadError?.message || ''
+                    };
+                    const message = failure.message;
+                    setTagMetadataError(message);
+                    setTagErrorDialog(createPropertiesTagErrorDialog({
+                        title: 'No se pudieron identificar las etiquetas',
+                        operation: 'Lectura de etiquetas',
+                        error: failure,
+                        context: {
+                            ...readContext,
+                            rawTagNames,
+                            cachedTagNames,
+                            source: result.source,
+                            rawReadError: result.rawReadError?.message || '',
+                            cachedReadError: result.cachedReadError?.message || ''
+                        }
+                    }));
+                    return;
                 }
-                const normalized = normalizeTrackTagMetadata(result.tags);
-                setTagMetadata(normalized);
-                setTagDrafts(normalized);
+
+                if (result.rawReadError) {
+                    const failure = new Error(
+                        'La lectura directa del archivo falló; se muestran los datos disponibles desde la caché. '
+                        + (result.rawReadError.message || String(result.rawReadError)),
+                        { cause: result.rawReadError }
+                    );
+                    failure.code = result.rawReadError.code || 'METADATA_RAW_READ_FAILED';
+                    setTagMetadataStatus(failure.message);
+                    setTagErrorDialog(createPropertiesTagErrorDialog({
+                        title: 'Falló la lectura directa de etiquetas',
+                        operation: 'metadata.readRaw',
+                        error: failure,
+                        context: {
+                            ...readContext,
+                            source: result.source,
+                            rawTagNames,
+                            cachedTagNames
+                        }
+                    }));
+                }
             })
             .catch((failure) => {
                 if (active && tagSelectionRef.current === requestKey) {
                     setTagMetadataError(failure?.message || String(failure));
+                    setTagErrorDialog(createPropertiesTagErrorDialog({
+                        title: 'No se pudieron leer las etiquetas',
+                        operation: 'Lectura de etiquetas',
+                        error: failure,
+                        context: readContext
+                    }));
                 }
             })
             .finally(() => {
@@ -182,7 +317,7 @@ export default function PropertiesPanel({
             });
 
         return () => { active = false; };
-    }, [selectedItem?.handle, metadataPath, tagSelectionKey, showBulkEditor]);
+    }, [selectedItem?.handle, metadataPath, tagReadPath, tagSelectionKey, showBulkEditor, playlistGuid, playlistIndex, itemIndex]);
 
     useEffect(() => {
         setTagUtilityMenu(null);
@@ -614,27 +749,56 @@ export default function PropertiesPanel({
         setTagMetadataStatus('');
     }
 
-    async function reloadTagsAfterWrite(requestKey, fallbackUpdates = {}) {
-        let nextTags;
-        try {
-            const result = await getFooSdk().metadata.readRaw(metadataPath);
-            if (!result || result.success === false) {
-                throw new Error(result?.error || 'No se pudieron volver a leer las etiquetas.');
-            }
-            nextTags = normalizeTrackTagMetadata(result.tags);
-        } catch {
-            nextTags = Object.fromEntries(TAG_FIELDS.map(([, key]) => {
-                if (Object.hasOwn(fallbackUpdates, key)) {
-                    const value = fallbackUpdates[key];
-                    return [key, value === null ? [] : normalizeTrackTagValues(value)];
-                }
-                return [key, (tagMetadata[key] || []).slice()];
-            }));
+    async function reloadTagsAfterWrite(requestKey, expectedUpdates = {}) {
+        const result = await readTrackTagMetadataForDisplay(getFooSdk(), tagReadPath);
+        if (tagSelectionRef.current !== requestKey) return { stale: true };
+
+        // Verification uses the correct source for the track kind:
+        // raw-file metadata for normal tracks, host-resolved metadata for subsongs.
+        const verificationTags = result.verificationTags;
+        if (!verificationTags || (result.rawReadError && !result.verificationTags)) {
+            const error = new Error(
+                'No se pudo obtener una lectura de verificación después de escribir las etiquetas. '
+                + (result.rawReadError?.message || result.cachedReadError?.message || '')
+            );
+            error.code = result.rawReadError?.code || result.cachedReadError?.code || 'METADATA_READBACK_FAILED';
+            error.cause = result.rawReadError || result.cachedReadError || undefined;
+            error.details = {
+                path: tagReadPath,
+                source: result.source,
+                verificationSource: result.verificationSource || '',
+                rawTagNames: result.rawTagNames || [],
+                cachedTagNames: result.cachedTagNames || []
+            };
+            throw error;
         }
 
-        if (tagSelectionRef.current !== requestKey) return;
-        setTagMetadata(nextTags);
-        setTagDrafts(nextTags);
+        const mismatches = verifyTrackTagWritePayload(verificationTags, expectedUpdates);
+        if (mismatches.length > 0) {
+            return {
+                stale: false,
+                verified: false,
+                mismatches,
+                source: result.source,
+                verificationSource: result.verificationSource || '',
+                rawTagNames: result.rawTagNames || [],
+                cachedTagNames: result.cachedTagNames || []
+            };
+        }
+
+        // Do not replace the visible form until the changed fields have been
+        // verified. The merged display model preserves untouched fields.
+        setTagMetadata(result.tags);
+        setTagDrafts(result.tags);
+        return {
+            stale: false,
+            verified: true,
+            mismatches: [],
+            source: result.source,
+            verificationSource: result.verificationSource || '',
+            rawTagNames: result.rawTagNames || [],
+            cachedTagNames: result.cachedTagNames || []
+        };
     }
 
     async function refreshPlaylistRowAfterTagWrite() {
@@ -642,7 +806,7 @@ export default function PropertiesPanel({
         try {
             const refreshed = await onRefreshPlaylistItem({
                 index: itemIndex,
-                handle: selectedItem?.handle || ''
+                handle: metadataHandle || ''
             });
             if (refreshed !== true) {
                 throw new Error('No se pudo localizar la fila original de la playlist.');
@@ -655,65 +819,191 @@ export default function PropertiesPanel({
 
     async function applyTagChanges() {
         if (!hasTagChanges || tagSaving || tagMetadataLoading) return;
-        if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
-            setTagMetadataError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
-            return;
-        }
 
         const requestKey = tagSelectionKey;
         const updates = tagUpdates;
+        const operationContext = {
+            path: tagReadPath,
+            physicalPath: path,
+            handle: metadataHandle || '',
+            subsong: tagSubsong ?? null,
+            playlistGuid,
+            playlistIndex,
+            itemIndex,
+            requestedFields: Object.keys(updates)
+        };
+
+        const reportTagError = (failure, title, operation, context = operationContext) => {
+            setTagMetadataError(failure?.message || 'No se pudo completar la operación de etiquetas.');
+            setTagMetadataStatus('');
+            setTagErrorDialog(createPropertiesTagErrorDialog({
+                title,
+                operation,
+                error: failure,
+                context
+            }));
+        };
+
+        if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
+            const failure = new Error(
+                'No se puede identificar la fila de playlist para preservar las fechas de Windows.'
+            );
+            failure.code = 'TIMESTAMP_COORDINATES_UNAVAILABLE';
+            reportTagError(failure, 'No se pudo identificar la pista', 'Validación de destino');
+            return;
+        }
+        if (!tagReadPath) {
+            const failure = new Error('No se pudo resolver la ruta física/subsong de la pista.');
+            failure.code = 'METADATA_TRACK_PATH_MISSING';
+            reportTagError(failure, 'No se pudo identificar el archivo', 'Validación de destino');
+            return;
+        }
+
         setTagSaving(true);
         setTagMetadataError('');
         setTagMetadataStatus('Guardando etiquetas y preservando las fechas de Windows…');
+        setTagErrorDialog(null);
 
         try {
             const result = await writeTrackMetadataWithPreservedDates({
                 sdk: getFooSdk(),
-                path: metadataPath,
+                path: tagReadPath,
                 tags: updates,
                 playlistIndex,
                 itemIndex,
-                subsong: selectedItem?.subsong ?? properties?.subsong ?? 0,
+                subsong: tagSubsong,
                 readTimestamps: readWindowsFileMetadata,
                 restoreTimestamps: writeWindowsFileTimestamps
             });
 
-            let playlistRefreshFailure = null;
-            if (result.tagsApplied) {
-                await reloadTagsAfterWrite(requestKey, updates);
-                playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
+            if (tagSelectionRef.current !== requestKey) return;
+            operationContext.metadbChanged = result.metadbChanged === true;
+            if (!result.tagsApplied) {
+                const failure = new Error(
+                    result.unchanged
+                        ? 'El SDK respondió “No tags to update” aunque el editor tenía campos modificados.'
+                        : 'El SDK no confirmó que la escritura de etiquetas se hubiera enviado.'
+                );
+                failure.code = result.unchanged
+                    ? 'METADATA_WRITE_NOOP'
+                    : 'METADATA_WRITE_NOT_DISPATCHED';
+                failure.details = {
+                    unchanged: result.unchanged,
+                    requestedFields: Object.keys(updates),
+                    note: result.note || '',
+                    path: tagReadPath,
+                    subsong: tagSubsong ?? null
+                };
+                throw failure;
+            }
+
+            let readback = null;
+            let readbackFailure = null;
+            try {
+                readback = await reloadTagsAfterWrite(requestKey, updates);
+            } catch (failure) {
+                readbackFailure = failure;
             }
             if (tagSelectionRef.current !== requestKey) return;
-            if (playlistRefreshFailure) {
-                setTagMetadataError(
-                    'Las etiquetas se guardaron y las fechas de Windows se restauraron, '
-                    + 'pero no se pudo actualizar la segunda línea de la playlist: '
-                    + (playlistRefreshFailure?.message || String(playlistRefreshFailure))
-                );
-                setTagMetadataStatus('');
-            } else {
-                setTagMetadataStatus(result.unchanged
-                    ? 'No había cambios que guardar.'
-                    : 'Etiquetas guardadas. Playlist actualizada y fechas de Windows restauradas y verificadas.');
-            }
-        } catch (failure) {
-            if (failure?.tagsApplied) {
-                await reloadTagsAfterWrite(requestKey, updates);
-                const playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
-                if (tagSelectionRef.current === requestKey) {
-                    setTagMetadataError(
-                        'Las etiquetas sí se guardaron, pero la restauración de fechas de Windows falló: '
-                        + (failure?.message || String(failure))
-                        + (playlistRefreshFailure
-                            ? ' Tampoco se pudo actualizar la fila de la playlist: '
-                                + (playlistRefreshFailure?.message || String(playlistRefreshFailure))
-                            : ' La fila de la playlist sí se actualizó.')
-                    );
-                    setTagMetadataStatus('');
+
+            const playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
+            if (tagSelectionRef.current !== requestKey) return;
+
+            const mismatchFailure = readback && !readback.verified
+                ? Object.assign(
+                    new Error('La lectura de verificación no coincide con los campos enviados.'),
+                    {
+                        code: 'METADATA_READBACK_MISMATCH',
+                        details: {
+                            mismatches: readback.mismatches,
+                            source: readback.source,
+                            verificationSource: readback.verificationSource,
+                            rawTagNames: readback.rawTagNames,
+                            cachedTagNames: readback.cachedTagNames
+                        }
+                    }
+                )
+                : null;
+            const verificationFailure = readbackFailure || mismatchFailure;
+
+            if (verificationFailure || playlistRefreshFailure) {
+                const primaryFailure = verificationFailure || playlistRefreshFailure;
+                if (verificationFailure && playlistRefreshFailure) {
+                    primaryFailure.cause = primaryFailure.cause || playlistRefreshFailure;
+                    primaryFailure.details = {
+                        ...(primaryFailure.details || {}),
+                        playlistRefreshError: playlistRefreshFailure.message || String(playlistRefreshFailure)
+                    };
                 }
-            } else if (tagSelectionRef.current === requestKey) {
-                setTagMetadataError(failure?.message || 'No se pudieron guardar las etiquetas.');
-                setTagMetadataStatus('');
+                const message = verificationFailure
+                    ? verificationFailure.message || String(verificationFailure)
+                    : 'Las etiquetas se verificaron, pero no se pudo actualizar la fila de la playlist: '
+                        + (playlistRefreshFailure?.message || String(playlistRefreshFailure));
+                reportTagError(
+                    primaryFailure,
+                    'Las etiquetas se escribieron, pero falló la verificación',
+                    'Escritura y lectura de verificación',
+                    {
+                        ...operationContext,
+                        tagsApplied: true,
+                        timestampsRestored: true,
+                        readbackVerified: readback?.verified === true,
+                        verificationSource: readback?.verificationSource || '',
+                        mismatches: readback?.mismatches || [],
+                        playlistRefreshError: playlistRefreshFailure?.message || ''
+                    }
+                );
+                return;
+            }
+
+            setTagMetadataStatus(result.metadbChanged === true
+                ? 'Etiquetas verificadas. Se actualizó la playlist y se restauraron las fechas de Windows.'
+                : 'Etiquetas verificadas y fechas de Windows restauradas. foobar2000 no notificó metadb:changed; las líneas de la playlist podrían conservar valores anteriores.'
+            );
+        } catch (failure) {
+            if (tagSelectionRef.current !== requestKey) return;
+
+            if (failure?.tagsApplied === true) {
+                operationContext.metadbChanged = failure?.metadbChanged === true;
+                let readback = null;
+                let readbackFailure = null;
+                try {
+                    readback = await reloadTagsAfterWrite(requestKey, updates);
+                } catch (verificationFailure) {
+                    readbackFailure = verificationFailure;
+                }
+                const playlistRefreshFailure = await refreshPlaylistRowAfterTagWrite();
+                if (tagSelectionRef.current !== requestKey) return;
+
+                const diagnosticFailure = new Error(
+                    'Las etiquetas sí se escribieron, pero falló la restauración/verificación de las fechas de Windows. '
+                    + (failure?.message || String(failure)),
+                    { cause: failure }
+                );
+                diagnosticFailure.code = failure?.code || 'TIMESTAMP_RESTORE_FAILED';
+                diagnosticFailure.details = {
+                    ...operationContext,
+                    tagsApplied: true,
+                    timestampsRestored: false,
+                    readbackVerified: readback?.verified === true,
+                    readbackError: readbackFailure?.message || '',
+                    mismatches: readback?.mismatches || [],
+                    playlistRefreshError: playlistRefreshFailure?.message || ''
+                };
+                if (readbackFailure) diagnosticFailure.cause = readbackFailure;
+
+                reportTagError(
+                    diagnosticFailure,
+                    'Las etiquetas se escribieron, pero falló la restauración de fechas',
+                    'Restauración de fechas de Windows',
+                    diagnosticFailure.details
+                );
+            } else {
+                reportTagError(
+                    failure,
+                    'No se pudieron aplicar las etiquetas',
+                    'Escritura de etiquetas'
+                );
             }
         } finally {
             if (tagSelectionRef.current === requestKey) setTagSaving(false);
@@ -997,6 +1287,10 @@ export default function PropertiesPanel({
                     </section>
                 </div>
             )}
+            <FileOperationErrorDialog
+                error={tagErrorDialog}
+                onClose={() => setTagErrorDialog(null)}
+            />
         </aside>
     );
 }
