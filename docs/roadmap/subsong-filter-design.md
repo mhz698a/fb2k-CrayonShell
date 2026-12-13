@@ -360,6 +360,49 @@ Cuando todas las filas quedan excluidas, una playlist existente se limpia y no s
 
 **Límite de validación:** la integración está implementada en código, pero todavía no se declara estable. Las pruebas automatizadas nuevas están añadidas; no se ha ejecutado la suite del repositorio ni la verificación dentro del host.
 
+## 12. Etapa D3 — contadores, selección/foco y diagnósticos
+
+D3 amplía el resultado de D2 para que ReFacets muestre qué filas quedaron en la playlist y qué elementos se excluyeron, y para que reconstruir la playlist no reasigne la selección o el foco a una canción distinta.
+
+### Cambios incorporados
+
+| Archivo | Responsabilidad |
+|---|---|
+| `src/services/libraryFacets.js` | Captura la selección y el foco actuales de `Library Viewer Selection`, obtiene la identidad estable de las filas y los restaura contra los nuevos índices después de reconstruir la playlist. |
+| `src/hooks/useLibraryFacets.js` | Conserva los contadores de filas agregadas y subsongs excluidos, informa cuántas selecciones pudieron conservarse y registra avisos de reconciliación. |
+| `src/components/refacets/ReFacetsPanel.jsx` | Muestra los contadores de filas agregadas y excluidas, además del resultado de selección/foco en el diagnóstico de ReFacets. |
+| `src/services/libraryFacets.subsongFilter.test.js` | Añade pruebas de selección por handle, exclusión de filas seleccionadas y eliminación segura del foco cuando la identidad enfocada desaparece. |
+
+### Reconciliación de selección y foco
+
+Antes de limpiar la playlist existente, el servicio consulta `playlist.getSelection`, `playlist.getSelectedTracks` y `playlist.getFocused`. Comprueba la versión de contenido cuando las respuestas la proporcionan y guarda identidades por `handle`, con ruta y subsong como respaldo cuando no hay handle.
+
+Después de reconstruir la playlist, las identidades conservadas se convierten a los índices nuevos y se restauran mediante `playlist.setSelection` y `playlist.setFocused`.
+
+Una selección que ya no exista en la nueva lista se descarta y se contabiliza. Si la fila enfocada fue excluida, el servicio elimina el foco; no reutiliza el índice antiguo aunque ahora corresponda a otra canción. Si no puede obtener una instantánea coherente o restaurar selección/foco, la sincronización de la playlist continúa y el aviso queda registrado en el diagnóstico, en lugar de bloquear la reconstrucción.
+
+### Contadores y diagnóstico
+
+El pie de ReFacets informa las pistas incluidas y, cuando es mayor que cero, los subsongs omitidos. El diálogo **Diagnóstico de ReFacets** separa expresamente las pistas coincidentes del índice de Media Library de las filas efectivas de la playlist. También muestra subsongs excluidos, selecciones conservadas/descartadas y el estado del foco.
+
+Los contadores agregados de Years/Subfolders siguen representando el índice de Media Library; no se recalculan recorriendo la biblioteca.
+
+### Checklist de D3
+
+- [x] Consultar la selección nativa y el foco antes de reconstruir una playlist existente.
+- [x] Resolver las identidades seleccionadas/enfocadas por `handle`, no por índices previos.
+- [x] Validar la versión de contenido al leer la selección cuando está disponible.
+- [x] Restaurar las identidades supervivientes con sus nuevos índices.
+- [x] Descartar selecciones excluidas y limpiar el foco cuando su identidad ya no exista.
+- [x] No reasignar nunca el índice anterior a una pista diferente.
+- [x] Devolver contadores de filas agregadas, subsongs excluidos, selecciones conservadas/descartadas y foco.
+- [x] Exponer el resultado en el pie y en Diagnóstico de ReFacets.
+- [x] Añadir pruebas de reconciliación de selección y foco por identidad.
+- [ ] Ejecutar las pruebas nuevas, la suite completa y el build en CI.
+- [ ] Validar en foobar2000/WebView2 la selección/foco y la continuidad de reproducción cuando la pista activa vaya a quedar excluida.
+
+**Límite de D3:** no se detiene, reanuda ni busca la reproducción. La continuidad de la pista activa debe verificarse en el host durante D4. D3 no cambia la Media Library, CUE, tags, archivos físicos ni playlists distintas de `Library Viewer Selection`.
+
 ## 13. Etapas siguientes
 
 | Etapa | Entregable | Estado |
@@ -367,13 +410,13 @@ Cuando todas las filas quedan excluidas, una playlist existente se limpia y no s
 | D0 | Auditoría de SDK y flujo actual; contrato técnico | Completada |
 | D1 | Ajustes, persistencia, UI y predicado puro | Implementada; validación completa pendiente |
 | D2 | Integración en ambos modos de sincronización de ReFacets | Implementada; validación pendiente |
-| D3 | Contadores visibles, selección/foco y diagnósticos de entradas excluidas | Pendiente |
+| D3 | Contadores, selección/foco por identidad y diagnósticos | Implementada; validación pendiente |
 | D4 | Suite automatizada completa y validación repetida en foobar2000/WebView2 | Pendiente |
 | D5 | Excepciones por archivo o componente nativo, solo si hace falta | Fuera de la primera entrega |
 
 ## 14. Límites del trabajo en esta PR
 
-Esta PR incorpora D0, D1 y D2. No incluye:
+Esta PR incorpora D0, D1, D2 y D3. No incluye:
 
 - Cambios en el Bridge o en NumHand.
 - Un componente nativo nuevo.
@@ -381,25 +424,4 @@ Esta PR incorpora D0, D1 y D2. No incluye:
 - Filtrado de playlists distintas a `Library Viewer Selection` administrada por ReFacets.
 - Cambios en la base de datos o en los contadores agregados de Media Library.
 
-D2 no introduce heurísticas por extensión: los subsongs positivos de CUE también se excluyen cuando el filtro está activado. La validación de reproducción y reconciliación de selección/foco sigue siendo parte de D3/D4.
-
-| Etapa | Entregable | Estado |
-|---|---|---|
-| D0 | Auditoría de SDK y flujo actual; este documento de diseño | Completada en esta PR |
-| D1 | Ajustes, persistencia y predicado puro con pruebas | Implementada; validación completa pendiente |
-| D2 | Integración única en la sincronización de ReFacets para ambos modos de acceso | Pendiente |
-| D3 | Revisión de contadores, selección/foco y diagnósticos de entradas excluidas | Pendiente |
-| D4 | Pruebas automatizadas y validación repetida en foobar2000/WebView2 | Pendiente |
-| D5 | Evaluación separada de excepciones por archivo o componente nativo, solo si hace falta | Fuera de la primera entrega |
-
-## 13. Límites del trabajo en esta PR
-
-Esta PR incorpora el documento de diseño D0 y la infraestructura de ajustes/predicado puro D1. No debe incluir:
-
-- La integración del predicado en `syncLibraryViewerSelection()` ni cambios en la composición real de `Library Viewer Selection`; corresponde a D2.
-- Cambios en el Bridge o en NumHand.
-- Un nuevo componente nativo.
-- Alteraciones de CUE, capítulos, tags o archivos de audio.
-- Filtrado de playlists distintas a la que administra ReFacets.
-
-D2 continuará sobre el contrato establecido aquí. La preferencia guardada no tiene efecto en las filas hasta completar esa integración.
+D2 y D3 no introducen heurísticas por extensión: los subsongs positivos de CUE también se excluyen cuando el filtro está activado. La verificación de reproducción y la validación completa permanecen en D4.
