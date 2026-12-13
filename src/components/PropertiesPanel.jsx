@@ -981,7 +981,6 @@ export default function PropertiesPanel({
                         mismatches: readback?.mismatches || [],
                         rawTagNames: readback?.rawTagNames || [],
                         displayTagNames: readback?.displayTagNames || [],
-                        verificationSource: readback?.verificationSource || '',
                         playlistRefreshError: playlistRefreshFailure?.message || ''
                     }
                 );
