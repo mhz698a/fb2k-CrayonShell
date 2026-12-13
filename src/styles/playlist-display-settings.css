@@ -179,7 +179,7 @@
 
 .playlist-display-fields-row {
     display: grid;
-    grid-template-columns: minmax(190px, .8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(145px, .65fr) minmax(0, 1.35fr) auto;
     align-items: center;
     gap: 14px;
     padding: 8px 9px;
@@ -194,6 +194,32 @@
 
 .playlist-display-fields-row span {
     color: var(--cs-text-secondary, inherit);
+}
+
+.playlist-display-field-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 27px;
+    padding: 0 8px;
+    border: 1px solid var(--cs-border-strong, var(--cs-border));
+    border-radius: var(--cs-radius-sm, 4px);
+    color: var(--cs-text-primary, inherit);
+    background: var(--cs-control-background, rgba(128, 128, 128, .12));
+    font: inherit;
+    font-size: var(--cs-font-size-xs, 10px);
+    cursor: pointer;
+}
+
+.playlist-display-field-copy:hover {
+    border-color: var(--cs-accent, var(--cs-border-strong));
+    background: var(--cs-hover-background, var(--cs-hover-overlay));
+}
+
+.playlist-display-fields-copy-status {
+    color: var(--cs-text-muted, #999);
+    font-size: var(--cs-font-size-xs, 10px);
 }
 
 .playlist-display-fields-dialog > footer {
@@ -215,6 +241,26 @@
     display: block;
     margin-top: 10px;
     min-height: 180px;
+}
+
+@media (max-width: 560px) {
+    .playlist-display-fields-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        column-gap: 8px;
+    }
+
+    .playlist-display-fields-row code {
+        grid-column: 1;
+    }
+
+    .playlist-display-fields-row > span {
+        grid-column: 1;
+    }
+
+    .playlist-display-field-copy {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+    }
 }
 
 @media (max-width: 720px) {
