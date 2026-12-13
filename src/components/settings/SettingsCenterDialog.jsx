@@ -316,20 +316,32 @@ export default function SettingsCenterDialog({
         if (!value) return;
 
         try {
+            let copied = false;
             if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
-                await navigator.clipboard.writeText(value);
-            } else {
+                try {
+                    await navigator.clipboard.writeText(value);
+                    copied = true;
+                } catch {
+                    // Fall back to the legacy copy command when clipboard permissions are unavailable.
+                }
+            }
+
+            if (!copied) {
                 const temporaryInput = document.createElement('textarea');
                 temporaryInput.value = value;
                 temporaryInput.setAttribute('readonly', '');
                 temporaryInput.style.position = 'fixed';
                 temporaryInput.style.opacity = '0';
                 document.body.appendChild(temporaryInput);
-                temporaryInput.select();
-                const copied = document.execCommand('copy');
-                temporaryInput.remove();
-                if (!copied) throw new Error('El portapapeles no está disponible en este WebView2.');
+                try {
+                    temporaryInput.select();
+                    copied = document.execCommand('copy');
+                } finally {
+                    temporaryInput.remove();
+                }
             }
+
+            if (!copied) throw new Error('El portapapeles no está disponible en este WebView2.');
             setPlaylistFieldsCopyStatus('Copiado: ' + value);
         } catch (error) {
             setPlaylistFieldsCopyStatus(error?.message || 'No se pudo copiar el campo.');
