@@ -4,14 +4,15 @@ import { shouldExcludeTrackForSubsongFilter } from './subsongFilter.js';
 
 test('does not exclude any row when filtering is disabled', () => {
     assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 1 }, false), false);
-    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 42 }), true);
+    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 42 }, true), true);
+    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 42 }), false);
 });
 
 test('keeps whole-file rows and excludes finite positive numeric subsongs', () => {
     assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 0 }), false);
-    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 1 }), true);
-    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 12 }), true);
-    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 0.5 }), true);
+    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 1 }, true), true);
+    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 12 }, true), true);
+    assert.equal(shouldExcludeTrackForSubsongFilter({ subsong: 0.5 }, true), true);
 });
 
 test('keeps missing, non-numeric, non-finite and negative values', () => {
@@ -25,7 +26,7 @@ test('keeps missing, non-numeric, non-finite and negative values', () => {
         { subsong: Number.NEGATIVE_INFINITY },
         { subsong: -1 }
     ]) {
-        assert.equal(shouldExcludeTrackForSubsongFilter(track), false);
+        assert.equal(shouldExcludeTrackForSubsongFilter(track, true), false);
     }
 });
 
@@ -34,7 +35,7 @@ test('does not infer subsongs from unrelated row metadata', () => {
         path: 'E:\\Music\\album.cue',
         trackNumber: 4,
         title: 'Track 04'
-    }), false);
-    assert.equal(shouldExcludeTrackForSubsongFilter(null), false);
-    assert.equal(shouldExcludeTrackForSubsongFilter('not a track'), false);
+    }, true), false);
+    assert.equal(shouldExcludeTrackForSubsongFilter(null, true), false);
+    assert.equal(shouldExcludeTrackForSubsongFilter('not a track', true), false);
 });
