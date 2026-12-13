@@ -6209,6 +6209,120 @@ button.play-btn {
 }
 
 
+.theme-clipboard-import-option-section {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+}
+
+.theme-clipboard-import-option-heading > div {
+    display: grid;
+    gap: 4px;
+}
+
+.theme-clipboard-import-option-heading strong,
+.theme-clipboard-windows-toggle strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+
+.theme-clipboard-import-option-heading small,
+.theme-clipboard-windows-toggle small,
+.theme-clipboard-image-actions small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.theme-clipboard-image-field,
+.theme-clipboard-accent-color-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+
+.theme-clipboard-image-select {
+    width: 100%;
+}
+
+.theme-clipboard-image-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+
+.theme-clipboard-image-actions > button {
+    min-height: 32px;
+    padding: 6px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    cursor: pointer;
+}
+
+.theme-clipboard-image-actions > small.is-success {
+    color: var(--cs-success);
+}
+
+.theme-clipboard-image-actions > small.is-error {
+    color: var(--cs-danger);
+}
+
+.theme-clipboard-windows-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+}
+
+.theme-clipboard-windows-toggle > input {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    accent-color: var(--cs-accent);
+}
+
+.theme-clipboard-windows-toggle > span {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.theme-clipboard-accent-color-input {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.theme-clipboard-accent-color-input input[type="color"] {
+    width: 42px;
+    height: 30px;
+    padding: 2px;
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
+}
+
+.theme-clipboard-accent-color-input input:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.theme-clipboard-accent-color-input code {
+    color: var(--cs-text-primary);
+    font: 12px var(--cs-font-family-mono, Consolas, monospace);
+}
+
+
 .settings-center-theme-editor {
     display: flex;
     flex-direction: column;
