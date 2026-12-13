@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getDspAutoPresetState, subscribeDspAutoPresetState } from '../features/dspAutoPreset/dspAutoActivationController.js';
 import { getThemeAutoPresetState, subscribeThemeAutoPresetState } from '../features/themeAutoPreset/themeAutoPresetController.js';
 import { themeService } from '../features/theme/index.js';
 import { formatTrackDuration, getSelectedTrackStats } from '../utils/playlistStatus.js';
+import { extractPlaylistYear } from '../services/playlistFormats.js';
+import { createStructureService } from '../features/structure/structureService.js';
+import { resolveStructureYear } from '../features/structure/structureInfrastructure.js';
+import { clampStatusBarContextMenuPosition } from './statusBarUtils.js';
 
 const STATUS_VISIBILITY_KEY = 'crayonshell.statusbar.visibility.v1';
 const STATUS_ITEMS = [
@@ -14,6 +18,8 @@ const STATUS_ITEMS = [
     { id: 'playlistTrackCount', label: 'Cantidad de pistas de la playlist' },
     { id: 'playlistCount', label: 'Cantidad de playlists' },
     { id: 'playlistName', label: 'Playlist actual' },
+    { id: 'superdomain', label: 'Superdominio de reproducción' },
+    { id: 'domain', label: 'Dominio de reproducción' },
     { id: 'playerConnection', label: 'Conexión con foobar2000' },
     { id: 'dspPreset', label: 'DSP Preset activo' },
     { id: 'themePreset', label: 'Tema activo y origen automático' }
@@ -115,13 +121,23 @@ function getPlayerStatusPresentation(controller = {}) {
 }
 const FaIcon = ({ name }) => <i className={'fa ' + name} aria-hidden="true" />;
 
-export default function StatusBar({ message, playbackController, playlists = [], activePlaylist = null, items = [], selectedIndices = [] }) {
+export default function StatusBar({ message, playbackController, internalBasePath = '', playlists = [], activePlaylist = null, items = [], selectedIndices = [] }) {
     const [dspState, setDspState] = useState(() => getDspAutoPresetState());
     const [themeState, setThemeState] = useState(() => getThemeAutoPresetState());
     const [themeSnapshot, setThemeSnapshot] = useState(() => themeService.getSnapshot());
+    const [structureSnapshot, setStructureSnapshot] = useState(null);
     const [visibility, setVisibility] = useState(readStatusVisibility);
     const [contextMenu, setContextMenu] = useState(null);
     const menuRef = useRef(null);
+    const structureService = useMemo(() => createStructureService(), []);
+    const playbackIsActive = playbackController?.playbackState === 'playing'
+        || playbackController?.playbackState === 'paused';
+    const playbackYear = useMemo(
+        () => playbackIsActive
+            ? extractPlaylistYear(playbackController?.currentTrackPath, internalBasePath)
+            : '',
+        [playbackIsActive, playbackController?.currentTrackPath, internalBasePath]
+    );
 
     useEffect(() => {
         const unsubscribe = subscribeDspAutoPresetState(setDspState);
@@ -135,8 +151,57 @@ export default function StatusBar({ message, playbackController, playlists = [],
     }, []);
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
     useEffect(() => {
+        if (!playbackYear) {
+            setStructureSnapshot(null);
+            return undefined;
+        }
+
+        let active = true;
+        setStructureSnapshot(null);
+        void structureService.load().then((result) => {
+            if (active) setStructureSnapshot(result.snapshot || null);
+        }).catch((error) => {
+            if (!active) return;
+            console.warn('[StatusBar] No se pudo cargar infrastructure.json.', error);
+            setStructureSnapshot(null);
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [playbackYear, internalBasePath, structureService]);
+    useEffect(() => {
         try { window.localStorage.setItem(STATUS_VISIBILITY_KEY, JSON.stringify(visibility)); } catch {}
     }, [visibility]);
+    useLayoutEffect(() => {
+        if (!contextMenu) return undefined;
+
+        const updatePosition = () => {
+            const menu = menuRef.current;
+            if (!menu) return;
+            const bounds = menu.getBoundingClientRect();
+            const position = clampStatusBarContextMenuPosition({
+                anchorX: contextMenu.anchorX,
+                anchorY: contextMenu.anchorY,
+                menuWidth: bounds.width,
+                menuHeight: bounds.height,
+                viewportWidth: window.innerWidth,
+                viewportHeight: window.innerHeight
+            });
+            setContextMenu((current) => {
+                if (!current
+                    || (current.left === position.left && current.top === position.top)) {
+                    return current;
+                }
+                return { ...current, ...position };
+            });
+        };
+
+        updatePosition();
+        window.addEventListener('resize', updatePosition);
+        return () => window.removeEventListener('resize', updatePosition);
+    }, [contextMenu?.anchorX, contextMenu?.anchorY]);
+
     useEffect(() => {
         if (!contextMenu) return undefined;
         const closeOutside = (event) => { if (!menuRef.current?.contains(event.target)) setContextMenu(null); };
@@ -150,18 +215,33 @@ export default function StatusBar({ message, playbackController, playlists = [],
     }, [contextMenu]);
 
     const selectedStats = useMemo(() => getSelectedTrackStats(items, selectedIndices), [items, selectedIndices]);
+    const structureResolution = useMemo(
+        () => resolveStructureYear(structureSnapshot?.infrastructure, playbackYear),
+        [structureSnapshot, playbackYear]
+    );
+    const structureSource = structureSnapshot?.sourcePath || 'infrastructure.json';
+    const structureYearTitle = structureResolution
+        ? `Año de reproducción ${playbackYear} · Intervalo ${structureResolution.range} · ${structureSource}`
+        : `No hay un dominio configurado para el año ${playbackYear} en ${structureSource}`;
     const dsp = getDspStatusPresentation(dspState);
     const theme = getThemeStatusPresentation(themeState, themeSnapshot);
     const player = getPlayerStatusPresentation(playbackController);
     const playback = getPlaybackStatePresentation(playbackController?.playbackState);
     const openMenu = (event) => {
         event.preventDefault();
-        const width = 270, height = 410;
-        const pointerX = Number.isFinite(event.clientX) ? event.clientX : window.innerWidth - width - 12;
-        const pointerY = Number.isFinite(event.clientY) ? event.clientY : window.innerHeight - height - 12;
+        const bounds = event.currentTarget?.getBoundingClientRect?.();
+        const isPointerContextMenu = event.type === 'contextmenu';
+        const pointerX = isPointerContextMenu && Number.isFinite(event.clientX)
+            ? event.clientX
+            : Math.max(8, Number(bounds?.left) || 8);
+        const pointerY = isPointerContextMenu && Number.isFinite(event.clientY)
+            ? event.clientY
+            : Math.max(8, Number(bounds?.top) || 8);
         setContextMenu({
-            left: Math.max(8, Math.min(pointerX, window.innerWidth - width - 8)),
-            top: Math.max(8, Math.min(pointerY, window.innerHeight - height - 8))
+            anchorX: pointerX,
+            anchorY: pointerY,
+            left: pointerX,
+            top: pointerY
         });
     };
     const toggle = (id) => setVisibility((current) => ({ ...current, [id]: current[id] === false }));
@@ -192,6 +272,14 @@ export default function StatusBar({ message, playbackController, playlists = [],
             </span>}
             {visibility.playlistName && <span className="statusbar-item statusbar-playlist-name" title={activePlaylist?.name || 'Sin playlist activa'}>
                 <FaIcon name="fa-music" /><span>{activePlaylist?.name || 'Sin playlist activa'}</span>
+            </span>}
+            {visibility.superdomain && playbackYear && structureSnapshot && <span className="statusbar-item statusbar-structure"
+                title={structureYearTitle}>
+                <FaIcon name="fa-sitemap" /><span>Superdominio · {structureResolution?.superdomain || 'Sin correspondencia'}</span>
+            </span>}
+            {visibility.domain && playbackYear && structureSnapshot && <span className="statusbar-item statusbar-structure"
+                title={structureYearTitle}>
+                <FaIcon name="fa-folder" /><span>Dominio · {structureResolution?.domain || 'Sin correspondencia'}</span>
             </span>}
             {visibility.playerConnection && <span className={'statusbar-item statusbar-player-connection ' + player.variant} title={player.title}>
                 <FaIcon name="fa-plug" /><span>{player.label}</span>

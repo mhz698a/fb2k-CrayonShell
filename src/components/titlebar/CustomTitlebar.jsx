@@ -61,6 +61,8 @@ function BrandMark({ onOpenMenu }) {
 export default function CustomTitlebar({
     currentTrackPath = '',
     playbackState = 'stopped',
+    internalBasePath = '',
+    infrastructureClassification = 'subfolder',
     menuActions = null,
     onOpenMenu = null,
     onStandaloneModeChange
@@ -246,7 +248,7 @@ export default function CustomTitlebar({
 
         let active = true;
         setFormattedTrack(null);
-        void evaluateTitlebarTrackTitleFormat(currentTrackPath).then((result) => {
+        void evaluateTitlebarTrackTitleFormat(currentTrackPath, internalBasePath).then((result) => {
             if (active) setFormattedTrack(result);
         }).catch((error) => {
             if (!active) return;
@@ -257,16 +259,25 @@ export default function CustomTitlebar({
         return () => {
             active = false;
         };
-    }, [visible, currentTrackPath, playbackState]);
+    }, [visible, currentTrackPath, playbackState, internalBasePath]);
 
     const structureResolution = useMemo(
         () => resolveStructureYear(structureSnapshot?.infrastructure, formattedTrack?.year),
         [structureSnapshot, formattedTrack?.year]
     );
-    const folderClassification = useMemo(
-        () => resolveStructureFolderCaption(formattedTrack?.folderName, structureResolution),
-        [formattedTrack?.folderName, structureResolution]
-    );
+    const folderClassification = useMemo(() => {
+        if (infrastructureClassification === 'domain') {
+            return structureResolution?.domain ? '[' + structureResolution.domain + ']' : '';
+        }
+        if (infrastructureClassification === 'superdomain') {
+            return structureResolution?.superdomain ? '[' + structureResolution.superdomain + ']' : '';
+        }
+        return resolveStructureFolderCaption(formattedTrack?.folderName, structureResolution);
+    }, [
+        infrastructureClassification,
+        formattedTrack?.folderName,
+        structureResolution
+    ]);
     const titlebarCaptionParts = useMemo(
         () => getTitlebarWindowCaptionParts({
             playbackState,

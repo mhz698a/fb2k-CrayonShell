@@ -8,7 +8,7 @@ import {
 test('evalúa los campos CUI sobre la ruta de la pista que está en reproducción', async () => {
     const path = 'E:\\_Internal\\2026\\23. _d.rt\\clip.mkv';
     let received = null;
-    const formatted = await evaluateTitlebarTrackTitleFormat(path, () => ({
+    const formatted = await evaluateTitlebarTrackTitleFormat(path, 'E:\\_Internal', () => ({
         titleformat: {
             async evalFields(receivedPath, fields) {
                 received = { path: receivedPath, fields };
@@ -16,7 +16,6 @@ test('evalúa los campos CUI sobre la ruta de la pista que está en reproducció
                     success: true,
                     path: receivedPath,
                     infoAvailable: true,
-                    year: '2026',
                     filename: 'clip',
                     folderName: '23. _d.rt',
                     video: '1'
@@ -35,8 +34,8 @@ test('evalúa los campos CUI sobre la ruta de la pista que está en reproducció
     });
 });
 
-test('mantiene las expresiones de año, archivo, carpeta y video sincronizadas con el CUI', () => {
-    assert.equal(TITLEBAR_TITLE_FORMATS.year, '$ifgreater($len(%path%),17,$substr(%path%,14,17),00)');
+test('obtiene el año desde la raíz configurada de Yearbook y evalúa archivo, carpeta y video con Title Formatting', () => {
+    assert.equal(Object.hasOwn(TITLEBAR_TITLE_FORMATS, 'year'), false);
     assert.equal(TITLEBAR_TITLE_FORMATS.filename, '%filename%');
     assert.equal(TITLEBAR_TITLE_FORMATS.folderName, '$directory(%path%,1)');
     assert.equal(
@@ -48,7 +47,7 @@ test('mantiene las expresiones de año, archivo, carpeta y video sincronizadas c
 
 test('propaga errores del host cuando falla Title Formatting', async () => {
     await assert.rejects(
-        () => evaluateTitlebarTrackTitleFormat('E:\\Music\\track.flac', () => ({
+        () => evaluateTitlebarTrackTitleFormat('E:\\Music\\track.flac', '', () => ({
             titleformat: {
                 async evalFields() {
                     return { success: false, code: 'INVALID_PATH', error: 'Invalid path' };

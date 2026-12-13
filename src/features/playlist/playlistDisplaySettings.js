@@ -19,9 +19,16 @@ export const PLAYLIST_DISPLAY_TEMPLATE_FIELDS = Object.freeze([
     { token: '{subsong}', label: 'Índice de subsong o capítulo' }
 ]);
 
+export const TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS = Object.freeze([
+    { value: 'subfolder', label: 'Por defecto según la subcarpeta' },
+    { value: 'domain', label: 'Dominio del año' },
+    { value: 'superdomain', label: 'Superdominio del año' }
+]);
+
 export const DEFAULT_PLAYLIST_DISPLAY_SETTINGS = Object.freeze({
     firstLine: '{index} :: {details}',
-    secondLine: '{duration} - {metadata}'
+    secondLine: '{duration} - {metadata}',
+    titlebarInfrastructureClassification: 'subfolder'
 });
 
 const MAX_TEMPLATE_LENGTH = 1024;
@@ -41,7 +48,12 @@ export function normalizePlaylistDisplaySettings(value = {}) {
 
     return {
         firstLine: normalizeTemplate(source.firstLine, DEFAULT_PLAYLIST_DISPLAY_SETTINGS.firstLine),
-        secondLine: normalizeTemplate(source.secondLine, DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine)
+        secondLine: normalizeTemplate(source.secondLine, DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine),
+        titlebarInfrastructureClassification: TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.some(
+            (option) => option.value === source.titlebarInfrastructureClassification
+        )
+            ? source.titlebarInfrastructureClassification
+            : DEFAULT_PLAYLIST_DISPLAY_SETTINGS.titlebarInfrastructureClassification
     };
 }
 

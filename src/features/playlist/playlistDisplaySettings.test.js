@@ -36,7 +36,8 @@ test('normalizes each display template and removes control characters', () => {
         secondLine: 42
     }), {
         firstLine: '  {index}  :: {details} ',
-        secondLine: DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine
+        secondLine: DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine,
+        titlebarInfrastructureClassification: 'subfolder'
     });
 });
 
@@ -54,7 +55,8 @@ test('reads and writes persistent playlist display templates', () => {
 
     assert.deepEqual(written, {
         firstLine: '{title}',
-        secondLine: '{artist} · {duration}'
+        secondLine: '{artist} · {duration}',
+        titlebarInfrastructureClassification: 'subfolder'
     });
     assert.equal(values.has(PLAYLIST_DISPLAY_SETTINGS_STORAGE_KEY), true);
     assert.deepEqual(readPlaylistDisplaySettings(storage), written);
