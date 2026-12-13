@@ -194,6 +194,32 @@ export async function readTrackTagMetadata(sdk, path) {
 }
 
 /**
+ * Returns the file-level artist for MP4 containers that expose chapters.
+ * Chapter/subsong metadata can omit the global ARTIST value even though the
+ * physical MP4 tag is shared by every chapter.
+ */
+export async function readChapterMp4GlobalArtist(sdk, path) {
+    if (typeof path !== 'string' || !path.trim()) {
+        throw new TypeError('La ruta del MP4 para leer el artista global está vacía.');
+    }
+    if (typeof sdk?.media?.getContainerInfo !== 'function') return [];
+
+    const container = await sdk.media.getContainerInfo(path);
+    if (
+        !container
+        || container.success === false
+        || container.recognized !== true
+        || !Array.isArray(container.chapters)
+        || container.chapters.length === 0
+    ) {
+        return [];
+    }
+
+    const metadata = await readTrackTagMetadata(sdk, path);
+    return metadata.tags.ARTIST || [];
+}
+
+/**
  * Reads actual on-disk tags first for every track, including MP4/CUE/container
  * subsongs. metadata.readRaw accepts the same |subsong:N selector as
  * metadata.read, but bypasses foobar2000's metadb cache.
