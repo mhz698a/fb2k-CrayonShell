@@ -97,7 +97,7 @@ function BackgroundOptionThumbnail({ reference, selected = false }) {
     );
 }
 
-function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange }) {
+export function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange, maxListHeight, className = '' }) {
     const rootRef = useRef(null);
     const triggerRef = useRef(null);
     const listRef = useRef(null);
@@ -106,7 +106,9 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
     const [listPlacement, setListPlacement] = useState({ side: 'below', maxHeight: 170 });
     const selectedIndex = options.findIndex(option => option.value === value);
     const imageOptions = options.some(option => Boolean(option.imageReference));
-    const maximumListHeight = imageOptions ? 68 : 170;
+    const maximumListHeight = Number.isFinite(maxListHeight)
+        ? Math.max(68, maxListHeight)
+        : imageOptions ? 68 : 170;
     const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
 
     useLayoutEffect(() => {
@@ -188,7 +190,7 @@ function CompactSelect({ options = [], value = '', disabled = false, placeholder
         }
     }
 
-    return <div className="auto-preset-compact-select" ref={rootRef}>
+    return <div className={"auto-preset-compact-select" + (className ? " " + className : "")} ref={rootRef}>
         <button
             ref={triggerRef}
             type="button"
