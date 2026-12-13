@@ -47,7 +47,7 @@ test('obtiene el año desde la raíz configurada de Yearbook y evalúa archivo, 
 
 test('propaga errores del host cuando falla Title Formatting', async () => {
     await assert.rejects(
-        () => evaluateTitlebarTrackTitleFormat('E:\\Music\\track.flac', () => ({
+        () => evaluateTitlebarTrackTitleFormat('E:\\Music\\track.flac', '', () => ({
             titleformat: {
                 async evalFields() {
                     return { success: false, code: 'INVALID_PATH', error: 'Invalid path' };
