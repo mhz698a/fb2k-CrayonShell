@@ -133,6 +133,7 @@ export function useLibraryFacets(
 
     const sdkRef = useRef(null);
     const refreshRef = useRef(() => {});
+    const playbackStateRef = useRef('unknown');
     const playlistSyncRef = useRef({
         generation: 0,
         queue: Promise.resolve(),
@@ -315,8 +316,10 @@ export function useLibraryFacets(
         });
 
         const playbackStateUnsubscribe = sdk.on('playback:stateChanged', (event) => {
-            if (!active || event?.state !== 'stopped') return;
-            if (!playlistSyncRef.current.deferredForPlayback) return;
+            if (!active) return;
+            playbackStateRef.current = String(event?.state || 'unknown').toLowerCase();
+            if (playbackStateRef.current !== 'stopped'
+                || !playlistSyncRef.current.deferredForPlayback) return;
             addDiagnostic(
                 'info',
                 'Reproducción detenida; se reintentará la sincronización aplazada de ReFacets'
@@ -507,6 +510,11 @@ export function useLibraryFacets(
 
                 if (result.deferredPlayback) {
                     sync.deferredForPlayback = true;
+                    // Cover the race where the stop event arrives while the
+                    // service is still resolving the playback/playlist snapshot.
+                    if (playbackStateRef.current === 'stopped') {
+                        setPlaybackSyncRevision((current) => current + 1);
+                    }
                     setPlaylistSyncStatus('waiting');
                     setPlaylistSyncMessage(
                         'Library Viewer Selection · actualización aplazada hasta detener la reproducción'
