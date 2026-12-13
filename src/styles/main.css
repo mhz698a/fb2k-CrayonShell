@@ -7380,6 +7380,10 @@ button.play-btn {
 .auto-preset-quick-dialog>header button{border:0;background:transparent;color:inherit;font-size:22px;cursor:pointer}
 .auto-preset-quick-content{display:grid;gap:14px;padding:16px}
 .auto-preset-quick-content>label,.auto-preset-quick-path{display:grid;gap:6px;min-width:0}
+.auto-preset-quick-import{display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;gap:7px;min-height:30px;padding:5px 10px;color:var(--cs-text-primary);background:var(--cs-control-background);border:1px solid var(--cs-border);border-radius:var(--cs-radius-sm);cursor:pointer;font:inherit;font-size:var(--cs-font-size-xs)}
+.auto-preset-quick-import:hover:not(:disabled){background:var(--cs-hover-background)}
+.auto-preset-quick-import:disabled{opacity:.55;cursor:not-allowed}
+.auto-preset-quick-info{margin:0;color:var(--cs-success,#79c991);font-size:12px}
 .auto-preset-quick-content select{width:100%;min-height:36px}
 .auto-preset-quick-path code{overflow-wrap:anywhere;padding:8px;border-radius:5px;background:var(--cs-surface-background,rgba(0,0,0,.15));font-size:11px}
 .auto-preset-quick-content>p{margin:0;color:var(--cs-text-secondary,#aaa);font-size:12px}
