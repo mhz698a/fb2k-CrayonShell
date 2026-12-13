@@ -6087,6 +6087,127 @@ button.play-btn {
     cursor: default;
 }
 
+.settings-center-theme-copy-status {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    overflow-wrap: anywhere;
+}
+
+.settings-center-theme-clipboard-dialog {
+    box-sizing: border-box;
+    width: min(760px, calc(100vw - 32px));
+    max-width: 760px;
+    max-height: min(82vh, 820px);
+    padding: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    background: var(--cs-panel-background);
+    border: var(--cs-border-width) solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-lg);
+}
+
+.settings-center-theme-clipboard-dialog::backdrop {
+    background: var(--cs-overlay-scrim, rgba(0, 0, 0, .62));
+}
+
+.settings-center-theme-clipboard-dialog > header,
+.settings-center-theme-clipboard-dialog > footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+    background: var(--cs-panel-raised);
+}
+
+.settings-center-theme-clipboard-dialog > header {
+    border-bottom: var(--cs-border-width) solid var(--cs-border);
+}
+
+.settings-center-theme-clipboard-dialog > header > div {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.settings-center-theme-clipboard-dialog > header strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-md);
+}
+
+.settings-center-theme-clipboard-dialog > header span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+}
+
+.settings-center-theme-clipboard-dialog > header button {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    color: var(--cs-text-secondary);
+    background: transparent;
+    border: 0;
+    border-radius: var(--cs-radius-sm);
+    font-size: 21px;
+    cursor: pointer;
+}
+
+.settings-center-theme-clipboard-content {
+    display: grid;
+    gap: 9px;
+    max-height: calc(82vh - 126px);
+    padding: 16px;
+    overflow: auto;
+}
+
+.settings-center-theme-clipboard-content .theme-clipboard-json-editor {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 300px;
+    max-height: 58vh;
+    margin: 0;
+    resize: vertical;
+    color: var(--cs-text-primary);
+    background: var(--cs-input-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: 12px/1.5 var(--cs-font-family-mono, Consolas, monospace);
+}
+
+.settings-center-theme-clipboard-content > p {
+    margin: 0;
+}
+
+.settings-center-theme-clipboard-dialog > footer {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    border-top: var(--cs-border-width) solid var(--cs-border);
+}
+
+.settings-center-theme-clipboard-dialog > footer button {
+    min-height: 32px;
+    padding: 6px 12px;
+    color: var(--cs-text-primary);
+    background: var(--cs-dialog-button-background);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    cursor: pointer;
+}
+
+.settings-center-theme-clipboard-dialog > footer button.is-primary {
+    color: var(--cs-text-on-accent);
+    background: var(--cs-accent-strong);
+    border-color: var(--cs-accent);
+}
+
+.settings-center-theme-clipboard-dialog button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
+}
+
 
 .settings-center-theme-editor {
     display: flex;
