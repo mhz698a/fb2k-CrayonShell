@@ -359,14 +359,17 @@ export function getSelectionPlaylistPlaybackDecision({
     }
 
     const targetGuid = String(targetPlaylist?.guid || '').trim().toLowerCase();
-    const playingGuid = String(playingPlaylist?.guid || '').trim().toLowerCase();
+    const playingGuid = String(playingPlaylist?.playlistGuid || playingPlaylist?.guid || '')
+        .trim()
+        .toLowerCase();
     let samePlaylist = null;
 
     if (targetGuid && playingGuid) {
         samePlaylist = targetGuid === playingGuid;
     } else {
         const targetIndex = Number(targetPlaylist?.index);
-        const playingIndex = Number(playingPlaylist?.index);
+        const playingIndexValue = playingPlaylist?.playlist ?? playingPlaylist?.index;
+        const playingIndex = Number(playingIndexValue);
         if (Number.isInteger(targetIndex) && targetIndex >= 0
             && Number.isInteger(playingIndex) && playingIndex >= 0) {
             samePlaylist = targetIndex === playingIndex;
