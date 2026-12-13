@@ -94,13 +94,18 @@ const INITIAL_STATE = {
     progress: null
 };
 
-export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate', playlistSyncEnabled = true) {
+export function useLibraryFacets(
+    enabled = true,
+    playlistAccessMode = 'immediate',
+    playlistSyncEnabled = true
+) {
     const [directories, setDirectories] = useState([]);
     const [state, setState] = useState(INITIAL_STATE);
     const [selectedYears, setSelectedYears] = useState(() => readRefacetsSelection().years);
     const [selectedSubfolders, setSelectedSubfolders] = useState(() => readRefacetsSelection().subfolders);
     const [playlistSyncStatus, setPlaylistSyncStatus] = useState('idle');
     const [playlistSyncMessage, setPlaylistSyncMessage] = useState('');
+    const [playlistSyncStats, setPlaylistSyncStats] = useState(null);
     const [diagnostics, setDiagnostics] = useState([]);
 
     const addDiagnostic = useCallback((level, message, details = '') => {
@@ -129,7 +134,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
     const playlistSyncRef = useRef({
         generation: 0,
         queue: Promise.resolve(),
-        hadSelection: false
+        hadSelection: false,
     });
     const programmaticSelectionRef = useRef({ nextId: 0, pending: null });
     const [programmaticSelectionRevision, setProgrammaticSelectionRevision] = useState(0);
@@ -423,7 +428,10 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         }
 
         const hasSubfolderSelection = selectedSubfolders.length > 0;
-        if (!programmaticRequest && !hasSubfolderSelection && !sync.hadSelection) {
+        if (!programmaticRequest
+            && !hasSubfolderSelection
+            && !sync.hadSelection
+) {
             return undefined;
         }
 
@@ -479,13 +487,40 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
                     return;
                 }
 
+                const trackCount = Number(result.trackCount) || 0;
+                const selectionRestoredCount = Number(result.selectionRestoredCount) || 0;
+                const selectionDroppedCount = Number(result.selectionDroppedCount) || 0;
+                const syncStats = {
+                    trackCount,
+                    selectionRestoredCount,
+                    selectionDroppedCount,
+                    selectionSnapshotAvailable: result.selectionSnapshotAvailable !== false,
+                    focusRestored: result.focusRestored === true,
+                    focusDropped: result.focusDropped === true,
+                    selectionRestoreError: String(result.selectionRestoreError || '')
+                };
+                setPlaylistSyncStats(syncStats);
+
+                const statusParts = [
+                    trackCount.toLocaleString('es-MX') + ' pistas'
+                ];
+                if (selectionDroppedCount > 0) {
+                    statusParts.push(selectionDroppedCount.toLocaleString('es-MX') + ' selecciones no conservadas');
+                }
+                if (syncStats.focusDropped) statusParts.push('foco limpiado');
                 setPlaylistSyncStatus('ready');
-                setPlaylistSyncMessage(
-                    'Library Viewer Selection · '
-                    + (result.trackCount || 0).toLocaleString('es-MX')
-                    + ' pistas'
-                );
-                addDiagnostic('success', 'Playlist actualizada', (result.trackCount || 0) + ' pistas');
+                setPlaylistSyncMessage('Library Viewer Selection · ' + statusParts.join(' · '));
+
+                const diagnosticParts = [
+                    trackCount + ' pistas agregadas',
+                    selectionRestoredCount + ' selecciones conservadas',
+                    selectionDroppedCount + ' selecciones no presentes en la nueva lista',
+                    syncStats.focusRestored ? 'foco restaurado' : (syncStats.focusDropped ? 'foco limpiado por identidad ausente' : 'foco sin cambio')
+                ];
+                addDiagnostic('success', 'Playlist actualizada', diagnosticParts.join(' · '));
+                if (syncStats.selectionRestoreError) {
+                    addDiagnostic('warning', 'No se pudo preservar completamente la selección/foco', syncStats.selectionRestoreError);
+                }
 
                 if (programmaticRequest
                     && programmaticSelectionRef.current.pending === programmaticRequest) {
@@ -493,6 +528,12 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
                     programmaticRequest.resolve({
                         stale: false,
                         trackCount: result.trackCount || 0,
+                        selectionRestoredCount: result.selectionRestoredCount || 0,
+                        selectionDroppedCount: result.selectionDroppedCount || 0,
+                        selectionSnapshotAvailable: result.selectionSnapshotAvailable !== false,
+                        focusRestored: result.focusRestored === true,
+                        focusDropped: result.focusDropped === true,
+                        selectionRestoreError: result.selectionRestoreError || '',
                         updated: result.updated !== false
                     });
                 }
@@ -594,6 +635,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         filteredCount: facetData.filteredCount,
         playlistSyncStatus,
         playlistSyncMessage,
+        playlistSyncStats,
         diagnostics,
         addDiagnostic,
         openFacetFolder,

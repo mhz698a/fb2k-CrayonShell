@@ -40,6 +40,7 @@ function getSourceStatus(source) {
     const labels = {
         chapters: 'Capítulos detectados',
         empty: 'Sin capítulos',
+        'subsong-mismatch': 'Conflicto subsong/capítulos',
         'no-chapter-frames': 'ID3v2 válido · sin capítulos',
         'no-id3v2-tag': 'Sin etiqueta ID3v2',
         'unsupported-version': 'Versión ID3v2 no compatible',

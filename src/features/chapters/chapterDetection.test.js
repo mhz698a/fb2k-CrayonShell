@@ -643,3 +643,29 @@ test('enables CUE subsong tags only for TRACK entries that reference the selecte
     assert.equal(source.chapters[1].canEmbedCuesheet, false);
     assert.equal(source.chapters[1].mediaPath, 'E:\\Music\\disc-b.flac');
 });
+
+test('flags an MP4 subsong when the container reader declares no chapters', async () => {
+    const { sdk, calls } = createSdk({
+        containerInfo: {
+            success: true,
+            recognized: true,
+            container: 'mp4',
+            chapters: [],
+            tracks: [{ id: '1', type: 'video' }]
+        }
+    });
+
+    const result = await inspectPlaylistChapterSource({
+        index: 2,
+        path: 'file://E:/Video/movie.mp4',
+        absolutePath: 'E:\\Video\\movie.mp4',
+        handle: 'E:\\Video\\movie.mp4|subsong:2',
+        subsong: 2
+    }, { getSdk: () => sdk });
+
+    const source = result.sources.find((entry) => entry.kind === 'container');
+    assert.equal(calls.containerPaths[0], 'E:\\Video\\movie.mp4');
+    assert.equal(source.status, 'subsong-mismatch');
+    assert.equal(source.subsong, 2);
+    assert.match(source.readOnlyReason, /identifica esta pista como subsong 2/i);
+});

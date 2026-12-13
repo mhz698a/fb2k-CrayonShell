@@ -6,7 +6,9 @@ import {
     subscribe
 } from '../services/foobarApi.js';
 import { addPlaylistYearToDetails, PLAYLIST_FORMATS } from '../services/playlistFormats.js';
-import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
+import { getFooSdk } from '../services/fooSdk.js';
+import { readChapterMp4GlobalArtist } from '../services/trackMetadataEditor.js';
+import { normalizeMediaPath, toNativeWindowsPath } from '../features/fileOperations/fileName.js';
 import {
     buildPlaylistOrderEntries,
     findModifiedEnumeratedFolderPaths,
@@ -77,6 +79,58 @@ function normalizePlaylistTrack(track, internalBasePath = '') {
             internalBasePath
         )
     };
+}
+
+async function hydrateChapterMp4GlobalArtists(items) {
+    const files = new Map();
+
+    (Array.isArray(items) ? items : []).forEach((item) => {
+        if (String(item?.artist || '').trim()) return;
+
+        const sourcePath = item?.absolutePath || item?.path || '';
+        const nativePath = toNativeWindowsPath(sourcePath);
+        if (!/\.mp4$/i.test(nativePath)) return;
+
+        const identity = normalizeMediaPath(nativePath);
+        if (identity && !files.has(identity)) files.set(identity, nativePath);
+    });
+
+    if (files.size === 0) return items;
+
+    let sdk;
+    try {
+        sdk = getFooSdk();
+    } catch {
+        return items;
+    }
+
+    const artistsByPath = new Map();
+    const candidates = [...files.entries()];
+    const batchSize = 4;
+
+    for (let start = 0; start < candidates.length; start += batchSize) {
+        const batch = candidates.slice(start, start + batchSize);
+        await Promise.all(batch.map(async ([identity, nativePath]) => {
+            try {
+                const artistValues = await readChapterMp4GlobalArtist(sdk, nativePath);
+                const artist = artistValues
+                    .map((value) => String(value || '').trim())
+                    .filter(Boolean)
+                    .join(', ');
+                if (artist) artistsByPath.set(identity, artist);
+            } catch {
+                // Playlist rendering must continue when an optional raw tag read fails.
+            }
+        }));
+    }
+
+    if (artistsByPath.size === 0) return items;
+
+    return items.map((item) => {
+        const identity = normalizeMediaPath(item?.absolutePath || item?.path || '');
+        const artist = identity ? artistsByPath.get(identity) : '';
+        return artist ? { ...item, artist } : item;
+    });
 }
 
 function normalizeIndex(value) {
@@ -373,7 +427,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             start += tracks.length;
         }
 
-        return nextItems;
+        return hydrateChapterMp4GlobalArtists(nextItems);
     }, []);
 
     const readPlaylistIdentityRows = useCallback(async (playlistGuid) => {
@@ -462,7 +516,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             tracks.forEach((track) => hydratedItems.push(normalizePlaylistTrack(track, internalBasePathRef.current)));
         }
 
-        return hydratedItems;
+        return hydrateChapterMp4GlobalArtists(hydratedItems);
     }, []);
 
     // Refresh only one row after a metadata write. This re-reads its title/artist

@@ -42,7 +42,11 @@ export function useTrackProperties(playlistGuid, itemIndex, enabled = true) {
             setProperties({
                 index: itemIndex,
                 path: track.path ? String(track.path) : '',
+                absolutePath: track.absolutePath ? String(track.absolutePath) : '',
                 handle: track.handle ? String(track.handle) : '',
+                subsong: track.subsong === null || track.subsong === undefined
+                    ? null
+                    : Number(track.subsong),
                 formats: track.formats && typeof track.formats === 'object'
                     ? track.formats
                     : {}

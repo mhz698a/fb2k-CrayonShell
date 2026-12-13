@@ -33,13 +33,25 @@ function interpolateTemplate(template, values) {
     ));
 }
 
+function extractYearFromDetails(details) {
+    const match = String(details || '').match(/^\s*(\d{4})\.\s+/);
+    return match ? match[1] : '';
+}
+
 function buildTemplateValues(item) {
     const filename = fileName(item.path);
+    const filenameWithoutExtension = fileNameWithoutExtension(item.path);
+    const year = extractYearFromDetails(item.details);
+    const details = filenameWithoutExtension
+        ? (year ? year + '. ' : '') + filenameWithoutExtension
+        : String(item.details || filename || '(sin nombre)');
+
     return {
         index: Number.isInteger(Number(item.index)) ? Number(item.index) + 1 : '',
-        details: item.details || filename || '(sin nombre)',
+        details,
+        year,
         filename,
-        filenameWithoutExtension: fileNameWithoutExtension(item.path),
+        filenameWithoutExtension,
         path: String(item.absolutePath || item.path || ''),
         duration: item.duration || '00:00:00',
         title: String(item.title || '').trim(),

@@ -28,7 +28,7 @@ function createMemoryStorage(initial = {}) {
     };
 }
 
-test('registers ten real providers in stable order and exports all current configuration areas', () => {
+test('registers twelve real providers in stable order and exports all current configuration areas', () => {
     const storage = createMemoryStorage();
     const registry = createSettingsRegistry();
     registerCoreSettingsProviders(registry, storage);
@@ -45,6 +45,7 @@ test('registers ten real providers in stable order and exports all current confi
     assert.deepEqual(Object.keys(backup.providers), [
         'core.ui',
         'activitybar',
+        'playlist.display',
         'external-tools',
         'yearbook.explorer',
         'refacets',
@@ -209,16 +210,17 @@ test('is idempotent when the bootstrap is evaluated again', () => {
     registerCoreSettingsProviders(registry, storage);
 
     assert.doesNotThrow(() => registerCoreSettingsProviders(registry, storage));
-    assert.equal(registry.getProviders().length, 10);
+    assert.equal(registry.getProviders().length, 11);
 });
 
 test('provider factories are usable with injected storage without browser globals', () => {
     const providers = createCoreSettingsProviders(createMemoryStorage());
-    assert.equal(providers.length, 10);
+    assert.equal(providers.length, 11);
     assert.deepEqual(providers.map((provider) => provider.id), [
         'core.ui',
         'activitybar',
         'external-tools',
+        'playlist.display',
         'yearbook.explorer',
         'refacets',
         'spectrum',

@@ -639,7 +639,14 @@ async function inspectMediaContainer(identity, sdk) {
 
         let status = 'structure-omitted';
         let reason = 'El SDK omitió chapters; puede tratarse de una estructura malformada o de capítulos que enlazan otros archivos.';
-        if (chaptersDeclared && chapters.length === 0) {
+        if (identity.subsong > 0 && chapters.length === 0) {
+            status = 'subsong-mismatch';
+            reason = chaptersDeclared
+                ? 'foobar2000 identifica esta pista como subsong ' + identity.subsong
+                    + ', pero el contenedor no declara capítulos. La identidad del decodificador y la estructura leída no coinciden.'
+                : 'foobar2000 identifica esta pista como subsong ' + identity.subsong
+                    + ', pero el lector omitió la estructura de capítulos. Puede estar malformada o usar referencias externas.';
+        } else if (chaptersDeclared && chapters.length === 0) {
             status = 'empty';
             reason = 'El contenedor fue reconocido y no declara capítulos.';
         } else if (chapters.length > 0) {
@@ -663,6 +670,7 @@ async function inspectMediaContainer(identity, sdk) {
             status,
             confirmed: true,
             container,
+            subsong: identity.subsong,
             mimeType: String(response.mimeType || ''),
             durationSeconds: toFiniteNumber(response.duration),
             trackCount: Array.isArray(response.tracks) ? response.tracks.length : 0,
