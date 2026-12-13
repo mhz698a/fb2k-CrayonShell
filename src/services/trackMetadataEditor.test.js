@@ -9,6 +9,7 @@ import {
     matchesMetadataWriteComplete,
     normalizeTrackTagMetadata,
     readTrackTagMetadata,
+    readChapterMp4GlobalArtist,
     readTrackTagMetadataForDisplay,
     parseTrackTagEditorValue,
     verifyTrackTagWritePayload,
@@ -161,6 +162,53 @@ test('reads initial tag metadata directly from the file and normalizes MP4 atoms
     assert.deepEqual(result.tags.DISCNUMBER, ['1']);
     assert.deepEqual(result.tags.TOTALDISCS, ['2']);
     assert.equal(result.rawTags.trkn, '2/9');
+});
+
+test('reads the global ARTIST tag from a chaptered MP4 file for playlist display', async () => {
+    const sdk = {
+        media: {
+            async getContainerInfo(path) {
+                assert.equal(path, MP4_PATH);
+                return {
+                    success: true,
+                    recognized: true,
+                    chapters: [{ title: 'Chapter 1' }, { title: 'Chapter 2' }]
+                };
+            }
+        },
+        metadata: {
+            async readRaw(path) {
+                assert.equal(path, MP4_PATH);
+                return {
+                    success: true,
+                    source: 'file',
+                    tags: { '©ART': ['Global artist'] }
+                };
+            }
+        }
+    };
+
+    assert.deepEqual(await readChapterMp4GlobalArtist(sdk, MP4_PATH), ['Global artist']);
+});
+
+test('does not read file tags for MP4 containers without chapters', async () => {
+    let rawReadCalled = false;
+    const sdk = {
+        media: {
+            async getContainerInfo() {
+                return { success: true, recognized: true, chapters: [] };
+            }
+        },
+        metadata: {
+            async readRaw() {
+                rawReadCalled = true;
+                return { success: true, tags: { '©ART': 'Artist' } };
+            }
+        }
+    };
+
+    assert.deepEqual(await readChapterMp4GlobalArtist(sdk, MP4_PATH), []);
+    assert.equal(rawReadCalled, false);
 });
 
 test('normalizes MP4 atom aliases into the canonical tag editor fields', () => {
