@@ -622,7 +622,7 @@ export default function SettingsCenterDialog({
                 : JSON.parse(await file.text());
             let imported;
             try {
-                imported = await themeService.importThemeDefinition(importDefinition);
+                imported = await themeService.importThemeDefinition(definition);
             } catch (error) {
                 if (error?.code !== 'THEME_ID_CONFLICT') throw error;
                 const suggestedId = (String(definition.id || 'tema-importado')
@@ -630,8 +630,8 @@ export default function SettingsCenterDialog({
                     .replace(/[^a-z0-9_-]+/g, '-')
                     .replace(/^-+|-+$/g, '')
                     .slice(0, 31) || 'tema') + '-importado';
-                setPendingThemeImport(importDefinition);
-                setPendingThemeImportOptions(importOptions);
+                setPendingThemeImport(definition);
+                setPendingThemeImportOptions(null);
                 setThemeActionDialog({
                     action: 'import', mode: 'input', title: 'Identificador de tema duplicado',
                     description: 'Ya existe un tema con ese identificador. Asigna uno nuevo para importar sin sobrescribir el existente.',
