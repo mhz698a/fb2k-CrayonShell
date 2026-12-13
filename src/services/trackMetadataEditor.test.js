@@ -250,6 +250,29 @@ test('lee y escribe los campos TOTALTRACKS y TOTALDISCS', () => {
     });
 });
 
+test('excludes chapter-derived MP4 tags from the write payload', () => {
+    const original = {
+        TITLE: ['Global title'],
+        ARTIST: ['Original artist'],
+        TRACKNUMBER: ['1'],
+        TOTALTRACKS: ['4']
+    };
+    const drafts = {
+        ...original,
+        TITLE: ['Chapter title'],
+        ARTIST: ['Updated artist'],
+        TRACKNUMBER: ['2'],
+        TOTALTRACKS: ['5']
+    };
+
+    assert.deepEqual(
+        buildTrackTagWritePayload(drafts, original, {
+            readOnlyKeys: ['TITLE', 'TRACKNUMBER', 'TOTALTRACKS']
+        }),
+        { ARTIST: ['Updated artist'] }
+    );
+});
+
 test('uses one editor line per value and never splits commas or semicolons', () => {
     assert.deepEqual(
         parseTrackTagEditorValue('Artist, with comma\nArtist; with semicolon\nSecond'),
