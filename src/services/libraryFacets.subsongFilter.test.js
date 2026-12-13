@@ -257,8 +257,8 @@ test('resumes normal synchronization after playback has stopped', async () => {
         playingPlaylist: {
             success: true,
             found: true,
-            guid: 'library-viewer-selection',
-            index: 0
+            playlistGuid: 'library-viewer-selection',
+            playlist: 0
         },
         playbackState: { success: true, state: 'stopped' }
     });
@@ -274,9 +274,24 @@ test('resumes normal synchronization after playback has stopped', async () => {
     assert.equal(calls.addedHandles.length, 1);
 });
 
+test('fails safe when playback inspection methods are unavailable', async () => {
+    const { sdk, calls } = createSdk(createTracks());
+    delete sdk.player;
+
+    const result = await syncLibraryViewerSelection(sdk, [DIRECTORY], {
+        accessMode: 'immediate',
+        filterSubsongs: false
+    });
+
+    assert.equal(result.deferredPlayback, true);
+    assert.match(result.reason, /no expone getPlayingPlaylist\/getState/i);
+    assert.deepEqual(calls.cleared, []);
+    assert.deepEqual(calls.addedHandles, []);
+});
+
 test('fails safe when the SDK cannot identify playback state', async () => {
     const { sdk, calls } = createSdk(createTracks(), {
-        playingPlaylist: { success: true, found: true, guid: 'library-viewer-selection' },
+        playingPlaylist: { success: true, found: true, playlistGuid: 'library-viewer-selection', playlist: 0 },
         playbackState: { success: true, state: 'unknown' }
     });
 
