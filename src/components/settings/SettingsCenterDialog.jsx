@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
 import {
     DEFAULT_PLAYLIST_DISPLAY_SETTINGS,
+    PLAYLIST_DISPLAY_TEMPLATE_FIELDS,
     normalizePlaylistDisplaySettings
 } from '../../features/playlist/playlistDisplaySettings.js';
 import {
@@ -155,6 +156,8 @@ export default function SettingsCenterDialog({
     const [playlistDisplayBusy, setPlaylistDisplayBusy] = useState(false);
     const [playlistDisplayMessage, setPlaylistDisplayMessage] = useState('');
     const [playlistDisplayError, setPlaylistDisplayError] = useState('');
+    const [playlistFieldsDialogOpen, setPlaylistFieldsDialogOpen] = useState(false);
+    const playlistFieldsDialogRef = useRef(null);
     const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
 
@@ -201,6 +204,18 @@ export default function SettingsCenterDialog({
             setPlaylistDisplayError(error?.message || 'No se pudo cargar el formato de playlist.');
         }
     }, [open, section]);
+
+    useEffect(() => {
+        if (!playlistFieldsDialogOpen) return undefined;
+        const dialog = playlistFieldsDialogRef.current;
+        dialog?.focus();
+
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape') setPlaylistFieldsDialogOpen(false);
+        };
+        document.addEventListener('keydown', closeOnEscape);
+        return () => document.removeEventListener('keydown', closeOnEscape);
+    }, [playlistFieldsDialogOpen]);
 
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
@@ -690,25 +705,73 @@ export default function SettingsCenterDialog({
                                         disabled={playlistDisplayBusy}
                                         onChange={(event) => setPlaylistDisplayDraft((current) => ({ ...current, secondLine: event.target.value }))} />
                                 </label>
-                                <div className="playlist-display-settings-help">
-                                    <strong>Campos disponibles</strong>
-                                    <code>{'{index}'}</code> número de fila · <code>{'{details}'}</code> detalle actual ·
-                                    <code>{'{duration}'}</code> duración · <code>{'{title}'}</code> título ·
-                                    <code>{'{artist}'}</code> artista · <code>{'{metadata}'}</code> título/artista con fallback ·
-                                    <code>{'{filename}'}</code> nombre con extensión ·
-                                    <code>{'{filenameWithoutExtension}'}</code> nombre sin extensión ·
-                                    <code>{'{path}'}</code> ruta · <code>{'{subsong}'}</code> subsong.
-                                    Los campos desconocidos se conservan como texto.
+                                <div className="playlist-display-settings-toolbar">
+                                    <button
+                                        type="button"
+                                        className="playlist-display-fields-trigger"
+                                        onClick={() => setPlaylistFieldsDialogOpen(true)}
+                                        disabled={playlistDisplayBusy}
+                                    >
+                                        Campos disponibles
+                                    </button>
+                                    <span>Los campos desconocidos se conservan como texto.</span>
                                 </div>
                                 {playlistDisplayError && <p className="settings-center-error" role="alert">{playlistDisplayError}</p>}
                                 {playlistDisplayMessage && <p className="settings-center-status" role="status">{playlistDisplayMessage}</p>}
                                 <div className="playlist-display-settings-actions">
-                                    <button type="button" onClick={handleResetPlaylistDisplay} disabled={playlistDisplayBusy}>Restaurar valores predeterminados</button>
-                                    <button type="button" className="is-primary" onClick={() => void handleSavePlaylistDisplay()} disabled={playlistDisplayBusy}>
+                                    <button type="button" className="playlist-display-reset" onClick={handleResetPlaylistDisplay} disabled={playlistDisplayBusy}>
+                                        Restaurar valores predeterminados
+                                    </button>
+                                    <button type="button" className="playlist-display-save is-primary" onClick={() => void handleSavePlaylistDisplay()} disabled={playlistDisplayBusy}>
                                         {playlistDisplayBusy ? 'Guardando…' : 'Guardar formato'}
                                     </button>
                                 </div>
 
+                                {playlistFieldsDialogOpen && (
+                                    <div
+                                        className="playlist-display-fields-backdrop"
+                                        onClick={(event) => {
+                                            if (event.target === event.currentTarget) setPlaylistFieldsDialogOpen(false);
+                                        }}
+                                    >
+                                        <section
+                                            ref={playlistFieldsDialogRef}
+                                            className="playlist-display-fields-dialog"
+                                            role="dialog"
+                                            aria-modal="true"
+                                            aria-labelledby="PlaylistDisplayFieldsTitle"
+                                            tabIndex={-1}
+                                        >
+                                            <header>
+                                                <div>
+                                                    <strong id="PlaylistDisplayFieldsTitle">Campos de formato disponibles</strong>
+                                                    <span>Usa cualquiera de estos nombres entre llaves en la primera o segunda línea.</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    className="playlist-display-fields-close"
+                                                    aria-label="Cerrar campos disponibles"
+                                                    onClick={() => setPlaylistFieldsDialogOpen(false)}
+                                                >
+                                                    ×
+                                                </button>
+                                            </header>
+                                            <div className="playlist-display-fields-list">
+                                                {PLAYLIST_DISPLAY_TEMPLATE_FIELDS.map((field) => (
+                                                    <div className="playlist-display-fields-row" key={field.token}>
+                                                        <code>{field.token}</code>
+                                                        <span>{field.label}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <footer>
+                                                <button type="button" onClick={() => setPlaylistFieldsDialogOpen(false)}>
+                                                    Cerrar
+                                                </button>
+                                            </footer>
+                                        </section>
+                                    </div>
+                                )}
                             </section>
                         )}
 
