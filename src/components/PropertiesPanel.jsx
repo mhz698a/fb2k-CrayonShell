@@ -36,6 +36,7 @@ function displayValue(value) {
 }
 
 const TAG_FIELDS = TRACK_TAG_FIELDS;
+const CHAPTER_READ_ONLY_TAG_KEYS = new Set(['TITLE', 'TRACKNUMBER', 'TOTALTRACKS']);
 
 function createPropertiesTagErrorDialog({
     title = 'Error al procesar etiquetas',
@@ -423,7 +424,7 @@ export default function PropertiesPanel({
     function sendSelectedTextToTag(targetKey, separator = ' ', removeSource = false) {
         const menu = tagUtilityMenu;
         const selected = String(menu?.selectedText || '').trim();
-        if (!menu || !selected) return;
+        if (!menu || !selected || (tagFileHasChapters && CHAPTER_READ_ONLY_TAG_KEYS.has(targetKey))) return;
         const sourceAfter = removeSource ? replaceUtilitySourceSelection(menu) : null;
 
         setTagDrafts((current) => {
@@ -468,7 +469,7 @@ export default function PropertiesPanel({
     function sendSelectedTextAsNewgroundsId() {
         const menu = tagUtilityMenu;
         const id = normalizeNewgroundsId(menu?.selectedText || menu?.fieldText);
-        if (!menu || !id) return;
+        if (!menu || !id || (tagFileHasChapters && CHAPTER_READ_ONLY_TAG_KEYS.has('TITLE'))) return;
         const sourceAfter = replaceUtilitySourceSelection(menu);
         setTagDrafts((current) => {
             const next = { ...current };
@@ -759,7 +760,9 @@ export default function PropertiesPanel({
         anchor.remove();
     }
 
-    const tagUpdates = buildTrackTagWritePayload(tagDrafts, tagMetadata);
+    const tagUpdates = buildTrackTagWritePayload(tagDrafts, tagMetadata, {
+        readOnlyKeys: tagFileHasChapters ? [...CHAPTER_READ_ONLY_TAG_KEYS] : []
+    });
     const hasTagChanges = Object.keys(tagUpdates).length > 0;
 
     function restoreTagDrafts() {
@@ -1162,6 +1165,7 @@ export default function PropertiesPanel({
                             {TAG_FIELDS.map(([label, key]) => {
                                 const draftValue = tagDrafts[key] ?? [];
                                 const value = Array.isArray(draftValue) ? draftValue.join('\n') : String(draftValue);
+                                const isChapterReadOnly = tagFileHasChapters && CHAPTER_READ_ONLY_TAG_KEYS.has(key);
                                 return (
                                     <div className="properties-tag-field" key={key}>
                                         <div className="properties-tag-label-row">
@@ -1171,7 +1175,7 @@ export default function PropertiesPanel({
                                             id={getTagInputId(key)}
                                             rows={key === 'COMMENT' || value.includes('\n') ? 3 : 1}
                                             value={value}
-                                            disabled={tagMetadataLoading || tagSaving || (key === 'TITLE' && tagFileHasChapters)}
+                                            disabled={tagMetadataLoading || tagSaving || isChapterReadOnly}
                                             onChange={(event) => {
                                                 const nextValue = event.currentTarget.value;
                                                 setTagDrafts((current) => ({
@@ -1181,8 +1185,8 @@ export default function PropertiesPanel({
                                             }}
                                             onContextMenu={(event) => openTagUtilityMenu(event, key)}
                                             aria-label={label}
-                                            title={key === 'TITLE' && tagFileHasChapters
-                                                ? 'El título de este MP4 está definido por sus capítulos y no se puede editar desde este campo.'
+                                            title={isChapterReadOnly
+                                                ? 'Este campo está definido por los capítulos del MP4 y no se puede editar desde este editor.'
                                                 : label}
                                         />
                                     </div>
