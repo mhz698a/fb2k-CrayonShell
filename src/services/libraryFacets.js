@@ -333,6 +333,180 @@ async function getOrCreateSelectionPlaylist(sdk) {
     return playlistRef;
 }
 
+function getPlaylistTrackIdentity(track) {
+    const path = String(track?.path || track?.absolutePath || '');
+    if (!path) return '';
+    if (track?.handle) return String(track.handle);
+
+    const rawSubsong = Number(track?.subsong);
+    const subsong = Number.isFinite(rawSubsong) && rawSubsong > 0
+        ? rawSubsong
+        : 0;
+    return path + '|subsong:' + subsong;
+}
+
+async function readPlaylistViewState(sdk, playlistRef) {
+    const playlist = sdk.playlist || {};
+    if (typeof playlist.getSelection !== 'function'
+        || typeof playlist.getSelectedTracks !== 'function'
+        || typeof playlist.getFocused !== 'function') {
+        return {
+            available: false,
+            reason: 'El SDK no expone todas las operaciones para leer selección y foco.'
+        };
+    }
+
+    try {
+        const [selection, selectedTracks, focus] = await Promise.all([
+            playlist.getSelection(playlistRef),
+            playlist.getSelectedTracks(playlistRef),
+            playlist.getFocused(playlistRef)
+        ]);
+        [selection, selectedTracks, focus].forEach((response, index) => {
+            if (!response || response.success === false) {
+                const operation = ['playlist.getSelection', 'playlist.getSelectedTracks', 'playlist.getFocused'][index];
+                throw new Error(response?.error || operation + ' falló.');
+            }
+        });
+
+        const selectionVersion = String(selection.contentVersion || '');
+        const tracksVersion = String(selectedTracks.contentVersion || '');
+        if (selectionVersion && tracksVersion && selectionVersion !== tracksVersion) {
+            return {
+                available: false,
+                reason: 'La selección cambió mientras se leían sus identidades; no se restaurarán índices potencialmente obsoletos.'
+            };
+        }
+
+        const selectedIndexes = new Set(
+            (Array.isArray(selection.items) ? selection.items : [])
+                .map(Number)
+                .filter((index) => Number.isInteger(index) && index >= 0)
+        );
+        const selectedRows = Array.isArray(selectedTracks.tracks)
+            ? selectedTracks.tracks.filter((track) => selectedIndexes.has(Number(track?.index)))
+            : [];
+        const selectedKeys = selectedRows
+            .map(getPlaylistTrackIdentity)
+            .filter(Boolean);
+
+        const focusIndex = Number.isInteger(Number(focus.index))
+            ? Number(focus.index)
+            : -1;
+        let focusedTrack = selectedRows.find((track) => Number(track.index) === focusIndex) || null;
+        if (focusIndex >= 0 && !focusedTrack) {
+            if (typeof playlist.getTracks !== 'function') {
+                return {
+                    available: false,
+                    reason: 'No se pudo leer la identidad de la fila enfocada.'
+                };
+            }
+            const focusedPage = await playlist.getTracks(playlistRef, focusIndex, 1);
+            if (!focusedPage || focusedPage.success === false) {
+                return {
+                    available: false,
+                    reason: focusedPage?.error || 'No se pudo leer la fila enfocada.'
+                };
+            }
+            focusedTrack = (Array.isArray(focusedPage.tracks) ? focusedPage.tracks : [])[0] || null;
+        }
+
+        const focusKey = focusIndex >= 0 ? getPlaylistTrackIdentity(focusedTrack) : '';
+        if (focusIndex >= 0 && !focusKey) {
+            return {
+                available: false,
+                reason: 'La fila enfocada no tiene una identidad estable; se omitirá la restauración de vista.'
+            };
+        }
+
+        if (selectedKeys.length !== selectedIndexes.size) {
+            return {
+                available: false,
+                reason: 'No fue posible resolver todas las identidades seleccionadas; se omitirá la restauración por índice.'
+            };
+        }
+
+        return {
+            available: true,
+            selectedKeys,
+            focusKey,
+            selectedCount: selectedKeys.length,
+            hadFocus: focusIndex >= 0
+        };
+    } catch (failure) {
+        return {
+            available: false,
+            reason: failure?.message || String(failure)
+        };
+    }
+}
+
+async function restorePlaylistViewState(sdk, playlistRef, snapshot, indexByIdentity) {
+    if (!snapshot?.available) {
+        return {
+            selectionSnapshotAvailable: false,
+            selectionRestoredCount: 0,
+            selectionDroppedCount: 0,
+            focusRestored: false,
+            focusDropped: false,
+            selectionRestoreError: snapshot?.reason || 'No se obtuvo una instantánea de selección y foco.'
+        };
+    }
+
+    const playlist = sdk.playlist || {};
+    if (typeof playlist.setSelection !== 'function' || typeof playlist.setFocused !== 'function') {
+        return {
+            selectionSnapshotAvailable: true,
+            selectionRestoredCount: 0,
+            selectionDroppedCount: snapshot.selectedCount,
+            focusRestored: false,
+            focusDropped: snapshot.hadFocus,
+            selectionRestoreError: 'El SDK no expone las operaciones para restaurar selección y foco.'
+        };
+    }
+
+    const selectedIndices = snapshot.selectedKeys
+        .map((key) => indexByIdentity.get(key))
+        .filter((index) => Number.isInteger(index));
+    const selectionDroppedCount = snapshot.selectedKeys.length - selectedIndices.length;
+    const focusIndex = snapshot.focusKey
+        ? (indexByIdentity.has(snapshot.focusKey) ? indexByIdentity.get(snapshot.focusKey) : -1)
+        : -1;
+    const focusDropped = snapshot.hadFocus && focusIndex < 0;
+
+    try {
+        const selectionResult = await playlist.setSelection(playlistRef, selectedIndices, true);
+        if (!selectionResult || selectionResult.success === false) {
+            throw new Error(selectionResult?.error || 'No se pudo restaurar la selección de ReFacets.');
+        }
+
+        if (snapshot.hadFocus) {
+            const focusResult = await playlist.setFocused(playlistRef, focusIndex);
+            if (!focusResult || focusResult.success === false) {
+                throw new Error(focusResult?.error || 'No se pudo restaurar el foco de ReFacets.');
+            }
+        }
+
+        return {
+            selectionSnapshotAvailable: true,
+            selectionRestoredCount: selectedIndices.length,
+            selectionDroppedCount,
+            focusRestored: snapshot.hadFocus && focusIndex >= 0,
+            focusDropped,
+            selectionRestoreError: ''
+        };
+    } catch (failure) {
+        return {
+            selectionSnapshotAvailable: true,
+            selectionRestoredCount: 0,
+            selectionDroppedCount: snapshot.selectedKeys.length,
+            focusRestored: false,
+            focusDropped: snapshot.hadFocus,
+            selectionRestoreError: failure?.message || String(failure)
+        };
+    }
+}
+
 export async function syncLibraryViewerSelection(sdk, directories, options = {}) {
     const source = Array.isArray(directories) ? directories : [];
     const shouldApply = typeof options.shouldApply === 'function'
@@ -366,6 +540,7 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
 
         if (!uniqueTracks.has(key)) {
             uniqueTracks.set(key, {
+                identity: key,
                 index: Number.isFinite(Number(track.index)) ? Number(track.index) : Number.MAX_SAFE_INTEGER,
                 path: accessMode === 'media-library'
                     ? String(track?.absolutePath || path)
@@ -400,6 +575,9 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
     }
 
     const playlistRef = await getOrCreateSelectionPlaylist(sdk);
+    const viewStateSnapshot = existingPlaylist
+        ? await readPlaylistViewState(sdk, playlistRef)
+        : { available: true, selectedKeys: [], focusKey: '', selectedCount: 0, hadFocus: false };
     if (!shouldApply()) return { stale: true, trackCount: handles.length, excludedSubsongCount };
 
     assertSuccess(
@@ -414,11 +592,22 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
         );
     }
 
+    const indexByIdentity = new Map(
+        orderedTracks.map((track, index) => [track.identity, index])
+    );
+    const viewState = await restorePlaylistViewState(
+        sdk,
+        playlistRef,
+        viewStateSnapshot,
+        indexByIdentity
+    );
+
     return {
         stale: false,
         updated: true,
         trackCount: handles.length,
-        excludedSubsongCount
+        excludedSubsongCount,
+        ...viewState
     };
 }
 
