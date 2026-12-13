@@ -333,89 +333,6 @@ async function getOrCreateSelectionPlaylist(sdk) {
     return playlistRef;
 }
 
-export function getSelectionPlaylistPlaybackDecision({
-    targetPlaylist,
-    playingPlaylist,
-    playbackState
-} = {}) {
-    const state = String(playbackState?.state || '').toLowerCase();
-    if (state === 'stopped') {
-        return { deferred: false, reason: '' };
-    }
-    if (state !== 'playing' && state !== 'paused') {
-        return {
-            deferred: true,
-            reason: 'No se pudo confirmar que la reproducción esté detenida; se conserva la playlist sin modificar.'
-        };
-    }
-    if (playingPlaylist?.found === false) {
-        return { deferred: false, reason: '' };
-    }
-    if (playingPlaylist?.found !== true) {
-        return {
-            deferred: true,
-            reason: 'No se pudo identificar la playlist de reproducción; se aplaza la reconstrucción por seguridad.'
-        };
-    }
-
-    const targetGuid = String(targetPlaylist?.guid || '').trim().toLowerCase();
-    const playingGuid = String(playingPlaylist?.playlistGuid || playingPlaylist?.guid || '')
-        .trim()
-        .toLowerCase();
-    let samePlaylist = null;
-
-    if (targetGuid && playingGuid) {
-        samePlaylist = targetGuid === playingGuid;
-    } else {
-        const targetIndex = Number(targetPlaylist?.index);
-        const playingIndexValue = playingPlaylist?.playlist ?? playingPlaylist?.index;
-        const playingIndex = Number(playingIndexValue);
-        if (Number.isInteger(targetIndex) && targetIndex >= 0
-            && Number.isInteger(playingIndex) && playingIndex >= 0) {
-            samePlaylist = targetIndex === playingIndex;
-        }
-    }
-
-    if (samePlaylist === false) {
-        return { deferred: false, reason: '' };
-    }
-    if (samePlaylist === true) {
-        return {
-            deferred: true,
-            reason: 'Library Viewer Selection es la playlist de reproducción y se mantiene intacta hasta que foobar2000 detenga la reproducción.'
-        };
-    }
-
-    return {
-        deferred: true,
-        reason: 'No se pudo comparar la identidad de la playlist en reproducción; se aplaza la reconstrucción para no perder la ubicación de la pista activa.'
-    };
-}
-
-async function getSelectionPlaylistPlaybackDecisionFromSdk(sdk, targetPlaylist) {
-    const player = sdk.player || {};
-    if (typeof player.getPlayingPlaylist !== 'function'
-        || typeof player.getState !== 'function') {
-        return {
-            deferred: true,
-            reason: 'El SDK no expone getPlayingPlaylist/getState; no se modificará una playlist cuyo estado de reproducción no se pueda comprobar.'
-        };
-    }
-
-    const [playingPlaylist, playbackState] = await Promise.all([
-        player.getPlayingPlaylist(),
-        player.getState()
-    ]);
-    assertSuccess(playingPlaylist, 'player.getPlayingPlaylist');
-    assertSuccess(playbackState, 'player.getState');
-
-    return getSelectionPlaylistPlaybackDecision({
-        targetPlaylist,
-        playingPlaylist,
-        playbackState
-    });
-}
-
 function getPlaylistTrackIdentity(track) {
     const path = String(track?.path || track?.absolutePath || '');
     if (!path) return '';
@@ -655,23 +572,6 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
     const existingPlaylist = await findSelectionPlaylist(sdk);
     if (!existingPlaylist && handles.length === 0) {
         return { stale: false, trackCount: 0, excludedSubsongCount, updated: false };
-    }
-
-    if (existingPlaylist) {
-        const playbackDecision = await getSelectionPlaylistPlaybackDecisionFromSdk(sdk, existingPlaylist);
-        if (!shouldApply()) {
-            return { stale: true, trackCount: handles.length, excludedSubsongCount };
-        }
-        if (playbackDecision.deferred) {
-            return {
-                stale: false,
-                updated: false,
-                deferredPlayback: true,
-                reason: playbackDecision.reason,
-                pendingTrackCount: handles.length,
-                excludedSubsongCount
-            };
-        }
     }
 
     const playlistRef = await getOrCreateSelectionPlaylist(sdk);
