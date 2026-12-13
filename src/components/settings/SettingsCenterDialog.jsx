@@ -517,6 +517,10 @@ export default function SettingsCenterDialog({
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage(message);
             setThemeActionDialog(null);
+            if (pendingThemeImportOptions) {
+                setThemeClipboardJson('');
+                setThemeClipboardImageReference('');
+            }
             setPendingThemeImport(null);
             setPendingThemeImportOptions(null);
         } catch (error) {
