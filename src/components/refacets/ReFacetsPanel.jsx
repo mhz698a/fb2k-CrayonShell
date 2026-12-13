@@ -25,8 +25,7 @@ export default function ReFacetsPanel({
     onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule,
-    onRenameSubfolder,
-    playlistSubsongFilterEnabled = false
+    onRenameSubfolder
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -74,8 +73,7 @@ export default function ReFacetsPanel({
     } = useLibraryFacets(
         hasBeenInitialized,
         prefs.playlistAccessMode,
-        hasBeenVisible,
-        playlistSubsongFilterEnabled
+        hasBeenVisible
     );
 
     useEffect(() => {
@@ -616,7 +614,6 @@ export default function ReFacetsPanel({
                             <div><span>Pistas coincidentes (índice)</span><strong>{filteredCount.toLocaleString('es-MX')}</strong></div>
                             <div><span>Playlist</span><strong>{playlistSyncStatus}</strong></div>
                             <div><span>Filas en playlist</span><strong>{(playlistSyncStats?.trackCount || 0).toLocaleString('es-MX')}</strong></div>
-                            <div><span>Subsongs excluidos</span><strong>{(playlistSyncStats?.excludedSubsongCount || 0).toLocaleString('es-MX')}</strong></div>
                             <div><span>Selección conservada</span><strong>{(playlistSyncStats?.selectionRestoredCount || 0).toLocaleString('es-MX')}</strong></div>
                             <div><span>Selección descartada</span><strong>{(playlistSyncStats?.selectionDroppedCount || 0).toLocaleString('es-MX')}</strong></div>
                             <div><span>Foco</span><strong>{playlistSyncStats?.focusRestored
