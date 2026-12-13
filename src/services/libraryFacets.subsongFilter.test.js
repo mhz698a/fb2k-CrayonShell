@@ -211,8 +211,8 @@ for (const playbackState of ['playing', 'paused']) {
             playingPlaylist: {
                 success: true,
                 found: true,
-                guid: 'library-viewer-selection',
-                index: 0
+                playlistGuid: 'library-viewer-selection',
+                playlist: 0
             },
             playbackState: { success: true, state: playbackState }
         });
@@ -235,8 +235,8 @@ test('does not defer when another playlist is playing', async () => {
         playingPlaylist: {
             success: true,
             found: true,
-            guid: 'another-playlist',
-            index: 1
+            playlistGuid: 'another-playlist',
+            playlist: 1
         },
         playbackState: { success: true, state: 'playing' }
     });
