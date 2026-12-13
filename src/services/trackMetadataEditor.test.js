@@ -73,6 +73,69 @@ test('reads MP4 chapter tags directly from the file and preserves the selected s
     assert.equal(result.rawReadError, null);
 });
 
+test('recovers MP4 tags from metadata.readByPath when successful raw read returns no tags', async () => {
+    const calls = [];
+    const sdk = {
+        metadata: {
+            async readRaw(path) {
+                calls.push(['raw', path]);
+                return { success: true, source: 'file', tags: {}, info: { codec: 'H.264' } };
+            },
+            async readByPath(path) {
+                calls.push(['flat', path]);
+                return {
+                    success: true,
+                    path,
+                    TITLE: 'The Rite of Spring',
+                    ARTIST: 'Igor Stravinsky',
+                    ALBUM: 'Fantasia',
+                    DURATION: '32.100'
+                };
+            },
+            async read() {
+                throw new Error('Structured cache must not run after flat recovery succeeds');
+            }
+        }
+    };
+
+    const result = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
+
+    assert.deepEqual(calls.map(([kind]) => kind), ['raw', 'flat']);
+    assert.equal(result.source, 'host-flat');
+    assert.equal(result.displayFallback, true);
+    assert.equal(result.verificationTags, null);
+    assert.equal(result.verificationSource, '');
+    assert.deepEqual(result.tags.TITLE, ['The Rite of Spring']);
+    assert.deepEqual(result.tags.ARTIST, ['Igor Stravinsky']);
+    assert.deepEqual(result.tags.ALBUM, ['Fantasia']);
+    assert.equal(result.cachedTagNames.includes('DURATION'), true);
+    assert.equal(result.rawReadError, null);
+});
+
+test('accepts a successful empty metadata read without raising a read failure', async () => {
+    const sdk = {
+        metadata: {
+            async readRaw() {
+                return { success: true, source: 'file', tags: {} };
+            },
+            async read() {
+                return { success: true, tags: {} };
+            }
+        }
+    };
+
+    const result = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
+
+    assert.equal(result.source, 'file');
+    assert.equal(result.displayFallback, true);
+    assert.deepEqual(result.tags.TITLE, []);
+    assert.deepEqual(result.verificationTags, {});
+    assert.deepEqual(result.rawTagNames, []);
+    assert.deepEqual(result.cachedTagNames, []);
+    assert.equal(result.rawReadError, null);
+    assert.equal(result.cachedReadError, null);
+});
+
 test('preserves an existing native subsong suffix when the row omits its subsong index', () => {
     const chapterPath = MP4_PATH + '|subsong:4';
     assert.equal(buildTrackMetadataReadPath(chapterPath), chapterPath);
