@@ -14,6 +14,7 @@ import {
     buildTrackMetadataReadPath,
     buildTrackTagWritePayload,
     readTrackTagMetadataForDisplay,
+    readTrackTagMetadata,
     normalizeTrackTagValues,
     parseTrackTagEditorValue,
     verifyTrackTagWritePayload,
@@ -147,6 +148,7 @@ export default function PropertiesPanel({
     const [artworkLoading, setArtworkLoading] = useState(false);
     const [tagMetadata, setTagMetadata] = useState({});
     const [tagDrafts, setTagDrafts] = useState({});
+    const [tagFileHasChapters, setTagFileHasChapters] = useState(false);
     const [tagMetadataLoading, setTagMetadataLoading] = useState(false);
     const [tagSaving, setTagSaving] = useState(false);
     const [tagMetadataError, setTagMetadataError] = useState('');
@@ -203,6 +205,7 @@ export default function PropertiesPanel({
         if (!selectedItem || !tagHostReadPath || showBulkEditor) {
             setTagMetadata({});
             setTagDrafts({});
+            setTagFileHasChapters(false);
             setTagMetadataLoading(false);
             setTagSaving(false);
             setTagMetadataError('');
@@ -213,6 +216,7 @@ export default function PropertiesPanel({
 
         setTagMetadata({});
         setTagDrafts({});
+        setTagFileHasChapters(false);
         setTagMetadataLoading(true);
         setTagSaving(false);
         setTagMetadataError('');
@@ -231,16 +235,49 @@ export default function PropertiesPanel({
         };
 
         Promise.resolve()
-            .then(() => {
+            .then(async () => {
                 if (!tagReadPath) {
                     const failure = new Error('No se pudo resolver una ruta válida para leer las etiquetas.');
                     failure.code = 'METADATA_TRACK_PATH_MISSING';
                     throw failure;
                 }
-                return readTrackTagMetadataForDisplay(getFooSdk(), tagHostReadPath);
+
+                const sdk = getFooSdk();
+                const isMp4 = /\\.mp4$/i.test(stripSubsongSuffix(path));
+                let fileHasChapters = false;
+                if (isMp4 && typeof sdk?.media?.getContainerInfo === 'function') {
+                    try {
+                        const container = await sdk.media.getContainerInfo(stripSubsongSuffix(path));
+                        fileHasChapters = container?.success === true
+                            && container.recognized === true
+                            && Array.isArray(container.chapters)
+                            && container.chapters.length > 0;
+                    } catch {
+                        // Chapter detection is advisory; a failed inspection must not lock the title field.
+                    }
+                }
+
+                const result = await readTrackTagMetadataForDisplay(sdk, tagHostReadPath);
+                let tags = result.tags;
+                if (fileHasChapters && typeof sdk?.metadata?.readRaw === 'function') {
+                    try {
+                        const globalMetadata = await readTrackTagMetadata(
+                            sdk,
+                            stripSubsongSuffix(path)
+                        );
+                        if (globalMetadata.tags.ARTIST?.length) {
+                            tags = { ...tags, ARTIST: globalMetadata.tags.ARTIST };
+                        }
+                    } catch {
+                        // Keep the decoder-resolved artist when the physical global tag is unavailable.
+                    }
+                }
+
+                return { ...result, tags, fileHasChapters };
             })
             .then((result) => {
                 if (!active || tagSelectionRef.current !== requestKey) return;
+                setTagFileHasChapters(result.fileHasChapters === true);
                 setTagMetadata(result.tags);
                 setTagDrafts(result.tags);
 
@@ -1129,7 +1166,7 @@ export default function PropertiesPanel({
                                             id={getTagInputId(key)}
                                             rows={key === 'COMMENT' || value.includes('\n') ? 3 : 1}
                                             value={value}
-                                            disabled={tagMetadataLoading || tagSaving}
+                                            disabled={tagMetadataLoading || tagSaving || (key === 'TITLE' && tagFileHasChapters)}
                                             onChange={(event) => {
                                                 const nextValue = event.currentTarget.value;
                                                 setTagDrafts((current) => ({
@@ -1139,6 +1176,9 @@ export default function PropertiesPanel({
                                             }}
                                             onContextMenu={(event) => openTagUtilityMenu(event, key)}
                                             aria-label={label}
+                                            title={key === 'TITLE' && tagFileHasChapters
+                                                ? 'El título de este MP4 está definido por sus capítulos y no se puede editar desde este campo.'
+                                                : label}
                                         />
                                     </div>
                                 );
