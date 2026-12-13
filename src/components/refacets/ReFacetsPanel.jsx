@@ -25,7 +25,8 @@ export default function ReFacetsPanel({
     onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule,
-    onRenameSubfolder
+    onRenameSubfolder,
+    playlistSubsongFilterEnabled = false
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -69,7 +70,12 @@ export default function ReFacetsPanel({
         clearYears,
         clearSubfolders,
         refresh
-    } = useLibraryFacets(hasBeenInitialized, prefs.playlistAccessMode, hasBeenVisible);
+    } = useLibraryFacets(
+        hasBeenInitialized,
+        prefs.playlistAccessMode,
+        hasBeenVisible,
+        playlistSubsongFilterEnabled
+    );
 
     useEffect(() => {
         onDirectoryCatalogChange?.({ directories, status, message });
