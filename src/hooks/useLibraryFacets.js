@@ -356,7 +356,6 @@ export function useLibraryFacets(
         const sync = playlistSyncRef.current;
         sync.generation += 1;
         sync.hadSelection = false;
-        sync.deferredForPlayback = false;
 
         const pending = programmaticSelectionRef.current.pending;
         if (pending) {
