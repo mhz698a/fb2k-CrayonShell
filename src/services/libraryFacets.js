@@ -1,5 +1,3 @@
-import { shouldExcludeTrackForSubsongFilter } from '../features/playlist/subsongFilter.js';
-
 const PLAYLIST_NAME = 'Library Viewer Selection';
 const DIRECTORY_TRACKS_CONCURRENCY = 5;
 const LIBRARY_QUERY_FIELDS = Object.freeze(['handle', 'path', 'absolutePath', 'subsong']);
@@ -513,7 +511,6 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
         ? options.shouldApply
         : () => true;
     const accessMode = options.accessMode === 'media-library' ? 'media-library' : 'immediate';
-    const filterSubsongs = options.filterSubsongs === true;
 
     const directoryFiles = accessMode === 'media-library'
         ? [await readMediaLibraryTracks(sdk, source)]
@@ -526,18 +523,12 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
     if (!shouldApply()) return { stale: true, trackCount: 0 };
 
     const uniqueTracks = new Map();
-    const excludedTrackKeys = new Set();
     directoryFiles.flat().forEach((track) => {
         const path = String(track?.path || '');
         if (!path) return;
 
         const subsong = Math.max(0, Number(track.subsong) || 0);
         const key = String(track.handle || (path + '|subsong:' + subsong));
-        if (shouldExcludeTrackForSubsongFilter(track, filterSubsongs)) {
-            excludedTrackKeys.add(key);
-            return;
-        }
-
         if (!uniqueTracks.has(key)) {
             uniqueTracks.set(key, {
                 identity: key,
@@ -550,8 +541,6 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
             });
         }
     });
-    const excludedSubsongCount = excludedTrackKeys.size;
-
     const orderedTracks = Array.from(uniqueTracks.values());
     if (accessMode === 'immediate') {
         orderedTracks.sort((left, right) => (
@@ -567,18 +556,18 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
             : track.path
     ));
 
-    if (!shouldApply()) return { stale: true, trackCount: handles.length, excludedSubsongCount };
+    if (!shouldApply()) return { stale: true, trackCount: handles.length };
 
     const existingPlaylist = await findSelectionPlaylist(sdk);
     if (!existingPlaylist && handles.length === 0) {
-        return { stale: false, trackCount: 0, excludedSubsongCount, updated: false };
+        return { stale: false, trackCount: 0, updated: false };
     }
 
     const playlistRef = await getOrCreateSelectionPlaylist(sdk);
     const viewStateSnapshot = existingPlaylist
         ? await readPlaylistViewState(sdk, playlistRef)
         : { available: true, selectedKeys: [], focusKey: '', selectedCount: 0, hadFocus: false };
-    if (!shouldApply()) return { stale: true, trackCount: handles.length, excludedSubsongCount };
+    if (!shouldApply()) return { stale: true, trackCount: handles.length };
 
     assertSuccess(
         await sdk.playlist.clear(playlistRef),
@@ -606,7 +595,6 @@ export async function syncLibraryViewerSelection(sdk, directories, options = {})
         stale: false,
         updated: true,
         trackCount: handles.length,
-        excludedSubsongCount,
         ...viewState
     };
 }
