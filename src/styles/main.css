@@ -6197,8 +6197,10 @@ button.play-btn {
 }
 
 .settings-center-theme-clipboard-dialog > footer {
-    justify-content: flex-end;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+    align-items: center;
+    justify-content: initial;
     border-top: var(--cs-border-width) solid var(--cs-border);
 }
 
@@ -6206,8 +6208,8 @@ button.play-btn {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    min-width: min(260px, 100%);
-    margin-right: auto;
+    min-width: 0;
+    margin: 0;
     color: var(--cs-text-secondary);
     cursor: pointer;
 }
@@ -6237,7 +6239,10 @@ button.play-btn {
 }
 
 .settings-center-theme-clipboard-dialog > footer button {
+    box-sizing: border-box;
+    min-width: max-content;
     min-height: 32px;
+    max-width: 100%;
     padding: 6px 12px;
     color: var(--cs-text-primary);
     background: var(--cs-dialog-button-background);
@@ -6245,7 +6250,35 @@ button.play-btn {
     border-radius: var(--cs-radius-sm);
     font: inherit;
     font-size: var(--cs-font-size-sm);
+    white-space: nowrap;
     cursor: pointer;
+}
+
+@media (max-width: 640px) {
+    .settings-center-theme-clipboard-dialog > footer {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .theme-clipboard-apply-on-import {
+        grid-column: 1 / -1;
+    }
+
+    .settings-center-theme-clipboard-dialog > footer button {
+        min-width: 0;
+        width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (max-width: 420px) {
+    .settings-center-theme-clipboard-dialog > footer {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .settings-center-theme-clipboard-dialog > footer button {
+        grid-column: 1;
+    }
 }
 
 .settings-center-theme-clipboard-dialog > footer button.is-primary {
