@@ -1019,10 +1019,13 @@ export default function SettingsCenterDialog({
                                     <select
                                         value={playlistDisplayDraft.titlebarInfrastructureClassification}
                                         disabled={playlistDisplayBusy}
-                                        onChange={(event) => setPlaylistDisplayDraft((current) => ({
-                                            ...current,
-                                            titlebarInfrastructureClassification: event.currentTarget.value
-                                        }))}
+                                        onChange={(event) => {
+                                            const value = event.currentTarget.value;
+                                            setPlaylistDisplayDraft((current) => ({
+                                                ...current,
+                                                titlebarInfrastructureClassification: value
+                                            }));
+                                        }}
                                     >
                                         {TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.map((option) => (
                                             <option key={option.value} value={option.value}>{option.label}</option>
