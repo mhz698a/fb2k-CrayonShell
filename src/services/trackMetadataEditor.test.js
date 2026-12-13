@@ -34,90 +34,50 @@ test('normalizes file URIs to native metadata paths and preserves the subsong se
     assert.equal(buildTrackMetadataReadPath('file://localhost/E:/Music/Album.m4a', 0), 'E:\\Music\\Album.m4a');
 });
 
-test('reads MP4 chapter tags directly from the file and preserves the selected subsong', async () => {
-    const subsongPath = buildTrackMetadataReadPath(MP4_PATH, 4);
-    let rawReadPath = '';
-    let cachedReadCalled = false;
-
+test('reads video tags through foobar2000 metadata.read and preserves the track handle', async () => {
+    let readPath = '';
+    let rawReadCalled = false;
+    const trackHandle = MP4_PATH + '|subsong:4';
     const sdk = {
         metadata: {
-            async read() {
-                cachedReadCalled = true;
-                return { success: true, tags: { ALBUM: 'Stale cached album' } };
-            },
-            async readRaw(path) {
-                rawReadPath = path;
+            async read(path) {
+                readPath = path;
                 return {
                     success: true,
-                    source: 'file',
                     tags: {
                         TITLE: 'Actual chapter title',
                         ARTIST: ['Video artist'],
                         TRACKNUMBER: '4'
                     }
                 };
+            },
+            async readRaw() {
+                rawReadCalled = true;
+                throw new Error('Raw file reading must not be used for display');
             }
         }
     };
 
-    const result = await readTrackTagMetadataForDisplay(sdk, subsongPath);
+    const result = await readTrackTagMetadataForDisplay(sdk, trackHandle);
 
-    assert.equal(rawReadPath, subsongPath);
-    assert.equal(cachedReadCalled, false);
-    assert.equal(result.source, 'file');
-    assert.equal(result.verificationSource, 'metadata.readRaw');
+    assert.equal(readPath, trackHandle);
+    assert.equal(rawReadCalled, false);
+    assert.equal(result.source, 'foobar2000');
+    assert.equal(result.verificationSource, 'metadata.read');
     assert.deepEqual(result.tags.TITLE, ['Actual chapter title']);
     assert.deepEqual(result.tags.ARTIST, ['Video artist']);
     assert.deepEqual(result.tags.ALBUM, []);
-    assert.deepEqual(result.verificationTags.TITLE, 'Actual chapter title');
-    assert.equal(result.rawReadError, null);
+    assert.deepEqual(
+        verifyTrackTagWritePayload(result.verificationTags, {
+            TITLE: ['Actual chapter title']
+        }),
+        []
+    );
 });
 
-test('recovers MP4 tags from metadata.readByPath when successful raw read returns no tags', async () => {
-    const calls = [];
+test('accepts a successful empty host metadata response without throwing', async () => {
     const sdk = {
         metadata: {
-            async readRaw(path) {
-                calls.push(['raw', path]);
-                return { success: true, source: 'file', tags: {}, info: { codec: 'H.264' } };
-            },
-            async readByPath(path) {
-                calls.push(['flat', path]);
-                return {
-                    success: true,
-                    path,
-                    TITLE: 'The Rite of Spring',
-                    ARTIST: 'Igor Stravinsky',
-                    ALBUM: 'Fantasia',
-                    DURATION: '32.100'
-                };
-            },
-            async read() {
-                throw new Error('Structured cache must not run after flat recovery succeeds');
-            }
-        }
-    };
-
-    const result = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
-
-    assert.deepEqual(calls.map(([kind]) => kind), ['raw', 'flat']);
-    assert.equal(result.source, 'host-flat');
-    assert.equal(result.displayFallback, true);
-    assert.equal(result.verificationTags, null);
-    assert.equal(result.verificationSource, '');
-    assert.deepEqual(result.tags.TITLE, ['The Rite of Spring']);
-    assert.deepEqual(result.tags.ARTIST, ['Igor Stravinsky']);
-    assert.deepEqual(result.tags.ALBUM, ['Fantasia']);
-    assert.equal(result.cachedTagNames.includes('DURATION'), true);
-    assert.equal(result.rawReadError, null);
-});
-
-test('accepts a successful empty metadata read without raising a read failure', async () => {
-    const sdk = {
-        metadata: {
-            async readRaw() {
-                return { success: true, source: 'file', tags: {} };
-            },
             async read() {
                 return { success: true, tags: {} };
             }
@@ -126,12 +86,9 @@ test('accepts a successful empty metadata read without raising a read failure', 
 
     const result = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
 
-    assert.equal(result.source, 'file');
-    assert.equal(result.displayFallback, true);
+    assert.equal(result.source, 'foobar2000');
     assert.deepEqual(result.tags.TITLE, []);
     assert.deepEqual(result.verificationTags, {});
-    assert.deepEqual(result.rawTagNames, []);
-    assert.deepEqual(result.cachedTagNames, []);
     assert.equal(result.rawReadError, null);
     assert.equal(result.cachedReadError, null);
 });
@@ -204,150 +161,6 @@ test('reads initial tag metadata directly from the file and normalizes MP4 atoms
     assert.deepEqual(result.tags.DISCNUMBER, ['1']);
     assert.deepEqual(result.tags.TOTALDISCS, ['2']);
     assert.equal(result.rawTags.trkn, '2/9');
-});
-
-test('does not fill missing file tags with stale cached MP4 metadata after a direct read', async () => {
-    let cachedReadCalled = false;
-    const sdk = {
-        metadata: {
-            async read() {
-                cachedReadCalled = true;
-                return {
-                    success: true,
-                    tags: {
-                        TITLE: 'Cached title',
-                        ARTIST: ['Cached artist'],
-                        ALBUM: 'Cached album'
-                    }
-                };
-            },
-            async readRaw() {
-                return {
-                    success: true,
-                    source: 'file',
-                    tags: {
-                        '©nam': 'Direct MP4 title'
-                    }
-                };
-            }
-        }
-    };
-
-    const result = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
-
-    assert.equal(cachedReadCalled, false);
-    assert.equal(result.source, 'file');
-    assert.equal(result.verificationSource, 'metadata.readRaw');
-    assert.deepEqual(result.verificationTags['©nam'], 'Direct MP4 title');
-    assert.deepEqual(result.tags.TITLE, ['Direct MP4 title']);
-    assert.deepEqual(result.tags.ARTIST, []);
-    assert.deepEqual(result.tags.ALBUM, []);
-    assert.equal(result.rawReadError, null);
-});
-
-test('verifies an MP4 chapter from direct file metadata without consulting the host cache', async () => {
-    const chapterPath = buildTrackMetadataReadPath(MP4_PATH, 2);
-    const sdk = {
-        metadata: {
-            async read() {
-                throw new Error('The host cache must not be consulted after a successful raw read');
-            },
-            async readRaw(path) {
-                assert.equal(path, chapterPath);
-                return {
-                    success: true,
-                    source: 'file',
-                    tags: {
-                        TITLE: 'Updated chapter title',
-                        ARTIST: 'Updated chapter artist'
-                    }
-                };
-            }
-        }
-    };
-
-    const result = await readTrackTagMetadataForDisplay(sdk, chapterPath);
-    assert.equal(result.verificationSource, 'metadata.readRaw');
-    assert.deepEqual(result.tags.TITLE, ['Updated chapter title']);
-    assert.deepEqual(
-        verifyTrackTagWritePayload(result.verificationTags, {
-            TITLE: ['Updated chapter title']
-        }),
-        []
-    );
-});
-
-test('uses cached subsong tags only as a display fallback when direct file reading fails', async () => {
-    const chapterPath = buildTrackMetadataReadPath(MP4_PATH, 3);
-    const calls = [];
-    const sdk = {
-        metadata: {
-            async read(path) {
-                calls.push(['cached', path]);
-                return { success: true, tags: { TITLE: 'Cached chapter title' } };
-            },
-            async readRaw(path) {
-                calls.push(['raw', path]);
-                return { success: false, code: 'OPERATION_FAILED', error: 'Direct MP4 read failed' };
-            }
-        }
-    };
-
-    const result = await readTrackTagMetadataForDisplay(sdk, chapterPath);
-    assert.deepEqual(calls.map(([kind]) => kind), ['raw', 'cached']);
-    assert.equal(result.source, 'host-cache');
-    assert.equal(result.verificationTags, null);
-    assert.deepEqual(result.tags.TITLE, ['Cached chapter title']);
-    assert.match(result.rawReadError.message, /Direct MP4 read failed/);
-});
-
-test('shows cached tags when direct raw file reading fails', async () => {
-    const sdk = {
-        metadata: {
-            async read() {
-                return {
-                    success: true,
-                    tags: {
-                        TITLE: 'Cached MP4 title',
-                        ARTIST: 'Cached artist'
-                    }
-                };
-            },
-            async readRaw() {
-                return { success: false, error: 'Raw file read failed' };
-            }
-        }
-    };
-
-    const result = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
-
-    assert.equal(result.source, 'host-cache');
-    assert.equal(result.verificationTags, null);
-    assert.deepEqual(result.tags.TITLE, ['Cached MP4 title']);
-    assert.deepEqual(result.tags.ARTIST, ['Cached artist']);
-    assert.match(result.rawReadError.message, /Raw file read failed/);
-});
-
-test('does not fall back to cached metadata when direct file read fails', async () => {
-    let cachedReadCalled = false;
-    const sdk = {
-        metadata: {
-            async read() {
-                cachedReadCalled = true;
-                return { success: true, tags: { TITLE: 'stale value' } };
-            },
-            async readRaw() {
-                return { success: false, error: 'Raw file read failed' };
-            }
-        }
-    };
-
-    await assert.rejects(
-        readTrackTagMetadata(sdk, MP4_PATH),
-        (error) => error.code === 'METADATA_RAW_READ_FAILED'
-            && /Raw file read failed/.test(error.message)
-    );
-    assert.equal(cachedReadCalled, false);
 });
 
 test('normalizes MP4 atom aliases into the canonical tag editor fields', () => {
