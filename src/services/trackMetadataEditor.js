@@ -283,12 +283,8 @@ export async function readTrackTagMetadataForDisplay(sdk, path) {
         tags,
         source: 'foobar2000',
         rawTags,
-        verificationTags: rawTags,
-        verificationSource: 'metadata.read',
         rawTagNames: Object.keys(rawTags),
         cachedTagNames: [],
-        rawReadError: null,
-        cachedReadError: null,
         info: response.info || null,
         displayFallback: false
     };
