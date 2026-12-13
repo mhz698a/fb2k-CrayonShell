@@ -299,9 +299,6 @@ function AppContent() {
     const [playlistDisplaySettings, setPlaylistDisplaySettings] = useState(
         () => settingsService.getSettings('playlist.display')
     );
-    const [playlistSubsongFilterEnabled, setPlaylistSubsongFilterEnabled] = useState(
-        () => settingsService.getSettings('playlist.subsong-filter').enabled === true
-    );
     const [propertiesContextAction, setPropertiesContextAction] = useState(readPropertiesContextAction);
     const [windowsColorAutoPresetManagerOpen, setWindowsColorAutoPresetManagerOpen] = useState(false);
     const { config: externalToolsConfig, saveConfig: saveExternalToolsConfig } = useExternalToolsConfig();
@@ -501,17 +498,6 @@ function AppContent() {
             setPlaylistDisplaySettings(settingsService.getSettings('playlist.display'));
         } catch (error) {
             console.error('[Settings] No se pudo actualizar el formato de playlist.', error);
-        }
-    }), []);
-
-    useEffect(() => settingsService.subscribe((event) => {
-        if (event?.type !== 'settings-applied'
-            || !event.providerIds?.includes('playlist.subsong-filter')) return;
-        try {
-            const settings = settingsService.getSettings('playlist.subsong-filter');
-            setPlaylistSubsongFilterEnabled(settings.enabled === true);
-        } catch (error) {
-            console.error('[Settings] No se pudo actualizar el filtro de subsongs.', error);
         }
     }), []);
 
@@ -5024,7 +5010,6 @@ function AppContent() {
                     onShareYear={shareYearFolder}
                     onAssignFolderRule={(type, path) => setAutoPresetAssignment({ type, scope: 'folder', path })}
                     onRenameSubfolder={handleRequestRenameSubfolder}
-                    playlistSubsongFilterEnabled={playlistSubsongFilterEnabled}
                 />
 
                 <div
