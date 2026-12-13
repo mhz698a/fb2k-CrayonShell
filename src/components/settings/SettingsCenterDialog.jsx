@@ -166,6 +166,7 @@ export default function SettingsCenterDialog({
     const [themeClipboardImageStatus, setThemeClipboardImageStatus] = useState('');
     const [themeClipboardWindowsAccentEnabled, setThemeClipboardWindowsAccentEnabled] = useState(false);
     const [themeClipboardWindowsAccentColor, setThemeClipboardWindowsAccentColor] = useState('#007acc');
+    const [themeClipboardApplyOnImport, setThemeClipboardApplyOnImport] = useState(true);
     const [themeJsonCopyStatus, setThemeJsonCopyStatus] = useState({ themeId: '', message: '' });
     const themeClipboardDialogRef = useRef(null);
     const [playlistDisplayDraft, setPlaylistDisplayDraft] = useState(() => ({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS }));
@@ -527,8 +528,12 @@ export default function SettingsCenterDialog({
                     imported.id,
                     pendingThemeImportOptions
                 );
-                await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
-                message = 'Tema importado y activado: ' + imported.name
+                const applyImportedTheme = pendingThemeImportOptions?.applyOnImport !== false;
+                if (applyImportedTheme) {
+                    await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+                }
+                message = 'Tema importado' + (applyImportedTheme ? ' y activado: ' : ': ') + imported.name
+                    + (applyImportedTheme ? '' : '. Puedes activarlo después desde la cuadrícula de temas.')
                     + await getThemeBackgroundImportWarning(imported)
                     + windowsRuleMessage;
             } else if (action.action === 'import-missing-id') {
@@ -540,8 +545,12 @@ export default function SettingsCenterDialog({
                     imported.id,
                     pendingThemeImportOptions
                 );
-                await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
-                message = 'Tema importado y activado: ' + imported.name
+                const applyImportedTheme = pendingThemeImportOptions?.applyOnImport !== false;
+                if (applyImportedTheme) {
+                    await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+                }
+                message = 'Tema importado' + (applyImportedTheme ? ' y activado: ' : ': ') + imported.name
+                    + (applyImportedTheme ? '' : '. Puedes activarlo después desde la cuadrícula de temas.')
                     + await getThemeBackgroundImportWarning(imported)
                     + windowsRuleMessage;
             }
@@ -748,6 +757,7 @@ export default function SettingsCenterDialog({
         setThemeClipboardImageStatus('');
         setThemeClipboardWindowsAccentEnabled(false);
         setThemeClipboardWindowsAccentColor('#007acc');
+        setThemeClipboardApplyOnImport(true);
         setThemeClipboardDialogOpen(true);
     }
 
@@ -834,7 +844,8 @@ export default function SettingsCenterDialog({
                 : definition;
             const importOptions = {
                 addWindowsAccentRule: themeClipboardWindowsAccentEnabled,
-                windowsAccentColor: themeClipboardWindowsAccentColor
+                windowsAccentColor: themeClipboardWindowsAccentColor,
+                applyOnImport: themeClipboardApplyOnImport
             };
             const hasId = typeof importDefinition.id === 'string' && importDefinition.id.trim() !== '';
             if (!hasId) {
@@ -888,13 +899,16 @@ export default function SettingsCenterDialog({
             }
 
             const windowsRuleMessage = await saveClipboardThemeWindowsAccentRule(imported.id, importOptions);
-            await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+            if (importOptions.applyOnImport) {
+                await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
+            }
             setThemeSnapshot(themeService.getSnapshot());
             setThemeClipboardJson('');
             setThemeClipboardDialogOpen(false);
             setPendingThemeImport(null);
             setPendingThemeImportOptions(null);
-            setThemeMessage('Tema importado y activado: ' + imported.name
+            setThemeMessage('Tema importado' + (importOptions.applyOnImport ? ' y activado: ' : ': ') + imported.name
+                + (importOptions.applyOnImport ? '' : '. Puedes activarlo después desde la cuadrícula de temas.')
                 + await getThemeBackgroundImportWarning(imported)
                 + windowsRuleMessage);
         } catch (error) {
@@ -1517,6 +1531,18 @@ export default function SettingsCenterDialog({
                                         </section>
                                     </div>
                                     <footer>
+                                        <label className="theme-clipboard-apply-on-import">
+                                            <input
+                                                type="checkbox"
+                                                checked={themeClipboardApplyOnImport}
+                                                disabled={themeBusy || themeClipboardImageImporting}
+                                                onChange={(event) => setThemeClipboardApplyOnImport(event.currentTarget.checked)}
+                                            />
+                                            <span>
+                                                <strong>Aplicar el tema al importarlo</strong>
+                                                <small>Desmárcalo para guardarlo y activarlo después.</small>
+                                            </span>
+                                        </label>
                                         <button
                                             type="button"
                                             onClick={() => void handlePasteThemeJson()}
