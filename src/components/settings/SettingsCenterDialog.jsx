@@ -808,7 +808,7 @@ export default function SettingsCenterDialog({
                                             onClick={handleResetPlaylistSubsongFilter}
                                             disabled={playlistSubsongFilterBusy}
                                         >
-                                            Desactivar filtro
+Restaurar valor predeterminado
                                         </button>
                                         <button
                                             type="button"
