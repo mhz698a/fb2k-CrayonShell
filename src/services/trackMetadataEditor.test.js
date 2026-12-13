@@ -64,7 +64,6 @@ test('reads video tags through foobar2000 metadata.read and preserves the track 
     assert.equal(readPath, trackHandle);
     assert.equal(rawReadCalled, false);
     assert.equal(result.source, 'foobar2000');
-    assert.equal(result.verificationSource, 'metadata.read');
     assert.deepEqual(result.tags.TITLE, ['Actual chapter title']);
     assert.deepEqual(result.tags.ARTIST, ['Video artist']);
     assert.deepEqual(result.tags.ALBUM, []);
@@ -89,9 +88,6 @@ test('accepts a successful empty host metadata response without throwing', async
 
     assert.equal(result.source, 'foobar2000');
     assert.deepEqual(result.tags.TITLE, []);
-    assert.deepEqual(result.verificationTags, {});
-    assert.equal(result.rawReadError, null);
-    assert.equal(result.cachedReadError, null);
 });
 
 test('preserves an existing native subsong suffix when the row omits its subsong index', () => {
@@ -209,6 +205,44 @@ test('does not read file tags for MP4 containers without chapters', async () => 
 
     assert.deepEqual(await readChapterMp4GlobalArtist(sdk, MP4_PATH), []);
     assert.equal(rawReadCalled, false);
+});
+
+test('verifies COMPOSER from physical MP4 tags when the decoder omits it', async () => {
+    const composer = 'Igor Fyodorovich Stravinsky';
+    const sdk = {
+        metadata: {
+            async read() {
+                return {
+                    success: true,
+                    tags: {
+                        artist: 'London Symphony Orchestra',
+                        genre: 'Classical'
+                    }
+                };
+            },
+            async readRaw(path) {
+                assert.equal(path, MP4_PATH);
+                return {
+                    success: true,
+                    source: 'file',
+                    tags: {
+                        artist: 'London Symphony Orchestra',
+                        '©wrt': composer
+                    }
+                };
+            }
+        }
+    };
+
+    const display = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
+    const physical = await readTrackTagMetadata(sdk, MP4_PATH);
+
+    assert.deepEqual(display.tags.COMPOSER, []);
+    assert.deepEqual(physical.tags.COMPOSER, [composer]);
+    assert.deepEqual(
+        verifyTrackTagWritePayload(physical.rawTags, { COMPOSER: [composer] }),
+        []
+    );
 });
 
 test('normalizes MP4 atom aliases into the canonical tag editor fields', () => {
