@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { settingsService } from '../../features/settings/index.js';
 import {
     DEFAULT_PLAYLIST_DISPLAY_SETTINGS,
@@ -10,7 +10,7 @@ import {
     DEFAULT_BACKGROUND_PRESENTATION,
     normalizeBackgroundPresentation
 } from '../../features/backgrounds/index.js';
-import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
+import { themeService, THEME_TOKEN_DEFINITIONS, normalizeThemeDefinition, serializeThemeDefinition } from '../../features/theme/index.js';
 import { toBackgroundLibraryImageReference, toThemeBackgroundImageReference } from '../../features/theme/themePresets.js';
 import { normalizeWindowsColorAutoPresetSettings } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
 import { readClipboardImageAsBase64 } from '../../features/backgrounds/clipboardImage.js';
@@ -177,6 +177,37 @@ export default function SettingsCenterDialog({
     const playlistFieldsDialogRef = useRef(null);
     const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
+    const themeClipboardPreview = useMemo(() => {
+        const source = String(themeClipboardJson || '').trim();
+        if (!source) return { theme: null, error: '' };
+
+        try {
+            const parsed = JSON.parse(source);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                throw new TypeError('La definición del tema debe ser un objeto JSON.');
+            }
+
+            const requestedId = String(parsed.id || '').trim();
+            const isValidId = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/i.test(requestedId);
+            const requestedName = typeof parsed.name === 'string' ? parsed.name.trim() : '';
+            const definition = {
+                ...parsed,
+                id: isValidId ? requestedId : 'clipboard-preview',
+                name: requestedName && requestedName.length <= 64
+                    ? requestedName
+                    : 'Tema importado',
+                ...(themeClipboardImageReference
+                    ? { backgroundImage: toThemeBackgroundImageReference(themeClipboardImageReference) }
+                    : {})
+            };
+            return { theme: normalizeThemeDefinition(definition), error: '' };
+        } catch (error) {
+            return {
+                theme: null,
+                error: error?.message || 'El JSON todavía no permite generar una vista previa.'
+            };
+        }
+    }, [themeClipboardJson, themeClipboardImageReference]);
 
     const refreshSettings = useCallback(() => {
         setSettingsSnapshot(settingsService.getSnapshot());
@@ -1351,6 +1382,7 @@ export default function SettingsCenterDialog({
                                     aria-labelledby="ThemeClipboardImportTitle"
                                     onCancel={(event) => {
                                         event.preventDefault();
+                                        event.stopPropagation();
                                         if (!themeBusy && !themeClipboardImageImporting) setThemeClipboardDialogOpen(false);
                                     }}
                                     onClick={(event) => {
@@ -1359,6 +1391,7 @@ export default function SettingsCenterDialog({
                                             setThemeClipboardDialogOpen(false);
                                         }
                                     }}
+                                    onClose={(event) => event.stopPropagation()}
                                 >
                                     <header>
                                         <div>
@@ -1387,6 +1420,35 @@ export default function SettingsCenterDialog({
                                         />
                                         {themeClipboardError && (
                                             <p className="settings-center-inline-error" role="alert">{themeClipboardError}</p>
+                                        )}
+                                        {themeClipboardPreview.theme ? (
+                                            <article className="settings-center-theme-card theme-clipboard-theme-preview">
+                                                <div className="settings-center-theme-card-heading">
+                                                    <strong>{themeClipboardPreview.theme.name}</strong>
+                                                    <span>Vista previa</span>
+                                                </div>
+                                                <div className="settings-center-theme-swatches" aria-label="Paleta de colores del tema">
+                                                    {[
+                                                        themeClipboardPreview.theme.tokens.appBackground,
+                                                        themeClipboardPreview.theme.tokens.panelBackground,
+                                                        themeClipboardPreview.theme.tokens.textPrimary,
+                                                        themeClipboardPreview.theme.tokens.accent
+                                                    ].map((color, index) => (
+                                                        <span
+                                                            key={index}
+                                                            style={{ backgroundColor: color }}
+                                                            title={color}
+                                                        />
+                                                    ))}
+                                                </div>
+                                                <p>{themeClipboardPreview.theme.description || 'Paleta del tema importado.'}</p>
+                                            </article>
+                                        ) : (
+                                            <p className="theme-clipboard-preview-status" role="status">
+                                                {themeClipboardPreview.error
+                                                    ? 'Vista previa no disponible: ' + themeClipboardPreview.error
+                                                    : 'Pega un JSON para mostrar la paleta del tema.'}
+                                            </p>
                                         )}
 
                                         <section className="theme-clipboard-import-option-section" aria-labelledby="ThemeClipboardImageHeading">
