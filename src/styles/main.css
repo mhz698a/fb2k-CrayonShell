@@ -6179,6 +6179,23 @@ button.play-btn {
     margin: 0;
 }
 
+.theme-clipboard-preview-status {
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--cs-text-muted);
+    background: var(--cs-panel-raised);
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+    overflow-wrap: anywhere;
+}
+
+.theme-clipboard-theme-preview {
+    width: 100%;
+    box-sizing: border-box;
+}
+
 .settings-center-theme-clipboard-dialog > footer {
     justify-content: flex-end;
     flex-wrap: wrap;
