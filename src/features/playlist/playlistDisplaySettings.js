@@ -5,6 +5,20 @@ import {
 
 export const PLAYLIST_DISPLAY_SETTINGS_STORAGE_KEY = 'crayonshell.playlist.display.v1';
 
+export const PLAYLIST_DISPLAY_TEMPLATE_FIELDS = Object.freeze([
+    { token: '{index}', label: 'Número de fila' },
+    { token: '{details}', label: 'Año y nombre del archivo sin extensión' },
+    { token: '{year}', label: 'Año detectado en la ruta de Yearbook' },
+    { token: '{filename}', label: 'Nombre del archivo con extensión' },
+    { token: '{filenameWithoutExtension}', label: 'Nombre del archivo sin extensión' },
+    { token: '{title}', label: 'Título de la pista según foobar2000' },
+    { token: '{artist}', label: 'Artista según foobar2000 o el artista global del MP4' },
+    { token: '{metadata}', label: 'Título y artista, con fallback al nombre del archivo' },
+    { token: '{duration}', label: 'Duración de la pista' },
+    { token: '{path}', label: 'Ruta física del archivo' },
+    { token: '{subsong}', label: 'Índice de subsong o capítulo' }
+]);
+
 export const DEFAULT_PLAYLIST_DISPLAY_SETTINGS = Object.freeze({
     firstLine: '{index} :: {details}',
     secondLine: '{duration} - {metadata}'
