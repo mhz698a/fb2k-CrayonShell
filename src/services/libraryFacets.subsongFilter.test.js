@@ -24,6 +24,14 @@ function createSdk(tracks, viewState = {}) {
         focusRestored: []
     };
     const sdk = {
+        player: {
+            async getPlayingPlaylist() {
+                return viewState.playingPlaylist || { success: true, found: false };
+            },
+            async getState() {
+                return viewState.playbackState || { success: true, state: 'stopped' };
+            }
+        },
         library: {
             async browseTree() {
                 calls.browseTree += 1;
@@ -195,6 +203,91 @@ test('clears focus instead of reusing an old index for a different surviving tra
     assert.equal(result.focusDropped, true);
     assert.deepEqual(calls.focusRestored.map((entry) => entry.index), [-1]);
     assert.deepEqual(calls.selectionsRestored[0].indices, [0]);
+});
+
+for (const playbackState of ['playing', 'paused']) {
+    test('defers playlist reconstruction while Library Viewer Selection is ' + playbackState, async () => {
+        const { sdk, calls } = createSdk(createTracks(), {
+            playingPlaylist: {
+                success: true,
+                found: true,
+                guid: 'library-viewer-selection',
+                index: 0
+            },
+            playbackState: { success: true, state: playbackState }
+        });
+
+        const result = await syncLibraryViewerSelection(sdk, [DIRECTORY], {
+            accessMode: 'immediate',
+            filterSubsongs: true
+        });
+
+        assert.equal(result.deferredPlayback, true);
+        assert.equal(result.updated, false);
+        assert.match(result.reason, /se mantiene intacta/i);
+        assert.deepEqual(calls.cleared, []);
+        assert.deepEqual(calls.addedHandles, []);
+    });
+}
+
+test('does not defer when another playlist is playing', async () => {
+    const { sdk, calls } = createSdk(createTracks(), {
+        playingPlaylist: {
+            success: true,
+            found: true,
+            guid: 'another-playlist',
+            index: 1
+        },
+        playbackState: { success: true, state: 'playing' }
+    });
+
+    const result = await syncLibraryViewerSelection(sdk, [DIRECTORY], {
+        accessMode: 'immediate',
+        filterSubsongs: true
+    });
+
+    assert.equal(result.deferredPlayback, undefined);
+    assert.equal(result.updated, true);
+    assert.deepEqual(calls.cleared, ['library-viewer-selection']);
+    assert.equal(calls.addedHandles.length, 1);
+});
+
+test('resumes normal synchronization after playback has stopped', async () => {
+    const { sdk, calls } = createSdk(createTracks(), {
+        playingPlaylist: {
+            success: true,
+            found: true,
+            guid: 'library-viewer-selection',
+            index: 0
+        },
+        playbackState: { success: true, state: 'stopped' }
+    });
+
+    const result = await syncLibraryViewerSelection(sdk, [DIRECTORY], {
+        accessMode: 'immediate',
+        filterSubsongs: true
+    });
+
+    assert.equal(result.deferredPlayback, undefined);
+    assert.equal(result.updated, true);
+    assert.deepEqual(calls.cleared, ['library-viewer-selection']);
+    assert.equal(calls.addedHandles.length, 1);
+});
+
+test('fails safe when the SDK cannot identify playback state', async () => {
+    const { sdk, calls } = createSdk(createTracks(), {
+        playingPlaylist: { success: true, found: true, guid: 'library-viewer-selection' },
+        playbackState: { success: true, state: 'unknown' }
+    });
+
+    const result = await syncLibraryViewerSelection(sdk, [DIRECTORY], {
+        accessMode: 'immediate',
+        filterSubsongs: true
+    });
+
+    assert.equal(result.deferredPlayback, true);
+    assert.deepEqual(calls.cleared, []);
+    assert.deepEqual(calls.addedHandles, []);
 });
 
 test('clears the generated selection when every row is filtered without adding a fallback', async () => {
