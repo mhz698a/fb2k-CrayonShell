@@ -46,7 +46,6 @@ test('registers twelve real providers in stable order and exports all current co
         'core.ui',
         'activitybar',
         'playlist.display',
-        'playlist.subsong-filter',
         'external-tools',
         'yearbook.explorer',
         'refacets',
@@ -56,10 +55,6 @@ test('registers twelve real providers in stable order and exports all current co
         'theme.auto-preset',
         'windows.color-auto-presets'
     ]);
-    assert.deepEqual(backup.providers['playlist.subsong-filter'].settings, {
-        version: 1,
-        enabled: false
-    });
     assert.deepEqual(backup.providers['dsp.auto-preset'].settings, {
         defaultPreset: '',
         folderRules: [],
@@ -116,10 +111,6 @@ test('exports saved values through each existing feature normalizer', () => {
             syncThemeColors: false,
             backgroundColor: '#112233'
         }),
-        'crayonshell.playlist.subsong-filter.v1': JSON.stringify({
-            version: 1,
-            enabled: true
-        }),
         'crayonshell.yearbookExplorer.expanded.v1': JSON.stringify({
             rootPath: 'E:\\_Internal',
             paths: ['E:\\_Internal\\2024', 'E:\\_Internal\\2024\\Graduación']
@@ -145,7 +136,6 @@ test('exports saved values through each existing feature normalizer', () => {
     assert.equal(backup.providers.refacets.settings.presentation.showHeader, false);
     assert.equal(backup.providers.refacets.settings.columnSplit, 62);
     assert.deepEqual(backup.providers.refacets.settings.selection.years, ['2024']);
-    assert.equal(backup.providers['playlist.subsong-filter'].settings.enabled, true);
     assert.equal(backup.providers.spectrum.settings.bands, 96);
     assert.equal(backup.providers.spectrum.settings.backgroundColor, '#112233');
 });
@@ -220,18 +210,17 @@ test('is idempotent when the bootstrap is evaluated again', () => {
     registerCoreSettingsProviders(registry, storage);
 
     assert.doesNotThrow(() => registerCoreSettingsProviders(registry, storage));
-    assert.equal(registry.getProviders().length, 12);
+    assert.equal(registry.getProviders().length, 11);
 });
 
 test('provider factories are usable with injected storage without browser globals', () => {
     const providers = createCoreSettingsProviders(createMemoryStorage());
-    assert.equal(providers.length, 12);
+    assert.equal(providers.length, 11);
     assert.deepEqual(providers.map((provider) => provider.id), [
         'core.ui',
         'activitybar',
         'external-tools',
         'playlist.display',
-        'playlist.subsong-filter',
         'yearbook.explorer',
         'refacets',
         'spectrum',
