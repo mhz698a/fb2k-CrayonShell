@@ -771,10 +771,13 @@ export default function SettingsCenterDialog({
                                             type="checkbox"
                                             checked={playlistSubsongFilterDraft.enabled === true}
                                             disabled={playlistSubsongFilterBusy}
-                                            onChange={(event) => setPlaylistSubsongFilterDraft((current) => ({
-                                                ...current,
-                                                enabled: event.currentTarget.checked
-                                            }))}
+                                            onChange={(event) => {
+                                                const enabled = event.currentTarget.checked;
+                                                setPlaylistSubsongFilterDraft((current) => ({
+                                                    ...current,
+                                                    enabled
+                                                }));
+                                            }}
                                         />
                                         <span>
                                             <strong>Excluir subsongs de las listas generadas por ReFacets</strong>
