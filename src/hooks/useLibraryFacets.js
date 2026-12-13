@@ -97,8 +97,7 @@ const INITIAL_STATE = {
 export function useLibraryFacets(
     enabled = true,
     playlistAccessMode = 'immediate',
-    playlistSyncEnabled = true,
-    filterSubsongs = false
+    playlistSyncEnabled = true
 ) {
     const [directories, setDirectories] = useState([]);
     const [state, setState] = useState(INITIAL_STATE);
@@ -476,7 +475,6 @@ export function useLibraryFacets(
             try {
                 const result = await syncLibraryViewerSelection(sdk, targetDirectories, {
                     accessMode: playlistAccessMode,
-                    filterSubsongs: filterSubsongs === true,
                     shouldApply: requestIsCurrent
                 });
 
@@ -575,7 +573,6 @@ export function useLibraryFacets(
         playlistSyncEnabled,
         matchingDirectories,
         playlistAccessMode,
-        filterSubsongs,
         selectedSubfolders,
         selectedYears,
         programmaticSelectionRevision,
