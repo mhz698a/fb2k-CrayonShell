@@ -247,35 +247,14 @@ export default function PropertiesPanel({
                 const rawTagNames = result.rawTagNames || Object.keys(result.rawTags || {});
                 const cachedTagNames = result.cachedTagNames || [];
                 if (recognizedFieldCount === 0) {
-                    const failure = new Error(rawTagNames.length || cachedTagNames.length
-                        ? 'El SDK devolvió etiquetas, pero ninguna coincide con los campos reconocidos por el editor.'
-                        : 'La lectura terminó correctamente, pero no devolvió etiquetas reconocibles para este archivo.');
-                    failure.code = rawTagNames.length || cachedTagNames.length
-                        ? 'METADATA_TAGS_UNRECOGNIZED'
-                        : 'METADATA_TAGS_EMPTY';
-                    failure.details = {
-                        rawTagNames,
-                        cachedTagNames,
-                        source: result.source,
-                        rawReadError: result.rawReadError?.message || '',
-                        cachedReadError: result.cachedReadError?.message || ''
-                    };
-                    const message = failure.message;
-                    setTagMetadataError(message);
-                    setTagErrorDialog(createPropertiesTagErrorDialog({
-                        title: 'No se pudieron identificar las etiquetas',
-                        operation: 'Lectura de etiquetas',
-                        error: failure,
-                        context: {
-                            ...readContext,
-                            rawTagNames,
-                            cachedTagNames,
-                            source: result.source,
-                            rawReadError: result.rawReadError?.message || '',
-                            cachedReadError: result.cachedReadError?.message || ''
-                        }
-                    }));
-                    return;
+                    const hasUnrecognizedFields = rawTagNames.length > 0 || cachedTagNames.length > 0;
+                    setTagMetadataStatus(hasUnrecognizedFields
+                        ? 'El archivo devolvió campos de metadata, pero ninguno corresponde a los campos editables reconocidos. Puedes añadir los campos desde este editor.'
+                        : 'No se encontraron etiquetas para este archivo. Los campos están vacíos y puedes añadir etiquetas desde este editor.');
+                } else if (result.displayFallback) {
+                    setTagMetadataStatus(
+                        'Los valores se recuperaron mediante la lectura de respaldo del host. La verificación de escritura seguirá usando lectura directa del archivo.'
+                    );
                 }
 
                 if (result.rawReadError) {
