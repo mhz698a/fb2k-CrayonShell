@@ -157,6 +157,7 @@ export default function SettingsCenterDialog({
     const [playlistDisplayMessage, setPlaylistDisplayMessage] = useState('');
     const [playlistDisplayError, setPlaylistDisplayError] = useState('');
     const [playlistFieldsDialogOpen, setPlaylistFieldsDialogOpen] = useState(false);
+    const [playlistFieldsCopyStatus, setPlaylistFieldsCopyStatus] = useState('');
     const playlistFieldsDialogRef = useRef(null);
     const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
@@ -308,6 +309,31 @@ export default function SettingsCenterDialog({
         setPlaylistDisplayDraft({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS });
         setPlaylistDisplayMessage('');
         setPlaylistDisplayError('');
+    }
+
+    async function handleCopyPlaylistField(token) {
+        const value = String(token || '');
+        if (!value) return;
+
+        try {
+            if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
+                await navigator.clipboard.writeText(value);
+            } else {
+                const temporaryInput = document.createElement('textarea');
+                temporaryInput.value = value;
+                temporaryInput.setAttribute('readonly', '');
+                temporaryInput.style.position = 'fixed';
+                temporaryInput.style.opacity = '0';
+                document.body.appendChild(temporaryInput);
+                temporaryInput.select();
+                const copied = document.execCommand('copy');
+                temporaryInput.remove();
+                if (!copied) throw new Error('El portapapeles no está disponible en este WebView2.');
+            }
+            setPlaylistFieldsCopyStatus('Copiado: ' + value);
+        } catch (error) {
+            setPlaylistFieldsCopyStatus(error?.message || 'No se pudo copiar el campo.');
+        }
     }
 
     async function handleThemeSelection(themeId) {
@@ -761,9 +787,24 @@ export default function SettingsCenterDialog({
                                                     <div className="playlist-display-fields-row" key={field.token}>
                                                         <code>{field.token}</code>
                                                         <span>{field.label}</span>
+                                                        <button
+                                                            type="button"
+                                                            className="playlist-display-field-copy"
+                                                            aria-label={'Copiar ' + field.token}
+                                                            title={'Copiar ' + field.token}
+                                                            onClick={() => void handleCopyPlaylistField(field.token)}
+                                                        >
+                                                            <FaIcon name="copy" />
+                                                            <span>Copiar</span>
+                                                        </button>
                                                     </div>
                                                 ))}
                                             </div>
+                                            {playlistFieldsCopyStatus && (
+                                                <div className="playlist-display-fields-copy-status" role="status" aria-live="polite">
+                                                    {playlistFieldsCopyStatus}
+                                                </div>
+                                            )}
                                             <footer>
                                                 <button type="button" onClick={() => setPlaylistFieldsDialogOpen(false)}>
                                                     Cerrar
