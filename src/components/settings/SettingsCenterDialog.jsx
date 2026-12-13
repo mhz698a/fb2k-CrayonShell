@@ -1404,6 +1404,7 @@ export default function SettingsCenterDialog({
                                                     placeholder="Conservar fondo del JSON"
                                                     maxListHeight={250}
                                                     className="theme-clipboard-image-select"
+                                                    portal
                                                     onChange={setThemeClipboardImageReference}
                                                 />
                                             </label>
