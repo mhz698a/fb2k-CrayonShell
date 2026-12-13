@@ -248,13 +248,16 @@ export default function PropertiesPanel({
                 if (isMp4 && typeof sdk?.media?.getContainerInfo === 'function') {
                     try {
                         const container = await sdk.media.getContainerInfo(stripSubsongSuffix(path));
-                        fileHasChapters = container?.success === true
-                            && container.recognized === true
+                        fileHasChapters = container?.success !== false
+                            && container?.recognized === true
                             && Array.isArray(container.chapters)
                             && container.chapters.length > 0;
                     } catch {
                         // Chapter detection is advisory; a failed inspection must not lock the title field.
                     }
+                }
+                if (active && tagSelectionRef.current === requestKey) {
+                    setTagFileHasChapters(fileHasChapters);
                 }
 
                 const result = await readTrackTagMetadataForDisplay(sdk, tagHostReadPath);
