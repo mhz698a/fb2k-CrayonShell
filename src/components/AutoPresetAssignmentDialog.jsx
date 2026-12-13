@@ -156,7 +156,10 @@ export function CompactSelect({ options = [], value = '', disabled = false, plac
 
     useEffect(() => {
         if (!open || !portal) return undefined;
-        const closeOnViewportChange = () => setOpen(false);
+        const closeOnViewportChange = (event) => {
+            if (event.type === 'scroll' && listRef.current?.contains(event.target)) return;
+            setOpen(false);
+        };
         window.addEventListener('resize', closeOnViewportChange);
         window.addEventListener('scroll', closeOnViewportChange, true);
         return () => {
