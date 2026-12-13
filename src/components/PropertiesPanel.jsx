@@ -136,6 +136,7 @@ export default function PropertiesPanel({
     // Metadata APIs consume filesystem paths, not the SDK's track handle.
     // Keep the handle solely for event/playlist-row identity.
     const tagReadPath = buildTrackMetadataReadPath(path || metadataHandle, tagSubsong);
+    const tagHostReadPath = buildTrackMetadataReadPath(metadataHandle || path, tagSubsong);
     const itemIndex = Number.isInteger(selectedItem?.index) ? selectedItem.index : -1;
     const tagSelectionKey = String(metadataHandle || path)
         + '|subsong:' + String(tagSubsong ?? 'path');
@@ -199,7 +200,7 @@ export default function PropertiesPanel({
     useEffect(() => {
         let active = true;
         const requestKey = tagSelectionKey;
-        if (!selectedItem || !tagReadPath || showBulkEditor) {
+        if (!selectedItem || !tagHostReadPath || showBulkEditor) {
             setTagMetadata({});
             setTagDrafts({});
             setTagMetadataLoading(false);
@@ -219,7 +220,8 @@ export default function PropertiesPanel({
         setTagErrorDialog(null);
 
         const readContext = {
-            path: tagReadPath,
+            path: tagHostReadPath,
+            writePath: tagReadPath,
             physicalPath: path,
             handle: selectedItem?.handle || '',
             subsong: tagSubsong ?? null,
@@ -235,7 +237,7 @@ export default function PropertiesPanel({
                     failure.code = 'METADATA_TRACK_PATH_MISSING';
                     throw failure;
                 }
-                return readTrackTagMetadataForDisplay(getFooSdk(), tagReadPath);
+                return readTrackTagMetadataForDisplay(getFooSdk(), tagHostReadPath);
             })
             .then((result) => {
                 if (!active || tagSelectionRef.current !== requestKey) return;
@@ -296,7 +298,7 @@ export default function PropertiesPanel({
             });
 
         return () => { active = false; };
-    }, [selectedItem?.handle, path, tagReadPath, tagSelectionKey, showBulkEditor, playlistGuid, playlistIndex, itemIndex]);
+    }, [selectedItem?.handle, metadataHandle, path, tagHostReadPath, tagSelectionKey, showBulkEditor, playlistGuid, playlistIndex, itemIndex]);
 
     useEffect(() => {
         setTagUtilityMenu(null);
@@ -729,7 +731,7 @@ export default function PropertiesPanel({
     }
 
     async function reloadTagsAfterWrite(requestKey, expectedUpdates = {}) {
-        const result = await readTrackTagMetadataForDisplay(getFooSdk(), tagReadPath);
+        const result = await readTrackTagMetadataForDisplay(getFooSdk(), tagHostReadPath);
         if (tagSelectionRef.current !== requestKey) return { stale: true };
 
         // Verification uses the correct source for the track kind:
