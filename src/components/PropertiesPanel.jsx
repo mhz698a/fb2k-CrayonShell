@@ -1128,7 +1128,9 @@ export default function PropertiesPanel({
                     </section>
                     <div className="properties-track-heading">
                         <strong title={title}>{title}</strong>
-                        <span>{displayValue(values.artist) || displayValue(selectedItem.artist) || 'Artista desconocido'}</span>
+                        <span>{(tagFileHasChapters
+                            ? displayValue(tagMetadata.ARTIST) || displayValue(values.artist) || displayValue(selectedItem.artist)
+                            : displayValue(values.artist) || displayValue(selectedItem.artist)) || 'Artista desconocido'}</span>
                     </div>
 
                     {loading && <div className="properties-loading">Leyendo propiedades…</div>}
