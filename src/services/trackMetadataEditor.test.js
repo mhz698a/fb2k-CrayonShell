@@ -332,24 +332,26 @@ test('lee y escribe los campos TOTALTRACKS y TOTALDISCS', () => {
     });
 });
 
-test('excludes chapter-derived MP4 tags from the write payload', () => {
+test('excludes chapter-derived and unsupported MP4 tags from the write payload', () => {
     const original = {
         TITLE: ['Global title'],
         ARTIST: ['Original artist'],
         TRACKNUMBER: ['1'],
-        TOTALTRACKS: ['4']
+        TOTALTRACKS: ['4'],
+        COMPOSER: ['Original composer']
     };
     const drafts = {
         ...original,
         TITLE: ['Chapter title'],
         ARTIST: ['Updated artist'],
         TRACKNUMBER: ['2'],
-        TOTALTRACKS: ['5']
+        TOTALTRACKS: ['5'],
+        COMPOSER: ['Updated composer']
     };
 
     assert.deepEqual(
         buildTrackTagWritePayload(drafts, original, {
-            readOnlyKeys: ['TITLE', 'TRACKNUMBER', 'TOTALTRACKS']
+            readOnlyKeys: ['TITLE', 'TRACKNUMBER', 'TOTALTRACKS', 'COMPOSER']
         }),
         { ARTIST: ['Updated artist'] }
     );
