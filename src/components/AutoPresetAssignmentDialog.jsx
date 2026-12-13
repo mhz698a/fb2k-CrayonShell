@@ -360,18 +360,18 @@ export default function AutoPresetAssignmentDialog({ open = false, type = 'theme
                     placeholder="Selecciona…"
                     onChange={setSelectedValue}
                 />
-                {type === 'background' && (
-                    <button
-                        type="button"
-                        className="auto-preset-quick-import"
-                        onClick={() => void importBackgroundFromClipboard()}
-                        disabled={loading||saving||importing}
-                    >
-                        <i className="fa fa-clipboard" aria-hidden="true" />
-                        {importing ? 'Importando…' : 'Importar desde portapapeles'}
-                    </button>
-                )}
             </label>
+            {type === 'background' && (
+                <button
+                    type="button"
+                    className="auto-preset-quick-import"
+                    onClick={() => void importBackgroundFromClipboard()}
+                    disabled={loading||saving||importing}
+                >
+                    <i className="fa fa-clipboard" aria-hidden="true" />
+                    {importing ? 'Importando…' : 'Importar desde portapapeles'}
+                </button>
+            )}
             <div className="auto-preset-quick-path"><span>Ruta</span><code title={path}>{path||'Ruta no disponible'}</code></div>
             {loading&&<p role="status">Cargando opciones…</p>}
             {!loading&&options.length===0&&!error&&<p role="status">{type==='background'?'No hay imágenes disponibles en la Biblioteca de fondos.':type==='dsp'?'foobar2000 no tiene DSP Presets disponibles.':'No hay temas disponibles.'}</p>}
