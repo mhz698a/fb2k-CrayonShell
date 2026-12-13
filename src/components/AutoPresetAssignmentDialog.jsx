@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getFooSdk } from '../services/fooSdk.js';
 import { themeService } from '../features/theme/index.js';
+import { getPlaybackTrackContext } from '../features/playbackAutomation/playbackTrackContext.js';
+import { syncThemeAutoPresetTrack } from '../features/themeAutoPreset/themeAutoPresetController.js';
 import { createThemeAutoPresetRule, normalizeThemeAutoPresetPath, readThemeAutoPresetSettings, writeThemeAutoPresetSettings } from '../features/themeAutoPreset/themeAutoPresetSettings.js';
 import { backgroundAutoPresetService, backgroundImageService, createBackgroundSongRule, createBackgroundSubfolderRule, normalizeBackgroundRulePath } from '../features/backgrounds/index.js';
 import { createDspAutoPresetRule, normalizeDspRulePath, readDspAutoPresetSettings, writeDspAutoPresetSettings } from '../features/dspAutoPreset/dspAutoPresetSettings.js';
@@ -272,7 +274,21 @@ export default function AutoPresetAssignmentDialog({ open = false, type = 'theme
                 const c=readThemeAutoPresetSettings(),key=scope==='folder'?'folderRules':'trackRules',rules=[...c[key]];
                 const index=rules.findIndex(x=>normalizeThemeAutoPresetPath(x.path)===normalizeThemeAutoPresetPath(path));
                 const rule=index>=0?{...rules[index],path,themeId:selectedValue}:createThemeAutoPresetRule(path,selectedValue);
-                if(index>=0)rules[index]=rule;else rules.push(rule);writeThemeAutoPresetSettings({...c,[key]:rules});
+                if(index>=0)rules[index]=rule;else rules.push(rule);
+                writeThemeAutoPresetSettings({...c,[key]:rules});
+
+                // A saved rule must be evaluated against the track that is already
+                // playing; waiting for the next trackChanged event leaves the UI stale.
+                const currentTrackPath = getPlaybackTrackContext()?.path || '';
+                if (currentTrackPath) {
+                    const syncResult = syncThemeAutoPresetTrack(currentTrackPath, { force: true });
+                    if (syncResult?.status === 'error' || syncResult?.status === 'unavailable') {
+                        throw new Error(
+                            'La regla se guardó, pero no se pudo aplicar al contenido en reproducción: '
+                            + (syncResult.error || 'controlador no disponible.')
+                        );
+                    }
+                }
             } else if(type==='background'){
                 const c=await backgroundAutoPresetService.initialize();
                 if(scope==='folder'){
