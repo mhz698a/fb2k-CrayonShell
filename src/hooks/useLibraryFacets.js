@@ -488,12 +488,10 @@ export function useLibraryFacets(
                 }
 
                 const trackCount = Number(result.trackCount) || 0;
-                const excludedSubsongCount = Number(result.excludedSubsongCount) || 0;
                 const selectionRestoredCount = Number(result.selectionRestoredCount) || 0;
                 const selectionDroppedCount = Number(result.selectionDroppedCount) || 0;
                 const syncStats = {
                     trackCount,
-                    excludedSubsongCount,
                     selectionRestoredCount,
                     selectionDroppedCount,
                     selectionSnapshotAvailable: result.selectionSnapshotAvailable !== false,
@@ -506,9 +504,6 @@ export function useLibraryFacets(
                 const statusParts = [
                     trackCount.toLocaleString('es-MX') + ' pistas'
                 ];
-                if (excludedSubsongCount > 0) {
-                    statusParts.push(excludedSubsongCount.toLocaleString('es-MX') + ' subsongs omitidos');
-                }
                 if (selectionDroppedCount > 0) {
                     statusParts.push(selectionDroppedCount.toLocaleString('es-MX') + ' selecciones no conservadas');
                 }
@@ -518,7 +513,6 @@ export function useLibraryFacets(
 
                 const diagnosticParts = [
                     trackCount + ' pistas agregadas',
-                    excludedSubsongCount + ' subsongs excluidos',
                     selectionRestoredCount + ' selecciones conservadas',
                     selectionDroppedCount + ' selecciones no presentes en la nueva lista',
                     syncStats.focusRestored ? 'foco restaurado' : (syncStats.focusDropped ? 'foco limpiado por identidad ausente' : 'foco sin cambio')
@@ -534,7 +528,6 @@ export function useLibraryFacets(
                     programmaticRequest.resolve({
                         stale: false,
                         trackCount: result.trackCount || 0,
-                        excludedSubsongCount: result.excludedSubsongCount || 0,
                         selectionRestoredCount: result.selectionRestoredCount || 0,
                         selectionDroppedCount: result.selectionDroppedCount || 0,
                         selectionSnapshotAvailable: result.selectionSnapshotAvailable !== false,
