@@ -403,36 +403,31 @@ Los contadores agregados de Years/Subfolders siguen representando el índice de 
 
 **Límite de D3:** no se detiene, reanuda ni busca la reproducción. La continuidad de la pista activa debe verificarse en el host durante D4. D3 no cambia la Media Library, CUE, tags, archivos físicos ni playlists distintas de `Library Viewer Selection`.
 
-## 13. Etapa D4 — protección de reproducción y validación
+## 13. Etapa D4 — validación de reproducción sin bloquear ReFacets
 
-D4 incorpora una protección antes de modificar Library Viewer Selection: consulta player.getPlayingPlaylist() (campos playlistGuid/playlist) y player.getState() y solo reconstruye la playlist si puede confirmar que no es la playlist que está reproduciendo o pausada.
+D4 debe conservar la respuesta inmediata de ReFacets al cambiar de año/subcarpeta, incluso mientras la reproducción está activa o pausada. La reconstrucción de Library Viewer Selection no debe quedar aplazada por el estado del reproductor.
 
-Si la playlist objetivo es la activa, o el SDK no permite comprobar con seguridad el estado/identidad, la sincronización se aplaza sin ejecutar playlist.clear() ni playlist.addHandles(). La pausa también se protege, porque la pista continúa asociada a la playlist. Al recibir playback:stateChanged con estado stopped, ReFacets vuelve a intentar automáticamente la sincronización pendiente.
-
-La protección se aplica a cualquier reconstrucción de la playlist administrada por ReFacets, no solo cuando el filtro de subsongs está activado. No detiene, cambia ni reinicia la reproducción.
+El SDK documenta que al retirar la fila que originó la reproducción, la pista puede continuar sonando pero se pierde su ubicación dentro de la playlist. Por ello, la validación debe comprobar por separado continuidad de audio y navegación/ubicación de la pista activa; no se debe resolver esa limitación congelando los cambios de subcarpeta.
 
 ### Cambios incorporados
 
 | Archivo | Responsabilidad |
 |---|---|
-| src/services/libraryFacets.js | Decide si la playlist objetivo puede reconstruirse según el estado e identidad de la playlist de reproducción. Devuelve una sincronización aplazada sin limpiar la lista si no es seguro. |
-| src/hooks/useLibraryFacets.js | Conserva el estado aplazado y reintenta cuando foobar2000 emite playback:stateChanged con stopped. |
-| src/services/libraryFacets.subsongFilter.test.js | Añade escenarios de playing/paused, otra playlist en reproducción, estado stopped y comportamiento seguro con estado desconocido. |
+| src/services/libraryFacets.js | Se retiró el gate que impedía limpiar/reconstruir Library Viewer Selection durante reproducción/pausa. |
+| src/hooks/useLibraryFacets.js | Se eliminó el aplazamiento y el listener de reintento que mantenían congelada la playlist. |
+| src/services/libraryFacets.subsongFilter.test.js | Pruebas de regresión que exigen que los cambios de subcarpeta se apliquen inmediatamente en playing y paused. |
 
 ### Checklist de D4
 
-- [x] Consultar el estado de reproducción antes de reconstruir una playlist existente.
-- [x] Comparar la identidad por GUID y usar el índice solo como respaldo.
-- [x] Aplazar la reconstrucción si Library Viewer Selection está reproduciendo o pausada.
-- [x] Aplazar también cuando no se pueda verificar de forma segura el estado o la identidad.
-- [x] No limpiar ni añadir handles mientras la playlist objetivo está protegida.
-- [x] Reintentar automáticamente al recibir el evento de reproducción detenida.
-- [x] Añadir pruebas de regresión para los estados de reproducción.
-- [ ] Ejecutar las pruebas y el build en el entorno local que contiene el SDK 2.3.0.
-- [ ] Validar en foobar2000/WebView2 que la pista activa continúa reproduciéndose y que la lista se reconstruye después de detenerla.
-- [ ] Repetir en ambos modos de acceso de ReFacets y con la opción de filtro encendida y apagada.
+- [x] Mantener el cambio de subcarpeta inmediato con reproducción detenida.
+- [x] Mantener el cambio de subcarpeta inmediato mientras reproduce.
+- [x] Mantener el cambio de subcarpeta inmediato mientras está pausado.
+- [x] Eliminar el bloqueo automático que congelaba Library Viewer Selection.
+- [ ] Validar en foobar2000/WebView2 que el audio continúa al reconstruir la playlist.
+- [ ] Verificar la navegación al siguiente/anterior track y el seguimiento de la fila activa después de reconstruir.
+- [ ] Repetir en ambos modos de acceso y con el filtro encendido/apagado.
 
-**Estado de D4:** protección y pruebas de regresión incorporadas; ejecución y validación en el host pendientes.
+**Estado de D4:** se corrigió la regresión que bloqueaba los cambios de subcarpeta. La continuidad de audio y la ubicación de reproducción todavía requieren validación en el host.
 
 ## 14. Etapas siguientes
 
@@ -442,7 +437,7 @@ La protección se aplica a cualquier reconstrucción de la playlist administrada
 | D1 | Ajustes, persistencia, UI y predicado puro | Implementada; validación completa pendiente |
 | D2 | Integración en ambos modos de sincronización de ReFacets | Implementada; validación pendiente |
 | D3 | Contadores, selección/foco por identidad y diagnósticos | Implementada; validación pendiente |
-| D4 | Protección de reproducción y reintento al detener; validación automatizada/host | Implementada; validación pendiente |
+| D4 | Cambios de subcarpeta inmediatos durante reproducción; validación de continuidad de audio/navegación | Corrección incorporada; validación host pendiente |
 | D5 | Excepciones por archivo o componente nativo, solo si hace falta | Fuera de la primera entrega |
 
 ## 15. Límites del trabajo en esta PR
