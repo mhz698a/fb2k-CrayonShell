@@ -36,7 +36,7 @@ function displayValue(value) {
 }
 
 const TAG_FIELDS = TRACK_TAG_FIELDS;
-const CHAPTER_READ_ONLY_TAG_KEYS = new Set(['TITLE', 'TRACKNUMBER', 'TOTALTRACKS']);
+const CHAPTER_READ_ONLY_TAG_KEYS = new Set(['TITLE', 'TRACKNUMBER', 'TOTALTRACKS', 'COMPOSER']);
 
 function createPropertiesTagErrorDialog({
     title = 'Error al procesar etiquetas',
@@ -1193,7 +1193,7 @@ export default function PropertiesPanel({
                                             onContextMenu={(event) => openTagUtilityMenu(event, key)}
                                             aria-label={label}
                                             title={isChapterReadOnly
-                                                ? 'Este campo está definido por los capítulos del MP4 y no se puede editar desde este editor.'
+                                                ? 'Este campo está bloqueado en videos MP4 con capítulos/subsongs porque su escritura no se puede verificar de forma fiable.'
                                                 : label}
                                         />
                                     </div>
