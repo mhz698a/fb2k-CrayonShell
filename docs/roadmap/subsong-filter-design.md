@@ -1,7 +1,7 @@
 # CrayonShell — Filtro de subsongs
 ## Diseño funcional y técnico
 
-**Estado:** D0 completada; D1 implementada en la PR actual. La integración funcional con ReFacets comienza en D2.  
+**Estado:** D0 completada; implementación D1 incorporada. La validación de D1 en el proyecto completo y en el host sigue pendiente.  
 **Tipo de cambio:** D0 documentación y D1 ajustes/predicado; todavía no cambia la composición de las playlists.  
 **Alcance inicial recomendado:** filtrar subsongs al generar la playlist `Library Viewer Selection` desde ReFacets.  
 **Repositorio:** `mhz698a/fb2k-CrayonShell`.
@@ -328,7 +328,7 @@ El predicado tiene valor predeterminado `enabled = false`: si D2 no le entrega e
 | Etapa | Entregable | Estado |
 |---|---|---|
 | D0 | Auditoría de SDK y flujo actual; este documento de diseño | Completada en esta PR |
-| D1 | Ajustes, persistencia y predicado puro con pruebas | Pendiente |
+| D1 | Ajustes, persistencia y predicado puro con pruebas | Implementada; validación completa pendiente |
 | D2 | Integración única en la sincronización de ReFacets para ambos modos de acceso | Pendiente |
 | D3 | Revisión de contadores, selección/foco y diagnósticos de entradas excluidas | Pendiente |
 | D4 | Pruebas automatizadas y validación repetida en foobar2000/WebView2 | Pendiente |
