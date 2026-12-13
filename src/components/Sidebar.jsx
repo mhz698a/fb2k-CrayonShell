@@ -27,7 +27,8 @@ export default function Sidebar({
     onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule,
-    onRenameSubfolder
+    onRenameSubfolder,
+    playlistSubsongFilterEnabled = false
 }) {
     const sidebarRef = useRef(null);
     const draggingRef = useRef(false);
@@ -121,6 +122,7 @@ export default function Sidebar({
                                 onShareYear={onShareYear}
                                 onAssignFolderRule={onAssignFolderRule}
                                 onRenameSubfolder={onRenameSubfolder}
+                                playlistSubsongFilterEnabled={playlistSubsongFilterEnabled}
                             />
                         </section>
 

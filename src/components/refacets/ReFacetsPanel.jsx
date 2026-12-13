@@ -25,7 +25,8 @@ export default function ReFacetsPanel({
     onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule,
-    onRenameSubfolder
+    onRenameSubfolder,
+    playlistSubsongFilterEnabled = false
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -59,6 +60,7 @@ export default function ReFacetsPanel({
         filteredCount,
         playlistSyncStatus,
         playlistSyncMessage,
+        playlistSyncStats,
         diagnostics,
         addDiagnostic,
         openFacetFolder,
@@ -69,7 +71,12 @@ export default function ReFacetsPanel({
         clearYears,
         clearSubfolders,
         refresh
-    } = useLibraryFacets(hasBeenInitialized, prefs.playlistAccessMode, hasBeenVisible);
+    } = useLibraryFacets(
+        hasBeenInitialized,
+        prefs.playlistAccessMode,
+        hasBeenVisible,
+        playlistSubsongFilterEnabled
+    );
 
     useEffect(() => {
         onDirectoryCatalogChange?.({ directories, status, message });
@@ -606,10 +613,26 @@ export default function ReFacetsPanel({
                         <div className="refacets-diagnostics-summary">
                             <div><span>Estado</span><strong>{status}</strong></div>
                             <div><span>Carpetas</span><strong>{directoryCount.toLocaleString('es-MX')}</strong></div>
-                            <div><span>Pistas coincidentes</span><strong>{filteredCount.toLocaleString('es-MX')}</strong></div>
+                            <div><span>Pistas coincidentes (índice)</span><strong>{filteredCount.toLocaleString('es-MX')}</strong></div>
                             <div><span>Playlist</span><strong>{playlistSyncStatus}</strong></div>
+                            <div><span>Filas en playlist</span><strong>{(playlistSyncStats?.trackCount || 0).toLocaleString('es-MX')}</strong></div>
+                            <div><span>Subsongs excluidos</span><strong>{(playlistSyncStats?.excludedSubsongCount || 0).toLocaleString('es-MX')}</strong></div>
+                            <div><span>Selección conservada</span><strong>{(playlistSyncStats?.selectionRestoredCount || 0).toLocaleString('es-MX')}</strong></div>
+                            <div><span>Selección descartada</span><strong>{(playlistSyncStats?.selectionDroppedCount || 0).toLocaleString('es-MX')}</strong></div>
+                            <div><span>Foco</span><strong>{playlistSyncStats?.focusRestored
+                                ? 'Restaurado'
+                                : playlistSyncStats?.focusDropped
+                                    ? 'Limpiado (identidad excluida)'
+                                    : playlistSyncStats?.selectionRestoreError
+                                        ? 'No verificado'
+                                        : 'Sin cambio'}</strong></div>
                         </div>
-                        <p className="refacets-diagnostics-current">{message}</p>
+                        <p className="refacets-diagnostics-current">
+                            {message}
+                            {playlistSyncStats?.selectionRestoreError && (
+                                <> Selección/foco: {playlistSyncStats.selectionRestoreError}</>
+                            )}
+                        </p>
                         <div className="refacets-diagnostics-log">
                             {diagnostics.length === 0 ? (
                                 <div className="facet-empty">Todavía no hay eventos registrados.</div>

@@ -80,3 +80,46 @@
         flex: 1 1 100%;
     }
 }
+
+.playlist-subsong-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 8px;
+    padding-top: 18px;
+    border-top: 1px solid var(--cs-border, rgba(128, 128, 128, .35));
+}
+
+.playlist-subsong-filter-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.playlist-subsong-filter-heading strong {
+    font-weight: 700;
+}
+
+.playlist-subsong-filter-heading span,
+.playlist-subsong-filter-note {
+    color: var(--cs-text-secondary, inherit);
+    font-size: .92em;
+    line-height: 1.5;
+}
+
+.playlist-subsong-filter-toggle {
+    align-items: flex-start;
+}
+
+.playlist-subsong-filter-toggle input {
+    margin-top: 3px;
+    flex: 0 0 auto;
+}
+
+.playlist-subsong-filter-toggle small {
+    line-height: 1.5;
+}
+
+.playlist-subsong-filter-note {
+    margin: 0;
+}

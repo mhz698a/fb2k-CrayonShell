@@ -57,6 +57,11 @@ import {
     normalizePlaylistDisplaySettings,
     writePlaylistDisplaySettings
 } from '../../playlist/playlistDisplaySettings.js';
+import {
+    readPlaylistSubsongFilterSettings,
+    normalizePlaylistSubsongFilterSettings,
+    writePlaylistSubsongFilterSettings
+} from '../../playlist/playlistSubsongFilterSettings.js';
 
 function getStorage(storage) {
     return resolveSettingsStorage(storage);
@@ -123,6 +128,16 @@ export function createCoreSettingsProviders(storageOverride) {
             readSettings: () => readPlaylistDisplaySettings(storage),
             validateSettings: normalizePlaylistDisplaySettings,
             applySettings: (value) => writePlaylistDisplaySettings(value, storage)
+        },
+        {
+            id: 'playlist.subsong-filter',
+            label: 'Filtro de subsongs',
+            description: 'Preferencia para excluir subsongs de las listas generadas por ReFacets.',
+            version: 1,
+            order: 26,
+            readSettings: () => readPlaylistSubsongFilterSettings(storage),
+            validateSettings: normalizePlaylistSubsongFilterSettings,
+            applySettings: (value) => writePlaylistSubsongFilterSettings(value, storage)
         },
         {
             id: 'yearbook.explorer',
