@@ -948,7 +948,7 @@ export default function PropertiesPanel({
                             source: readback.source,
                             verificationSource: readback.verificationSource,
                             rawTagNames: readback.rawTagNames,
-                            cachedTagNames: readback.cachedTagNames
+                            displayTagNames: readback.displayTagNames
                         }
                     }
                 )
@@ -979,6 +979,9 @@ export default function PropertiesPanel({
                         readbackVerified: readback?.verified === true,
                         verificationSource: readback?.verificationSource || '',
                         mismatches: readback?.mismatches || [],
+                        rawTagNames: readback?.rawTagNames || [],
+                        displayTagNames: readback?.displayTagNames || [],
+                        verificationSource: readback?.verificationSource || '',
                         playlistRefreshError: playlistRefreshFailure?.message || ''
                     }
                 );
