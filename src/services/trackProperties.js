@@ -11,7 +11,9 @@ export const TRACK_PROPERTY_FORMATS = {
     totalDiscs: "%totaldiscs%",
     composer: "%composer%",
     label: "%label%",
-    codec: "$codec()",
+    codec: "%codec%",
+    videoCodec: "%video_codec%",
+    container: "%container%",
     bitrate: "%bitrate%",
     sampleRate: "%samplerate%",
     channels: "%channels%",
@@ -37,6 +39,14 @@ export const TRACK_PROPERTY_GROUPS = [
             ['Discos totales', 'totalDiscs'],
             ['Compositor', 'composer'],
             ['Sello', 'label']
+        ]
+    },
+    {
+        id: 'video',
+        title: 'Vídeo',
+        fields: [
+            ['Códec de vídeo', 'videoCodec'],
+            ['Contenedor', 'container']
         ]
     },
     {
