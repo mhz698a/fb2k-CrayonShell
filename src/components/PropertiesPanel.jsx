@@ -120,24 +120,24 @@ export default function PropertiesPanel({
     const activeBulkSelection = bulkEditorBusy ? bulkSelectionRef.current : selectionItems;
     const values = properties?.formats || {};
     const metadataHandle = properties?.handle || selectedItem?.handle || '';
-    const nativePath = properties?.absolutePath || selectedItem?.absolutePath || '';
-    const metadataPath = metadataHandle
-        || nativePath
-        || properties?.path
-        || selectedItem?.path
-        || '';
+    const reportedAbsolutePath = properties?.absolutePath || selectedItem?.absolutePath || '';
+    const nativePath = toNativeWindowsPath(reportedAbsolutePath) || reportedAbsolutePath;
+    const handleSubsongMatch = String(metadataHandle).match(/\\|subsong:(\\d+)$/i);
+    const handleSubsong = handleSubsongMatch ? Number(handleSubsongMatch[1]) : null;
+    const reportedSubsong = selectedItem?.subsong ?? properties?.subsong ?? properties?.formats?.subsong;
+    const tagSubsong = handleSubsong > 0 ? handleSubsong : reportedSubsong;
+    const fallbackPathSource = properties?.path || selectedItem?.path || '';
     const fallbackPhysicalPath = metadataHandle
-        ? stripSubsongSuffix(metadataHandle)
-        : toNativeWindowsPath(metadataPath);
+        ? toNativeWindowsPath(stripSubsongSuffix(metadataHandle))
+        : toNativeWindowsPath(fallbackPathSource);
     const path = nativePath
         || fallbackPhysicalPath
-        || properties?.path
-        || selectedItem?.path
-        || '';
-    const tagSubsong = selectedItem?.subsong ?? properties?.subsong ?? properties?.formats?.subsong;
-    const tagReadPath = buildTrackMetadataReadPath(metadataPath || path, tagSubsong);
+        || fallbackPathSource;
+    // Metadata APIs consume filesystem paths, not the SDK's track handle.
+    // Keep the handle solely for event/playlist-row identity.
+    const tagReadPath = buildTrackMetadataReadPath(path || metadataHandle, tagSubsong);
     const itemIndex = Number.isInteger(selectedItem?.index) ? selectedItem.index : -1;
-    const tagSelectionKey = String(metadataHandle || metadataPath || path)
+    const tagSelectionKey = String(metadataHandle || path)
         + '|subsong:' + String(tagSubsong ?? 'path');
     const tagSelectionRef = useRef(tagSelectionKey);
     tagSelectionRef.current = tagSelectionKey;
