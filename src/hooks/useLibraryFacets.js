@@ -107,6 +107,7 @@ export function useLibraryFacets(
     const [playlistSyncStatus, setPlaylistSyncStatus] = useState('idle');
     const [playlistSyncMessage, setPlaylistSyncMessage] = useState('');
     const [playlistSyncStats, setPlaylistSyncStats] = useState(null);
+    const [playbackSyncRevision, setPlaybackSyncRevision] = useState(0);
     const [diagnostics, setDiagnostics] = useState([]);
 
     const addDiagnostic = useCallback((level, message, details = '') => {
@@ -135,7 +136,8 @@ export function useLibraryFacets(
     const playlistSyncRef = useRef({
         generation: 0,
         queue: Promise.resolve(),
-        hadSelection: false
+        hadSelection: false,
+        deferredForPlayback: false
     });
     const programmaticSelectionRef = useRef({ nextId: 0, pending: null });
     const [programmaticSelectionRevision, setProgrammaticSelectionRevision] = useState(0);
@@ -312,6 +314,19 @@ export function useLibraryFacets(
             if (typeof unsubscribe === 'function') unsubscribers.push(unsubscribe);
         });
 
+        const playbackStateUnsubscribe = sdk.on('playback:stateChanged', (event) => {
+            if (!active || event?.state !== 'stopped') return;
+            if (!playlistSyncRef.current.deferredForPlayback) return;
+            addDiagnostic(
+                'info',
+                'Reproducción detenida; se reintentará la sincronización aplazada de ReFacets'
+            );
+            setPlaybackSyncRevision((current) => current + 1);
+        });
+        if (typeof playbackStateUnsubscribe === 'function') {
+            unsubscribers.push(playbackStateUnsubscribe);
+        }
+
         refreshRef.current = () => {
             void initialize({ refreshLibrary: true });
         };
@@ -356,6 +371,7 @@ export function useLibraryFacets(
         const sync = playlistSyncRef.current;
         sync.generation += 1;
         sync.hadSelection = false;
+        sync.deferredForPlayback = false;
 
         const pending = programmaticSelectionRef.current.pending;
         if (pending) {
@@ -429,7 +445,10 @@ export function useLibraryFacets(
         }
 
         const hasSubfolderSelection = selectedSubfolders.length > 0;
-        if (!programmaticRequest && !hasSubfolderSelection && !sync.hadSelection) {
+        if (!programmaticRequest
+            && !hasSubfolderSelection
+            && !sync.hadSelection
+            && !sync.deferredForPlayback) {
             return undefined;
         }
 
@@ -486,6 +505,31 @@ export function useLibraryFacets(
                     return;
                 }
 
+                if (result.deferredPlayback) {
+                    sync.deferredForPlayback = true;
+                    setPlaylistSyncStatus('waiting');
+                    setPlaylistSyncMessage(
+                        'Library Viewer Selection · actualización aplazada hasta detener la reproducción'
+                    );
+                    addDiagnostic(
+                        'warning',
+                        'Sincronización aplazada para proteger la reproducción',
+                        result.reason || 'La playlist está siendo utilizada por foobar2000.'
+                    );
+                    if (programmaticRequest
+                        && programmaticSelectionRef.current.pending === programmaticRequest) {
+                        programmaticSelectionRef.current.pending = null;
+                        programmaticRequest.resolve({
+                            stale: false,
+                            deferredPlayback: true,
+                            pendingTrackCount: Number(result.pendingTrackCount) || 0,
+                            excludedSubsongCount: Number(result.excludedSubsongCount) || 0
+                        });
+                    }
+                    return;
+                }
+
+                sync.deferredForPlayback = false;
                 const trackCount = Number(result.trackCount) || 0;
                 const excludedSubsongCount = Number(result.excludedSubsongCount) || 0;
                 const selectionRestoredCount = Number(result.selectionRestoredCount) || 0;
@@ -576,6 +620,7 @@ export function useLibraryFacets(
         selectedSubfolders,
         selectedYears,
         programmaticSelectionRevision,
+        playbackSyncRevision,
         addDiagnostic
     ]);
 
