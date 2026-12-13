@@ -11,12 +11,17 @@ const DIRECTORY = {
 
 const FILE_PATH = 'E:\\Music\\Album\\song.mka';
 
-function createSdk(tracks) {
+function createSdk(tracks, viewState = {}) {
+    const existingRows = Array.isArray(viewState.rows) ? viewState.rows : [];
+    const selectedIndices = Array.isArray(viewState.selectedIndices) ? viewState.selectedIndices : [];
+    const focusedIndex = Number.isInteger(viewState.focusedIndex) ? viewState.focusedIndex : -1;
     const calls = {
         browseTree: 0,
         query: 0,
         cleared: [],
-        addedHandles: []
+        addedHandles: [],
+        selectionsRestored: [],
+        focusRestored: []
     };
     const sdk = {
         library: {
@@ -37,6 +42,32 @@ function createSdk(tracks) {
                         guid: 'library-viewer-selection'
                     }]
                 };
+            },
+            async getSelection() {
+                return { items: selectedIndices, contentVersion: 'existing-version' };
+            },
+            async getSelectedTracks() {
+                return {
+                    tracks: existingRows.filter((track) => selectedIndices.includes(track.index)),
+                    contentVersion: 'existing-version'
+                };
+            },
+            async getFocused() {
+                return { index: focusedIndex };
+            },
+            async getTracks(_playlistRef, start, count) {
+                return {
+                    tracks: existingRows.filter((track) => track.index >= start).slice(0, count),
+                    contentVersion: 'existing-version'
+                };
+            },
+            async setSelection(playlistRef, indices, clearOthers) {
+                calls.selectionsRestored.push({ playlistRef, indices, clearOthers });
+                return { success: true };
+            },
+            async setFocused(playlistRef, index) {
+                calls.focusRestored.push({ playlistRef, index });
+                return { success: true };
             },
             async clear(playlistRef) {
                 calls.cleared.push(playlistRef);
@@ -107,6 +138,63 @@ test('keeps whole-file and subsong handles when the filter is disabled', async (
         FILE_PATH,
         { path: FILE_PATH, subsong: 1 }
     ]);
+});
+
+test('reconciles native selection by handle and drops rows excluded from the generated playlist', async () => {
+    const existingRows = [
+        { index: 0, handle: 'whole-file', path: FILE_PATH, absolutePath: FILE_PATH, subsong: 0 },
+        { index: 1, handle: 'chapter-1', path: FILE_PATH, absolutePath: FILE_PATH, subsong: 1 },
+        { index: 2, handle: 'other-file', path: 'E:\\Music\\Album\\z-other.mka', absolutePath: 'E:\\Music\\Album\\z-other.mka', subsong: 0 }
+    ];
+    const { sdk, calls } = createSdk([
+        existingRows[0],
+        existingRows[1],
+        existingRows[2]
+    ], {
+        rows: existingRows,
+        selectedIndices: [0, 1],
+        focusedIndex: 0
+    });
+
+    const result = await syncLibraryViewerSelection(sdk, [DIRECTORY], {
+        accessMode: 'immediate',
+        filterSubsongs: true
+    });
+
+    assert.equal(result.selectionSnapshotAvailable, true);
+    assert.equal(result.selectionRestoredCount, 1);
+    assert.equal(result.selectionDroppedCount, 1);
+    assert.equal(result.focusRestored, true);
+    assert.equal(result.focusDropped, false);
+    assert.deepEqual(calls.selectionsRestored[0].indices, [0]);
+    assert.deepEqual(calls.focusRestored[0].index, 0);
+});
+
+test('clears focus instead of reusing an old index for a different surviving track', async () => {
+    const otherPath = 'E:\\Music\\Album\\z-other.mka';
+    const existingRows = [
+        { index: 0, handle: 'whole-file', path: FILE_PATH, absolutePath: FILE_PATH, subsong: 0 },
+        { index: 1, handle: 'chapter-1', path: FILE_PATH, absolutePath: FILE_PATH, subsong: 1 }
+    ];
+    const { sdk, calls } = createSdk([
+        existingRows[0],
+        existingRows[1],
+        { handle: 'other-file', path: otherPath, absolutePath: otherPath, subsong: 0 }
+    ], {
+        rows: existingRows,
+        selectedIndices: [0],
+        focusedIndex: 1
+    });
+
+    const result = await syncLibraryViewerSelection(sdk, [DIRECTORY], {
+        accessMode: 'immediate',
+        filterSubsongs: true
+    });
+
+    assert.equal(result.focusRestored, false);
+    assert.equal(result.focusDropped, true);
+    assert.deepEqual(calls.focusRestored.map((entry) => entry.index), [-1]);
+    assert.deepEqual(calls.selectionsRestored[0].indices, [0]);
 });
 
 test('clears the generated selection when every row is filtered without adding a fallback', async () => {
