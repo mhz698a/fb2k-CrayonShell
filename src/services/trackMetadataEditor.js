@@ -281,12 +281,15 @@ function arraysEqual(left, right) {
         && left.every((value, index) => value === right[index]);
 }
 
-export function buildTrackTagWritePayload(drafts, original) {
+export function buildTrackTagWritePayload(drafts, original, { readOnlyKeys = [] } = {}) {
     const nextDrafts = drafts && typeof drafts === 'object' ? drafts : {};
     const previous = original && typeof original === 'object' ? original : {};
+    const readOnly = new Set(Array.isArray(readOnlyKeys) ? readOnlyKeys : []);
     const updates = {};
 
     TRACK_TAG_FIELDS.forEach(([, key]) => {
+        if (readOnly.has(key)) return;
+
         const nextValues = key === 'COMMENT'
             ? (() => {
                 const raw = Array.isArray(nextDrafts[key])
