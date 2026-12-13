@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getFooSdk } from '../services/fooSdk.js';
 import { themeService } from '../features/theme/index.js';
 import { getPlaybackTrackContext } from '../features/playbackAutomation/playbackTrackContext.js';
@@ -97,13 +98,14 @@ function BackgroundOptionThumbnail({ reference, selected = false }) {
     );
 }
 
-export function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange, maxListHeight, className = '' }) {
+export function CompactSelect({ options = [], value = '', disabled = false, placeholder = 'Selecciona…', onChange, maxListHeight, className = '', portal = false }) {
     const rootRef = useRef(null);
     const triggerRef = useRef(null);
     const listRef = useRef(null);
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(-1);
-    const [listPlacement, setListPlacement] = useState({ side: 'below', maxHeight: 170 });
+    const [listPlacement, setListPlacement] = useState({ side: 'below', maxHeight: 170, left: 0, top: 0, width: 0 });
+    const [listPortalTarget, setListPortalTarget] = useState(null);
     const selectedIndex = options.findIndex(option => option.value === value);
     const imageOptions = options.some(option => Boolean(option.imageReference));
     const maximumListHeight = Number.isFinite(maxListHeight)
@@ -128,21 +130,40 @@ export function CompactSelect({ options = [], value = '', disabled = false, plac
             ? 'below'
             : 'above';
         const availableSpace = side === 'below' ? spaceBelow : spaceAbove;
-
+        const maxHeight = Math.min(maximumListHeight, availableSpace);
         setListPlacement({
             side,
-            maxHeight: Math.min(maximumListHeight, availableSpace)
+            maxHeight,
+            left: triggerBounds.left,
+            top: side === 'below'
+                ? triggerBounds.bottom + 4
+                : Math.max(viewportTop + edgeGap, triggerBounds.top - maxHeight - 4),
+            width: triggerBounds.width
         });
-    }, [open, maximumListHeight, options.length]);
+        if (portal) setListPortalTarget(dialog || trigger.parentElement);
+        else setListPortalTarget(null);
+    }, [open, maximumListHeight, options.length, portal]);
 
     useEffect(() => {
         if (!open) return undefined;
         const dismiss = event => {
-            if (!rootRef.current?.contains(event.target)) setOpen(false);
+            if (rootRef.current?.contains(event.target) || listRef.current?.contains(event.target)) return;
+            setOpen(false);
         };
         document.addEventListener('pointerdown', dismiss);
         return () => document.removeEventListener('pointerdown', dismiss);
     }, [open]);
+
+    useEffect(() => {
+        if (!open || !portal) return undefined;
+        const closeOnViewportChange = () => setOpen(false);
+        window.addEventListener('resize', closeOnViewportChange);
+        window.addEventListener('scroll', closeOnViewportChange, true);
+        return () => {
+            window.removeEventListener('resize', closeOnViewportChange);
+            window.removeEventListener('scroll', closeOnViewportChange, true);
+        };
+    }, [open, portal]);
 
     useEffect(() => {
         if (!open || activeIndex < 0) return;
@@ -212,33 +233,50 @@ export function CompactSelect({ options = [], value = '', disabled = false, plac
             </span>
             <i className="fa fa-angle-down" aria-hidden="true" />
         </button>
-        {open && <div
-            id="AutoPresetCompactOptions"
-            ref={listRef}
-            className={'auto-preset-compact-select-list'
-                + (listPlacement.side === 'above' ? ' is-above' : '')}
-            style={{ maxHeight: listPlacement.maxHeight + 'px' }}
-            role="listbox"
-        >
-            {options.map((option, index) => <button
-                id={'AutoPresetCompactOption-' + index}
-                key={option.value}
-                type="button"
-                role="option"
-                aria-selected={option.value === value}
-                className={'auto-preset-compact-select-option'
-                    + (index === activeIndex ? ' is-active' : '')
-                    + (option.value === value ? ' is-selected' : '')}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => choose(option)}
-            >
-                <span className="auto-preset-compact-select-option-value">
-                    {option.imageReference && <BackgroundOptionThumbnail reference={option.imageReference} />}
-                    <span className="auto-preset-compact-select-option-label">{option.label}</span>
-                </span>
-                {option.value === value && <i className="fa fa-check" aria-hidden="true" />}
-            </button>)}
-        </div>}
+        {open && (() => {
+            const menu = (
+                <div
+                    id="AutoPresetCompactOptions"
+                    ref={listRef}
+                    className={'auto-preset-compact-select-list'
+                        + (listPlacement.side === 'above' ? ' is-above' : '')
+                        + (portal ? ' is-portaled' : '')}
+                    style={portal ? {
+                        position: 'fixed',
+                        left: listPlacement.left + 'px',
+                        top: listPlacement.top + 'px',
+                        right: 'auto',
+                        bottom: 'auto',
+                        width: listPlacement.width + 'px',
+                        maxHeight: listPlacement.maxHeight + 'px',
+                        zIndex: 1000
+                    } : { maxHeight: listPlacement.maxHeight + 'px' }}
+                    role="listbox"
+                >
+                    {options.map((option, index) => <button
+                        id={'AutoPresetCompactOption-' + index}
+                        key={option.value}
+                        type="button"
+                        role="option"
+                        aria-selected={option.value === value}
+                        className={'auto-preset-compact-select-option'
+                            + (index === activeIndex ? ' is-active' : '')
+                            + (option.value === value ? ' is-selected' : '')}
+                        onMouseEnter={() => setActiveIndex(index)}
+                        onClick={() => choose(option)}
+                    >
+                        <span className="auto-preset-compact-select-option-value">
+                            {option.imageReference && <BackgroundOptionThumbnail reference={option.imageReference} />}
+                            <span className="auto-preset-compact-select-option-label">{option.label}</span>
+                        </span>
+                        {option.value === value && <i className="fa fa-check" aria-hidden="true" />}
+                    </button>)}
+                </div>
+            );
+            return portal && listPortalTarget
+                ? createPortal(menu, listPortalTarget)
+                : menu;
+        })()}
     </div>;
 }
 function check(result, operation) { if (!result || result.success === false) throw new Error(result?.error || ('No se pudo completar ' + operation + '.')); return result; }
