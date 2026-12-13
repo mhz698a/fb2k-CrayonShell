@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     DEFAULT_PLAYLIST_DISPLAY_SETTINGS,
     PLAYLIST_DISPLAY_SETTINGS_STORAGE_KEY,
+    PLAYLIST_DISPLAY_TEMPLATE_FIELDS,
     normalizePlaylistDisplaySettings,
     readPlaylistDisplaySettings,
     writePlaylistDisplaySettings
@@ -10,6 +11,23 @@ import {
 
 test('provides stable defaults for the two playlist lines', () => {
     assert.deepEqual(normalizePlaylistDisplaySettings(), DEFAULT_PLAYLIST_DISPLAY_SETTINGS);
+});
+
+test('documents the complete set of playlist template fields, including year and details', () => {
+    const tokens = PLAYLIST_DISPLAY_TEMPLATE_FIELDS.map((field) => field.token);
+    assert.deepEqual(tokens, [
+        '{index}',
+        '{details}',
+        '{year}',
+        '{filename}',
+        '{filenameWithoutExtension}',
+        '{title}',
+        '{artist}',
+        '{metadata}',
+        '{duration}',
+        '{path}',
+        '{subsong}'
+    ]);
 });
 
 test('normalizes each display template and removes control characters', () => {
