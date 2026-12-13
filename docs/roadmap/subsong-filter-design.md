@@ -450,4 +450,4 @@ Esta PR incorpora D0, D1, D2 y D3. No incluye:
 - Filtrado de playlists distintas a `Library Viewer Selection` administrada por ReFacets.
 - Cambios en la base de datos o en los contadores agregados de Media Library.
 
-D2 y D3 no introducen heurísticas por extensión: los subsongs positivos de CUE también se excluyen cuando el filtro está activado. D4 protege la playlist durante la reproducción; la validación completa del comportamiento en el host sigue pendiente.
+D2 y D3 no introducen heurísticas por extensión: los subsongs positivos de CUE también se excluyen cuando el filtro está activado. D4 mantiene la actualización inmediata de la playlist durante la reproducción; la continuidad de audio y navegación se deben validar en el host.
