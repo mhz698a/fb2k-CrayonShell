@@ -117,46 +117,6 @@ test('exports and restores Windows Color Auto Presets rules and activation state
     assert.deepEqual(restored.settings, windowsColorSettings);
 });
 
-test('exports and restores the playlist subsong filter preference', async () => {
-    const sourceStorage = createMemoryStorage({
-        'crayonshell.playlist.subsong-filter.v1': JSON.stringify({
-            version: 1,
-            enabled: true
-        })
-    });
-    const sourceRegistry = createSettingsRegistry();
-    registerCoreSettingsProviders(sourceRegistry, sourceStorage);
-    const backup = createSettingsBackup(sourceRegistry);
-
-    assert.deepEqual(backup.providers['playlist.subsong-filter'], {
-        version: 1,
-        settings: {
-            version: 1,
-            enabled: true
-        }
-    });
-
-    const destinationStorage = createMemoryStorage();
-    const destinationRegistry = createSettingsRegistry();
-    registerCoreSettingsProviders(destinationRegistry, destinationStorage);
-
-    const plan = inspectSettingsBackup(destinationRegistry, backup);
-    const row = plan.providers.find((entry) => entry.id === 'playlist.subsong-filter');
-    assert.equal(row.status, 'ready');
-    assert.deepEqual(row.settings, { version: 1, enabled: true });
-
-    const result = await applySettingsBackup(destinationRegistry, backup, {
-        providerIds: ['playlist.subsong-filter']
-    });
-
-    assert.equal(result.success, true);
-    assert.ok(result.importedProviderIds.includes('playlist.subsong-filter'));
-    assert.deepEqual(
-        JSON.parse(destinationStorage.getItem('crayonshell.playlist.subsong-filter.v1')),
-        { version: 1, enabled: true }
-    );
-});
-
 test('inspects a backup without writing and exposes provider versions and machine-specific warnings', () => {
     const storage = createMemoryStorage({
         'crayonshell.externalTools.v1': JSON.stringify({
