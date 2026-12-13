@@ -106,6 +106,7 @@ export function useLibraryFacets(
     const [selectedSubfolders, setSelectedSubfolders] = useState(() => readRefacetsSelection().subfolders);
     const [playlistSyncStatus, setPlaylistSyncStatus] = useState('idle');
     const [playlistSyncMessage, setPlaylistSyncMessage] = useState('');
+    const [playlistSyncStats, setPlaylistSyncStats] = useState(null);
     const [diagnostics, setDiagnostics] = useState([]);
 
     const addDiagnostic = useCallback((level, message, details = '') => {
@@ -485,13 +486,46 @@ export function useLibraryFacets(
                     return;
                 }
 
+                const trackCount = Number(result.trackCount) || 0;
+                const excludedSubsongCount = Number(result.excludedSubsongCount) || 0;
+                const selectionRestoredCount = Number(result.selectionRestoredCount) || 0;
+                const selectionDroppedCount = Number(result.selectionDroppedCount) || 0;
+                const syncStats = {
+                    trackCount,
+                    excludedSubsongCount,
+                    selectionRestoredCount,
+                    selectionDroppedCount,
+                    selectionSnapshotAvailable: result.selectionSnapshotAvailable !== false,
+                    focusRestored: result.focusRestored === true,
+                    focusDropped: result.focusDropped === true,
+                    selectionRestoreError: String(result.selectionRestoreError || '')
+                };
+                setPlaylistSyncStats(syncStats);
+
+                const statusParts = [
+                    trackCount.toLocaleString('es-MX') + ' pistas'
+                ];
+                if (excludedSubsongCount > 0) {
+                    statusParts.push(excludedSubsongCount.toLocaleString('es-MX') + ' subsongs omitidos');
+                }
+                if (selectionDroppedCount > 0) {
+                    statusParts.push(selectionDroppedCount.toLocaleString('es-MX') + ' selecciones no conservadas');
+                }
+                if (syncStats.focusDropped) statusParts.push('foco limpiado');
                 setPlaylistSyncStatus('ready');
-                setPlaylistSyncMessage(
-                    'Library Viewer Selection · '
-                    + (result.trackCount || 0).toLocaleString('es-MX')
-                    + ' pistas'
-                );
-                addDiagnostic('success', 'Playlist actualizada', (result.trackCount || 0) + ' pistas');
+                setPlaylistSyncMessage('Library Viewer Selection · ' + statusParts.join(' · '));
+
+                const diagnosticParts = [
+                    trackCount + ' pistas agregadas',
+                    excludedSubsongCount + ' subsongs excluidos',
+                    selectionRestoredCount + ' selecciones conservadas',
+                    selectionDroppedCount + ' selecciones no presentes en la nueva lista',
+                    syncStats.focusRestored ? 'foco restaurado' : (syncStats.focusDropped ? 'foco limpiado por identidad ausente' : 'foco sin cambio')
+                ];
+                addDiagnostic('success', 'Playlist actualizada', diagnosticParts.join(' · '));
+                if (syncStats.selectionRestoreError) {
+                    addDiagnostic('warning', 'No se pudo preservar completamente la selección/foco', syncStats.selectionRestoreError);
+                }
 
                 if (programmaticRequest
                     && programmaticSelectionRef.current.pending === programmaticRequest) {
@@ -500,6 +534,12 @@ export function useLibraryFacets(
                         stale: false,
                         trackCount: result.trackCount || 0,
                         excludedSubsongCount: result.excludedSubsongCount || 0,
+                        selectionRestoredCount: result.selectionRestoredCount || 0,
+                        selectionDroppedCount: result.selectionDroppedCount || 0,
+                        selectionSnapshotAvailable: result.selectionSnapshotAvailable !== false,
+                        focusRestored: result.focusRestored === true,
+                        focusDropped: result.focusDropped === true,
+                        selectionRestoreError: result.selectionRestoreError || '',
                         updated: result.updated !== false
                     });
                 }
@@ -602,6 +642,7 @@ export function useLibraryFacets(
         filteredCount: facetData.filteredCount,
         playlistSyncStatus,
         playlistSyncMessage,
+        playlistSyncStats,
         diagnostics,
         addDiagnostic,
         openFacetFolder,
