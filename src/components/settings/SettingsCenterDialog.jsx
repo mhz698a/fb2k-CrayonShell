@@ -3,6 +3,7 @@ import { settingsService } from '../../features/settings/index.js';
 import {
     DEFAULT_PLAYLIST_DISPLAY_SETTINGS,
     PLAYLIST_DISPLAY_TEMPLATE_FIELDS,
+    TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS,
     normalizePlaylistDisplaySettings
 } from '../../features/playlist/playlistDisplaySettings.js';
 import {
@@ -381,9 +382,9 @@ export default function SettingsCenterDialog({
                 normalizePlaylistDisplaySettings(playlistDisplayDraft)
             );
             setPlaylistDisplayDraft(saved);
-            setPlaylistDisplayMessage('Formato de playlist guardado.');
+            setPlaylistDisplayMessage('Ajustes de playlist guardados.');
         } catch (error) {
-            setPlaylistDisplayError(error?.message || 'No se pudo guardar el formato de playlist.');
+            setPlaylistDisplayError(error?.message || 'No se pudieron guardar los ajustes de playlist.');
         } finally {
             setPlaylistDisplayBusy(false);
         }
@@ -1007,6 +1008,28 @@ export default function SettingsCenterDialog({
                                     </select>
                                 </label>
 
+                                <label className="settings-center-menu-presentation">
+                                    <span>
+                                        <strong>Clasificación de infraestructura de la titlebar</strong>
+                                        <small>
+                                            Decide qué clasificación acompaña al año y al archivo reproducido.
+                                            La opción predeterminada interpreta los marcadores de la subcarpeta actual.
+                                        </small>
+                                    </span>
+                                    <select
+                                        value={playlistDisplayDraft.titlebarInfrastructureClassification}
+                                        disabled={playlistDisplayBusy}
+                                        onChange={(event) => setPlaylistDisplayDraft((current) => ({
+                                            ...current,
+                                            titlebarInfrastructureClassification: event.currentTarget.value
+                                        }))}
+                                    >
+                                        {TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.map((option) => (
+                                            <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
+                                    </select>
+                                </label>
+
                                 <label className="playlist-display-settings-field">
                                     <span>Primera línea</span>
                                     <textarea rows={3} maxLength={1024} value={playlistDisplayDraft.firstLine}
@@ -1037,7 +1060,7 @@ export default function SettingsCenterDialog({
                                         Restaurar valores predeterminados
                                     </button>
                                     <button type="button" className="playlist-display-save is-primary" onClick={() => void handleSavePlaylistDisplay()} disabled={playlistDisplayBusy}>
-                                        {playlistDisplayBusy ? 'Guardando…' : 'Guardar formato'}
+                                        {playlistDisplayBusy ? 'Guardando…' : 'Guardar ajustes'}
                                     </button>
                                 </div>
 

@@ -4844,6 +4844,8 @@ function AppContent() {
             <CustomTitlebar
                 currentTrackPath={playingTrackPath}
                 playbackState={playbackController.playbackState}
+                internalBasePath={externalToolsConfig.internalBasePath}
+                infrastructureClassification={playlistDisplaySettings?.titlebarInfrastructureClassification}
                 menuActions={moveMenuActionsToTitlebar ? menuActions : null}
                 onOpenMenu={moveMenuActionsToTitlebar ? titlebarMenuTrigger : null}
                 onStandaloneModeChange={setStandaloneHost}

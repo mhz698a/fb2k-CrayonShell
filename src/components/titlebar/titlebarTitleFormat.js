@@ -1,12 +1,12 @@
 import { getFooSdk } from '../../services/fooSdk.js';
+import { extractPlaylistYear } from '../../services/playlistFormats.js';
 
 /**
- * These expressions mirror the fields used by foo_ui_cui_titlebar.txt:
- * the year comes from the fixed %path% substring, and the folder, filename
- * and video marker are evaluated by foobar2000 itself.
+ * Evaluates file-specific presentation fields through foobar2000.
+ * The Yearbook year is resolved separately against the configured root,
+ * never from fixed character positions in the physical path.
  */
 export const TITLEBAR_TITLE_FORMATS = Object.freeze({
-    year: '$ifgreater($len(%path%),17,$substr(%path%,14,17),00)',
     filename: '%filename%',
     folderName: '$directory(%path%,1)',
     video: '$if($strstr(%filename_ext%,.mp4),1,$if($strstr(%filename_ext%,.mkv),1,0))'
@@ -17,7 +17,7 @@ function clean(value) {
 }
 
 /** Evaluates the now-playing file through the native Title Formatting API. */
-export async function evaluateTitlebarTrackTitleFormat(trackPath, getSdk = getFooSdk) {
+export async function evaluateTitlebarTrackTitleFormat(trackPath, internalBasePath = '', getSdk = getFooSdk) {
     const path = typeof trackPath === 'string' ? trackPath.trim() : '';
     if (!path) return null;
 
@@ -37,7 +37,7 @@ export async function evaluateTitlebarTrackTitleFormat(trackPath, getSdk = getFo
 
     return Object.freeze({
         path: clean(response.path) || path,
-        year: clean(response.year),
+        year: extractPlaylistYear(clean(response.path) || path, internalBasePath),
         filename: clean(response.filename),
         folderName: clean(response.folderName),
         isVideo: clean(response.video) === '1'
