@@ -1,7 +1,7 @@
 # CrayonShell — Filtro de subsongs
 ## Diseño funcional y técnico
 
-**Estado:** propuesta de diseño para revisión.  
+**Estado:** D0 — auditoría técnica completada; diseño documentado para revisión.  
 **Tipo de cambio:** documentación únicamente; no modifica la aplicación.  
 **Alcance inicial recomendado:** filtrar subsongs al generar la playlist `Library Viewer Selection` desde ReFacets.  
 **Repositorio:** `mhz698a/fb2k-CrayonShell`.
@@ -20,11 +20,11 @@ La solución propuesta es aplicar una política de filtrado en ese límite, ante
 
 El modelo `Track` del SDK expone:
 
-- `subsong`: identificador de subsong asignado por el decodificador. No representa necesariamente un número de pista secuencial.
+- `subsong`: identificador numérico que el decodificador asigna dentro del archivo. No representa necesariamente una secuencia ni el número de pista del tag TRACK.
 - `subsong = 0`: archivo completo o stream remoto.
-- `subsong != 0`: entrada de subsong dentro del archivo.
-- `handle`: identidad estable del elemento; incluye el sufijo `|subsong:N` cuando el subsong no es cero.
-- `path` y `absolutePath`: identifican el archivo físico, sin incluir el sufijo de subsong.
+- `subsong > 0`: identificador no cero de un elemento interno que el filtro propuesto tratará como subsong.
+- `handle`: identidad estable del elemento; se construye a partir de `absolutePath` y añade `|subsong:N` cuando `subsong` no es cero.
+- `path` y `absolutePath`: identifican la fuente física/remota, sin añadir el sufijo de subsong.
 
 Las respuestas de `library.browseTree()` contienen `files: LibraryTrack[]`, por lo que incluyen el modelo de pista y su `subsong`. El modo de acceso `media-library` usa `library.query()`, que admite `subsong` entre los campos proyectados. CrayonShell ya solicita ese campo mediante `LIBRARY_QUERY_FIELDS`.
 
@@ -34,10 +34,17 @@ Esto tiene una consecuencia explícita: una política que excluya todos los valo
 
 ### Referencias del SDK
 
+La versión fijada en el repositorio es `foo-webview-sdk 2.3.0` (`package/foo-webview-sdk-2.3.0.tgz`). Las páginas oficiales consultadas verifican el contrato de los campos y endpoints usados en esta auditoría:
+
 - [Track — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.Track.html)
+- [LibraryTrack — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.LibraryTrack.html)
+- [LibraryTrackPartial — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.LibraryTrackPartial.html)
 - [LibraryBrowseTreeSuccess — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.LibraryBrowseTreeSuccess.html)
 - [LibraryQueryParams — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.LibraryQueryParams.html)
+- [LibraryQuerySuccess — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.LibraryQuerySuccess.html)
 - [PlaylistAddHandlesParams — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/sdk-reference/interfaces/index.PlaylistAddHandlesParams.html)
+- [Library API — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/api/library.html)
+- [Playlist API — foo-webview-sdk](https://nereafantasia.github.io/foo_ui_webview2/api/playlist.html)
 
 El proyecto fija `foo-webview-sdk` desde `package/foo-webview-sdk-2.3.0.tgz` en `package.json`. La implementación deberá conservar las APIs y los contratos de esa versión fijada; no deberá depender de capacidades experimentales o de versiones posteriores.
 
@@ -48,7 +55,7 @@ Crear una preferencia de CrayonShell llamada **Filtro de subsongs**.
 | Decisión | Propuesta |
 |---|---|
 | Estado predeterminado | Desactivado, para conservar el comportamiento actual tras actualizar. |
-| Regla cuando está activado | Excluir las entradas cuyo `subsong` sea un entero positivo. |
+| Regla cuando está activado | Excluir las entradas cuyo `subsong` sea un número finito mayor que cero. |
 | Archivo completo | Conservar `subsong = 0`. |
 | Campo ausente o inválido | Conservar la entrada; el filtro debe fallar de forma abierta y no descartar datos que no puede clasificar. |
 | Persistencia | Ajustes locales de CrayonShell, conservados después de recargar WebView2. |
@@ -63,8 +70,8 @@ Filtro desactivado:
 
 Filtro activado:
     conservar subsong = 0.
-    excluir subsong > 0.
-    conservar campos ausentes, no numéricos o inválidos.
+    excluir subsong cuando sea un número finito > 0.
+    conservar campos ausentes, strings, null, NaN, Infinity y valores negativos.
 ```
 
 No se utilizará el número de pista (`trackNumber`), el tag TRACK, la duración, el título ni la extensión para decidir si se excluye una entrada.
@@ -99,9 +106,13 @@ Contrato inicial:
 }
 ```
 
-El ajuste se registrará en el sistema existente de Settings Providers y se incluirá en la exportación/importación de ajustes mediante el mecanismo de proveedores. No se combinará con la plantilla de la primera y segunda línea de la playlist; son responsabilidades distintas.
+El ajuste tendrá un proveedor independiente `playlist.subsong-filter` y se incluirá en exportación/importación mediante el registro de Settings Providers. No se ampliará el contrato existente `playlist.display`: sus campos `firstLine` y `secondLine` seguirán siendo independientes.
 
-El cambio de la preferencia deberá reflejarse sin reiniciar foobar2000 ni recargar toda la aplicación. La próxima sincronización de ReFacets debe usar el estado nuevo.
+La interfaz se añadirá a la sección **Playlist** ya existente de `SettingsCenterDialog.jsx`. Esa sección cargará y guardará el nuevo proveedor mediante `settingsService.getSettings()` / `settingsService.applySettings()`, igual que hace actualmente con `playlist.display`.
+
+Para propagar el cambio en vivo, `App.jsx` mantendrá el estado efectivo del proveedor y escuchará el evento `settings-applied` filtrando por `playlist.subsong-filter`. El valor se pasará por `Sidebar` y `ReFacetsPanel` hasta `useLibraryFacets`. No se leerá `localStorage` directamente desde varios componentes ni se duplicará la fuente de verdad.
+
+El cambio de preferencia deberá reflejarse sin reiniciar foobar2000 ni recargar toda la aplicación. La próxima sincronización de ReFacets debe usar el estado nuevo.
 
 ## 5. Alcance exacto de la aplicación
 
@@ -162,9 +173,9 @@ Actualizar Library Viewer Selection
 
 ### 6.1 Punto de integración
 
-Mantener un único predicado puro, probado por separado, en el módulo de la función de playlist. La sincronización de `libraryFacets.js` recibirá la preferencia como opción explícita.
+Mantener un único predicado puro, probado por separado, en el módulo de la función de playlist. La sincronización de `libraryFacets.js` recibirá la preferencia como opción explícita (por ejemplo, `filterSubsongs: boolean`). `useLibraryFacets` la añadirá a las dependencias del efecto que dispara la sincronización.
 
-Aplicar el predicado sobre los registros originales inmediatamente después de obtener `directoryFiles` y antes de construir `uniqueTracks`.
+Aplicar un predicado puro sobre los registros originales inmediatamente después de obtener `directoryFiles` y antes de construir `uniqueTracks`. La condición debe comprobar que `typeof subsong === 'number'`, que `Number.isFinite(subsong)` y que `subsong > 0`; no debe convertir strings numéricos ni inferir valores ausentes.
 
 No duplicar reglas en las ramas de acceso inmediato y Media Library. Ambas deben enviar los resultados al mismo filtro.
 
@@ -177,17 +188,19 @@ El filtro se ejecutará antes de deduplicar, de modo que ninguna entrada excluid
 ### 6.3 Concurrencia, selección y reproducción
 
 - Conservar el mecanismo de generación/cola que impide aplicar una consulta obsoleta.
-- Volver a leer el ajuste en cada ciclo de sincronización.
+- Volver a usar el valor vigente del proveedor en cada ciclo de sincronización; un cambio de ajuste debe volver a disparar la sincronización de la selección actual.
+- Conservar la cola y la generación actual de `useLibraryFacets`; una respuesta anterior no debe prevalecer sobre la selección más reciente.
 - No cambiar el contrato de selección múltiple ni los índices reales de playlist.
 - Nunca reutilizar el índice de una entrada que fue filtrada.
 - Si la pista enfocada o seleccionada ya no existe en la lista generada, reconciliar la selección por identidad; no asignar el índice antiguo a otra canción.
-- No invocar comandos de reproducción como parte del filtro. Debe conservarse el comportamiento actual de la sincronización de ReFacets y no introducir una parada/reanudación de reproducción nueva.
+- `syncLibraryViewerSelection()` actualmente vacía y reconstruye `Library Viewer Selection`. El filtro no debe añadir una segunda operación de reproducción ni llamar a `playTrack`, `stop` o `seek`.
+- Si la fila actualmente reproducida pertenece a `Library Viewer Selection` y quedaría excluida, la validación host debe comprobar expresamente si la reconstrucción interrumpe o altera la reproducción. Si lo hace, la implementación deberá aplazar esa reconstrucción hasta que la pista deje de ser la activa, en vez de detenerla/reproducirla de nuevo para aplicar el filtro.
 
 ### 6.4 Contadores de ReFacets
 
 Los contadores de Years/Subfolders proceden del índice del árbol de Media Library y pueden incluir subsongs. La primera versión no debe recorrer de nuevo toda la biblioteca solo para recalcular esos agregados.
 
-Mantener los contadores actuales como recuentos del índice y aclarar su significado en la interfaz. El recuento de elementos efectivamente agregados a `Library Viewer Selection` sí debe representar únicamente las entradas que sobrevivieron al filtro. Cuando sea posible, mostrar también cuántos subsongs fueron excluidos durante esa sincronización.
+Mantener los contadores actuales como recuentos de la Media Library; no presentarlos como cantidad de filas visibles tras el filtro. El resultado de `syncLibraryViewerSelection()` deberá distinguir `trackCount` (filas agregadas) y `excludedSubsongCount` (filas excluidas). El estado de ReFacets podrá mostrar ambos valores sin volver a recorrer el árbol para recalcular Years/Subfolders.
 
 ## 7. Política de excepciones para CUE y otros archivos
 
@@ -213,7 +226,7 @@ La primera versión no debe interceptar consultas, modificar la base de datos ni
 
 - Con el filtro desactivado, los resultados y handles deben ser idénticos al comportamiento actual.
 - Con el filtro activado, `subsong = 0` permanece y los enteros positivos se excluyen.
-- Valores ausentes, no numéricos, fraccionarios o negativos no se excluyen por inferencia.
+- Valores ausentes, strings, `null`, `NaN`, `Infinity` y valores negativos se conservan; cualquier número finito positivo se excluye.
 - El filtrado es idéntico en modo inmediato y en modo Media Library.
 - La deduplicación por handle y el ordenamiento actual permanecen correctos.
 - Una selección con todos sus elementos filtrados produce una `Library Viewer Selection` vacía y coherente; no se recuperan subsongs como fallback.
@@ -232,9 +245,45 @@ La primera versión no debe interceptar consultas, modificar la base de datos ni
 6. Desactivarlo y comprobar que los subsongs vuelven a aparecer en la siguiente sincronización.
 7. Comprobar explícitamente un archivo CUE, dejando constancia de que sus pistas se excluyen con la regla global.
 8. Confirmar que una playlist ajena a ReFacets no cambia.
-9. Verificar selección, foco y reproducción cuando una entrada previamente seleccionada es excluida.
+9. Verificar selección y foco cuando una entrada previamente seleccionada es excluida.
+10. Repetir la prueba mientras se reproduce una pista que sería excluida desde `Library Viewer Selection`; comprobar continuidad de reproducción. Si el host interrumpe la reproducción al vaciar esa playlist, definir el aplazamiento seguro de la sincronización antes de habilitar la función.
 
 No declarar la función estable basándose únicamente en pruebas unitarias. La recarga repetida en el host instalado es el criterio principal para el problema original.
+
+## 10. Auditoría D0 — hallazgos del código actual
+
+La inspección de `main` confirma estos puntos de integración:
+
+| Archivo | Hallazgo verificado |
+|---|---|
+| `src/services/libraryFacets.js` | `readDirectoryTracks()` llama a `library.browseTree({ includeFiles: true, recursiveFiles: false })`; `readMediaLibraryTracks()` llama a `library.query()` y ya solicita `handle`, `path`, `absolutePath` y `subsong`. |
+| `src/services/libraryFacets.js` | `syncLibraryViewerSelection()` reúne ambas fuentes en `directoryFiles`, deduplica por `handle` y agrega los identificadores a `Library Viewer Selection`. Es el único punto común apropiado para aplicar el filtro. |
+| `src/hooks/useLibraryFacets.js` | La sincronización está serializada mediante `playlistSyncRef.queue`, protegida por `generation` y `shouldApply()`. El ajuste nuevo debe formar parte de las dependencias del ciclo. |
+| `src/features/refacets/refacetsSettings.js` | Las preferencias actuales de ReFacets se normalizan y persisten por un módulo independiente. El filtro no debe alterar `playlistAccessMode` ni la selección de Years/Subfolders. |
+| `src/features/settings/providers/coreSettingsProviders.js` | `playlist.display` es el proveedor actual de las dos líneas de playlist. La decisión D0 es registrar `playlist.subsong-filter` por separado, conservando compatibilidad de backups y el esquema de presentación. |
+| `src/components/settings/SettingsCenterDialog.jsx` | Ya existe una sección `playlist` donde se pueden alojar ambos controles sin crear una sección de navegación duplicada. |
+| `src/features/settings/settingsService.js` y `src/App.jsx` | SettingsService publica `settings-applied` con `providerIds`; App ya consume ese evento para actualizar `playlist.display`. Se reutilizará el mismo patrón para el filtro y se propagará el estado a ReFacets. |
+
+### Contrato D0 cerrado
+
+- La fuente de verdad de los subsongs es el campo numérico `subsong` que entrega el SDK; el valor identifica una entrada del decodificador y no equivale a TRACKNUMBER.
+- `library.browseTree().files` devuelve filas `LibraryTrack[]`; `library.query()` devuelve filas parciales y permite solicitar `subsong` en `fields`.
+- `playlist.addHandles()` acepta entradas como `{ path, subsong }`; después de filtrar, CrayonShell no debe crear esos handles para los elementos excluidos.
+- El filtro inicial afecta únicamente a la playlist que construye ReFacets. No altera el contenido de la Media Library ni otras playlists.
+- La semántica no distingue pistas CUE, capítulos Matroska u otros subsongs; no se añadirán heurísticas por extensión.
+- La función se activa explícitamente y queda apagada por defecto.
+- El componente nativo propio permanece fuera del alcance de D1–D4.
+
+### Checklist de D0
+
+- [x] Revisar los tipos y las respuestas del SDK para `Track`, `LibraryTrack`, `library.browseTree`, `library.query` y `playlist.addHandles`.
+- [x] Identificar las dos vías actuales de carga de filas de ReFacets.
+- [x] Identificar el punto único anterior a la deduplicación y la escritura de la playlist.
+- [x] Revisar cola, generación y protección contra solicitudes obsoletas.
+- [x] Definir proveedor, persistencia, pantalla de ajustes y propagación en vivo del estado.
+- [x] Documentar la limitación CUE/capítulos y separar el eventual componente nativo.
+- [x] Definir pruebas automáticas y validación host, incluida la continuidad de reproducción.
+- [x] Mantener esta etapa limitada a documentación; no cambiar `src/`, `tests/` ni el Bridge.
 
 ## 10. Etapas de trabajo después de aprobar el diseño
 
