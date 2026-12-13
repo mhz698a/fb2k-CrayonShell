@@ -810,7 +810,8 @@ export default function SettingsCenterDialog({
                     .replace(/[^a-z0-9_-]+/g, '-')
                     .replace(/^-+|-+$/g, '')
                     .slice(0, 32) || 'tema');
-                setPendingThemeImport(definition);
+                setPendingThemeImport(importDefinition);
+                setPendingThemeImportOptions(importOptions);
                 setThemeActionDialog({
                     action: 'import-missing-id',
                     mode: 'input',
@@ -827,7 +828,7 @@ export default function SettingsCenterDialog({
 
             let imported;
             try {
-                imported = await themeService.importThemeDefinition(definition);
+                imported = await themeService.importThemeDefinition(importDefinition);
             } catch (error) {
                 if (error?.code !== 'THEME_ID_CONFLICT') throw error;
                 const suggestedId = (String(importDefinition.id)
@@ -835,7 +836,8 @@ export default function SettingsCenterDialog({
                     .replace(/[^a-z0-9_-]+/g, '-')
                     .replace(/^-+|-+$/g, '')
                     .slice(0, 31) || 'tema') + '-importado';
-                setPendingThemeImport(definition);
+                setPendingThemeImport(importDefinition);
+                setPendingThemeImportOptions(importOptions);
                 setThemeActionDialog({
                     action: 'import',
                     mode: 'input',
