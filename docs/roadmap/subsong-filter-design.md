@@ -405,7 +405,7 @@ Los contadores agregados de Years/Subfolders siguen representando el índice de 
 
 ## 13. Etapa D4 — protección de reproducción y validación
 
-D4 incorpora una protección antes de modificar Library Viewer Selection: consulta player.getPlayingPlaylist() y player.getState() y solo reconstruye la playlist si puede confirmar que no es la playlist que está reproduciendo o pausada.
+D4 incorpora una protección antes de modificar Library Viewer Selection: consulta player.getPlayingPlaylist() (campos playlistGuid/playlist) y player.getState() y solo reconstruye la playlist si puede confirmar que no es la playlist que está reproduciendo o pausada.
 
 Si la playlist objetivo es la activa, o el SDK no permite comprobar con seguridad el estado/identidad, la sincronización se aplaza sin ejecutar playlist.clear() ni playlist.addHandles(). La pausa también se protege, porque la pista continúa asociada a la playlist. Al recibir playback:stateChanged con estado stopped, ReFacets vuelve a intentar automáticamente la sincronización pendiente.
 
