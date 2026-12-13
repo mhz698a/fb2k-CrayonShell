@@ -194,14 +194,6 @@ export async function readTrackTagMetadata(sdk, path) {
 }
 
 /**
- * Reads the logical track in the way appropriate to its identity:
- * - subsongs use metadata.read so foobar2000 resolves chapter/CUE metadata;
- * - ordinary tracks merge metadata.readRaw with metadata.read, preferring
- *   direct file values and using the host cache for fields not exposed raw.
- *
- * verificationTags identifies the authoritative source for post-write checks.
- */
-/**
  * Reads actual on-disk tags first for every track, including MP4/CUE/container
  * subsongs. metadata.readRaw accepts the same |subsong:N selector as
  * metadata.read, but bypasses foobar2000's metadb cache.
