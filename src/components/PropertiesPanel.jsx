@@ -199,7 +199,7 @@ export default function PropertiesPanel({
     useEffect(() => {
         let active = true;
         const requestKey = tagSelectionKey;
-        if (!selectedItem || !metadataPath || showBulkEditor) {
+        if (!selectedItem || !tagReadPath || showBulkEditor) {
             setTagMetadata({});
             setTagDrafts({});
             setTagMetadataLoading(false);
@@ -317,7 +317,7 @@ export default function PropertiesPanel({
             });
 
         return () => { active = false; };
-    }, [selectedItem?.handle, metadataPath, tagReadPath, tagSelectionKey, showBulkEditor, playlistGuid, playlistIndex, itemIndex]);
+    }, [selectedItem?.handle, path, tagReadPath, tagSelectionKey, showBulkEditor, playlistGuid, playlistIndex, itemIndex]);
 
     useEffect(() => {
         setTagUtilityMenu(null);
@@ -539,7 +539,7 @@ export default function PropertiesPanel({
 
     async function writeArtworkBytes(bytes, sourceLabel = 'imagen') {
         if (!bytes || !bytes.length || artworkSaving) return;
-        if (!selectedItem || !metadataPath) return;
+        if (!selectedItem || !path) return;
         if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
             setArtworkError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
             return;
@@ -556,7 +556,7 @@ export default function PropertiesPanel({
                 : [artworkTarget];
             const sdk = getFooSdk();
             const operation = () => sdk.metadata.embedArtworkBytes(
-                metadataPath,
+                path,
                 bytes,
                 { type: artworkType, target }
             );
@@ -684,7 +684,7 @@ export default function PropertiesPanel({
     }
 
     async function removeEmbeddedArtwork() {
-        if (!selectedItem || !metadataPath || artworkSaving) return;
+        if (!selectedItem || !path || artworkSaving) return;
         if (!Number.isInteger(playlistIndex) || playlistIndex < 0 || itemIndex < 0) {
             setArtworkError('No se puede identificar la fila de playlist para preservar las fechas de Windows.');
             return;
@@ -701,7 +701,7 @@ export default function PropertiesPanel({
                 readTimestamps: readWindowsFileMetadata,
                 restoreTimestamps: writeWindowsFileTimestamps,
                 operation: () => getFooSdk().metadata.removeEmbeddedArt(
-                    metadataPath,
+                    path,
                     { type: artworkType }
                 ),
                 shouldRestore: (result) => Array.isArray(result?.removedTypes)
