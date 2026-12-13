@@ -318,16 +318,14 @@ export function FoobarMenuActions({
                 onClick={() => onExecuteAction?.('playlist.refresh')}>
                 <i className="fa fa-refresh" aria-hidden="true" />
             </button>
-            {contentView === 'playlist' && (
-                <button id="PropertiesToggle" type="button"
-                    className={'foobar-menubar-action' + (propertiesVisible ? ' is-active' : '')}
-                    aria-label={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
-                    aria-pressed={propertiesVisible}
-                    title={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
-                    onClick={onToggleProperties}>
-                    <i className="fa fa-info-circle" aria-hidden="true" />
-                </button>
-            )}
+            <button id="PropertiesToggle" type="button"
+                className={'foobar-menubar-action' + (propertiesVisible ? ' is-active' : '')}
+                aria-label={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
+                aria-pressed={propertiesVisible}
+                title={propertiesVisible ? 'Ocultar propiedades' : 'Mostrar propiedades'}
+                onClick={onToggleProperties}>
+                <i className="fa fa-info-circle" aria-hidden="true" />
+            </button>
             <button id="MediaDiagnostics" type="button"
                 className="foobar-menubar-action"
                 aria-label="Abrir diagnóstico multimedia"
