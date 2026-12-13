@@ -45,9 +45,9 @@ test('registers twelve real providers in stable order and exports all current co
     assert.deepEqual(Object.keys(backup.providers), [
         'core.ui',
         'activitybar',
-        'external-tools',
         'playlist.display',
         'playlist.subsong-filter',
+        'external-tools',
         'yearbook.explorer',
         'refacets',
         'spectrum',
