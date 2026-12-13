@@ -56,6 +56,152 @@
     gap: 8px;
 }
 
+.playlist-display-settings-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-sm);
+}
+
+.playlist-display-fields-trigger,
+.playlist-display-settings-actions button,
+.playlist-display-fields-dialog footer button {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--cs-border-strong, var(--cs-border));
+    border-radius: var(--cs-radius-md, 5px);
+    color: var(--cs-text-primary, inherit);
+    background: var(--cs-control-background, rgba(128, 128, 128, .14));
+    font: inherit;
+    font-size: var(--cs-font-size-sm, 12px);
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.playlist-display-fields-trigger:hover:not(:disabled),
+.playlist-display-settings-actions button:hover:not(:disabled),
+.playlist-display-fields-dialog footer button:hover:not(:disabled) {
+    background: var(--cs-hover-background, var(--cs-hover-overlay));
+    border-color: var(--cs-accent, var(--cs-border-strong));
+}
+
+.playlist-display-settings-actions button.is-primary {
+    color: var(--cs-text-on-accent, #fff);
+    background: var(--cs-accent-strong, var(--cs-accent));
+    border-color: var(--cs-accent-strong, var(--cs-accent));
+    font-weight: var(--cs-font-weight-semibold, 600);
+}
+
+.playlist-display-settings-actions button.is-primary:hover:not(:disabled) {
+    background: var(--cs-accent-hover, var(--cs-accent-strong));
+    border-color: var(--cs-accent-hover, var(--cs-accent-strong));
+}
+
+.playlist-display-fields-trigger:disabled,
+.playlist-display-settings-actions button:disabled,
+.playlist-display-fields-dialog button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.playlist-display-fields-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10020;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: var(--cs-overlay-scrim, rgba(0, 0, 0, .62));
+}
+
+.playlist-display-fields-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: min(560px, 100%);
+    max-height: min(620px, 85vh);
+    padding: 18px;
+    overflow: hidden;
+    color: var(--cs-text-primary, inherit);
+    background: var(--cs-panel-raised, var(--cs-panel-background));
+    border: 1px solid var(--cs-border-strong, var(--cs-border));
+    border-radius: var(--cs-radius-lg, 8px);
+    box-shadow: var(--cs-shadow-lg, 0 16px 48px rgba(0, 0, 0, .5));
+    outline: none;
+}
+
+.playlist-display-fields-dialog > header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.playlist-display-fields-dialog > header > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.playlist-display-fields-dialog > header strong {
+    font-size: var(--cs-font-size-lg, 15px);
+}
+
+.playlist-display-fields-dialog > header span {
+    color: var(--cs-text-muted, #999);
+    font-size: var(--cs-font-size-sm, 11px);
+    line-height: 1.45;
+}
+
+.playlist-display-fields-close {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--cs-border, #414145);
+    border-radius: var(--cs-radius-sm, 3px);
+    color: inherit;
+    background: var(--cs-control-background, #353538);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.playlist-display-fields-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    overflow: auto;
+}
+
+.playlist-display-fields-row {
+    display: grid;
+    grid-template-columns: minmax(190px, .8fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: 14px;
+    padding: 8px 9px;
+    border-bottom: 1px solid var(--cs-border-subtle, rgba(128, 128, 128, .2));
+    font-size: var(--cs-font-size-sm, 11px);
+}
+
+.playlist-display-fields-row code {
+    color: var(--cs-info, #8fc7e8);
+    font: 12px/1.4 Consolas, monospace;
+}
+
+.playlist-display-fields-row span {
+    color: var(--cs-text-secondary, inherit);
+}
+
+.playlist-display-fields-dialog > footer {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 2px;
+}
+
 .theme-clipboard-import {
     align-items: flex-start;
 }
