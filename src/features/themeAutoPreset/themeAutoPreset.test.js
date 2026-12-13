@@ -331,3 +331,45 @@ test('controller restores the current track auto-preset after restart or HMR', (
 
     controller.stop();
 });
+
+test('applies a newly assigned folder theme to the same playing track without waiting for trackChanged', () => {
+    const currentTrackPath = 'D:\\Music\\Classical\\NowPlaying.flac';
+    const settings = {
+        enabled: true,
+        folderRules: [],
+        trackRules: []
+    };
+    let activeThemeId = 'default';
+    const applied = [];
+    const controller = createThemeAutoPresetController({
+        getSettings: () => settings,
+        getThemeSnapshot: () => ({
+            themes,
+            defaultThemeId: 'default',
+            activeThemeId,
+            activeTheme: themes.find((theme) => theme.id === activeThemeId)
+        }),
+        applyTheme: (id) => {
+            activeThemeId = id;
+            applied.push(id);
+        },
+        isAvailable: () => true,
+        subscribeEvents: () => () => {}
+    });
+
+    // Resolve once before adding the assignment: the default remains active.
+    controller.syncTrack(currentTrackPath);
+    assert.equal(activeThemeId, 'default');
+
+    // Simulate saving a folder rule from the quick "Asignar Tema" dialog.
+    settings.folderRules.push(createThemeAutoPresetRule('D:\\Music\\Classical', 'black'));
+
+    // Re-evaluate the same track immediately; no playback:trackChanged event occurs.
+    const result = controller.syncTrack(currentTrackPath, { force: true });
+    assert.equal(result.status, 'active');
+    assert.equal(result.activationSource, 'folder');
+    assert.equal(result.matchedPath, 'D:\\Music\\Classical');
+    assert.equal(activeThemeId, 'black');
+    assert.deepEqual(applied, ['black']);
+    controller.stop();
+});
