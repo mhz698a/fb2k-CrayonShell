@@ -321,7 +321,7 @@ El predicado tiene valor predeterminado `enabled = false`: si D2 no le entrega e
 - [x] Añadir pruebas de settings, predicado y proveedor.
 - [x] Incluir el nuevo proveedor en exportación e importación de respaldos, con prueba de round-trip.
 - [x] Ejecutar las 8 pruebas focalizadas de settings y predicado en Node; 8 aprobadas, 0 fallidas.
-- [ ] Ejecutar la suite completa y build de producción en CI; actualmente bloqueados por la ausencia del archivo local `package/foo-webview-sdk-2.3.0.tgz` requerido por `package.json`.
+- [ ] Ejecutar la suite completa y build de producción en el entorno local que contiene el paquete SDK 2.3.0. La dependencia file:package/foo-webview-sdk-2.3.0.tgz es intencional; no se probará su descarga desde npm ni se tratará como defecto.
 - [ ] Validar visualmente el control de ajustes dentro de foobar2000/WebView2.
 
 ## 12. Etapa D2 — integración en la sincronización de ReFacets
@@ -355,7 +355,7 @@ Cuando todas las filas quedan excluidas, una playlist existente se limpia y no s
 - [x] Filtrar antes de deduplicar y antes de `playlist.addHandles()`.
 - [x] Devolver `excludedSubsongCount` y mantener intacto `trackCount` como número de filas agregadas.
 - [x] Añadir pruebas de ambos modos, filtro desactivado y todos los resultados excluidos.
-- [ ] Ejecutar suite completa y build; la verificación CI sigue condicionada por la dependencia local `package/foo-webview-sdk-2.3.0.tgz` ausente del repositorio.
+- [ ] Ejecutar suite completa y build en el entorno local con el tarball SDK 2.3.0 proporcionado por el proyecto; no ejecutar una prueba de instalación/resolución desde npm.
 - [ ] Validar en foobar2000/WebView2 la recarga repetida, los dos modos, activación/desactivación, CUE y continuidad de reproducción.
 
 **Límite de validación:** la integración está implementada en código, pero todavía no se declara estable. Las pruebas automatizadas nuevas están añadidas; no se ha ejecutado la suite del repositorio ni la verificación dentro del host.
@@ -398,12 +398,43 @@ Los contadores agregados de Years/Subfolders siguen representando el índice de 
 - [x] Devolver contadores de filas agregadas, subsongs excluidos, selecciones conservadas/descartadas y foco.
 - [x] Exponer el resultado en el pie y en Diagnóstico de ReFacets.
 - [x] Añadir pruebas de reconciliación de selección y foco por identidad.
-- [ ] Ejecutar las pruebas nuevas, la suite completa y el build en CI.
+- [ ] Ejecutar las pruebas nuevas y el build en el entorno local con la dependencia SDK intencional. La verificación de instalación npm queda fuera del alcance.
 - [ ] Validar en foobar2000/WebView2 la selección/foco y la continuidad de reproducción cuando la pista activa vaya a quedar excluida.
 
 **Límite de D3:** no se detiene, reanuda ni busca la reproducción. La continuidad de la pista activa debe verificarse en el host durante D4. D3 no cambia la Media Library, CUE, tags, archivos físicos ni playlists distintas de `Library Viewer Selection`.
 
-## 13. Etapas siguientes
+## 13. Etapa D4 — protección de reproducción y validación
+
+D4 incorpora una protección antes de modificar Library Viewer Selection: consulta player.getPlayingPlaylist() y player.getState() y solo reconstruye la playlist si puede confirmar que no es la playlist que está reproduciendo o pausada.
+
+Si la playlist objetivo es la activa, o el SDK no permite comprobar con seguridad el estado/identidad, la sincronización se aplaza sin ejecutar playlist.clear() ni playlist.addHandles(). La pausa también se protege, porque la pista continúa asociada a la playlist. Al recibir playback:stateChanged con estado stopped, ReFacets vuelve a intentar automáticamente la sincronización pendiente.
+
+La protección se aplica a cualquier reconstrucción de la playlist administrada por ReFacets, no solo cuando el filtro de subsongs está activado. No detiene, cambia ni reinicia la reproducción.
+
+### Cambios incorporados
+
+| Archivo | Responsabilidad |
+|---|---|
+| src/services/libraryFacets.js | Decide si la playlist objetivo puede reconstruirse según el estado e identidad de la playlist de reproducción. Devuelve una sincronización aplazada sin limpiar la lista si no es seguro. |
+| src/hooks/useLibraryFacets.js | Conserva el estado aplazado y reintenta cuando foobar2000 emite playback:stateChanged con stopped. |
+| src/services/libraryFacets.subsongFilter.test.js | Añade escenarios de playing/paused, otra playlist en reproducción, estado stopped y comportamiento seguro con estado desconocido. |
+
+### Checklist de D4
+
+- [x] Consultar el estado de reproducción antes de reconstruir una playlist existente.
+- [x] Comparar la identidad por GUID y usar el índice solo como respaldo.
+- [x] Aplazar la reconstrucción si Library Viewer Selection está reproduciendo o pausada.
+- [x] Aplazar también cuando no se pueda verificar de forma segura el estado o la identidad.
+- [x] No limpiar ni añadir handles mientras la playlist objetivo está protegida.
+- [x] Reintentar automáticamente al recibir el evento de reproducción detenida.
+- [x] Añadir pruebas de regresión para los estados de reproducción.
+- [ ] Ejecutar las pruebas y el build en el entorno local que contiene el SDK 2.3.0.
+- [ ] Validar en foobar2000/WebView2 que la pista activa continúa reproduciéndose y que la lista se reconstruye después de detenerla.
+- [ ] Repetir en ambos modos de acceso de ReFacets y con la opción de filtro encendida y apagada.
+
+**Estado de D4:** protección y pruebas de regresión incorporadas; ejecución y validación en el host pendientes.
+
+## 14. Etapas siguientes
 
 | Etapa | Entregable | Estado |
 |---|---|---|
@@ -411,10 +442,10 @@ Los contadores agregados de Years/Subfolders siguen representando el índice de 
 | D1 | Ajustes, persistencia, UI y predicado puro | Implementada; validación completa pendiente |
 | D2 | Integración en ambos modos de sincronización de ReFacets | Implementada; validación pendiente |
 | D3 | Contadores, selección/foco por identidad y diagnósticos | Implementada; validación pendiente |
-| D4 | Suite automatizada completa y validación repetida en foobar2000/WebView2 | Pendiente |
+| D4 | Protección de reproducción y reintento al detener; validación automatizada/host | Implementada; validación pendiente |
 | D5 | Excepciones por archivo o componente nativo, solo si hace falta | Fuera de la primera entrega |
 
-## 14. Límites del trabajo en esta PR
+## 15. Límites del trabajo en esta PR
 
 Esta PR incorpora D0, D1, D2 y D3. No incluye:
 
@@ -424,4 +455,4 @@ Esta PR incorpora D0, D1, D2 y D3. No incluye:
 - Filtrado de playlists distintas a `Library Viewer Selection` administrada por ReFacets.
 - Cambios en la base de datos o en los contadores agregados de Media Library.
 
-D2 y D3 no introducen heurísticas por extensión: los subsongs positivos de CUE también se excluyen cuando el filtro está activado. La verificación de reproducción y la validación completa permanecen en D4.
+D2 y D3 no introducen heurísticas por extensión: los subsongs positivos de CUE también se excluyen cuando el filtro está activado. D4 protege la playlist durante la reproducción; la validación completa del comportamiento en el host sigue pendiente.
