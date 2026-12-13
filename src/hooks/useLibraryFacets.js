@@ -94,7 +94,12 @@ const INITIAL_STATE = {
     progress: null
 };
 
-export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate', playlistSyncEnabled = true) {
+export function useLibraryFacets(
+    enabled = true,
+    playlistAccessMode = 'immediate',
+    playlistSyncEnabled = true,
+    filterSubsongs = false
+) {
     const [directories, setDirectories] = useState([]);
     const [state, setState] = useState(INITIAL_STATE);
     const [selectedYears, setSelectedYears] = useState(() => readRefacetsSelection().years);
@@ -467,6 +472,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
             try {
                 const result = await syncLibraryViewerSelection(sdk, targetDirectories, {
                     accessMode: playlistAccessMode,
+                    filterSubsongs: filterSubsongs === true,
                     shouldApply: requestIsCurrent
                 });
 
@@ -493,6 +499,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
                     programmaticRequest.resolve({
                         stale: false,
                         trackCount: result.trackCount || 0,
+                        excludedSubsongCount: result.excludedSubsongCount || 0,
                         updated: result.updated !== false
                     });
                 }
@@ -525,6 +532,7 @@ export function useLibraryFacets(enabled = true, playlistAccessMode = 'immediate
         playlistSyncEnabled,
         matchingDirectories,
         playlistAccessMode,
+        filterSubsongs,
         selectedSubfolders,
         selectedYears,
         programmaticSelectionRevision,
