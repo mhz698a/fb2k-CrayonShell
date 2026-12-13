@@ -5290,6 +5290,7 @@ function AppContent() {
             />
             <StatusBar
                 message={status}
+                internalBasePath={externalToolsConfig.internalBasePath}
                 playbackController={playbackController}
                 playlists={playlists}
                 activePlaylist={activePlaylist}

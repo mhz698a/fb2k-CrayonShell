@@ -1110,8 +1110,15 @@ textarea {
 }
 
 .statusbar-dsp,
-.statusbar-theme {
+.statusbar-theme,
+.statusbar-structure {
     max-width: 230px;
+}
+
+.statusbar-structure > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .statusbar-player-connection.is-ready,
