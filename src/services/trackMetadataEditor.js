@@ -202,6 +202,15 @@ export async function readTrackTagMetadata(sdk, path) {
  * or a display-only fallback when direct file reading fails. Cached values
  * are never considered post-write verification.
  */
+/**
+ * Reads actual on-disk tags first for every track, including MP4/CUE/container
+ * subsongs. metadata.readRaw accepts the same |subsong:N selector as
+ * metadata.read, but bypasses foobar2000's metadb cache.
+ *
+ * A successful direct read is authoritative and is never supplemented with
+ * cached values. metadata.read is only a display fallback when direct reading
+ * fails; fallback data is never accepted as post-write verification.
+ */
 export async function readTrackTagMetadataForDisplay(sdk, path) {
     if (typeof path !== 'string' || !path.trim()) {
         throw new TypeError('La ruta del archivo para leer etiquetas está vacía.');
@@ -212,16 +221,27 @@ export async function readTrackTagMetadataForDisplay(sdk, path) {
         throw new TypeError('No se pudo resolver una ruta válida para leer las etiquetas.');
     }
 
-    let direct = null;
+    let direct;
     let directFailure = null;
     try {
         direct = await readTrackTagMetadata(sdk, metadataPath);
+        return {
+            tags: direct.tags,
+            source: 'file',
+            rawTags: direct.rawTags,
+            verificationTags: direct.rawTags,
+            verificationSource: 'metadata.readRaw',
+            rawTagNames: Object.keys(direct.rawTags || {}),
+            cachedTagNames: [],
+            rawReadError: null,
+            cachedReadError: null,
+            info: direct.info || null
+        };
     } catch (failure) {
         directFailure = failure;
     }
 
     let cachedResponse = null;
-    let cachedRawTags = null;
     let cachedFailure = null;
     try {
         if (typeof sdk?.metadata?.read !== 'function') {
@@ -239,49 +259,45 @@ export async function readTrackTagMetadataForDisplay(sdk, path) {
             failure.details = { path: metadataPath, response: cachedResponse || null };
             throw failure;
         }
-        cachedRawTags = cachedResponse.tags && typeof cachedResponse.tags === 'object'
-            && !Array.isArray(cachedResponse.tags)
-            ? cachedResponse.tags
-            : {};
     } catch (failure) {
         cachedFailure = failure;
     }
 
-    const cachedTags = cachedResponse
-        ? normalizeTrackTagMetadata(cachedRawTags)
-        : null;
-
-    if (!direct && !cachedTags) {
-        const error = directFailure || cachedFailure || new Error('No se pudieron leer las etiquetas.');
-        error.cachedReadError = cachedFailure || null;
-        error.rawReadError = directFailure || null;
+    if (!cachedResponse) {
+        const error = new Error(
+            'No se pudieron leer las etiquetas del archivo ni obtener un respaldo de la caché. '
+            + 'Lectura directa: ' + (directFailure?.message || String(directFailure))
+            + '. Lectura de caché: ' + (cachedFailure?.message || String(cachedFailure))
+        );
+        error.code = directFailure?.code || cachedFailure?.code || 'METADATA_READ_FAILED';
+        error.rawReadError = directFailure;
+        error.cachedReadError = cachedFailure;
+        error.cause = directFailure || cachedFailure || undefined;
         error.details = {
-            ...(error.details || {}),
             path: metadataPath,
             rawReadError: directFailure?.message || '',
-            cachedReadError: cachedFailure?.message || ''
+            cachedReadError: cachedFailure?.message || '',
+            rawResponse: directFailure?.response || null,
+            cachedResponse: cachedFailure?.response || null
         };
         throw error;
     }
 
-    const tags = Object.fromEntries(TRACK_TAG_FIELDS.map(([, key]) => {
-        const directValues = direct?.tags?.[key] || [];
-        const cachedValues = cachedTags?.[key] || [];
-        return [key, directValues.length ? directValues : cachedValues];
-    }));
-
-    const rawTags = direct?.rawTags || null;
+    const cachedRawTags = cachedResponse.tags && typeof cachedResponse.tags === 'object'
+        && !Array.isArray(cachedResponse.tags)
+        ? cachedResponse.tags
+        : {};
     return {
-        tags,
-        source: direct ? 'file' : 'host-cache',
-        rawTags,
-        verificationTags: rawTags,
-        verificationSource: direct ? 'metadata.readRaw' : '',
-        rawTagNames: Object.keys(rawTags || {}),
-        cachedTagNames: Object.keys(cachedRawTags || {}),
+        tags: normalizeTrackTagMetadata(cachedRawTags),
+        source: 'host-cache',
+        rawTags: null,
+        verificationTags: null,
+        verificationSource: '',
+        rawTagNames: [],
+        cachedTagNames: Object.keys(cachedRawTags),
         rawReadError: directFailure,
-        cachedReadError: cachedFailure,
-        info: direct?.info || cachedResponse?.info || null
+        cachedReadError: null,
+        info: cachedResponse.info || null
     };
 }
 
