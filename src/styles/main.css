@@ -6202,6 +6202,40 @@ button.play-btn {
     border-top: var(--cs-border-width) solid var(--cs-border);
 }
 
+.theme-clipboard-apply-on-import {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: min(260px, 100%);
+    margin-right: auto;
+    color: var(--cs-text-secondary);
+    cursor: pointer;
+}
+
+.theme-clipboard-apply-on-import > input {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    accent-color: var(--cs-accent);
+}
+
+.theme-clipboard-apply-on-import > span {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.theme-clipboard-apply-on-import strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+}
+
+.theme-clipboard-apply-on-import small {
+    color: var(--cs-text-muted);
+    font-size: 11px;
+    line-height: var(--cs-line-height-normal);
+}
+
 .settings-center-theme-clipboard-dialog > footer button {
     min-height: 32px;
     padding: 6px 12px;
