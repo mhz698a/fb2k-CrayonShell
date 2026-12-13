@@ -37,16 +37,13 @@ test('normalizes file URIs to native metadata paths and preserves the subsong se
 test('reads MP4 chapter tags directly from the file and preserves the selected subsong', async () => {
     const subsongPath = buildTrackMetadataReadPath(MP4_PATH, 4);
     let rawReadPath = '';
-    let cachedReadPath = '';
+    let cachedReadCalled = false;
 
     const sdk = {
         metadata: {
-            async read(path) {
-                cachedReadPath = path;
-                return {
-                    success: true,
-                    tags: { ALBUM: 'Cached album' }
-                };
+            async read() {
+                cachedReadCalled = true;
+                return { success: true, tags: { ALBUM: 'Stale cached album' } };
             },
             async readRaw(path) {
                 rawReadPath = path;
@@ -66,12 +63,12 @@ test('reads MP4 chapter tags directly from the file and preserves the selected s
     const result = await readTrackTagMetadataForDisplay(sdk, subsongPath);
 
     assert.equal(rawReadPath, subsongPath);
-    assert.equal(cachedReadPath, subsongPath);
+    assert.equal(cachedReadCalled, false);
     assert.equal(result.source, 'file');
     assert.equal(result.verificationSource, 'metadata.readRaw');
     assert.deepEqual(result.tags.TITLE, ['Actual chapter title']);
     assert.deepEqual(result.tags.ARTIST, ['Video artist']);
-    assert.deepEqual(result.tags.ALBUM, ['Cached album']);
+    assert.deepEqual(result.tags.ALBUM, []);
     assert.deepEqual(result.verificationTags.TITLE, 'Actual chapter title');
     assert.equal(result.rawReadError, null);
 });
@@ -146,10 +143,12 @@ test('reads initial tag metadata directly from the file and normalizes MP4 atoms
     assert.equal(result.rawTags.trkn, '2/9');
 });
 
-test('uses cached canonical tags to fill fields missing from the raw MP4 response', async () => {
+test('does not fill missing file tags with stale cached MP4 metadata after a direct read', async () => {
+    let cachedReadCalled = false;
     const sdk = {
         metadata: {
             async read() {
+                cachedReadCalled = true;
                 return {
                     success: true,
                     tags: {
@@ -173,28 +172,22 @@ test('uses cached canonical tags to fill fields missing from the raw MP4 respons
 
     const result = await readTrackTagMetadataForDisplay(sdk, MP4_PATH);
 
+    assert.equal(cachedReadCalled, false);
     assert.equal(result.source, 'file');
     assert.equal(result.verificationSource, 'metadata.readRaw');
     assert.deepEqual(result.verificationTags['©nam'], 'Direct MP4 title');
     assert.deepEqual(result.tags.TITLE, ['Direct MP4 title']);
-    assert.deepEqual(result.tags.ARTIST, ['Cached artist']);
-    assert.deepEqual(result.tags.ALBUM, ['Cached album']);
+    assert.deepEqual(result.tags.ARTIST, []);
+    assert.deepEqual(result.tags.ALBUM, []);
     assert.equal(result.rawReadError, null);
 });
 
-test('verifies an MP4 chapter from direct file metadata rather than the host cache', async () => {
+test('verifies an MP4 chapter from direct file metadata without consulting the host cache', async () => {
     const chapterPath = buildTrackMetadataReadPath(MP4_PATH, 2);
     const sdk = {
         metadata: {
-            async read(path) {
-                assert.equal(path, chapterPath);
-                return {
-                    success: true,
-                    tags: {
-                        TITLE: 'Stale cached chapter title',
-                        ARTIST: 'Updated chapter artist'
-                    }
-                };
+            async read() {
+                throw new Error('The host cache must not be consulted after a successful raw read');
             },
             async readRaw(path) {
                 assert.equal(path, chapterPath);
