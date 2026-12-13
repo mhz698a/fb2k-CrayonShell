@@ -11,7 +11,10 @@ import {
     normalizeBackgroundPresentation
 } from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, serializeThemeDefinition } from '../../features/theme/index.js';
-import { toBackgroundLibraryImageReference } from '../../features/theme/themePresets.js';
+import { toBackgroundLibraryImageReference, toThemeBackgroundImageReference } from '../../features/theme/themePresets.js';
+import { normalizeWindowsColorAutoPresetSettings } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
+import { readClipboardImageAsBase64 } from '../../features/backgrounds/clipboardImage.js';
+import { CompactSelect as BackgroundImageComboBox } from '../AutoPresetAssignmentDialog.jsx';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
@@ -151,9 +154,18 @@ export default function SettingsCenterDialog({
     const [themeColorPickerOpen, setThemeColorPickerOpen] = useState(false);
     const [themeActionDialog, setThemeActionDialog] = useState(null);
     const [pendingThemeImport, setPendingThemeImport] = useState(null);
+    const [pendingThemeImportOptions, setPendingThemeImportOptions] = useState(null);
     const [themeClipboardJson, setThemeClipboardJson] = useState('');
     const [themeClipboardDialogOpen, setThemeClipboardDialogOpen] = useState(false);
     const [themeClipboardError, setThemeClipboardError] = useState('');
+    const [themeClipboardImageOptions, setThemeClipboardImageOptions] = useState([]);
+    const [themeClipboardImageReference, setThemeClipboardImageReference] = useState('');
+    const [themeClipboardImageLoading, setThemeClipboardImageLoading] = useState(false);
+    const [themeClipboardImageImporting, setThemeClipboardImageImporting] = useState(false);
+    const [themeClipboardImageError, setThemeClipboardImageError] = useState('');
+    const [themeClipboardImageStatus, setThemeClipboardImageStatus] = useState('');
+    const [themeClipboardWindowsAccentEnabled, setThemeClipboardWindowsAccentEnabled] = useState(false);
+    const [themeClipboardWindowsAccentColor, setThemeClipboardWindowsAccentColor] = useState('#007acc');
     const [themeJsonCopyStatus, setThemeJsonCopyStatus] = useState({ themeId: '', message: '' });
     const themeClipboardDialogRef = useRef(null);
     const [playlistDisplayDraft, setPlaylistDisplayDraft] = useState(() => ({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS }));
@@ -232,6 +244,31 @@ export default function SettingsCenterDialog({
     useEffect(() => {
         if (!open || section !== 'appearance') setThemeClipboardDialogOpen(false);
     }, [open, section]);
+
+    useEffect(() => {
+        if (!themeClipboardDialogOpen) return undefined;
+        let active = true;
+        setThemeClipboardImageLoading(true);
+        setThemeClipboardImageError('');
+        void backgroundImageService.refreshLibrary()
+            .then((snapshot) => {
+                if (!active) return;
+                setThemeClipboardImageOptions((snapshot.images || []).map((item) => ({
+                    value: item.reference,
+                    label: item.name,
+                    imageReference: item.reference
+                })));
+            })
+            .catch((error) => {
+                if (active) setThemeClipboardImageError(
+                    error?.message || 'No se pudo cargar la Biblioteca de fondos.'
+                );
+            })
+            .finally(() => {
+                if (active) setThemeClipboardImageLoading(false);
+            });
+        return () => { active = false; };
+    }, [themeClipboardDialogOpen]);
 
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
@@ -455,22 +492,33 @@ export default function SettingsCenterDialog({
                 }
             } else if (action.action === 'import') {
                 const imported = await themeService.importThemeDefinition(pendingThemeImport, { newId: value });
+                const windowsRuleMessage = await saveClipboardThemeWindowsAccentRule(
+                    imported.id,
+                    pendingThemeImportOptions
+                );
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
                 message = 'Tema importado y activado: ' + imported.name
-                    + await getThemeBackgroundImportWarning(imported);
+                    + await getThemeBackgroundImportWarning(imported)
+                    + windowsRuleMessage;
             } else if (action.action === 'import-missing-id') {
                 const imported = await themeService.importThemeDefinition({
                     ...pendingThemeImport,
                     id: value
                 });
+                const windowsRuleMessage = await saveClipboardThemeWindowsAccentRule(
+                    imported.id,
+                    pendingThemeImportOptions
+                );
                 await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
                 message = 'Tema importado y activado: ' + imported.name
-                    + await getThemeBackgroundImportWarning(imported);
+                    + await getThemeBackgroundImportWarning(imported)
+                    + windowsRuleMessage;
             }
             setThemeSnapshot(themeService.getSnapshot());
             setThemeMessage(message);
             setThemeActionDialog(null);
             setPendingThemeImport(null);
+            setPendingThemeImportOptions(null);
         } catch (error) {
             setThemeActionDialog((current) => current
                 ? { ...current, error: error?.message || 'No se pudo completar la operación.' }
@@ -484,6 +532,7 @@ export default function SettingsCenterDialog({
         if (themeBusy) return;
         setThemeActionDialog(null);
         setPendingThemeImport(null);
+        setPendingThemeImportOptions(null);
     }
 
     function handleEditTheme(theme) {
@@ -573,7 +622,7 @@ export default function SettingsCenterDialog({
                 : JSON.parse(await file.text());
             let imported;
             try {
-                imported = await themeService.importThemeDefinition(definition);
+                imported = await themeService.importThemeDefinition(importDefinition);
             } catch (error) {
                 if (error?.code !== 'THEME_ID_CONFLICT') throw error;
                 const suggestedId = (String(definition.id || 'tema-importado')
@@ -581,7 +630,8 @@ export default function SettingsCenterDialog({
                     .replace(/[^a-z0-9_-]+/g, '-')
                     .replace(/^-+|-+$/g, '')
                     .slice(0, 31) || 'tema') + '-importado';
-                setPendingThemeImport(definition);
+                setPendingThemeImport(importDefinition);
+                setPendingThemeImportOptions(importOptions);
                 setThemeActionDialog({
                     action: 'import', mode: 'input', title: 'Identificador de tema duplicado',
                     description: 'Ya existe un tema con ese identificador. Asigna uno nuevo para importar sin sobrescribir el existente.',
@@ -656,6 +706,82 @@ export default function SettingsCenterDialog({
         }
     }
 
+    function handleOpenThemeClipboardDialog() {
+        setThemeClipboardError('');
+        setThemeClipboardImageReference('');
+        setThemeClipboardImageError('');
+        setThemeClipboardImageStatus('');
+        setThemeClipboardWindowsAccentEnabled(false);
+        setThemeClipboardWindowsAccentColor('#007acc');
+        setThemeClipboardDialogOpen(true);
+    }
+
+    async function handleImportThemeBackgroundFromClipboard() {
+        // Read synchronously from the click gesture before awaiting clipboard access.
+        const clipboardRead = readClipboardImageAsBase64();
+        setThemeClipboardImageImporting(true);
+        setThemeClipboardImageError('');
+        setThemeClipboardImageStatus('');
+        try {
+            const clipboardImage = await clipboardRead;
+            const result = await backgroundImageService.importClipboardImage(
+                clipboardImage.base64,
+                clipboardImage.size
+            );
+            const imported = result?.imported?.[0];
+            if (!imported?.reference) {
+                const detail = result?.failures?.map((failure) => failure.message).filter(Boolean).join(' ');
+                throw new Error(detail || 'No se pudo importar una imagen desde el portapapeles.');
+            }
+
+            const snapshot = await backgroundImageService.refreshLibrary();
+            const options = (snapshot.images || []).map((item) => ({
+                value: item.reference,
+                label: item.name,
+                imageReference: item.reference
+            }));
+            if (!options.some((option) => option.value === imported.reference)) {
+                throw new Error('La imagen se importó, pero no aparece en la Biblioteca de fondos.');
+            }
+
+            setThemeClipboardImageOptions(options);
+            setThemeClipboardImageReference(imported.reference);
+            setThemeClipboardImageStatus('Imagen importada y seleccionada automáticamente.');
+        } catch (error) {
+            setThemeClipboardImageError(
+                error?.message || 'No se pudo importar la imagen del portapapeles.'
+            );
+        } finally {
+            setThemeClipboardImageImporting(false);
+        }
+    }
+
+    async function saveClipboardThemeWindowsAccentRule(themeId, options) {
+        if (!options?.addWindowsAccentRule) return '';
+        try {
+            const current = normalizeWindowsColorAutoPresetSettings(
+                settingsService.getSettings('windows.color-auto-presets')
+            );
+            const next = normalizeWindowsColorAutoPresetSettings({
+                ...current,
+                enabled: true,
+                presets: {
+                    ...current.presets,
+                    [themeId]: {
+                        target: 'accent',
+                        color: options.windowsAccentColor || '#007acc'
+                    }
+                }
+            });
+            await settingsService.applySettings('windows.color-auto-presets', next);
+            return ' También se agregó y habilitó la regla de Windows Accent Color (' 
+                + next.presets[themeId].color.toUpperCase() + ').';
+        } catch (error) {
+            return ' No se pudo guardar la regla de Windows Accent Color: '
+                + (error?.message || 'error desconocido') + '.';
+        }
+    }
+
     async function handleImportThemeClipboard() {
         setThemeBusy(true);
         setThemeClipboardError('');
@@ -668,9 +794,16 @@ export default function SettingsCenterDialog({
                 throw new TypeError('La definición del tema debe ser un objeto JSON.');
             }
 
-            const hasId = typeof definition.id === 'string' && definition.id.trim() !== '';
+            const importDefinition = themeClipboardImageReference
+                ? { ...definition, backgroundImage: toThemeBackgroundImageReference(themeClipboardImageReference) }
+                : definition;
+            const importOptions = {
+                addWindowsAccentRule: themeClipboardWindowsAccentEnabled,
+                windowsAccentColor: themeClipboardWindowsAccentColor
+            };
+            const hasId = typeof importDefinition.id === 'string' && importDefinition.id.trim() !== '';
             if (!hasId) {
-                const suggestedId = (String(definition.name || 'tema')
+                const suggestedId = (String(importDefinition.name || 'tema')
                     .normalize('NFD')
                     .replace(/[\u0300-\u036f]/g, '')
                     .toLocaleLowerCase()
@@ -697,7 +830,7 @@ export default function SettingsCenterDialog({
                 imported = await themeService.importThemeDefinition(definition);
             } catch (error) {
                 if (error?.code !== 'THEME_ID_CONFLICT') throw error;
-                const suggestedId = (String(definition.id)
+                const suggestedId = (String(importDefinition.id)
                     .toLocaleLowerCase()
                     .replace(/[^a-z0-9_-]+/g, '-')
                     .replace(/^-+|-+$/g, '')
@@ -717,12 +850,16 @@ export default function SettingsCenterDialog({
                 return;
             }
 
+            const windowsRuleMessage = await saveClipboardThemeWindowsAccentRule(imported.id, importOptions);
             await settingsService.applySettings('theme.active', { activeThemeId: imported.id });
             setThemeSnapshot(themeService.getSnapshot());
             setThemeClipboardJson('');
             setThemeClipboardDialogOpen(false);
+            setPendingThemeImport(null);
+            setPendingThemeImportOptions(null);
             setThemeMessage('Tema importado y activado: ' + imported.name
-                + await getThemeBackgroundImportWarning(imported));
+                + await getThemeBackgroundImportWarning(imported)
+                + windowsRuleMessage);
         } catch (error) {
             setThemeClipboardError(error?.message || 'No se pudo importar el JSON del portapapeles.');
         } finally {
@@ -790,6 +927,35 @@ export default function SettingsCenterDialog({
                                         <span>Modifica el contenido de la primera y segunda línea de cada canción.</span>
                                     </div>
                                 </div>
+                                <label className="settings-center-menu-presentation">
+                                    <input
+                                        type="checkbox"
+                                        checked={menuPresentationMode === 'contextual'}
+                                        onChange={(event) => onMenuPresentationModeChange?.(
+                                            event.target.checked ? 'contextual' : 'traditional'
+                                        )}
+                                    />
+                                    <span>
+                                        <strong>Usar menú contextual compacto</strong>
+                                        <small>
+                                            Agrupa los menús principales en un desplegable. En Standalone,
+                                            las acciones rápidas se colocan a la izquierda de los controles de ventana.
+                                        </small>
+                                    </span>
+                                </label>
+
+                                <label className="settings-center-menu-presentation">
+                                    <span>
+                                        <strong>Acción Properties del menú de canciones</strong>
+                                        <small>El diálogo nativo de foobar2000 se conserva como opción predeterminada.</small>
+                                    </span>
+                                    <select value={propertiesContextAction}
+                                        onChange={(event) => onPropertiesContextActionChange?.(event.currentTarget.value)}>
+                                        <option value="native">Properties de foobar2000 (predeterminado)</option>
+                                        <option value="panel">Panel de propiedades de CrayonShell</option>
+                                    </select>
+                                </label>
+
                                 <label className="playlist-display-settings-field">
                                     <span>Primera línea</span>
                                     <textarea rows={3} maxLength={1024} value={playlistDisplayDraft.firstLine}
@@ -901,35 +1067,6 @@ export default function SettingsCenterDialog({
                                         Activo: {themeSnapshot.activeTheme?.name || 'Default'}
                                     </span>
                                 </div>
-
-                                <label className="settings-center-menu-presentation">
-                                    <input
-                                        type="checkbox"
-                                        checked={menuPresentationMode === 'contextual'}
-                                        onChange={(event) => onMenuPresentationModeChange?.(
-                                            event.target.checked ? 'contextual' : 'traditional'
-                                        )}
-                                    />
-                                    <span>
-                                        <strong>Usar menú contextual compacto</strong>
-                                        <small>
-                                            Agrupa los menús principales en un desplegable. En Standalone,
-                                            las acciones rápidas se colocan a la izquierda de los controles de ventana.
-                                        </small>
-                                    </span>
-                                </label>
-
-                                <label className="settings-center-menu-presentation">
-                                    <span>
-                                        <strong>Acción Properties del menú de canciones</strong>
-                                        <small>El diálogo nativo de foobar2000 se conserva como opción predeterminada.</small>
-                                    </span>
-                                    <select value={propertiesContextAction}
-                                        onChange={(event) => onPropertiesContextActionChange?.(event.currentTarget.value)}>
-                                        <option value="native">Properties de foobar2000 (predeterminado)</option>
-                                        <option value="panel">Panel de propiedades de CrayonShell</option>
-                                    </select>
-                                </label>
 
                                 <section className="background-presentation-settings" aria-labelledby="BackgroundPresentationHeading">
                                     <div className="background-presentation-settings-heading">
@@ -1088,10 +1225,7 @@ export default function SettingsCenterDialog({
                                         <button
                                             type="button"
                                             disabled={themeBusy}
-                                            onClick={() => {
-                                                setThemeClipboardError('');
-                                                setThemeClipboardDialogOpen(true);
-                                            }}
+                                            onClick={handleOpenThemeClipboardDialog}
                                         >
                                             <FaIcon name="clipboard"/> Abrir importador de portapapeles
                                         </button>
@@ -1211,10 +1345,11 @@ export default function SettingsCenterDialog({
                                     aria-labelledby="ThemeClipboardImportTitle"
                                     onCancel={(event) => {
                                         event.preventDefault();
-                                        if (!themeBusy) setThemeClipboardDialogOpen(false);
+                                        if (!themeBusy && !themeClipboardImageImporting) setThemeClipboardDialogOpen(false);
                                     }}
                                     onClick={(event) => {
-                                        if (event.target === event.currentTarget && !themeBusy) {
+                                        if (event.target === event.currentTarget
+                                            && !themeBusy && !themeClipboardImageImporting) {
                                             setThemeClipboardDialogOpen(false);
                                         }
                                     }}
@@ -1222,13 +1357,13 @@ export default function SettingsCenterDialog({
                                     <header>
                                         <div>
                                             <strong id="ThemeClipboardImportTitle">Importar tema desde el portapapeles</strong>
-                                            <span>Pega un JSON de tema, revisa o modifica su contenido y guárdalo como tema.</span>
+                                            <span>Pega el JSON, asocia un fondo y configura opcionalmente Windows Accent Color antes de importarlo.</span>
                                         </div>
                                         <button
                                             type="button"
                                             aria-label="Cerrar importador"
                                             onClick={() => setThemeClipboardDialogOpen(false)}
-                                            disabled={themeBusy}
+                                            disabled={themeBusy || themeClipboardImageImporting}
                                         >
                                             ×
                                         </button>
@@ -1247,19 +1382,83 @@ export default function SettingsCenterDialog({
                                         {themeClipboardError && (
                                             <p className="settings-center-inline-error" role="alert">{themeClipboardError}</p>
                                         )}
+
+                                        <section className="theme-clipboard-import-option-section" aria-labelledby="ThemeClipboardImageHeading">
+                                            <div className="theme-clipboard-import-option-heading">
+                                                <div>
+                                                    <strong id="ThemeClipboardImageHeading">Imagen de fondo</strong>
+                                                    <small>La imagen elegida reemplazará la referencia del JSON. «Conservar fondo del JSON» mantiene su valor actual.</small>
+                                                </div>
+                                            </div>
+                                            <label className="theme-clipboard-image-field">
+                                                <span>Imagen para el tema</span>
+                                                <BackgroundImageComboBox
+                                                    options={[
+                                                        { value: '', label: 'Conservar fondo del JSON' },
+                                                        ...themeClipboardImageOptions
+                                                    ]}
+                                                    value={themeClipboardImageReference}
+                                                    disabled={themeBusy || themeClipboardImageLoading || themeClipboardImageImporting}
+                                                    placeholder="Conservar fondo del JSON"
+                                                    maxListHeight={250}
+                                                    className="theme-clipboard-image-select"
+                                                    onChange={setThemeClipboardImageReference}
+                                                />
+                                            </label>
+                                            <div className="theme-clipboard-image-actions">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void handleImportThemeBackgroundFromClipboard()}
+                                                    disabled={themeBusy || themeClipboardImageImporting}
+                                                >
+                                                    <FaIcon name="clipboard"/> 
+                                                    {themeClipboardImageImporting ? 'Importando imagen…' : 'Importar imagen desde el portapapeles'}
+                                                </button>
+                                                {themeClipboardImageLoading && <small role="status">Actualizando Biblioteca de fondos…</small>}
+                                                {themeClipboardImageStatus && <small className="is-success" role="status">{themeClipboardImageStatus}</small>}
+                                                {themeClipboardImageError && <small className="is-error" role="alert">{themeClipboardImageError}</small>}
+                                            </div>
+                                        </section>
+
+                                        <section className="theme-clipboard-import-option-section" aria-labelledby="ThemeClipboardWindowsHeading">
+                                            <label className="theme-clipboard-windows-toggle">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={themeClipboardWindowsAccentEnabled}
+                                                    disabled={themeBusy}
+                                                    onChange={(event) => setThemeClipboardWindowsAccentEnabled(event.currentTarget.checked)}
+                                                />
+                                                <span>
+                                                    <strong id="ThemeClipboardWindowsHeading">Añadir regla de Windows Accent Color</strong>
+                                                    <small>La regla quedará asociada al tema importado y se habilitará la aplicación automática de reglas.</small>
+                                                </span>
+                                            </label>
+                                            <label className="theme-clipboard-accent-color-field">
+                                                <span>Color de énfasis de Windows</span>
+                                                <span className="theme-clipboard-accent-color-input">
+                                                    <input
+                                                        type="color"
+                                                        value={themeClipboardWindowsAccentColor}
+                                                        disabled={themeBusy || !themeClipboardWindowsAccentEnabled}
+                                                        onChange={(event) => setThemeClipboardWindowsAccentColor(event.currentTarget.value)}
+                                                    />
+                                                    <code>{themeClipboardWindowsAccentColor.toUpperCase()}</code>
+                                                </span>
+                                            </label>
+                                        </section>
                                     </div>
                                     <footer>
                                         <button
                                             type="button"
                                             onClick={() => void handlePasteThemeJson()}
-                                            disabled={themeBusy}
+                                            disabled={themeBusy || themeClipboardImageImporting}
                                         >
                                             <FaIcon name="clipboard"/> Pegar JSON
                                         </button>
                                         <button
                                             type="button"
                                             className="is-primary"
-                                            disabled={themeBusy || !themeClipboardJson.trim()}
+                                            disabled={themeBusy || themeClipboardImageImporting || !themeClipboardJson.trim()}
                                             onClick={() => void handleImportThemeClipboard()}
                                         >
                                             <FaIcon name="plus"/> Guardar tema editado
