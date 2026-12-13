@@ -122,7 +122,7 @@ export default function PropertiesPanel({
     const metadataHandle = properties?.handle || selectedItem?.handle || '';
     const reportedAbsolutePath = properties?.absolutePath || selectedItem?.absolutePath || '';
     const nativePath = toNativeWindowsPath(reportedAbsolutePath) || reportedAbsolutePath;
-    const handleSubsongMatch = String(metadataHandle).match(/\\|subsong:(\\d+)$/i);
+    const handleSubsongMatch = String(metadataHandle).match(/\|subsong:(\d+)$/i);
     const handleSubsong = handleSubsongMatch ? Number(handleSubsongMatch[1]) : null;
     const reportedSubsong = selectedItem?.subsong ?? properties?.subsong ?? properties?.formats?.subsong;
     const tagSubsong = handleSubsong > 0 ? handleSubsong : reportedSubsong;
