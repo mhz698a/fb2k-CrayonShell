@@ -211,6 +211,29 @@ export async function readTrackTagMetadata(sdk, path) {
  * cached values. metadata.read is only a display fallback when direct reading
  * fails; fallback data is never accepted as post-write verification.
  */
+function hasRecognizedTrackTagValues(tags) {
+    return TRACK_TAG_FIELDS.some(([, key]) => (
+        Array.isArray(tags?.[key]) && tags[key].length > 0
+    ));
+}
+
+function extractFlatMetadataTags(response) {
+    if (!response || response.success !== true || typeof response !== 'object') return {};
+    return Object.fromEntries(
+        Object.entries(response).filter(([name, value]) => (
+            !['success', 'path', 'info'].includes(String(name).toLowerCase())
+            && value !== undefined
+            && value !== null
+        ))
+    );
+}
+
+/**
+ * Reads the raw file tags first. If the nested raw response is successful but
+ * empty/unrecognized, try metadata.readByPath (flat host response), then the
+ * structured host read. These fallbacks are display-only and must never be
+ * accepted as proof that a metadata write reached disk.
+ */
 export async function readTrackTagMetadataForDisplay(sdk, path) {
     if (typeof path !== 'string' || !path.trim()) {
         throw new TypeError('La ruta del archivo para leer etiquetas está vacía.');
@@ -221,83 +244,141 @@ export async function readTrackTagMetadataForDisplay(sdk, path) {
         throw new TypeError('No se pudo resolver una ruta válida para leer las etiquetas.');
     }
 
-    let direct;
+    let direct = null;
     let directFailure = null;
     try {
         direct = await readTrackTagMetadata(sdk, metadataPath);
-        return {
-            tags: direct.tags,
-            source: 'file',
-            rawTags: direct.rawTags,
-            verificationTags: direct.rawTags,
-            verificationSource: 'metadata.readRaw',
-            rawTagNames: Object.keys(direct.rawTags || {}),
-            cachedTagNames: [],
-            rawReadError: null,
-            cachedReadError: null,
-            info: direct.info || null
-        };
+        if (hasRecognizedTrackTagValues(direct.tags)) {
+            return {
+                tags: direct.tags,
+                source: 'file',
+                rawTags: direct.rawTags,
+                verificationTags: direct.rawTags,
+                verificationSource: 'metadata.readRaw',
+                rawTagNames: Object.keys(direct.rawTags || {}),
+                cachedTagNames: [],
+                rawReadError: null,
+                cachedReadError: null,
+                info: direct.info || null,
+                displayFallback: false
+            };
+        }
     } catch (failure) {
         directFailure = failure;
     }
 
+    // readByPath returns tag names as top-level fields rather than under
+    // response.tags. It can recover values that the structured reader did not
+    // expose, but it is not a raw-disk verification source.
+    let flatResponse = null;
+    let flatFailure = null;
+    let flatRawTags = {};
+    if (typeof sdk?.metadata?.readByPath === 'function') {
+        try {
+            flatResponse = await sdk.metadata.readByPath(metadataPath);
+            if (!flatResponse || flatResponse.success !== true) {
+                const failure = new Error(
+                    flatResponse?.error?.message
+                        || flatResponse?.error
+                        || 'No se pudieron leer los campos planos de metadata.'
+                );
+                failure.code = flatResponse?.code || 'METADATA_READ_BY_PATH_FAILED';
+                failure.response = flatResponse || null;
+                throw failure;
+            }
+
+            flatRawTags = extractFlatMetadataTags(flatResponse);
+            const flatTags = normalizeTrackTagMetadata(flatRawTags);
+            if (hasRecognizedTrackTagValues(flatTags)) {
+                return {
+                    tags: flatTags,
+                    source: 'host-flat',
+                    rawTags: direct?.rawTags || null,
+                    verificationTags: null,
+                    verificationSource: '',
+                    rawTagNames: Object.keys(direct?.rawTags || {}),
+                    cachedTagNames: Object.keys(flatRawTags),
+                    rawReadError: directFailure,
+                    cachedReadError: null,
+                    info: direct?.info || null,
+                    displayFallback: true
+                };
+            }
+        } catch (failure) {
+            flatFailure = failure;
+        }
+    }
+
     let cachedResponse = null;
     let cachedFailure = null;
-    try {
-        if (typeof sdk?.metadata?.read !== 'function') {
-            throw new Error('El SDK no expone metadata.read().');
+    let cachedRawTags = {};
+    if (typeof sdk?.metadata?.read === 'function') {
+        try {
+            cachedResponse = await sdk.metadata.read(metadataPath);
+            if (!cachedResponse || cachedResponse.success !== true) {
+                const failure = new Error(
+                    cachedResponse?.error?.message
+                        || cachedResponse?.error
+                        || 'No se pudieron leer las etiquetas resueltas por foobar2000.'
+                );
+                failure.code = cachedResponse?.code || 'METADATA_READ_FAILED';
+                failure.response = cachedResponse || null;
+                throw failure;
+            }
+
+            cachedRawTags = cachedResponse.tags && typeof cachedResponse.tags === 'object'
+                && !Array.isArray(cachedResponse.tags)
+                ? cachedResponse.tags
+                : {};
+            const cachedTags = normalizeTrackTagMetadata(cachedRawTags);
+            if (hasRecognizedTrackTagValues(cachedTags)) {
+                return {
+                    tags: cachedTags,
+                    source: 'host-cache',
+                    rawTags: direct?.rawTags || null,
+                    verificationTags: null,
+                    verificationSource: '',
+                    rawTagNames: Object.keys(direct?.rawTags || {}),
+                    cachedTagNames: Object.keys(cachedRawTags),
+                    rawReadError: directFailure,
+                    cachedReadError: null,
+                    info: direct?.info || cachedResponse.info || null,
+                    displayFallback: true
+                };
+            }
+        } catch (failure) {
+            cachedFailure = failure;
         }
-        cachedResponse = await sdk.metadata.read(metadataPath);
-        if (!cachedResponse || cachedResponse.success !== true) {
-            const failure = new Error(
-                cachedResponse?.error?.message
-                    || cachedResponse?.error
-                    || 'No se pudieron leer las etiquetas resueltas por foobar2000.'
-            );
-            failure.code = cachedResponse?.code || 'METADATA_READ_FAILED';
-            failure.response = cachedResponse || null;
-            failure.details = { path: metadataPath, response: cachedResponse || null };
-            throw failure;
-        }
-    } catch (failure) {
-        cachedFailure = failure;
+    } else {
+        cachedFailure = new Error('El SDK no expone metadata.read().');
     }
 
-    if (!cachedResponse) {
-        const error = new Error(
-            'No se pudieron leer las etiquetas del archivo ni obtener un respaldo de la caché. '
-            + 'Lectura directa: ' + (directFailure?.message || String(directFailure))
-            + '. Lectura de caché: ' + (cachedFailure?.message || String(cachedFailure))
-        );
-        error.code = directFailure?.code || cachedFailure?.code || 'METADATA_READ_FAILED';
-        error.rawReadError = directFailure;
-        error.cachedReadError = cachedFailure;
-        error.cause = directFailure || cachedFailure || undefined;
-        error.details = {
-            path: metadataPath,
-            rawReadError: directFailure?.message || '',
-            cachedReadError: cachedFailure?.message || '',
-            rawResponse: directFailure?.response || null,
-            cachedResponse: cachedFailure?.response || null
-        };
-        throw error;
-    }
+    // An empty successful read is not an operational failure. Keep the editor
+    // usable with empty fields so the user can add tags to a previously
+    // untagged or unsupported container.
+    const emptyRawTags = direct?.rawTags || {};
+    const emptyCachedTags = Object.keys(cachedRawTags).length
+        ? cachedRawTags
+        : flatRawTags;
+    const displayTags = direct
+        ? direct.tags
+        : normalizeTrackTagMetadata(emptyCachedTags);
 
-    const cachedRawTags = cachedResponse.tags && typeof cachedResponse.tags === 'object'
-        && !Array.isArray(cachedResponse.tags)
-        ? cachedResponse.tags
-        : {};
     return {
-        tags: normalizeTrackTagMetadata(cachedRawTags),
-        source: 'host-cache',
-        rawTags: null,
-        verificationTags: null,
-        verificationSource: '',
-        rawTagNames: [],
-        cachedTagNames: Object.keys(cachedRawTags),
+        tags: displayTags,
+        source: direct ? 'file' : (cachedResponse ? 'host-cache' : (flatResponse ? 'host-flat' : 'none')),
+        rawTags: direct ? direct.rawTags : null,
+        verificationTags: direct ? emptyRawTags : null,
+        verificationSource: direct ? 'metadata.readRaw' : '',
+        rawTagNames: Object.keys(emptyRawTags),
+        cachedTagNames: [...new Set([
+            ...Object.keys(flatRawTags),
+            ...Object.keys(cachedRawTags)
+        ])],
         rawReadError: directFailure,
-        cachedReadError: null,
-        info: cachedResponse.info || null
+        cachedReadError: cachedFailure || flatFailure,
+        info: direct?.info || cachedResponse?.info || null,
+        displayFallback: !direct || !hasRecognizedTrackTagValues(direct.tags)
     };
 }
 
