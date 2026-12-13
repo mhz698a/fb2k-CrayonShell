@@ -302,6 +302,7 @@ D1 implementa el contrato de ajustes y deja preparado el predicado aislado que D
 | `src/features/playlist/subsongFilter.test.js` | Pruebas de estado desactivado, subsong cero/positivo, tipos desconocidos y entradas inválidas. |
 | `src/features/settings/providers/coreSettingsProviders.playlistSubsongFilter.test.js` | Pruebas del proveedor y su persistencia. |
 | `src/features/settings/settingsBackupService.test.js` | Actualiza el inventario de proveedores y prueba que el ajuste aparece en exportaciones de respaldo. |
+| `src/features/settings/settingsImportService.test.js` | Comprueba la vista previa y la restauración del valor guardado desde un respaldo. |
 
 La preferencia usa la clave `crayonshell.playlist.subsong-filter.v1` y el esquema `{ version: 1, enabled: false }`. Se incluye automáticamente en los respaldos porque está registrada como proveedor del sistema.
 
@@ -318,7 +319,7 @@ El predicado tiene valor predeterminado `enabled = false`: si D2 no le entrega e
 - [x] Mantener independiente el proveedor `playlist.display`.
 - [x] Crear el predicado puro con opt-in explícito y exclusión solo de números finitos positivos.
 - [x] Añadir pruebas de settings, predicado y proveedor.
-- [x] Incluir el nuevo proveedor en el contrato de exportación de respaldos.
+- [x] Incluir el nuevo proveedor en exportación e importación de respaldos, con prueba de round-trip.
 - [x] Ejecutar las 8 pruebas focalizadas de settings y predicado en Node; 8 aprobadas, 0 fallidas.
 - [ ] Ejecutar la suite completa y build de producción en CI; actualmente bloqueados por la ausencia del archivo local `package/foo-webview-sdk-2.3.0.tgz` requerido por `package.json`.
 - [ ] Validar visualmente el control de ajustes dentro de foobar2000/WebView2.
