@@ -108,7 +108,7 @@ Contrato inicial:
 
 El ajuste tendrá un proveedor independiente `playlist.subsong-filter` y se incluirá en exportación/importación mediante el registro de Settings Providers. No se ampliará el contrato existente `playlist.display`: sus campos `firstLine` y `secondLine` seguirán siendo independientes.
 
-La interfaz se añadirá a la sección **Playlist** ya existente de `SettingsCenterDialog.jsx`. Esa sección cargará y guardará el nuevo proveedor mediante `settingsService.getSettings()` / `settingsService.applySettings()`, igual que hace actualmente con `playlist.display`.
+La interfaz se añadirá a la sección **Playlist** ya existente de `SettingsCenterDialog.jsx`. Esa sección cargará y guardará el nuevo proveedor mediante `settingsService.getSettings()` / `settingsService.applySettings()`, igual que hace actualmente con `playlist.display`. En la lista de módulos registrados, la tarjeta del proveedor nuevo debe ofrecer una acción que navegue a esa misma sección existente, no crear otra pestaña.
 
 Para propagar el cambio en vivo, `App.jsx` mantendrá el estado efectivo del proveedor y escuchará el evento `settings-applied` filtrando por `playlist.subsong-filter`. El valor se pasará por `Sidebar` y `ReFacetsPanel` hasta `useLibraryFacets`. No se leerá `localStorage` directamente desde varios componentes ni se duplicará la fuente de verdad.
 
@@ -225,7 +225,7 @@ La primera versión no debe interceptar consultas, modificar la base de datos ni
 ### 9.1 Pruebas automatizadas
 
 - Con el filtro desactivado, los resultados y handles deben ser idénticos al comportamiento actual.
-- Con el filtro activado, `subsong = 0` permanece y los enteros positivos se excluyen.
+- Con el filtro activado, `subsong = 0` permanece y los números finitos positivos se excluyen.
 - Valores ausentes, strings, `null`, `NaN`, `Infinity` y valores negativos se conservan; cualquier número finito positivo se excluye.
 - El filtrado es idéntico en modo inmediato y en modo Media Library.
 - La deduplicación por handle y el ordenamiento actual permanecen correctos.
@@ -285,18 +285,18 @@ La inspección de `main` confirma estos puntos de integración:
 - [x] Definir pruebas automáticas y validación host, incluida la continuidad de reproducción.
 - [x] Mantener esta etapa limitada a documentación; no cambiar `src/`, `tests/` ni el Bridge.
 
-## 10. Etapas de trabajo después de aprobar el diseño
+## 11. Etapas de trabajo después de aprobar el diseño
 
 | Etapa | Entregable | Estado |
 |---|---|---|
-| D0 | Auditoría de SDK y flujo actual; este documento de diseño | En esta PR |
+| D0 | Auditoría de SDK y flujo actual; este documento de diseño | Completada en esta PR |
 | D1 | Ajustes, persistencia y predicado puro con pruebas | Pendiente |
 | D2 | Integración única en la sincronización de ReFacets para ambos modos de acceso | Pendiente |
 | D3 | Revisión de contadores, selección/foco y diagnósticos de entradas excluidas | Pendiente |
 | D4 | Pruebas automatizadas y validación repetida en foobar2000/WebView2 | Pendiente |
 | D5 | Evaluación separada de excepciones por archivo o componente nativo, solo si hace falta | Fuera de la primera entrega |
 
-## 11. Fuera de esta PR
+## 12. Fuera de esta PR
 
 Esta PR contiene exclusivamente el diseño. No se deben incluir:
 
