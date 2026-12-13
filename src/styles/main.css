@@ -6094,6 +6094,9 @@ button.play-btn {
 }
 
 .settings-center-theme-clipboard-dialog {
+    display: flex;
+    flex-direction: column;
+
     box-sizing: border-box;
     width: min(760px, calc(100vw - 32px));
     max-width: 760px;
@@ -6107,12 +6110,23 @@ button.play-btn {
     box-shadow: var(--cs-shadow-lg);
 }
 
+.settings-center-theme-clipboard-dialog:not([open]) {
+    display: none;
+}
+
+.settings-center-theme-clipboard-dialog > :not(header):not(footer) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
 .settings-center-theme-clipboard-dialog::backdrop {
     background: var(--cs-overlay-scrim, rgba(0, 0, 0, .62));
 }
 
 .settings-center-theme-clipboard-dialog > header,
 .settings-center-theme-clipboard-dialog > footer {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
