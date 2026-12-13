@@ -5,6 +5,10 @@ import {
     normalizePlaylistDisplaySettings
 } from '../../features/playlist/playlistDisplaySettings.js';
 import {
+    DEFAULT_PLAYLIST_SUBSONG_FILTER_SETTINGS,
+    normalizePlaylistSubsongFilterSettings
+} from '../../features/playlist/playlistSubsongFilterSettings.js';
+import {
     backgroundImageService,
     DEFAULT_BACKGROUND_PRESENTATION,
     normalizeBackgroundPresentation
@@ -71,7 +75,8 @@ const MODULE_HINTS = Object.freeze({
     spectrum: 'Visualizador de audio, sensibilidad, FFT, colores manuales y sincronización con el tema global.',
     'waveform.cache': 'Presupuesto de almacenamiento y mantenimiento de cachés.',
     'dsp.auto-preset': 'Preset predeterminado y reglas automáticas por carpeta o canción.',
-    'theme.auto-preset': 'Tema predeterminado y reglas automáticas de apariencia por carpeta o canción.'
+    'theme.auto-preset': 'Tema predeterminado y reglas automáticas de apariencia por carpeta o canción.',
+    'playlist.subsong-filter': 'Exclusión configurable de subsongs en las listas que genera ReFacets.'
 });
 
 function FaIcon({ name }) {
@@ -155,6 +160,12 @@ export default function SettingsCenterDialog({
     const [playlistDisplayBusy, setPlaylistDisplayBusy] = useState(false);
     const [playlistDisplayMessage, setPlaylistDisplayMessage] = useState('');
     const [playlistDisplayError, setPlaylistDisplayError] = useState('');
+    const [playlistSubsongFilterDraft, setPlaylistSubsongFilterDraft] = useState(
+        () => ({ ...DEFAULT_PLAYLIST_SUBSONG_FILTER_SETTINGS })
+    );
+    const [playlistSubsongFilterBusy, setPlaylistSubsongFilterBusy] = useState(false);
+    const [playlistSubsongFilterMessage, setPlaylistSubsongFilterMessage] = useState('');
+    const [playlistSubsongFilterError, setPlaylistSubsongFilterError] = useState('');
     const [backgroundPresentationError, setBackgroundPresentationError] = useState('');
     const themeImportRef = useRef(null);
 
@@ -199,6 +210,17 @@ export default function SettingsCenterDialog({
             setPlaylistDisplayError('');
         } catch (error) {
             setPlaylistDisplayError(error?.message || 'No se pudo cargar el formato de playlist.');
+        }
+        try {
+            setPlaylistSubsongFilterDraft(
+                settingsService.getSettings('playlist.subsong-filter')
+            );
+            setPlaylistSubsongFilterMessage('');
+            setPlaylistSubsongFilterError('');
+        } catch (error) {
+            setPlaylistSubsongFilterError(
+                error?.message || 'No se pudo cargar el filtro de subsongs.'
+            );
         }
     }, [open, section]);
 
@@ -294,6 +316,37 @@ export default function SettingsCenterDialog({
         setPlaylistDisplayMessage('');
         setPlaylistDisplayError('');
     }
+
+    async function handleSavePlaylistSubsongFilter() {
+        setPlaylistSubsongFilterBusy(true);
+        setPlaylistSubsongFilterMessage('');
+        setPlaylistSubsongFilterError('');
+        try {
+            const saved = await settingsService.applySettings(
+                'playlist.subsong-filter',
+                normalizePlaylistSubsongFilterSettings(playlistSubsongFilterDraft)
+            );
+            setPlaylistSubsongFilterDraft(saved);
+            setPlaylistSubsongFilterMessage(
+                'Preferencia guardada. La aplicación efectiva del filtro llegará con la etapa D2.'
+            );
+        } catch (error) {
+            setPlaylistSubsongFilterError(
+                error?.message || 'No se pudo guardar el filtro de subsongs.'
+            );
+        } finally {
+            setPlaylistSubsongFilterBusy(false);
+        }
+    }
+
+    function handleResetPlaylistSubsongFilter() {
+        setPlaylistSubsongFilterDraft({
+            ...DEFAULT_PLAYLIST_SUBSONG_FILTER_SETTINGS
+        });
+        setPlaylistSubsongFilterMessage('');
+        setPlaylistSubsongFilterError('');
+    }
+
     async function handleThemeSelection(themeId) {
         setThemeBusy(true);
         setThemeMessage('');
@@ -706,6 +759,63 @@ export default function SettingsCenterDialog({
                                     <button type="button" className="is-primary" onClick={() => void handleSavePlaylistDisplay()} disabled={playlistDisplayBusy}>
                                         {playlistDisplayBusy ? 'Guardando…' : 'Guardar formato'}
                                     </button>
+                                </div>
+
+                                <div className="playlist-subsong-filter">
+                                    <div className="playlist-subsong-filter-heading">
+                                        <strong>Filtro de subsongs</strong>
+                                        <span>Preferencia independiente del formato de las dos líneas de la playlist.</span>
+                                    </div>
+                                    <label className="settings-center-menu-presentation playlist-subsong-filter-toggle">
+                                        <input
+                                            type="checkbox"
+                                            checked={playlistSubsongFilterDraft.enabled === true}
+                                            disabled={playlistSubsongFilterBusy}
+                                            onChange={(event) => setPlaylistSubsongFilterDraft((current) => ({
+                                                ...current,
+                                                enabled: event.currentTarget.checked
+                                            }))}
+                                        />
+                                        <span>
+                                            <strong>Excluir subsongs de las listas generadas por ReFacets</strong>
+                                            <small>
+                                                Excluye los elementos con un valor numérico de subsong mayor que cero.
+                                                También puede excluir pistas CUE; foobar2000 no distingue ambos tipos
+                                                mediante este campo.
+                                            </small>
+                                        </span>
+                                    </label>
+                                    <p className="playlist-subsong-filter-note">
+                                        En esta etapa la preferencia ya se guarda y se incluye en los respaldos.
+                                        El filtrado efectivo de ReFacets se conectará en D2.
+                                    </p>
+                                    {playlistSubsongFilterError && (
+                                        <p className="settings-center-error" role="alert">
+                                            {playlistSubsongFilterError}
+                                        </p>
+                                    )}
+                                    {playlistSubsongFilterMessage && (
+                                        <p className="settings-center-status" role="status">
+                                            {playlistSubsongFilterMessage}
+                                        </p>
+                                    )}
+                                    <div className="playlist-display-settings-actions">
+                                        <button
+                                            type="button"
+                                            onClick={handleResetPlaylistSubsongFilter}
+                                            disabled={playlistSubsongFilterBusy}
+                                        >
+                                            Desactivar filtro
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="is-primary"
+                                            onClick={() => void handleSavePlaylistSubsongFilter()}
+                                            disabled={playlistSubsongFilterBusy}
+                                        >
+                                            {playlistSubsongFilterBusy ? 'Guardando…' : 'Guardar filtro'}
+                                        </button>
+                                    </div>
                                 </div>
                             </section>
                         )}
