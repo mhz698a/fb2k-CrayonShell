@@ -1212,9 +1212,9 @@ function AppContent() {
                 throw new Error(listing?.error||'No se pudo comprobar si la carpeta creada continúa vacía.');
             }
             if(listing.files.length||listing.directories.length)return false;
-            const removed=await sdk.file.delete(directoryPath,{moveToTrash:false});
+            const removed=await sdk.file.delete(directoryPath,{moveToTrash:true});
             if(!removed||removed.success===false){
-                throw new Error(removed?.error||'No se pudo retirar la carpeta vacía creada por Paste in new subfolder.');
+                throw new Error(removed?.error||'No se pudo enviar a la Papelera la carpeta vacía creada por Paste in new subfolder.');
             }
             return true;
         }catch(error){
