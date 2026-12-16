@@ -311,3 +311,17 @@ La integración de etapa 6 mantiene la marca pendiente de restauración separada
 - [ ] Controlled validation of Accent, Taskbar Tint, focus transitions and restoration in the real Windows 11 environment.
 
 See `docs/windows-color-auto-presets/stage7-appearance-settings.md` for the behavior contract and current validation limits.
+
+
+---
+
+## Ampliación — Modos de apariencia de Windows
+
+Se añade una modalidad de apariencia por tema a Windows Color Auto Presets:
+
+- **Usar Color personalizado:** Windows oscuro + Windows Accent, con colorización nativa de Inicio y la barra de tareas.
+- **Usar modo claro de Windows:** Windows claro nativo, sin Accent ni Taskbar Tint; la barra utiliza la presentación clara del sistema.
+
+El contrato, las transiciones, el alcance del Registro, la recuperación y las etapas de esta ampliación se documentan en [windows-appearance-modes-plan.md](./windows-appearance-modes-plan.md). La especificación nativa complementaria está en [foo_crayonshell_windows_bridge: windows-appearance-modes.md](https://github.com/mhz698a/foo_crayonshell_windows_bridge/blob/feature/windows-appearance-modes-stage0/docs/architecture/windows-appearance-modes.md).
+
+**Estado:** Etapa 0 completada como documentación en las ramas `feature/windows-appearance-modes-stage0` de ambos repositorios. La siguiente etapa es la Etapa 1 — Administrador de presets. Todavía no hay cambios de código funcional ni PR abiertas para esta ampliación.
