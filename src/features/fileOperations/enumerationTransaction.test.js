@@ -372,9 +372,18 @@ test('manifest deletion validates its location and always uses the Recycle Bin',
     const memory = makeMemorySdk();
     const root = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions';
     const manifestPath = root + '\\invalid.json';
+    const validPath = root + '\\valid-pending.json';
     const outsidePath = PROFILE_PATH + '\\outside.json';
     await memory.sdk.file.mkdir(root);
     await memory.sdk.file.write(manifestPath, '{invalid json', { atomic: true });
+    await memory.sdk.file.write(validPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'valid-pending',
+        state: 'files-renamed',
+        action: 'apply',
+        items: [{ originalName: 'Alpha.mp3' }]
+    }), { atomic: true });
     await memory.sdk.file.write(outsidePath, 'keep me', { atomic: true });
 
     const result = await deleteEnumerationRecoveryManifest(memory.sdk, manifestPath);
@@ -382,6 +391,13 @@ test('manifest deletion validates its location and always uses the Recycle Bin',
     assert.equal(memory.files.has(manifestPath), false);
     assert.ok(memory.events.some((event) =>
         event.type === 'delete' && event.path === manifestPath && event.moveToTrash === true
+    ));
+
+    // A readable, pending manifest can be removed without running its recovery.
+    await deleteEnumerationRecoveryManifest(memory.sdk, validPath);
+    assert.equal(memory.files.has(validPath), false);
+    assert.ok(memory.events.some((event) =>
+        event.type === 'delete' && event.path === validPath && event.moveToTrash === true
     ));
 
     await assert.rejects(
