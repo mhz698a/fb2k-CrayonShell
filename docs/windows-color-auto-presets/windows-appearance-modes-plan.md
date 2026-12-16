@@ -229,7 +229,7 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 - [x] Extender de forma retrocompatible el normalizador actual para almacenar `mode`, interpretando reglas antiguas como `custom-color`.
 - [x] Proteger el controlador actual: `windows-light` queda como intención guardada pendiente, no envía un color vacío a Accent y libera una sesión Accent anterior si existe.
 
-**Límite de esta etapa:** el administrador puede guardar ambas modalidades, pero `windows-light` todavía no modifica la apariencia de Windows. Su aplicación nativa se habilitará cuando se complete el Appearance Engine y su integración. El esquema continúa en versión 4; el versionado formal y la migración desde versión 4 permanecen en la Etapa 2.
+**Límite de esta etapa:** el administrador puede guardar ambas modalidades. `windows-light` todavía no modifica la apariencia de Windows. `custom-color` conserva la aplicación Accent existente, pero el cambio automático a modo oscuro para aplicaciones y sistema también queda pendiente del Appearance Engine. La aplicación nativa de ambas modalidades se completará con las etapas del Bridge y el controlador. El esquema continúa en versión 4; el versionado formal y la migración desde versión 4 permanecen en la Etapa 2.
 
 ### Etapa 2 — Migración del esquema
 - Incrementar el esquema de Windows Color Auto Presets a versión 5.
