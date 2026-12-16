@@ -113,19 +113,43 @@ export function createWindowsWallpaperBridgeService({
     }
 
     async function connect() {
-        try {
+        const probe = async () => {
             const health = await fetchJson('/api/v1/system/health');
             const agent = await fetchJson('/api/v1/agent/health');
             const connected = health?.success === true && health.service === DESCRIPTOR_SERVICE
                 && health.agentConnected === true && agent?.success === true && agent.agent === 'connected';
+            if (!connected) {
+                throw createWallpaperBridgeError(
+                    agent?.message || health?.message || 'Windows Agent no confirmó la conexión.',
+                    'WINDOWS_AGENT_NOT_CONNECTED'
+                );
+            }
             return publish({
-                status: connected ? 'connected' : 'degraded',
-                connected,
-                agentConnected: connected,
-                error: connected ? null : 'Windows Agent no confirmó la conexión.'
+                status: 'connected',
+                connected: true,
+                agentConnected: true,
+                error: null
             });
-        } catch (error) {
-            return publish({ status: 'unavailable', connected: false, agentConnected: false, error: error?.message || String(error) });
+        };
+
+        try {
+            return await probe();
+        } catch (firstError) {
+            // The native component chooses a new loopback port and bearer token
+            // each time its local service restarts. A cached, unexpired descriptor
+            // can therefore still point to the previous process instance.
+            descriptor = null;
+            try {
+                await readDescriptor();
+                return await probe();
+            } catch (retryError) {
+                return publish({
+                    status: 'unavailable',
+                    connected: false,
+                    agentConnected: false,
+                    error: retryError?.message || firstError?.message || String(retryError)
+                });
+            }
         }
     }
 
