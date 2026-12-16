@@ -3028,6 +3028,221 @@ function AppContent() {
         verboseFolderMapsService
     ]);
 
+
+    const handleRequestPasteInNewSubfolder = useCallback(async (directories) => {
+        if (pasteNewSubfolderBusy || cutPasteBusyRef.current || renameFileBusy || enumerationBusy || isDemoMode) {
+            return false;
+        }
+        if (!cutItems.length) {
+            setActivityActionError('Paste in new subfolder requiere una Cut Selection activa.');
+            return false;
+        }
+        if (cutItems.some((entry) => !entry.volumeIdentity)) {
+            setActivityActionError('Paste in new subfolder espera a que Windows verifique el volumen de todos los archivos marcados.');
+            return false;
+        }
+
+        const candidates = Array.isArray(directories)
+            ? directories.filter((directory) => (
+                directory?.absolutePath
+                && directory?.rootId != null
+                && directory?.pathId != null
+                && Number(directory.trackCount) > 0
+            ))
+            : [];
+        if (!candidates.length) return false;
+
+        setPasteNewSubfolderRequest({ directories: candidates });
+        setPasteNewSubfolderError('');
+        return true;
+    }, [
+        cutItems,
+        enumerationBusy,
+        isDemoMode,
+        pasteNewSubfolderBusy,
+        renameFileBusy
+    ]);
+
+    const handleClosePasteInNewSubfolder = useCallback(() => {
+        if (pasteNewSubfolderBusy) return;
+        setPasteNewSubfolderRequest(null);
+        setPasteNewSubfolderError('');
+    }, [pasteNewSubfolderBusy]);
+
+    const handlePasteInNewSubfolderSubmit = async ({ directory, folderName }) => {
+        if (!directory || pasteNewSubfolderBusy || cutPasteBusyRef.current) return;
+        const cutRevision = cutSelectionRevisionRef.current;
+        const expectedCutKeys = cutItems.map((entry) => entry.pathKey).sort();
+        let destinationDirectory = '';
+        let createdFolder = false;
+        let folderPrepared = false;
+
+        setPasteNewSubfolderBusy(true);
+        setPasteNewSubfolderError('');
+
+        try {
+            if (!isMediaLibrarySelectionPlaylist(activePlaylistGuid)) {
+                throw new Error('Paste in new subfolder requiere que Library Viewer Selection sea la playlist activa.');
+            }
+            if (!cutItems.length || cutItems.some((entry) => !entry.volumeIdentity)) {
+                throw new Error('Cut Selection no está completa o tiene archivos sin identidad de volumen verificada.');
+            }
+
+            const name = validateSubfolderName(String(folderName || '').trim());
+            const sourceDirectory = getNativeWindowsFilePath(directory.absolutePath);
+            if (!sourceDirectory) {
+                throw new Error('La subcarpeta seleccionada no tiene una ruta nativa de Windows válida.');
+            }
+            const parentDirectory = getParentDirectory(sourceDirectory);
+            if (!parentDirectory) {
+                throw new Error('No se pudo resolver la carpeta padre de la subcarpeta seleccionada.');
+            }
+            destinationDirectory = parentDirectory + name;
+            if (destinationDirectory.length > 259) {
+                throw new RangeError('La ruta de la nueva subcarpeta supera el límite de 259 caracteres.');
+            }
+
+            const navigationController = refacetsNavigationRef.current;
+            if (typeof navigationController?.selectDirectoryByPath !== 'function') {
+                throw new Error('ReFacets no tiene disponible el controlador para seleccionar una ruta física.');
+            }
+            const navigationResult = await navigationController.selectDirectoryByPath(sourceDirectory);
+            if (navigationResult?.stale || navigationResult?.pending) {
+                throw new Error('La subcarpeta seleccionada cambió en el catálogo de Media Library. Actualiza ReFacets y vuelve a abrir el menú.');
+            }
+
+            const refreshedItems = await refreshPlaylist();
+            if (cutRevision !== cutSelectionRevisionRef.current) {
+                throw new Error('Cut Selection cambió mientras se preparaba la carpeta destino. No se creó ninguna carpeta.');
+            }
+            const currentCutKeys = cutItems.map((entry) => entry.pathKey).sort();
+            if (currentCutKeys.length !== expectedCutKeys.length
+                || currentCutKeys.some((key, index) => key !== expectedCutKeys[index])) {
+                throw new Error('Cut Selection cambió mientras se preparaba la carpeta destino. No se creó ninguna carpeta.');
+            }
+
+            const sdk = getFooSdk();
+            const sourceInfo = await sdk.file.getInfo(sourceDirectory);
+            if (!sourceInfo || sourceInfo.success === false
+                || !sourceInfo.exists || sourceInfo.isDirectory !== true) {
+                throw new Error(sourceInfo?.error || 'La subcarpeta de referencia ya no existe.');
+            }
+            const parentInfo = await sdk.file.getInfo(parentDirectory);
+            if (!parentInfo || parentInfo.success === false
+                || !parentInfo.exists || parentInfo.isDirectory !== true) {
+                throw new Error(parentInfo?.error || 'La carpeta padre de la subcarpeta de referencia ya no existe.');
+            }
+
+            const targetPlaylistIndex = getPlaylistIndex(activePlaylistGuid);
+            if (targetPlaylistIndex < 0 || !Array.isArray(refreshedItems)) {
+                throw new Error('No se pudo volver a leer Library Viewer Selection después de seleccionar la subcarpeta.');
+            }
+            const sourceDirectoryKey = normalizeNativeDirectoryIdentity(sourceDirectory);
+            const targetVolumeRow = refreshedItems.find((row) => {
+                const rowPath = getNativeWindowsFilePath(row?.absolutePath)
+                    || getNativeWindowsFilePath(row?.path || '');
+                return Boolean(rowPath && normalizeNativeDirectoryIdentity(
+                    getParentDirectory(rowPath)
+                ) === sourceDirectoryKey);
+            });
+            if (!targetVolumeRow) {
+                throw new Error('Library Viewer Selection no contiene una pista física de la subcarpeta seleccionada para verificar su volumen.');
+            }
+            const targetIdentity = await readWindowsVolumeIdentity(
+                targetPlaylistIndex,
+                Number(targetVolumeRow.index)
+            );
+            const targetVolumeIdentity = String(targetIdentity?.volumeIdentity || '').trim().toLowerCase();
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(targetVolumeIdentity)) {
+                throw new Error('Windows no devolvió una identidad de volumen válida para la carpeta de referencia.');
+            }
+
+            const existingInfo = await sdk.file.getInfo(destinationDirectory);
+            if (!existingInfo || existingInfo.success === false) {
+                throw new Error(existingInfo?.error || 'No se pudo comprobar si el nombre de destino ya existe.');
+            }
+            if (existingInfo.exists) {
+                if (existingInfo.isDirectory !== true) {
+                    throw new Error('Ya existe un archivo con ese nombre en la carpeta padre.');
+                }
+                const existingListing = await sdk.file.list(destinationDirectory, { pattern: '*' });
+                if (!existingListing || existingListing.success === false
+                    || !Array.isArray(existingListing.files)
+                    || !Array.isArray(existingListing.directories)) {
+                    throw new Error(existingListing?.error || 'No se pudo comprobar el contenido del directorio existente.');
+                }
+                if (existingListing.files.length || existingListing.directories.length) {
+                    throw new Error('La carpeta ya existe y no está vacía. No se combinarán archivos ni se modificará su contenido.');
+                }
+            } else {
+                const created = await sdk.file.mkdir(destinationDirectory);
+                if (!created || created.success === false) {
+                    throw new Error(created?.error || 'No se pudo crear la nueva subcarpeta.');
+                }
+                if (typeof created.created !== 'boolean') {
+                    throw new Error('El SDK no confirmó si la carpeta fue creada por esta operación. No se moverá ningún archivo.');
+                }
+                createdFolder = created.created === true;
+            }
+
+            const destinationInfo = await sdk.file.getInfo(destinationDirectory);
+            if (!destinationInfo || destinationInfo.success === false
+                || !destinationInfo.exists || destinationInfo.isDirectory !== true) {
+                throw new Error(destinationInfo?.error || 'La carpeta destino no quedó disponible después de su preparación.');
+            }
+            const destinationListing = await sdk.file.list(destinationDirectory, { pattern: '*' });
+            if (!destinationListing || destinationListing.success === false
+                || !Array.isArray(destinationListing.files)
+                || !Array.isArray(destinationListing.directories)) {
+                throw new Error(destinationListing?.error || 'No se pudo comprobar la carpeta destino antes del movimiento.');
+            }
+            if (destinationListing.files.length || destinationListing.directories.length) {
+                throw new Error('La carpeta destino dejó de estar vacía. No se moverá ni combinará ningún archivo.');
+            }
+            if (cutRevision !== cutSelectionRevisionRef.current) {
+                throw new Error('Cut Selection cambió antes de iniciar el movimiento. La carpeta destino permanecerá intacta.');
+            }
+
+            folderPrepared = true;
+            setPasteNewSubfolderRequest(null);
+            setPasteNewSubfolderError('');
+
+            const result = await pasteCutSelectionIntoFolder(null, '', {
+                newFolder: true,
+                destinationDirectory,
+                targetVolumeIdentity,
+                createdFolder
+            });
+            if (result?.pendingDecision) return;
+            if (result?.success) {
+                const selected = refacetsNavigationRef.current?.selectDirectoryByPath(
+                    destinationDirectory
+                );
+                if (selected?.stale) {
+                    setActivityActionError('Los archivos se movieron, pero ReFacets no pudo seleccionar la nueva subcarpeta. Actualiza el árbol de Media Library.');
+                } else {
+                    setActivityActionError('');
+                }
+            } else if (createdFolder) {
+                await cleanupCreatedEmptyDirectory(destinationDirectory, true);
+            }
+        } catch (error) {
+            if (createdFolder && destinationDirectory) {
+                await cleanupCreatedEmptyDirectory(destinationDirectory, true);
+            }
+            setPasteNewSubfolderError(error?.message || String(error));
+            reportFileOperationFailure('Paste in new subfolder', error, {
+                sourceDirectory: directory?.absolutePath || '',
+                destinationDirectory,
+                folderPrepared,
+                createdFolder,
+                cutSelectionCount: expectedCutKeys.length
+            }, 'No se pudo completar Paste in new subfolder');
+        } finally {
+            setPasteNewSubfolderBusy(false);
+        }
+    };
+
     const handleCloseRenameSubfolder = useCallback(() => {
         if (renameSubfolderBusy) return;
         renameSubfolderRequestRef.current += 1;
