@@ -13,13 +13,13 @@ function getDirectoryName(directory) {
 }
 
 function getParentDirectory(path) {
-    const value = String(path || '').replace(/\//g, '\\\\').replace(/[\\\\]+$/, '');
-    const separator = value.lastIndexOf('\\\\');
+    const value = String(path || '').replace(/\//g, '\\').replace(/[\\]+$/, '');
+    const separator = value.lastIndexOf('\\');
     return separator >= 0 ? value.slice(0, separator + 1) : '';
 }
 
 function isNativeWindowsDirectory(path) {
-    return /^[a-z]:\\\\/i.test(path) || /^\\\\\\\\[^\\\\]+\\\\[^\\\\]+/i.test(path);
+    return /^[a-z]:\\/i.test(path) || /^\\\\[^\\/]+[\\/][^\\/]+/i.test(path);
 }
 
 export default function PasteInNewSubfolderDialog({
