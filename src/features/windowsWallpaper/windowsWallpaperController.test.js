@@ -13,11 +13,14 @@ function createHarness({
         matchedPath: 'C:\\Music\\Track.mp3'
     },
     connection = { connected: true },
-    applyResponse = { success: true, state: 'image-applied' }
+    applyResponse = { success: true, state: 'image-applied' },
+    accentColor = null
 } = {}) {
     let backgroundState = { ...background };
+    let currentAccentColor = accentColor;
     const backgroundListeners = new Set();
     const settingsListeners = new Set();
+    const themeListeners = new Set();
     const calls = {
         connect: 0,
         applyImageReference: [],
@@ -67,14 +70,27 @@ function createHarness({
             return { success: true, state: 'restored' };
         }
     };
-    const controller = createWindowsWallpaperController({ bridge, backgrounds, settings });
+    const controller = createWindowsWallpaperController({
+        bridge,
+        backgrounds,
+        settings,
+        getAccentColor: () => currentAccentColor,
+        subscribeThemeUpdates(listener) {
+            themeListeners.add(listener);
+            return () => themeListeners.delete(listener);
+        }
+    });
 
     return {
         controller,
         backgrounds,
         calls,
         setConnection(value) { currentConnection = value; },
-        setApplyResponse(value) { currentApplyResponse = value; }
+        setApplyResponse(value) { currentApplyResponse = value; },
+        setAccentColor(value) {
+            currentAccentColor = value;
+            themeListeners.forEach((listener) => listener());
+        }
     };
 }
 
@@ -199,5 +215,53 @@ test('retains HTTP 503, Win32, and agent startup details from the Bridge connect
     assert.equal(state.errorDetails.agentProcessId, 0);
     assert.match(state.errorDetails.responseBody, /agentStartError/);
     assert.equal(harness.calls.applyImageReference.length, 0);
+    release();
+});
+
+
+test('uses the active CrayonShell Windows Accent rule as the wallpaper fallback', async () => {
+    const harness = createHarness({
+        background: { status: 'neutral', imageReference: '', source: 'neutral' },
+        fallbackMode: 'accent',
+        accentColor: '#345678'
+    });
+    const release = harness.controller.start();
+    await harness.controller.sync();
+
+    assert.deepEqual(harness.calls.applySolidColor, ['#345678']);
+    assert.equal(harness.controller.getSnapshot().status, 'fallback-accent');
+    assert.equal(harness.controller.getSnapshot().accentColor, '#345678');
+    release();
+});
+
+test('updates the wallpaper color when the active Accent rule changes', async () => {
+    const harness = createHarness({
+        background: { status: 'neutral', imageReference: '', source: 'neutral' },
+        fallbackMode: 'accent',
+        accentColor: '#123456'
+    });
+    const release = harness.controller.start();
+    await harness.controller.sync();
+
+    harness.setAccentColor('#abcdef');
+    await harness.controller.sync();
+
+    assert.deepEqual(harness.calls.applySolidColor, ['#123456', '#abcdef']);
+    assert.equal(harness.controller.getSnapshot().accentColor, '#abcdef');
+    release();
+});
+
+test('restores the original wallpaper when the active theme has no enabled Accent rule', async () => {
+    const harness = createHarness({
+        background: { status: 'neutral', imageReference: '', source: 'neutral' },
+        fallbackMode: 'accent',
+        accentColor: null
+    });
+    const release = harness.controller.start();
+    await harness.controller.sync();
+
+    assert.equal(harness.calls.restore, 1);
+    assert.equal(harness.controller.getSnapshot().status, 'fallback-accent-unavailable');
+    assert.match(harness.controller.getSnapshot().notice, /no tiene una regla de Color Accent/);
     release();
 });

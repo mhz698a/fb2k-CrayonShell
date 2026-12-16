@@ -2,8 +2,12 @@ import { settingsService } from '../settings/index.js';
 import { backgroundAutoPresetController } from '../backgrounds/backgroundAutoPresetController.js';
 import { windowsWallpaperBridgeService } from './windowsWallpaperBridgeService.js';
 import { normalizeWindowsWallpaperSettings } from './windowsWallpaperSettings.js';
+import { themeService } from '../theme/index.js';
+import { resolveWindowsColorAutoPresetTarget } from '../windowsColorAutoPresets/windowsColorAutoPresetController.js';
+import { normalizeWindowsColorHex } from '../windowsColorAutoPresets/windowsColorValue.js';
 
 const SETTINGS_ID = 'windows.wallpaper';
+const WINDOWS_COLOR_SETTINGS_ID = 'windows.color-auto-presets';
 
 function getResponseError(response, operation) {
     const message = response?.error?.message
@@ -25,7 +29,9 @@ function assertBridgeSuccess(response, operation) {
 export function createWindowsWallpaperController({
     bridge = windowsWallpaperBridgeService,
     backgrounds = backgroundAutoPresetController,
-    settings = settingsService
+    settings = settingsService,
+    getAccentColor = null,
+    subscribeThemeUpdates = (listener) => themeService.subscribe(listener)
 } = {}) {
     let started = false;
     let requestId = 0;
@@ -36,6 +42,8 @@ export function createWindowsWallpaperController({
         enabled: false,
         source: 'neutral',
         imageReference: '',
+        accentColor: null,
+        notice: '',
         error: '',
         errorCode: '',
         updatedAt: null
@@ -57,6 +65,19 @@ export function createWindowsWallpaperController({
 
     function getSnapshot() {
         return { ...state };
+    }
+
+    function resolveAccentFallbackColor() {
+        if (typeof getAccentColor === 'function') {
+            return normalizeWindowsColorHex(getAccentColor());
+        }
+
+        const target = resolveWindowsColorAutoPresetTarget(
+            themeService.getSnapshot(),
+            settings.getSettings(WINDOWS_COLOR_SETTINGS_ID)
+        );
+        if (target?.enabled !== true || target.method !== 'accent') return null;
+        return normalizeWindowsColorHex(target.accentColor);
     }
 
     function subscribe(listener) {
@@ -91,6 +112,8 @@ export function createWindowsWallpaperController({
                         enabled: false,
                         source: 'neutral',
                         imageReference: '',
+                        accentColor: null,
+                        notice: '',
                         error: '',
                         errorCode: ''
                     });
@@ -133,6 +156,8 @@ export function createWindowsWallpaperController({
                                 enabled: true,
                                 source,
                                 imageReference,
+                                accentColor: null,
+                                notice: '',
                                 error: 'Windows detectó un cambio externo y conservó el fondo elegido fuera de CrayonShell.',
                                 errorCode: 'WINDOWS_WALLPAPER_EXTERNAL_CHANGE'
                             });
@@ -145,6 +170,8 @@ export function createWindowsWallpaperController({
                         enabled: true,
                         source,
                         imageReference,
+                        accentColor: null,
+                        notice: '',
                         error: '',
                         errorCode: ''
                     });
@@ -165,6 +192,53 @@ export function createWindowsWallpaperController({
                         enabled: true,
                         source: 'neutral',
                         imageReference: '',
+                        accentColor: null,
+                        notice: '',
+                        error: '',
+                        errorCode: ''
+                    });
+                }
+
+                if (prefs.fallbackMode === 'accent') {
+                    const accentColor = resolveAccentFallbackColor();
+                    if (accentColor) {
+                        const key = 'fallback-accent:' + accentColor;
+                        if (lastOperationKey !== key) {
+                            assertBridgeSuccess(
+                                await bridge.applySolidColor(accentColor),
+                                'aplicar el Color Accent definido por CrayonShell'
+                            );
+                        }
+                        if (current !== requestId) return { stale: true };
+                        lastOperationKey = key;
+                        return publish({
+                            status: 'fallback-accent',
+                            enabled: true,
+                            source: 'windows-accent',
+                            imageReference: '',
+                            accentColor,
+                            notice: '',
+                            error: '',
+                            errorCode: ''
+                        });
+                    }
+
+                    const key = 'fallback-accent-unavailable';
+                    if (lastOperationKey !== key) {
+                        assertBridgeSuccess(
+                            await bridge.restore(),
+                            'restaurar el fondo original porque el tema activo no tiene una regla de Color Accent'
+                        );
+                    }
+                    if (current !== requestId) return { stale: true };
+                    lastOperationKey = key;
+                    return publish({
+                        status: 'fallback-accent-unavailable',
+                        enabled: true,
+                        source: 'neutral',
+                        imageReference: '',
+                        accentColor: null,
+                        notice: 'El tema activo no tiene una regla de Color Accent habilitada. Se restauró el fondo original de Windows.',
                         error: '',
                         errorCode: ''
                     });
@@ -180,6 +254,8 @@ export function createWindowsWallpaperController({
                     enabled: true,
                     source: 'neutral',
                     imageReference: '',
+                    accentColor: null,
+                    notice: '',
                     error: '',
                     errorCode: ''
                 });
@@ -192,6 +268,8 @@ export function createWindowsWallpaperController({
                     enabled: prefs.enabled,
                     source,
                     imageReference,
+                    accentColor: null,
+                    notice: '',
                     error: error?.message || String(error),
                     errorCode: error?.code || 'WINDOWS_WALLPAPER_ERROR',
                     errorDetails: {
@@ -219,10 +297,19 @@ export function createWindowsWallpaperController({
             void scheduleSync();
         }));
         unsubscribers.push(settings.subscribe((event) => {
-            if (event?.type === 'settings-applied' && event.providerIds?.includes(SETTINGS_ID)) {
+            if (event?.type !== 'settings-applied') return;
+            const providerIds = event.providerIds || [];
+            if (providerIds.includes(SETTINGS_ID)) {
                 lastOperationKey = '';
                 void scheduleSync();
+                return;
             }
+            if (providerIds.includes(WINDOWS_COLOR_SETTINGS_ID)) {
+                void scheduleSync();
+            }
+        }));
+        unsubscribers.push(subscribeThemeUpdates(() => {
+            void scheduleSync();
         }));
         void scheduleSync();
         return () => stop();

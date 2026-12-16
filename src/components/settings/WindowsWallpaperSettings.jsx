@@ -13,6 +13,8 @@ const WALLPAPER_STATUS_LABELS = {
     disabled: 'Sincronización desactivada',
     applied: 'Fondo aplicado al escritorio de Windows',
     'fallback-color': 'Color de respaldo aplicado',
+    'fallback-accent': 'Color Accent de CrayonShell aplicado como fondo',
+    'fallback-accent-unavailable': 'No hay una regla de Color Accent para el tema activo',
     'fallback-restored': 'Fondo original de Windows restaurado',
     'external-conflict': 'Windows conservó un cambio externo',
     error: 'No se pudo sincronizar con Windows'
@@ -238,8 +240,24 @@ export default function WindowsWallpaperSettings() {
                     >
                         <option value="restore">Restaurar el fondo original de Windows</option>
                         <option value="solid">Aplicar un color sólido</option>
+                        <option value="accent">Usar el Color Accent establecido por las reglas de CrayonShell</option>
                     </select>
                 </label>
+                {settings.fallbackMode === 'accent' && (
+                    <div className="windows-wallpaper-accent-fallback">
+                        {syncState.accentColor ? (
+                            <>
+                                <span>Color de la regla aplicada</span>
+                                <span className="windows-wallpaper-accent-swatch">
+                                    <i style={{ backgroundColor: syncState.accentColor }} aria-hidden="true" />
+                                    <code>{syncState.accentColor.toUpperCase()}</code>
+                                </span>
+                            </>
+                        ) : (
+                            <small>Se usa el color definido para el tema activo en Windows Color Auto Presets. Si ese tema no tiene una regla habilitada, se restaura el fondo original de Windows.</small>
+                        )}
+                    </div>
+                )}
                 {settings.fallbackMode === 'solid' && (
                     <label className="windows-wallpaper-color">
                         <span>Color de respaldo</span>
@@ -277,6 +295,8 @@ export default function WindowsWallpaperSettings() {
                         {WALLPAPER_STATUS_LABELS[syncState.status] || syncState.status || 'Sin estado'}
                     </strong>
                     <small>Última actualización: {formatTimestamp(syncState.updatedAt)}</small>
+                    {syncState.accentColor && <small>Color aplicado: {syncState.accentColor.toUpperCase()}</small>}
+                    {syncState.notice && <small>{syncState.notice}</small>}
                     {syncState.error && <small className="is-error">{syncState.error}</small>}
                     {syncState.errorCode && <small>Código: {syncState.errorCode}</small>}
                 </div>

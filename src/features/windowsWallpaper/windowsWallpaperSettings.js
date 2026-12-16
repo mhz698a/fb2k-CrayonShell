@@ -8,7 +8,8 @@ export function normalizeWindowsWallpaperSettings(value = {}) {
     const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     return Object.freeze({
         enabled: source.enabled === true,
-        fallbackMode: source.fallbackMode === 'solid' ? 'solid' : 'restore',
+        fallbackMode: source.fallbackMode === 'solid' || source.fallbackMode === 'accent'
+            ? source.fallbackMode : 'restore',
         fallbackColor: typeof source.fallbackColor === 'string' && HEX_COLOR_PATTERN.test(source.fallbackColor.trim())
             ? source.fallbackColor.trim().toLowerCase() : DEFAULT_WINDOWS_WALLPAPER_SETTINGS.fallbackColor
     });

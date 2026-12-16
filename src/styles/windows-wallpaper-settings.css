@@ -174,3 +174,34 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+
+.windows-wallpaper-accent-fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 7px;
+    min-width: 0;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+}
+.windows-wallpaper-accent-fallback > small {
+    color: var(--cs-text-muted);
+    line-height: 1.45;
+}
+.windows-wallpaper-accent-swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.windows-wallpaper-accent-swatch i {
+    display: inline-block;
+    width: 38px;
+    height: 25px;
+    border: 1px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-wallpaper-accent-swatch code {
+    color: var(--cs-text-muted);
+}
