@@ -129,6 +129,7 @@ function getParentDirectory(path) {
  */
 export function buildCutPasteBatchPlan(cutItems, {
     targetPath,
+    targetDirectory: requestedTargetDirectory = '',
     targetVolumeIdentity,
     numberingDecision = ''
 } = {}) {
@@ -137,9 +138,15 @@ export function buildCutPasteBatchPlan(cutItems, {
     }
 
     const nativeTargetPath = getNativeWindowsFilePath(targetPath);
-    const targetDirectory = nativeTargetPath ? getParentDirectory(nativeTargetPath) : '';
+    const nativeRequestedDirectory = getNativeWindowsFilePath(requestedTargetDirectory);
+    const targetDirectory = nativeRequestedDirectory
+        ? nativeRequestedDirectory.replace(/[\\/]+$/, '').replace(/\\/g, '\\\\') + '\\\\'
+        : nativeTargetPath ? getParentDirectory(nativeTargetPath) : '';
     if (!targetDirectory) {
         throw new TypeError('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows.');
+    }
+    if (targetDirectory.length > 259) {
+        throw new RangeError('La ruta de la carpeta destino supera los 259 caracteres.');
     }
     if (!targetVolumeIdentity) {
         throw new Error('Windows no pudo verificar el GUID de volumen del destino.');
@@ -217,7 +224,7 @@ export function buildCutPasteBatchPlan(cutItems, {
 
     return Object.freeze({
         requiresNumberingDecision: false,
-        targetPath: nativeTargetPath,
+        targetPath: nativeTargetPath || targetDirectory,
         targetDirectory,
         numberingDecision: numberingDecision || 'keep',
         files: Object.freeze(files)
