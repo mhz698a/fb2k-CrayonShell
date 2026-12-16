@@ -221,10 +221,15 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 **Resultado:** contrato funcional y técnico aprobado. No incluye implementación de código.
 
 ### Etapa 1 — Administrador de presets
-- Incorporar el selector `Usar Color personalizado` / `Usar modo claro de Windows`.
-- Mostrar el selector hexadecimal únicamente para Color personalizado.
-- Mostrar descripciones precisas del efecto en Windows.
-- Mantener guardado explícito y aislamiento del borrador.
+
+- [x] Incorporar el selector `Usar Color personalizado` / `Usar modo claro de Windows` en cada regla de tema.
+- [x] Mostrar el selector hexadecimal únicamente para Color personalizado.
+- [x] Mostrar la vista explicativa de barra blanca y modo claro nativo para `windows-light`.
+- [x] Mantener guardado explícito, aislamiento del borrador y eliminación de reglas.
+- [x] Extender de forma retrocompatible el normalizador actual para almacenar `mode`, interpretando reglas antiguas como `custom-color`.
+- [x] Proteger el controlador actual: `windows-light` queda como intención guardada pendiente, no envía un color vacío a Accent y libera una sesión Accent anterior si existe.
+
+**Límite de esta etapa:** el administrador puede guardar ambas modalidades, pero `windows-light` todavía no modifica la apariencia de Windows. Su aplicación nativa se habilitará cuando se complete el Appearance Engine y su integración. El esquema continúa en versión 4; el versionado formal y la migración desde versión 4 permanecen en la Etapa 2.
 
 ### Etapa 2 — Migración del esquema
 - Incrementar el esquema de Windows Color Auto Presets a versión 5.
@@ -276,6 +281,12 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 
 ## Estado
 
-- Etapa 0: completada como documentación de arquitectura.
-- Etapa 1: siguiente.
-- No se ha implementado aún código funcional en esta ampliación.
+- [x] Etapa 0 — Contrato funcional y especificación del Windows Appearance Engine, documentados en ambos repositorios.
+- [x] Etapa 1 — Administrador por tema con selector de modalidad, edición condicional del color y vista explicativa del modo claro. El normalizador admite el nuevo modelo sin romper las reglas existentes; el controlador no intenta aplicar todavía el modo claro.
+- [ ] Etapa 2 — Migración formal del esquema a versión 5 y compatibilidad de Settings Backup/Restore desde versión 4.
+- [ ] Etapa 3 — Windows Appearance Engine nativo.
+- [ ] Etapa 4 — IPC/HTTP, coordinación con Accent y recuperación de ciclo de vida.
+- [ ] Etapa 5 — Aplicación de modalidades desde el controlador de CrayonShell.
+- [ ] Etapa 6 — Diagnósticos y validación final.
+
+**Siguiente:** Etapa 2 — Migración del esquema. No se ha implementado todavía la aplicación nativa de Windows Light.
