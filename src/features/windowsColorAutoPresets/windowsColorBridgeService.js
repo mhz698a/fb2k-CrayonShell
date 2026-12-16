@@ -446,6 +446,33 @@ export function createWindowsColorBridgeService({
         });
     }
 
+
+    async function queryWallpaperCapabilities() {
+        return fetchJson('/api/v1/wallpaper/capabilities');
+    }
+
+    async function queryWallpaperStatus() {
+        return fetchJson('/api/v1/wallpaper/status');
+    }
+
+    async function applyWallpaperImage(path) {
+        if (typeof path !== 'string' || !path.trim()) {
+            throw createBridgeError('La ruta de imagen de Windows Wallpaper no es válida.', 'INVALID_WALLPAPER_PATH');
+        }
+        return fetchJson('/api/v1/wallpaper/apply', { method: 'POST', body: { path } });
+    }
+
+    async function applyWallpaperColor(color) {
+        if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) {
+            throw createBridgeError('El color de respaldo debe usar el formato #RRGGBB.', 'INVALID_WALLPAPER_COLOR');
+        }
+        return fetchJson('/api/v1/wallpaper/apply', { method: 'POST', body: { color } });
+    }
+
+    async function restoreWallpaper() {
+        return fetchJson('/api/v1/wallpaper/restore', { method: 'POST', body: {} });
+    }
+
     return Object.freeze({
         connect,
         getSnapshot,
@@ -457,6 +484,11 @@ export function createWindowsColorBridgeService({
         applyTaskbar,
         queryTaskbarStatus,
         restoreTaskbar,
+        queryWallpaperCapabilities,
+        queryWallpaperStatus,
+        applyWallpaperImage,
+        applyWallpaperColor,
+        restoreWallpaper,
         refreshDescriptor: () => readDescriptor({ force: true })
     });
 }

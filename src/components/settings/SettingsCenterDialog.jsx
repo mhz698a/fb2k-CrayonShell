@@ -20,6 +20,7 @@ import { readThemeArchive } from '../../features/theme/themeArchive.js';
 import ThemeActionDialog from './ThemeActionDialog.jsx';
 import ThemeTokenEditorDialog from './ThemeTokenEditorDialog.jsx';
 import WindowsColorAutoPresetSettings from './WindowsColorAutoPresetSettings.jsx';
+import WindowsWallpaperSettings from './WindowsWallpaperSettings.jsx';
 import '../../styles/background-presentation-settings.css';
 import '../../styles/playlist-display-settings.css';
 
@@ -28,6 +29,7 @@ const SECTIONS = Object.freeze([
     { id: 'playlist', label: 'Playlist', icon: 'list-alt' },
     { id: 'appearance', label: 'Apariencia', icon: 'paint-brush' },
     { id: 'windows-colors', label: 'Windows Color', icon: 'windows' },
+    { id: 'windows-wallpaper', label: 'Windows Wallpaper', icon: 'picture-o' },
     { id: 'diagnostics', label: 'Diagnósticos', icon: 'stethoscope' },
     { id: 'backup', label: 'Respaldo', icon: 'archive' }
 ]);
@@ -1619,6 +1621,18 @@ export default function SettingsCenterDialog({
                                 <WindowsColorAutoPresetSettings
                                     onOpenManager={onOpenWindowsColorAutoPresetManager}
                                 />
+                            </section>
+                        )}
+
+                        {section === 'windows-wallpaper' && (
+                            <section className="settings-center-page" aria-labelledby="SettingsWindowsWallpaperHeading">
+                                <div className="settings-center-page-heading">
+                                    <div>
+                                        <strong id="SettingsWindowsWallpaperHeading">Windows Desktop Wallpaper</strong>
+                                        <span>Sincronización opcional del fondo efectivo de CrayonShell con el escritorio de Windows.</span>
+                                    </div>
+                                </div>
+                                <WindowsWallpaperSettings />
                             </section>
                         )}
 

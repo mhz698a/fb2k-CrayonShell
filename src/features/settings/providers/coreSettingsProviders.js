@@ -208,7 +208,8 @@ export function createCoreSettingsProviders(storageOverride) {
             validateSettings: normalizeThemeAutoPresetSettings,
             applySettings: (value) => writeThemeAutoPresetSettings(value, storage)
         },
-        createWindowsColorAutoPresetSettingsProvider(storage)
+        createWindowsColorAutoPresetSettingsProvider(storage),
+        createWindowsWallpaperSettingsProvider(storage)
     ];
 }
 

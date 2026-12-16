@@ -146,6 +146,7 @@ import { registerThemeSettingsProvider, themeService } from './features/theme/in
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
 import { startWindowsColorAutoPresetsController } from './features/windowsColorAutoPresets/index.js';
+import { startWindowsWallpaperController } from './features/windowsWallpaper/index.js';
 import { startSpotlightShortcutController } from './features/shortcuts/spotlightShortcutController.js';
 import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
 import {
@@ -4628,6 +4629,8 @@ function AppContent() {
             release?.();
         };
     }, []);
+
+    useEffect(() => startWindowsWallpaperController(), []);
 
     const activePlaylist = playlists.find(
         (playlist) => playlist.guid === activePlaylistGuid

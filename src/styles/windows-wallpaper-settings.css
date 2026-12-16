@@ -1,0 +1,8 @@
+.windows-wallpaper-settings{display:flex;flex-direction:column;gap:14px;margin-top:14px;padding:14px;background:var(--cs-surface-background);border:1px solid var(--cs-border-subtle);border-radius:var(--cs-radius-md)}
+.windows-wallpaper-toggle{display:flex;align-items:flex-start;gap:10px}.windows-wallpaper-toggle>input{margin-top:3px}.windows-wallpaper-toggle>span{display:flex;flex-direction:column;gap:4px}.windows-wallpaper-toggle strong{font-size:var(--cs-font-size-sm)}
+.windows-wallpaper-toggle small,.windows-wallpaper-note{color:var(--cs-text-muted);font-size:var(--cs-font-size-xs);line-height:1.5}
+.windows-wallpaper-fallback{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.55fr);gap:14px}.windows-wallpaper-fallback>label,.windows-wallpaper-color{display:flex;flex-direction:column;gap:7px;min-width:0;color:var(--cs-text-secondary);font-size:var(--cs-font-size-xs)}
+.windows-wallpaper-fallback select{min-height:32px;padding:5px 8px;color:var(--cs-text-primary);background:var(--cs-input-background);border:1px solid var(--cs-border);border-radius:var(--cs-radius-sm);font:inherit}
+.windows-wallpaper-color{align-items:flex-start}.windows-wallpaper-color input{width:54px;height:32px;padding:2px}.windows-wallpaper-color code{color:var(--cs-text-muted)}
+.windows-wallpaper-note,.windows-wallpaper-message,.windows-wallpaper-error{margin:0}.windows-wallpaper-message{color:var(--cs-text-secondary);font-size:var(--cs-font-size-xs)}.windows-wallpaper-error{color:var(--cs-danger,#c33);font-size:var(--cs-font-size-xs)}.windows-wallpaper-settings :disabled{opacity:.56}
+@media(max-width:650px){.windows-wallpaper-fallback{grid-template-columns:minmax(0,1fr)}}
