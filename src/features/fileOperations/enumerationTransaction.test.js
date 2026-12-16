@@ -48,6 +48,13 @@ function makeMemorySdk(initialFiles = {}, options = {}) {
                 if (!files.has(path)) return { success: false, error: 'NOT_FOUND' };
                 return { success: true, content: String(files.get(path)) };
             },
+            async delete(path, deleteOptions = {}) {
+                events.push({ type: 'delete', path, moveToTrash: deleteOptions.moveToTrash === true });
+                if (!files.has(path)) return { success: false, error: 'NOT_FOUND' };
+                if (deleteOptions.moveToTrash !== true) return { success: false, error: 'TRASH_REQUIRED' };
+                files.delete(path);
+                return { success: true, movedToTrash: true };
+            },
             async rename(sourcePath, newName) {
                 renameCount += 1;
                 const separator = Math.max(sourcePath.lastIndexOf('\\'), sourcePath.lastIndexOf('/'));
@@ -214,14 +221,19 @@ test('transaction blocks preview entries with validation errors before creating 
     assert.equal(memory.events.some((event) => event.type === 'rename'), false);
 });
 
-test('recovery listing exposes unfinished manifests and ignores completed transactions', async () => {
+test('recovery listing separates physical recovery, silent playlist reconciliation, and ignored manifests', async () => {
     const { listEnumerationRecoveryTransactions } = await import('./enumerationTransaction.js');
-    const memory = makeMemorySdk();
+    const memory = makeMemorySdk({ [ORIGINAL_ONE]: 'audio' });
     const root = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions';
     await memory.sdk.file.mkdir(root);
+
     const pendingPath = root + '\\pending.json';
     const completedPath = root + '\\completed.json';
     const invalidPath = root + '\\invalid.json';
+    const preparedPath = root + '\\prepared.json';
+    const runningPath = root + '\\running-untouched.json';
+    const rolledBackPath = root + '\\files-rolled-back.json';
+
     await memory.sdk.file.write(pendingPath, JSON.stringify({
         format: 'CrayonShellEnumerationTransaction',
         version: 1,
@@ -240,11 +252,82 @@ test('recovery listing exposes unfinished manifests and ignores completed transa
         items: []
     }), { atomic: true });
     await memory.sdk.file.write(invalidPath, '{invalid json', { atomic: true });
+    await memory.sdk.file.write(preparedPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'prepared',
+        state: 'prepared',
+        action: 'create',
+        items: [{ originalName: 'Alpha.mp3', status: 'pending', currentLocation: 'source' }]
+    }), { atomic: true });
+    await memory.sdk.file.write(runningPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'running-untouched',
+        state: 'running',
+        phase: 'staging',
+        action: 'apply',
+        items: [{
+            sourcePath: ORIGINAL_ONE,
+            originalName: '001. Album.mp3',
+            targetPath: 'C:\\Music\\1. Album.mp3',
+            temporaryPath: 'C:\\Music\\_csrunning0.mp3',
+            status: 'staging',
+            currentLocation: 'source'
+        }]
+    }), { atomic: true });
+    await memory.sdk.file.write(rolledBackPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'files-rolled-back',
+        state: 'files-rolled-back',
+        action: 'apply',
+        items: [{
+            sourcePath: ORIGINAL_ONE,
+            originalName: '001. Album.mp3',
+            targetPath: 'C:\\Music\\1. Album.mp3',
+            temporaryPath: 'C:\\Music\\_csrolledback0.mp3',
+            status: 'rolled-back',
+            currentLocation: 'source',
+            rows: [{ index: 0, subsong: 0, handle: 'track-a' }]
+        }]
+    }), { atomic: true });
 
     const found = await listEnumerationRecoveryTransactions(memory.sdk);
-    assert.equal(found.length, 2);
-    assert.ok(found.some((entry) => entry.transactionId === 'pending' && entry.state === 'recovery-required'));
+    assert.equal(found.length, 3);
+    assert.ok(found.some((entry) => entry.transactionId === 'pending'
+        && entry.state === 'recovery-required'
+        && entry.requiresPhysicalRecovery === true));
     assert.ok(found.some((entry) => entry.transactionId === 'invalid' && entry.state === 'invalid-manifest'));
+    assert.ok(found.some((entry) => entry.transactionId === 'files-rolled-back'
+        && entry.requiresPlaylistReconciliation === true
+        && entry.requiresPhysicalRecovery === false));
+    assert.equal(found.some((entry) => entry.transactionId === 'prepared'), false);
+    assert.equal(found.some((entry) => entry.transactionId === 'running-untouched'), false);
+});
+
+test('manifest deletion validates its location and always uses the Recycle Bin', async () => {
+    const { deleteEnumerationRecoveryManifest } = await import('./enumerationTransaction.js');
+    const memory = makeMemorySdk();
+    const root = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions';
+    const manifestPath = root + '\\invalid.json';
+    const outsidePath = PROFILE_PATH + '\\outside.json';
+    await memory.sdk.file.mkdir(root);
+    await memory.sdk.file.write(manifestPath, '{invalid json', { atomic: true });
+    await memory.sdk.file.write(outsidePath, 'keep me', { atomic: true });
+
+    const result = await deleteEnumerationRecoveryManifest(memory.sdk, manifestPath);
+    assert.equal(result.movedToTrash, true);
+    assert.equal(memory.files.has(manifestPath), false);
+    assert.ok(memory.events.some((event) =>
+        event.type === 'delete' && event.path === manifestPath && event.moveToTrash === true
+    ));
+
+    await assert.rejects(
+        deleteEnumerationRecoveryManifest(memory.sdk, outsidePath),
+        /Solo se pueden eliminar manifiestos/
+    );
+    assert.equal(memory.files.has(outsidePath), true);
 });
 
 test('recovery restores a file left in a temporary name after a process interruption', async () => {
