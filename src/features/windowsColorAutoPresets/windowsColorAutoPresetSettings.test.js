@@ -26,7 +26,7 @@ test('Windows Color Auto Presets parte desactivado y sin reglas implícitas', ()
     assert.deepEqual(settings.presets, {});
     assert.deepEqual(readWindowsColorAutoPresetSettings(createStorage()), settings);
     assert.equal(DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS.enabled, false);
-    assert.equal(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION, 4);
+    assert.equal(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION, 5);
 });
 
 test('normaliza reglas Accent y Taskbar antiguas al color de énfasis nativo', () => {
@@ -110,11 +110,11 @@ test('migra overrides globales antiguos al Accent nativo con el método seleccio
     });
 });
 
-test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
+test('migra respaldos de versiones 1, 2, 3 y 4 a la versión 5', () => {
     const storage = createStorage();
     const provider = createWindowsColorAutoPresetSettingsProvider(storage);
     assert.equal(provider.id, 'windows.color-auto-presets');
-    assert.equal(provider.version, 4);
+    assert.equal(provider.version, 5);
     assert.equal(provider.readSettings().enabled, false);
 
     const migratedV1 = provider.migrateSettings({
@@ -145,6 +145,22 @@ test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
         mode: 'custom-color', color: '#aabbcc'
     });
 
+    const migratedV4 = provider.migrateSettings({
+        enabled: true,
+        presets: {
+            night: { target: 'accent', color: '#123456' },
+            day: { mode: 'windows-light' }
+        }
+    }, 4);
+    assert.deepEqual(migratedV4, {
+        enabled: true,
+        presets: {
+            night: { mode: 'custom-color', color: '#123456' },
+            day: { mode: 'windows-light' }
+        }
+    });
+    assert.throws(() => provider.migrateSettings({}, 5), /No existe una migración/);
+
     provider.applySettings({
         enabled: true,
         presets: { night: { target: 'accent', color: '#123456' } }
@@ -152,6 +168,34 @@ test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
     assert.deepEqual(provider.readSettings().presets.night, {
         mode: 'custom-color', color: '#123456'
     });
+});
+
+test('migra automáticamente almacenamiento local v4 y persiste el esquema v5', () => {
+    const storage = createStorage();
+    const legacySettings = {
+        enabled: true,
+        presets: {
+            night: { target: 'accent', color: '#123ABC' },
+            day: { mode: 'windows-light', color: '#ffffff' }
+        }
+    };
+    storage.setItem(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY, JSON.stringify({
+        version: 4,
+        settings: legacySettings
+    }));
+
+    const migrated = readWindowsColorAutoPresetSettings(storage);
+    assert.deepEqual(migrated, {
+        enabled: true,
+        presets: {
+            night: { mode: 'custom-color', color: '#123abc' },
+            day: { mode: 'windows-light' }
+        }
+    });
+
+    const persisted = JSON.parse(storage.getItem(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY));
+    assert.equal(persisted.version, 5);
+    assert.deepEqual(persisted.settings, migrated);
 });
 
 test('rechaza reglas sin tema, destino o color sólido y limita 100 temas', () => {
