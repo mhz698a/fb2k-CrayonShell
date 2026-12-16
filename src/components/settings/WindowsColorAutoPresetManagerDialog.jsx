@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { HexColorPicker } from 'react-colorful';
 import { normalizeWindowsColorAutoPresetSettings } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
 import '../../styles/windows-color-auto-preset-manager-dialog.css';
 
@@ -234,15 +235,14 @@ export default function WindowsColorAutoPresetManagerDialog({
                                     ) : (
                                         <div className="windows-color-preset-rule-editor">
                                             <div className="windows-color-preset-color-editor">
-                                                <label>
+                                                <div className="windows-color-preset-color-picker">
                                                     <span>Color elegido</span>
+                                                    <HexColorPicker
+                                                        color={hasValidRuleColor ? rule.color : INITIAL_RULE_COLOR}
+                                                        onChange={(color) => updateRule(theme.id, { color })}
+                                                        aria-label={'Selector de color para ' + theme.name}
+                                                    />
                                                     <span className="windows-color-preset-color-inputs">
-                                                        <input
-                                                            type="color"
-                                                            value={hasValidRuleColor ? rule.color : INITIAL_RULE_COLOR}
-                                                            onChange={(event) => updateRule(theme.id, { color: event.currentTarget.value })}
-                                                            aria-label={'Selector de color para ' + theme.name}
-                                                        />
                                                         <input
                                                             type="text"
                                                             value={rule.color}
@@ -253,7 +253,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                                                             aria-label={'Valor hexadecimal para ' + theme.name}
                                                         />
                                                     </span>
-                                                </label>
+                                                </div>
                                                 <div
                                                     className="windows-color-preset-large-swatch"
                                                     style={{ backgroundColor: hasValidRuleColor ? rule.color : 'transparent' }}

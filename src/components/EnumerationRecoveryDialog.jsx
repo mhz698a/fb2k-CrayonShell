@@ -16,7 +16,8 @@ export default function EnumerationRecoveryDialog({
     progress = null,
     error = '',
     onClose,
-    onRecover
+    onRecover,
+    onDelete
 }) {
     const dialogRef = useRef(null);
 
@@ -53,8 +54,8 @@ export default function EnumerationRecoveryDialog({
 
                 <div className="enumeration-recovery-content">
                     <p>
-                        No se modificará nada hasta que elijas «Restaurar nombres originales».
-                        La recuperación revisa los archivos y las referencias guardadas de la playlist.
+                        La recuperación restaura los nombres físicos y reconcilia las referencias de la playlist.
+                        Los manifiestos ilegibles no se interpretan; solo pueden enviarse a la Papelera.
                     </p>
 
                     {error && <div className="enumeration-preview-errors" role="alert">{error}</div>}
@@ -69,13 +70,29 @@ export default function EnumerationRecoveryDialog({
                             {entry.playlistName && <span>Playlist: {entry.playlistName}</span>}
                             {entry.error && <p>{entry.error}</p>}
                             {entry.rollbackError && <p>{entry.rollbackError}</p>}
-                            <button
-                                type="button"
-                                disabled={busy || entry.state === 'invalid-manifest'}
-                                onClick={() => onRecover?.(entry)}
-                            >
-                                Restaurar nombres originales
-                            </button>
+                            <div className="enumeration-recovery-actions">
+                                {entry.requiresPhysicalRecovery === true && entry.state !== 'invalid-manifest' && (
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => onRecover?.(entry)}
+                                    >
+                                        Restaurar nombres originales
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="is-danger"
+                                    disabled={busy}
+                                    onClick={() => onDelete?.(entry)}
+                                >
+                                    Enviar manifiesto a Papelera
+                                </button>
+                            </div>
+                            <p className="enumeration-recovery-delete-warning">
+                                Eliminarlo no modifica archivos. Si todavía contiene información de recuperación,
+                                perderla puede dejar archivos con nombres temporales o nuevos.
+                            </p>
                         </section>
                     ))}
 
@@ -88,8 +105,8 @@ export default function EnumerationRecoveryDialog({
                     )}
 
                     <p className="enumeration-recovery-note">
-                        Posponer mantiene intactos los manifiestos. CrayonShell volverá a mostrar esta revisión
-                        al intentar otra operación de enumeración.
+                        Posponer mantiene intactos los manifiestos. CrayonShell volverá a revisar los estados
+                        antes de permitir otra operación de enumeración.
                     </p>
                 </div>
 

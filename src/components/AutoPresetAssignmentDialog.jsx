@@ -8,6 +8,7 @@ import { createThemeAutoPresetRule, normalizeThemeAutoPresetPath, readThemeAutoP
 import { backgroundAutoPresetService, backgroundImageService, createBackgroundSongRule, createBackgroundSubfolderRule, normalizeBackgroundRulePath } from '../features/backgrounds/index.js';
 import { createDspAutoPresetRule, normalizeDspRulePath, readDspAutoPresetSettings, writeDspAutoPresetSettings } from '../features/dspAutoPreset/dspAutoPresetSettings.js';
 import { readClipboardImageAsBase64 } from '../features/backgrounds/clipboardImage.js';
+import '../styles/auto-preset-assignment-dialog.css';
 const LABELS = { theme: 'Tema', background: 'Fondo', dsp: 'DSP' };
 
 const imageThumbnailCache = new Map();
@@ -282,6 +283,42 @@ export function CompactSelect({ options = [], value = '', disabled = false, plac
         })()}
     </div>;
 }
+function AssignmentOptionList({ options = [], value = '', disabled = false, onChange, showImages = false, labelledBy }) {
+    return (
+        <div
+            className="auto-preset-assignment-options"
+            role="group"
+            aria-labelledby={labelledBy}
+        >
+            {options.map((option) => {
+                const selected = option.value === value;
+                return (
+                    <button
+                        key={option.value}
+                        type="button"
+                        className={'auto-preset-assignment-option' + (selected ? ' is-selected' : '')}
+                        aria-pressed={selected}
+                        disabled={disabled}
+                        onClick={() => onChange?.(option.value)}
+                    >
+                        <span className="auto-preset-assignment-option-main">
+                            {showImages && option.imageReference && (
+                                <BackgroundOptionThumbnail reference={option.imageReference} />
+                            )}
+                            <span className="auto-preset-assignment-option-label" title={option.label}>
+                                {option.label}
+                            </span>
+                        </span>
+                        <span className="auto-preset-assignment-option-state" aria-hidden="true">
+                            {selected && <i className="fa fa-check" />}
+                        </span>
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
 function check(result, operation) { if (!result || result.success === false) throw new Error(result?.error || ('No se pudo completar ' + operation + '.')); return result; }
 export default function AutoPresetAssignmentDialog({ open = false, type = 'theme', scope = 'folder', path = '', isDemoMode = false, onClose }) {
     const dialogRef = useRef(null), [options,setOptions] = useState([]), [selectedValue,setSelectedValue] = useState('');
@@ -395,15 +432,32 @@ export default function AutoPresetAssignmentDialog({ open = false, type = 'theme
         <header><div><strong id="AutoPresetQuickTitle">Asignar {LABELS[type]||'Auto Preset'}</strong><span>Regla para {scope==='folder'?'carpeta':'canción'}</span></div>
             <button type="button" aria-label="Cerrar" onClick={onClose} disabled={saving||importing}>×</button></header>
         <div className="auto-preset-quick-content">
-            <label><span>{type==='theme'?'Tema':type==='background'?'Imagen de fondo':'DSP Preset'}</span>
-                <CompactSelect
-                    options={options}
-                    value={selectedValue}
-                    disabled={loading||saving||importing||options.length===0}
-                    placeholder="Selecciona…"
-                    onChange={setSelectedValue}
-                />
-            </label>
+            {type === 'theme' || type === 'background' ? (
+                <div className="auto-preset-assignment-field">
+                    <span id="AutoPresetAssignmentOptionsLabel">
+                        {type === 'theme' ? 'Tema' : 'Imagen de fondo'}
+                    </span>
+                    <AssignmentOptionList
+                        options={options}
+                        value={selectedValue}
+                        disabled={loading || saving || importing}
+                        onChange={setSelectedValue}
+                        showImages={type === 'background'}
+                        labelledBy="AutoPresetAssignmentOptionsLabel"
+                    />
+                </div>
+            ) : (
+                <label>
+                    <span>DSP Preset</span>
+                    <CompactSelect
+                        options={options}
+                        value={selectedValue}
+                        disabled={loading || saving || importing || options.length === 0}
+                        placeholder="Selecciona…"
+                        onChange={setSelectedValue}
+                    />
+                </label>
+            )}
             {type === 'background' && (
                 <button
                     type="button"

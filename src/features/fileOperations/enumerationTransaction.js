@@ -294,6 +294,7 @@ async function inferUnrecordedMove(sdk, manifest, onProgress) {
                     throw new Error('No se pudo identificar el archivo durante la fase de preparación: ' + item.originalName);
                 }
                 item.currentLocation = 'source';
+                item.status = 'pending';
             }
         } else if (item.status === 'finalizing') {
             const [temporary, target] = await Promise.all([
@@ -354,6 +355,16 @@ function isValidTransactionManifest(value) {
     );
 }
 
+async function inspectPhysicalRecoveryPending(sdk, manifest) {
+    const snapshot = JSON.parse(JSON.stringify(manifest));
+    await inferUnrecordedMove(sdk, snapshot);
+
+    return snapshot.items.some((item) => (
+        item.currentLocation !== 'source'
+        || !['pending', 'rolled-back'].includes(item.status)
+    ));
+}
+
 export async function listEnumerationRecoveryTransactions(sdk) {
     const profile = assertResponse(
         await sdk.misc.getProfilePath(),
@@ -392,6 +403,8 @@ export async function listEnumerationRecoveryTransactions(sdk) {
                 state: 'invalid-manifest',
                 action: 'unknown',
                 changedFiles: 0,
+                requiresPhysicalRecovery: true,
+                requiresPlaylistReconciliation: false,
                 error: 'El manifiesto no se pudo leer o no contiene JSON válido.'
             });
             continue;
@@ -404,12 +417,41 @@ export async function listEnumerationRecoveryTransactions(sdk) {
                 state: 'invalid-manifest',
                 action: manifest?.action || 'unknown',
                 changedFiles: Array.isArray(manifest?.items) ? manifest.items.length : 0,
+                requiresPhysicalRecovery: true,
+                requiresPlaylistReconciliation: false,
                 error: 'El archivo no es un manifiesto válido de CrayonShell Enumeration.'
             });
             continue;
         }
 
-        if (['completed', 'rolled-back'].includes(manifest.state)) continue;
+        // These states have no unfinished physical or playlist work.
+        if (['prepared', 'completed', 'rolled-back'].includes(manifest.state)) continue;
+
+        let requiresPhysicalRecovery = manifest.state === 'files-renamed';
+        let requiresPlaylistReconciliation = manifest.state === 'files-rolled-back';
+        let inspectionError = '';
+
+        if (!requiresPhysicalRecovery && !requiresPlaylistReconciliation
+            && ['running', 'rolling-back', 'recovery-required'].includes(manifest.state)) {
+            try {
+                requiresPhysicalRecovery = await inspectPhysicalRecoveryPending(sdk, manifest);
+                // A rollback that already restored every file still needs its playlist
+                // references reconciled, but does not need the recovery dialog.
+                if (!requiresPhysicalRecovery && ['rolling-back', 'recovery-required'].includes(manifest.state)) {
+                    requiresPlaylistReconciliation = true;
+                }
+            } catch (error) {
+                // If physical state cannot be proven, keep the manifest visible.
+                requiresPhysicalRecovery = true;
+                inspectionError = error?.message || String(error);
+            }
+        } else if (!requiresPhysicalRecovery && !requiresPlaylistReconciliation) {
+            // Unknown valid states are surfaced rather than silently ignored.
+            requiresPhysicalRecovery = true;
+        }
+
+        if (!requiresPhysicalRecovery && !requiresPlaylistReconciliation) continue;
+
         recoverable.push({
             manifestPath,
             transactionId: manifest.transactionId,
@@ -422,12 +464,44 @@ export async function listEnumerationRecoveryTransactions(sdk) {
             playlistName: manifest.playlistName || '',
             createdAt: manifest.createdAt,
             updatedAt: manifest.updatedAt,
-            error: manifest.error || '',
-            rollbackError: manifest.rollbackError || ''
+            error: inspectionError || manifest.error || '',
+            rollbackError: manifest.rollbackError || '',
+            requiresPhysicalRecovery,
+            requiresPlaylistReconciliation
         });
     }
 
     return recoverable;
+}
+
+export async function deleteEnumerationRecoveryManifest(sdk, manifestPath) {
+    if (typeof sdk?.file?.delete !== 'function') {
+        throw new Error('foo-webview-sdk no ofrece file.delete para enviar el manifiesto a la Papelera.');
+    }
+    const profile = assertResponse(
+        await sdk.misc.getProfilePath(),
+        'No se pudo consultar la carpeta de perfil de foobar2000.'
+    );
+    const rootPath = joinWindowsPath(profile.path, TRANSACTION_DIRECTORY);
+    const targetPath = String(manifestPath || '').trim();
+    const targetName = targetPath.slice(Math.max(targetPath.lastIndexOf('\\'), targetPath.lastIndexOf('/')) + 1);
+
+    if (!targetName.toLowerCase().endsWith('.json')
+        || /[\\/]/.test(targetName)
+        || normalizeFolderPath(getParentPath(targetPath)) !== normalizeFolderPath(rootPath)) {
+        throw new Error('Solo se pueden eliminar manifiestos JSON ubicados en la carpeta de transacciones de enumeración.');
+    }
+
+    const info = await getInfo(sdk, targetPath, 'No se pudo verificar el manifiesto antes de eliminarlo.');
+    if (info.exists !== true || info.isFile !== true) {
+        throw new Error('El manifiesto seleccionado ya no existe o no es un archivo.');
+    }
+
+    assertResponse(
+        await sdk.file.delete(targetPath, { moveToTrash: true }),
+        'No se pudo enviar el manifiesto a la Papelera de reciclaje.'
+    );
+    return { manifestPath: targetPath, movedToTrash: true };
 }
 
 export async function recoverEnumerationTransaction(sdk, manifestPath, options = {}) {

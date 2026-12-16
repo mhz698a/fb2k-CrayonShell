@@ -52,6 +52,7 @@ import {
 import {
     createWindowsColorAutoPresetSettingsProvider
 } from '../../windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
+import { createWindowsWallpaperSettingsProvider } from '../../windowsWallpaper/windowsWallpaperSettings.js';
 import {
     readPlaylistDisplaySettings,
     normalizePlaylistDisplaySettings,
@@ -208,7 +209,8 @@ export function createCoreSettingsProviders(storageOverride) {
             validateSettings: normalizeThemeAutoPresetSettings,
             applySettings: (value) => writeThemeAutoPresetSettings(value, storage)
         },
-        createWindowsColorAutoPresetSettingsProvider(storage)
+        createWindowsColorAutoPresetSettingsProvider(storage),
+        createWindowsWallpaperSettingsProvider(storage)
     ];
 }
 

@@ -1,0 +1,61 @@
+.paste-new-subfolder-dialog {
+    width: min(620px, calc(100vw - 32px));
+    max-width: 620px;
+    max-height: calc(100vh - 32px);
+    padding: 0;
+    color: var(--cs-text-primary);
+    background: var(--cs-surface-elevated, var(--cs-surface-background));
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-md);
+    box-shadow: var(--cs-shadow-dialog, 0 18px 56px rgb(0 0 0 / 28%));
+}
+.paste-new-subfolder-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.paste-new-subfolder-dialog form { display: flex; flex-direction: column; max-height: inherit; }
+.paste-new-subfolder-dialog header {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    padding: 18px 20px; border-bottom: 1px solid var(--cs-border-subtle);
+}
+.paste-new-subfolder-dialog header > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.paste-new-subfolder-dialog header strong { font-size: var(--cs-font-size-md); }
+.paste-new-subfolder-dialog header span,
+.paste-new-subfolder-hint,
+.paste-new-subfolder-selection { color: var(--cs-text-muted); font-size: var(--cs-font-size-xs); line-height: 1.5; }
+.paste-new-subfolder-dialog header button {
+    width: 30px; height: 30px; flex: 0 0 auto; border: 0; border-radius: var(--cs-radius-sm);
+    color: var(--cs-text-secondary); background: transparent; font-size: 21px; cursor: pointer;
+}
+.paste-new-subfolder-dialog header button:hover { background: var(--cs-surface-hover); }
+.paste-new-subfolder-content { display: flex; flex-direction: column; gap: 13px; padding: 18px 20px; overflow-y: auto; }
+.paste-new-subfolder-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.paste-new-subfolder-field > span,
+.paste-new-subfolder-path > span { color: var(--cs-text-secondary); font-size: var(--cs-font-size-xs); font-weight: 600; }
+.paste-new-subfolder-field input,
+.paste-new-subfolder-field select {
+    width: 100%; min-height: 36px; padding: 7px 10px; color: var(--cs-text-primary);
+    background: var(--cs-input-background); border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm); font: inherit; font-size: var(--cs-font-size-sm);
+}
+.paste-new-subfolder-path { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.paste-new-subfolder-path code {
+    display: block; padding: 8px 10px; overflow-wrap: anywhere; color: var(--cs-text-secondary);
+    background: var(--cs-surface-background); border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm); font-size: var(--cs-font-size-xs);
+}
+.paste-new-subfolder-hint,
+.paste-new-subfolder-selection { margin: 0; }
+.paste-new-subfolder-error { margin: 0; color: var(--cs-danger, #c33); font-size: var(--cs-font-size-xs); line-height: 1.5; }
+.paste-new-subfolder-dialog footer {
+    display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px;
+    border-top: 1px solid var(--cs-border-subtle);
+}
+.paste-new-subfolder-dialog footer button {
+    min-height: 34px; padding: 7px 13px; border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm); color: var(--cs-text-primary);
+    background: var(--cs-surface-background); font: inherit; font-size: var(--cs-font-size-xs); cursor: pointer;
+}
+.paste-new-subfolder-dialog footer button.is-primary {
+    border-color: var(--cs-accent); color: var(--cs-accent-contrast, #fff); background: var(--cs-accent);
+}
+.paste-new-subfolder-dialog button:disabled,
+.paste-new-subfolder-dialog input:disabled,
+.paste-new-subfolder-dialog select:disabled { opacity: .55; cursor: default; }

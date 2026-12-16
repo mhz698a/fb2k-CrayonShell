@@ -31,6 +31,7 @@ import ChapterInspectorDialog from './components/ChapterInspectorDialog.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import RenameFileDialog from './components/RenameFileDialog.jsx';
 import RenameSubfolderDialog from './components/RenameSubfolderDialog.jsx';
+import PasteInNewSubfolderDialog from './components/PasteInNewSubfolderDialog.jsx';
 import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
 import AutoPresetAssignmentDialog from './components/AutoPresetAssignmentDialog.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
@@ -88,6 +89,7 @@ import ConfirmationDialog from './components/ConfirmationDialog.jsx';
 import {
     executeEnumerationTransaction,
     listEnumerationRecoveryTransactions,
+    deleteEnumerationRecoveryManifest,
     markEnumerationRecoveryCommitted,
     markEnumerationTransactionCommitted,
     recoverEnumerationTransaction,
@@ -146,6 +148,7 @@ import { registerThemeSettingsProvider, themeService } from './features/theme/in
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
 import { startWindowsColorAutoPresetsController } from './features/windowsColorAutoPresets/index.js';
+import { startWindowsWallpaperController } from './features/windowsWallpaper/index.js';
 import { startSpotlightShortcutController } from './features/shortcuts/spotlightShortcutController.js';
 import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
 import {
@@ -267,6 +270,9 @@ function AppContent() {
     const [renameSubfolderMapsLoading, setRenameSubfolderMapsLoading] = useState(false);
     const [renameSubfolderBusy, setRenameSubfolderBusy] = useState(false);
     const [renameSubfolderError, setRenameSubfolderError] = useState('');
+    const [pasteNewSubfolderRequest, setPasteNewSubfolderRequest] = useState(null);
+    const [pasteNewSubfolderBusy, setPasteNewSubfolderBusy] = useState(false);
+    const [pasteNewSubfolderError, setPasteNewSubfolderError] = useState('');
     const [enumerationPreview, setEnumerationPreview] = useState(null);
     const [enumerationDuplicateReview, setEnumerationDuplicateReview] = useState(null);
     const [moveEnumerationPrompt, setMoveEnumerationPrompt] = useState(null);
@@ -292,6 +298,9 @@ function AppContent() {
         resolve?.(accepted === true);
     }, []);
     const enumerationRecoveryLookupRef = useRef(new Set());
+    const enumerationRecoveryEntriesRef = useRef(enumerationRecoveryEntries);
+    enumerationRecoveryEntriesRef.current = enumerationRecoveryEntries;
+    const enumerationAutoReconcileRef = useRef(null);
     const enumerationOperationRef = useRef(false);
     const contextMenuRequestRef = useRef(0);
     const renameSubfolderRequestRef = useRef(0);
@@ -632,11 +641,22 @@ function AppContent() {
                 const sdk = getFooSdk();
                 const entries = await listEnumerationRecoveryTransactions(sdk);
                 if (!current) return;
+
                 enumerationRecoveryLookupRef.current.add(activePlaylistGuid);
-                if (entries.length > 0) {
-                    setEnumerationRecoveryEntries(entries);
-                    setEnumerationRecoveryOpen(true);
-                    setEnumerationRecoveryError('');
+                enumerationRecoveryEntriesRef.current = entries;
+                setEnumerationRecoveryEntries(entries);
+
+                const visibleEntries = entries.filter((entry) =>
+                    entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                );
+                setEnumerationRecoveryOpen(visibleEntries.length > 0);
+                setEnumerationRecoveryError('');
+
+                // Files already restored to their original names do not need a
+                // recovery dialog. Finish their playlist reconciliation silently.
+                for (const entry of entries.filter((candidate) => candidate.requiresPlaylistReconciliation === true)) {
+                    if (!current) return;
+                    await enumerationAutoReconcileRef.current?.(entry);
                 }
             } catch (error) {
                 if (current) {
@@ -1123,6 +1143,12 @@ function AppContent() {
                 reportFileOperationFailure('Paste Selection',new Error(
                     'La selección Cut cambió mientras se esperaba la decisión de numeración.'
                 ),{pendingCutPathKeys:pendingKeys,currentCutPathKeys:currentKeys});
+                if(pending.newFolder){
+                    void cleanupCreatedEmptyDirectory(
+                        pending.newFolderOptions?.destinationDirectory||pending.targetPath,
+                        pending.newFolderOptions?.createdFolder===true
+                    );
+                }
                 return;
             }
         }else if (!cutItem || normalizeMediaPath(cutItem.path) !== pending.sourcePath
@@ -1130,6 +1156,25 @@ function AppContent() {
             reportFileOperationFailure('Paste',new Error(
                 'La pista marcada para mover cambió. Vuelve a marcarla con Cut.'
             ),{pendingSourcePath:pending.sourcePath});
+            return;
+        }
+
+        if(pending.newFolder){
+            void (async()=>{
+                const result=await pasteCutSelectionIntoFolder(
+                    null,
+                    decision,
+                    pending.newFolderOptions||{}
+                );
+                if(result?.success&&result.destinationDirectory){
+                    const navigation=refacetsNavigationRef.current?.selectDirectoryByPath(
+                        result.destinationDirectory
+                    );
+                    if(navigation?.stale){
+                        setActivityActionError('Los archivos se movieron, pero ReFacets no pudo seleccionar la nueva subcarpeta. Actualiza el árbol de Media Library.');
+                    }
+                }
+            })();
             return;
         }
 
@@ -1145,7 +1190,16 @@ function AppContent() {
 
     const handleMoveEnumerationKeep = () => runMoveEnumerationDecision('keep');
     const handleMoveEnumerationRemove = () => runMoveEnumerationDecision('remove');
-    const handleMoveEnumerationCancel = () => setMoveEnumerationPrompt(null);
+    const handleMoveEnumerationCancel = () => {
+        const pending=moveEnumerationPrompt;
+        setMoveEnumerationPrompt(null);
+        if(pending?.newFolder){
+            void cleanupCreatedEmptyDirectory(
+                pending.newFolderOptions?.destinationDirectory||pending.targetPath,
+                pending.newFolderOptions?.createdFolder===true
+            );
+        }
+    };
 
     const getPlaylistIndex=(guid)=>{
         const playlist=playlists.find(entry=>entry.guid===guid);
@@ -1160,6 +1214,29 @@ function AppContent() {
         const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
         return index<0?'':value.slice(0,index+1);
     };
+    const normalizeNativeDirectoryIdentity=(path)=>normalizeNativeWindowsFilePath(path).replace(/[\\]+$/,'');
+    async function cleanupCreatedEmptyDirectory(directoryPath,createdByOperation){
+        if(!createdByOperation||!directoryPath)return false;
+        try{
+            const sdk=getFooSdk();
+            const info=await sdk.file.getInfo(directoryPath);
+            if(!info||info.success===false||!info.exists||info.isDirectory!==true)return false;
+            const listing=await sdk.file.list(directoryPath,{pattern:'*'});
+            if(!listing||listing.success===false
+                ||!Array.isArray(listing.files)||!Array.isArray(listing.directories)){
+                throw new Error(listing?.error||'No se pudo comprobar si la carpeta creada continúa vacía.');
+            }
+            if(listing.files.length||listing.directories.length)return false;
+            const removed=await sdk.file.delete(directoryPath,{moveToTrash:true});
+            if(!removed||removed.success===false){
+                throw new Error(removed?.error||'No se pudo enviar a la Papelera la carpeta vacía creada por Paste in new subfolder.');
+            }
+            return true;
+        }catch(error){
+            console.warn('[Paste in new subfolder] No se pudo limpiar la carpeta vacía creada por esta operación.',error);
+            return false;
+        }
+    }
     const reportFileOperationFailure=(operation,error,context={},title='')=>{
         const failure=error instanceof Error?error:new Error(String(error||'Error no identificado.'));
         const message=formatFileOperationError(failure,'La operación no se pudo completar.');
@@ -1316,11 +1393,12 @@ function AppContent() {
         }
     };
 
-    const pasteCutSelectionIntoFolder=async(targetItem,numberingDecision='')=>{
+    const pasteCutSelectionIntoFolder=async(targetItem,numberingDecision='',options={})=>{
         if(cutPasteBusyRef.current)return;
         cutPasteBusyRef.current=true;
         setCutPasteBusy(true);
 
+        const newFolderOperation=options?.newFolder===true;
         const sources=cutItems.map(entry=>({...entry}));
         const completed=[];
         let failure=null;
@@ -1390,7 +1468,9 @@ function AppContent() {
 
             try{
                 const refreshedItems=await refreshPlaylist();
-                const targetRow=refreshedItems.find(row=>isSameTrackIdentity(row,targetItem));
+                const targetRow=targetItem
+                    ?refreshedItems.find(row=>isSameTrackIdentity(row,targetItem))
+                    :null;
                 if(targetRow){
                     await sdk.playlist.setSelection(targetPlaylistIndex,[targetRow.index],true);
                     await sdk.playlist.setFocused(targetPlaylistIndex,targetRow.index);
@@ -1407,41 +1487,66 @@ function AppContent() {
             }
 
             targetPlaylistIndex=getPlaylistIndex(activePlaylistGuid);
-            targetPath=getNativeWindowsFilePath(targetItem?.absolutePath)
-                || getNativeWindowsFilePath(targetItem?.path||'');
+            targetPath=newFolderOperation
+                ?getNativeWindowsFilePath(options.destinationDirectory)
+                :getNativeWindowsFilePath(targetItem?.absolutePath)
+                    || getNativeWindowsFilePath(targetItem?.path||'');
             if(targetPlaylistIndex<0||!targetPath
-                ||!Number.isSafeInteger(Number(targetItem?.index))||Number(targetItem.index)<0){
-                throw new Error('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows y una fila válida.');
+                ||(!newFolderOperation
+                    && (!Number.isSafeInteger(Number(targetItem?.index))||Number(targetItem.index)<0))){
+                throw new Error('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows y una playlist válida.');
             }
 
             sdk=getFooSdk();
-            const targetPage=await sdk.playlist.getTracks(targetPlaylistIndex,Number(targetItem.index),1);
-            if(!targetPage||targetPage.success===false){
-                throw new Error(targetPage?.error||'No se pudo volver a leer la fila de destino.');
-            }
-            const targetRow=(Array.isArray(targetPage.tracks)?targetPage.tracks:[])
-                .find(row=>Number(row.index)===Number(targetItem.index));
-            const targetRowPath=targetRow
-                ? normalizeNativeWindowsFilePath(targetRow.absolutePath)
-                    || normalizeNativeWindowsFilePath(targetRow.path)
-                : '';
-            if(!targetRow||targetRowPath!==normalizeNativeWindowsFilePath(targetPath)
-                ||(targetItem.handle&&targetRow.handle&&String(targetItem.handle)!==String(targetRow.handle))){
-                throw new Error('La fila de destino cambió desde que se abrió el menú contextual. Vuelve a seleccionar la carpeta.');
+            let targetVolumeIdentity='';
+            if(newFolderOperation){
+                const targetInfo=await sdk.file.getInfo(targetPath);
+                if(!targetInfo||targetInfo.success===false||!targetInfo.exists||targetInfo.isDirectory!==true){
+                    throw new Error(targetInfo?.error||'La nueva carpeta de destino ya no existe o dejó de ser un directorio.');
+                }
+                const targetListing=await sdk.file.list(targetPath,{pattern:'*'});
+                if(!targetListing||targetListing.success===false
+                    ||!Array.isArray(targetListing.files)||!Array.isArray(targetListing.directories)){
+                    throw new Error(targetListing?.error||'No se pudo comprobar el contenido de la nueva carpeta destino.');
+                }
+                if(targetListing.files.length||targetListing.directories.length){
+                    throw new Error('La carpeta destino dejó de estar vacía. No se combinarán contenidos.');
+                }
+                targetVolumeIdentity=String(options.targetVolumeIdentity||'').trim().toLowerCase();
+                if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(targetVolumeIdentity)){
+                    throw new Error('No se recibió una identidad de volumen verificada para la carpeta destino.');
+                }
+            }else{
+                const targetPage=await sdk.playlist.getTracks(targetPlaylistIndex,Number(targetItem.index),1);
+                if(!targetPage||targetPage.success===false){
+                    throw new Error(targetPage?.error||'No se pudo volver a leer la fila de destino.');
+                }
+                const targetRow=(Array.isArray(targetPage.tracks)?targetPage.tracks:[])
+                    .find(row=>Number(row.index)===Number(targetItem.index));
+                const targetRowPath=targetRow
+                    ? normalizeNativeWindowsFilePath(targetRow.absolutePath)
+                        || normalizeNativeWindowsFilePath(targetRow.path)
+                    : '';
+                if(!targetRow||targetRowPath!==normalizeNativeWindowsFilePath(targetPath)
+                    ||(targetItem.handle&&targetRow.handle&&String(targetItem.handle)!==String(targetRow.handle))){
+                    throw new Error('La fila de destino cambió desde que se abrió el menú contextual. Vuelve a seleccionar la carpeta.');
+                }
+
+                const targetInfo=await sdk.file.getInfo(targetPath);
+                if(!targetInfo||targetInfo.success===false||!targetInfo.exists||!targetInfo.isFile){
+                    throw new Error(targetInfo?.error||'El archivo que representa la carpeta destino ya no está disponible.');
+                }
+
+                const targetIdentity=await readWindowsVolumeIdentity(
+                    targetPlaylistIndex,
+                    Number(targetItem.index)
+                );
+                targetVolumeIdentity=targetIdentity.volumeIdentity;
             }
 
-            const targetInfo=await sdk.file.getInfo(targetPath);
-            if(!targetInfo||targetInfo.success===false||!targetInfo.exists||!targetInfo.isFile){
-                throw new Error(targetInfo?.error||'El archivo que representa la carpeta destino ya no está disponible.');
-            }
-
-            const targetIdentity=await readWindowsVolumeIdentity(
-                targetPlaylistIndex,
-                Number(targetItem.index)
-            );
-            const targetVolumeIdentity=targetIdentity.volumeIdentity;
             batchPlan=buildCutPasteBatchPlan(sources,{
-                targetPath,
+                targetPath:newFolderOperation?'':targetPath,
+                targetDirectory:newFolderOperation?targetPath:'',
                 targetVolumeIdentity,
                 numberingDecision
             });
@@ -1457,11 +1562,13 @@ function AppContent() {
                     cutPathKeys:sources.map(source=>source.pathKey),
                     targetPlaylistGuid:activePlaylistGuid,
                     playlistGuid:activePlaylistGuid,
-                    targetIndex:Number(targetItem.index),
+                    targetIndex:newFolderOperation?-1:Number(targetItem.index),
                     targetPath:normalizeMediaPath(targetPath),
-                    targetHandle:String(targetItem.handle||'')
+                    targetHandle:newFolderOperation?'':String(targetItem.handle||''),
+                    newFolder:newFolderOperation,
+                    newFolderOptions:newFolderOperation?{...options,destinationDirectory:targetPath}:null
                 });
-                return;
+                return {pendingDecision:true};
             }
 
             const sourcePlaylistGuid=sources[0].playlistGuid;
@@ -1610,6 +1717,18 @@ function AppContent() {
                 }
                 if(destinationInfo.exists){
                     throw new Error('Ya existe un archivo en el destino: '+filePlan.destinationPath);
+                }
+            }
+
+            if(newFolderOperation){
+                const finalDestinationListing=await sdk.file.list(targetPath,{pattern:'*'});
+                if(!finalDestinationListing||finalDestinationListing.success===false
+                    ||!Array.isArray(finalDestinationListing.files)
+                    ||!Array.isArray(finalDestinationListing.directories)){
+                    throw new Error(finalDestinationListing?.error||'No se pudo verificar la carpeta de destino justo antes de iniciar el movimiento.');
+                }
+                if(finalDestinationListing.files.length||finalDestinationListing.directories.length){
+                    throw new Error('La carpeta destino dejó de estar vacía durante la preparación. No se moverá ningún archivo.');
                 }
             }
 
@@ -1776,8 +1895,13 @@ function AppContent() {
                     failed:summary.details.failed,
                     pending:summary.details.pending
                 });
+                if(newFolderOperation&&options.createdFolder===true){
+                    await cleanupCreatedEmptyDirectory(targetPath,true);
+                }
+                return {success:false,completed:completed.length,error:summary.message};
             }else{
                 setActivityActionError('');
+                return {success:true,completed:completed.length,destinationDirectory:newFolderOperation?targetPath:''};
             }
         }catch(error){
             failure=error;
@@ -1801,6 +1925,10 @@ function AppContent() {
                 playbackRestoreError:playbackFailure?.message||'',
                 refreshError:refreshFailure?.message||''
             });
+            if(newFolderOperation&&options.createdFolder===true){
+                await cleanupCreatedEmptyDirectory(targetPath,true);
+            }
+            return {success:false,completed:completed.length,error:error?.message||String(error)};
         }finally{
             cutPasteBusyRef.current=false;
             setCutPasteBusy(false);
@@ -2280,7 +2408,16 @@ function AppContent() {
                 case 'playlist.enumeration.regenerate':
                 case 'playlist.enumeration.remove': {
                     if (enumerationRecoveryEntries.length > 0) {
-                        setEnumerationRecoveryOpen(true);
+                        const visibleRecoveryEntries = enumerationRecoveryEntries.filter((entry) =>
+                            entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                        );
+                        if (visibleRecoveryEntries.length > 0) {
+                            setEnumerationRecoveryOpen(true);
+                        } else {
+                            setActivityActionError(
+                                'La enumeración está bloqueada mientras se completa la reconciliación pendiente de la playlist.'
+                            );
+                        }
                         break;
                     }
                     const actionById = {
@@ -2926,6 +3063,221 @@ function AppContent() {
         renameSubfolderBusy,
         verboseFolderMapsService
     ]);
+
+
+    const handleRequestPasteInNewSubfolder = useCallback(async (directories) => {
+        if (pasteNewSubfolderBusy || cutPasteBusyRef.current || renameFileBusy || enumerationBusy || isDemoMode) {
+            return false;
+        }
+        if (!cutItems.length) {
+            setActivityActionError('Paste in new subfolder requiere una Cut Selection activa.');
+            return false;
+        }
+        if (cutItems.some((entry) => !entry.volumeIdentity)) {
+            setActivityActionError('Paste in new subfolder espera a que Windows verifique el volumen de todos los archivos marcados.');
+            return false;
+        }
+
+        const candidates = Array.isArray(directories)
+            ? directories.filter((directory) => (
+                directory?.absolutePath
+                && directory?.rootId != null
+                && directory?.pathId != null
+                && Number(directory.trackCount) > 0
+            ))
+            : [];
+        if (!candidates.length) return false;
+
+        setPasteNewSubfolderRequest({ directories: candidates });
+        setPasteNewSubfolderError('');
+        return true;
+    }, [
+        cutItems,
+        enumerationBusy,
+        isDemoMode,
+        pasteNewSubfolderBusy,
+        renameFileBusy
+    ]);
+
+    const handleClosePasteInNewSubfolder = useCallback(() => {
+        if (pasteNewSubfolderBusy) return;
+        setPasteNewSubfolderRequest(null);
+        setPasteNewSubfolderError('');
+    }, [pasteNewSubfolderBusy]);
+
+    const handlePasteInNewSubfolderSubmit = async ({ directory, folderName }) => {
+        if (!directory || pasteNewSubfolderBusy || cutPasteBusyRef.current) return;
+        const cutRevision = cutSelectionRevisionRef.current;
+        const expectedCutKeys = cutItems.map((entry) => entry.pathKey).sort();
+        let destinationDirectory = '';
+        let createdFolder = false;
+        let folderPrepared = false;
+
+        setPasteNewSubfolderBusy(true);
+        setPasteNewSubfolderError('');
+
+        try {
+            if (!isMediaLibrarySelectionPlaylist(activePlaylistGuid)) {
+                throw new Error('Paste in new subfolder requiere que Library Viewer Selection sea la playlist activa.');
+            }
+            if (!cutItems.length || cutItems.some((entry) => !entry.volumeIdentity)) {
+                throw new Error('Cut Selection no está completa o tiene archivos sin identidad de volumen verificada.');
+            }
+
+            const name = validateSubfolderName(String(folderName || '').trim());
+            const sourceDirectory = getNativeWindowsFilePath(directory.absolutePath).replace(/[\\/]+$/, '');
+            if (!sourceDirectory) {
+                throw new Error('La subcarpeta seleccionada no tiene una ruta nativa de Windows válida.');
+            }
+            const parentDirectory = getParentDirectory(sourceDirectory);
+            if (!parentDirectory) {
+                throw new Error('No se pudo resolver la carpeta padre de la subcarpeta seleccionada.');
+            }
+            destinationDirectory = parentDirectory + name;
+            if (destinationDirectory.length > 259) {
+                throw new RangeError('La ruta de la nueva subcarpeta supera el límite de 259 caracteres.');
+            }
+
+            const navigationController = refacetsNavigationRef.current;
+            if (typeof navigationController?.selectDirectoryByPath !== 'function') {
+                throw new Error('ReFacets no tiene disponible el controlador para seleccionar una ruta física.');
+            }
+            const navigationResult = await navigationController.selectDirectoryByPath(sourceDirectory);
+            if (navigationResult?.stale || navigationResult?.pending) {
+                throw new Error('La subcarpeta seleccionada cambió en el catálogo de Media Library. Actualiza ReFacets y vuelve a abrir el menú.');
+            }
+
+            const refreshedItems = await refreshPlaylist();
+            if (cutRevision !== cutSelectionRevisionRef.current) {
+                throw new Error('Cut Selection cambió mientras se preparaba la carpeta destino. No se creó ninguna carpeta.');
+            }
+            const currentCutKeys = cutItems.map((entry) => entry.pathKey).sort();
+            if (currentCutKeys.length !== expectedCutKeys.length
+                || currentCutKeys.some((key, index) => key !== expectedCutKeys[index])) {
+                throw new Error('Cut Selection cambió mientras se preparaba la carpeta destino. No se creó ninguna carpeta.');
+            }
+
+            const sdk = getFooSdk();
+            const sourceInfo = await sdk.file.getInfo(sourceDirectory);
+            if (!sourceInfo || sourceInfo.success === false
+                || !sourceInfo.exists || sourceInfo.isDirectory !== true) {
+                throw new Error(sourceInfo?.error || 'La subcarpeta de referencia ya no existe.');
+            }
+            const parentInfo = await sdk.file.getInfo(parentDirectory);
+            if (!parentInfo || parentInfo.success === false
+                || !parentInfo.exists || parentInfo.isDirectory !== true) {
+                throw new Error(parentInfo?.error || 'La carpeta padre de la subcarpeta de referencia ya no existe.');
+            }
+
+            const targetPlaylistIndex = getPlaylistIndex(activePlaylistGuid);
+            if (targetPlaylistIndex < 0 || !Array.isArray(refreshedItems)) {
+                throw new Error('No se pudo volver a leer Library Viewer Selection después de seleccionar la subcarpeta.');
+            }
+            const sourceDirectoryKey = normalizeNativeDirectoryIdentity(sourceDirectory);
+            const targetVolumeRow = refreshedItems.find((row) => {
+                const rowPath = getNativeWindowsFilePath(row?.absolutePath)
+                    || getNativeWindowsFilePath(row?.path || '');
+                return Boolean(rowPath && normalizeNativeDirectoryIdentity(
+                    getParentDirectory(rowPath)
+                ) === sourceDirectoryKey);
+            });
+            if (!targetVolumeRow) {
+                throw new Error('Library Viewer Selection no contiene una pista física de la subcarpeta seleccionada para verificar su volumen.');
+            }
+            const targetIdentity = await readWindowsVolumeIdentity(
+                targetPlaylistIndex,
+                Number(targetVolumeRow.index)
+            );
+            const targetVolumeIdentity = String(targetIdentity?.volumeIdentity || '').trim().toLowerCase();
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(targetVolumeIdentity)) {
+                throw new Error('Windows no devolvió una identidad de volumen válida para la carpeta de referencia.');
+            }
+
+            const existingInfo = await sdk.file.getInfo(destinationDirectory);
+            if (!existingInfo || existingInfo.success === false) {
+                throw new Error(existingInfo?.error || 'No se pudo comprobar si el nombre de destino ya existe.');
+            }
+            if (existingInfo.exists) {
+                if (existingInfo.isDirectory !== true) {
+                    throw new Error('Ya existe un archivo con ese nombre en la carpeta padre.');
+                }
+                const existingListing = await sdk.file.list(destinationDirectory, { pattern: '*' });
+                if (!existingListing || existingListing.success === false
+                    || !Array.isArray(existingListing.files)
+                    || !Array.isArray(existingListing.directories)) {
+                    throw new Error(existingListing?.error || 'No se pudo comprobar el contenido del directorio existente.');
+                }
+                if (existingListing.files.length || existingListing.directories.length) {
+                    throw new Error('La carpeta ya existe y no está vacía. No se combinarán archivos ni se modificará su contenido.');
+                }
+            } else {
+                const created = await sdk.file.mkdir(destinationDirectory);
+                if (!created || created.success === false) {
+                    throw new Error(created?.error || 'No se pudo crear la nueva subcarpeta.');
+                }
+                if (typeof created.created !== 'boolean') {
+                    throw new Error('El SDK no confirmó si la carpeta fue creada por esta operación. No se moverá ningún archivo.');
+                }
+                createdFolder = created.created === true;
+            }
+
+            const destinationInfo = await sdk.file.getInfo(destinationDirectory);
+            if (!destinationInfo || destinationInfo.success === false
+                || !destinationInfo.exists || destinationInfo.isDirectory !== true) {
+                throw new Error(destinationInfo?.error || 'La carpeta destino no quedó disponible después de su preparación.');
+            }
+            const destinationListing = await sdk.file.list(destinationDirectory, { pattern: '*' });
+            if (!destinationListing || destinationListing.success === false
+                || !Array.isArray(destinationListing.files)
+                || !Array.isArray(destinationListing.directories)) {
+                throw new Error(destinationListing?.error || 'No se pudo comprobar la carpeta destino antes del movimiento.');
+            }
+            if (destinationListing.files.length || destinationListing.directories.length) {
+                throw new Error('La carpeta destino dejó de estar vacía. No se moverá ni combinará ningún archivo.');
+            }
+            if (cutRevision !== cutSelectionRevisionRef.current) {
+                throw new Error('Cut Selection cambió antes de iniciar el movimiento. La carpeta destino permanecerá intacta.');
+            }
+
+            folderPrepared = true;
+            setPasteNewSubfolderRequest(null);
+            setPasteNewSubfolderError('');
+
+            const result = await pasteCutSelectionIntoFolder(null, '', {
+                newFolder: true,
+                destinationDirectory,
+                targetVolumeIdentity,
+                createdFolder
+            });
+            if (result?.pendingDecision) return;
+            if (result?.success) {
+                const selected = refacetsNavigationRef.current?.selectDirectoryByPath(
+                    destinationDirectory
+                );
+                if (selected?.stale) {
+                    setActivityActionError('Los archivos se movieron, pero ReFacets no pudo seleccionar la nueva subcarpeta. Actualiza el árbol de Media Library.');
+                } else {
+                    setActivityActionError('');
+                }
+            } else if (createdFolder) {
+                await cleanupCreatedEmptyDirectory(destinationDirectory, true);
+            }
+        } catch (error) {
+            if (createdFolder && destinationDirectory) {
+                await cleanupCreatedEmptyDirectory(destinationDirectory, true);
+            }
+            setPasteNewSubfolderError(error?.message || String(error));
+            reportFileOperationFailure('Paste in new subfolder', error, {
+                sourceDirectory: directory?.absolutePath || '',
+                destinationDirectory,
+                folderPrepared,
+                createdFolder,
+                cutSelectionCount: expectedCutKeys.length
+            }, 'No se pudo completar Paste in new subfolder');
+        } finally {
+            setPasteNewSubfolderBusy(false);
+        }
+    };
 
     const handleCloseRenameSubfolder = useCallback(() => {
         if (renameSubfolderBusy) return;
@@ -4205,6 +4557,30 @@ function AppContent() {
                 safeToResumeOriginal = true;
             }
 
+            if (error?.code === 'ENUMERATION_RECOVERY_REQUIRED') {
+                try {
+                    const pendingEntries = await listEnumerationRecoveryTransactions(sdk);
+                    enumerationRecoveryLookupRef.current.add(activeGuid);
+                    enumerationRecoveryEntriesRef.current = pendingEntries;
+                    setEnumerationRecoveryEntries(pendingEntries);
+                    const visibleEntries = pendingEntries.filter((entry) =>
+                        entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                    );
+                    setEnumerationRecoveryOpen(visibleEntries.length > 0);
+                    setEnumerationRecoveryError('');
+                    for (const entry of pendingEntries.filter((candidate) =>
+                        candidate.requiresPlaylistReconciliation === true
+                    )) {
+                        await enumerationAutoReconcileRef.current?.(entry);
+                    }
+                } catch (recoveryScanError) {
+                    setActivityActionError(
+                        'No se pudo actualizar la lista de manifiestos pendientes: '
+                        + formatFileOperationError(recoveryScanError)
+                    );
+                }
+            }
+
             if (playbackWasStopped && playbackChange && safeToResumeOriginal) {
                 try {
                     await restorePlayback(
@@ -4233,22 +4609,24 @@ function AppContent() {
         }
     };
 
-    const handleRecoverEnumerationTransaction = async (entry) => {
+    const handleRecoverEnumerationTransaction = async (entry, { automatic = false } = {}) => {
         if (!entry || enumerationRecoveryBusy) return;
         if (entry.state === 'invalid-manifest') {
             setEnumerationRecoveryError('El manifiesto no se puede interpretar. No se modificó ningún archivo.');
             return;
         }
 
-        const confirmation = await requestConfirmation({
-            title: 'Confirmar recuperación de enumeración',
-            message: 'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán únicamente las referencias de la playlist que todavía apunten a los nombres nuevos.',
-            details: entry.manifestPath,
-            confirmLabel: 'Restaurar nombres originales',
-            cancelLabel: 'Cancelar',
-            danger: true
-        });
-        if (!confirmation) return;
+        if (!automatic) {
+            const confirmation = await requestConfirmation({
+                title: 'Confirmar recuperación de enumeración',
+                message: 'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán únicamente las referencias de la playlist que todavía apunten a los nombres nuevos.',
+                details: entry.manifestPath,
+                confirmLabel: 'Restaurar nombres originales',
+                cancelLabel: 'Cancelar',
+                danger: true
+            });
+            if (!confirmation) return;
+        }
 
         setEnumerationRecoveryBusy(true);
         setEnumerationRecoveryError('');
@@ -4423,9 +4801,11 @@ function AppContent() {
                 await refreshPlaylist();
             }
 
-            setEnumerationRecoveryEntries((current) =>
-                current.filter((candidate) => candidate.manifestPath !== entry.manifestPath)
+            const remainingEntries = enumerationRecoveryEntriesRef.current.filter(
+                (candidate) => candidate.manifestPath !== entry.manifestPath
             );
+            enumerationRecoveryEntriesRef.current = remainingEntries;
+            setEnumerationRecoveryEntries(remainingEntries);
             setEnumerationRecoveryProgress({
                 phase: 'complete',
                 completed: entry.changedFiles,
@@ -4433,11 +4813,61 @@ function AppContent() {
                 message: 'Nombres originales y referencias de playlist restaurados'
             });
             setEnumerationRecoveryError('');
-            if (enumerationRecoveryEntries.length <= 1) {
-                setEnumerationRecoveryOpen(false);
-            }
+            const hasVisibleEntries = remainingEntries.some((candidate) =>
+                candidate.requiresPhysicalRecovery === true || candidate.state === 'invalid-manifest'
+            );
+            if (!hasVisibleEntries) setEnumerationRecoveryOpen(false);
         } catch (error) {
-            setEnumerationRecoveryError(formatFileOperationError(error, 'No se pudo recuperar la transacción.'));
+            const message = formatFileOperationError(error, 'No se pudo recuperar la transacción.');
+            if (automatic) {
+                enumerationRecoveryLookupRef.current.delete(activePlaylistGuid);
+                setActivityActionError('No se pudo completar automáticamente la reconciliación de la playlist: ' + message);
+            } else {
+                setEnumerationRecoveryError(message);
+            }
+        } finally {
+            setEnumerationRecoveryBusy(false);
+        }
+    };
+
+    enumerationAutoReconcileRef.current = (entry) =>
+        handleRecoverEnumerationTransaction(entry, { automatic: true });
+
+    const handleDeleteEnumerationManifest = async (entry) => {
+        if (!entry || enumerationRecoveryBusy) return;
+
+        const confirmation = await requestConfirmation({
+            title: 'Eliminar manifiesto de enumeración',
+            message: 'Se enviará únicamente el manifiesto a la Papelera. No se modificarán archivos ni filas de playlist. Si la transacción todavía necesita recuperación, eliminarlo hará perder los datos necesarios para reconstruir los nombres originales y podría dejar archivos con nombres temporales o nuevos.',
+            details: entry.manifestPath,
+            confirmLabel: 'Enviar a Papelera',
+            cancelLabel: 'Conservar manifiesto',
+            danger: true
+        });
+        if (!confirmation) return;
+
+        setEnumerationRecoveryBusy(true);
+        setEnumerationRecoveryError('');
+        try {
+            const sdk = getFooSdk();
+            await deleteEnumerationRecoveryManifest(sdk, entry.manifestPath);
+            const remainingEntries = enumerationRecoveryEntriesRef.current.filter(
+                (candidate) => candidate.manifestPath !== entry.manifestPath
+            );
+            enumerationRecoveryEntriesRef.current = remainingEntries;
+            setEnumerationRecoveryEntries(remainingEntries);
+            setEnumerationRecoveryProgress({
+                phase: 'complete',
+                completed: 1,
+                total: 1,
+                message: 'Manifiesto enviado a la Papelera'
+            });
+            const hasVisibleEntries = remainingEntries.some((candidate) =>
+                candidate.requiresPhysicalRecovery === true || candidate.state === 'invalid-manifest'
+            );
+            if (!hasVisibleEntries) setEnumerationRecoveryOpen(false);
+        } catch (error) {
+            setEnumerationRecoveryError(formatFileOperationError(error, 'No se pudo eliminar el manifiesto.'));
         } finally {
             setEnumerationRecoveryBusy(false);
         }
@@ -4628,6 +5058,8 @@ function AppContent() {
             release?.();
         };
     }, []);
+
+    useEffect(() => startWindowsWallpaperController(), []);
 
     const activePlaylist = playlists.find(
         (playlist) => playlist.guid === activePlaylistGuid
@@ -5012,6 +5444,12 @@ function AppContent() {
                     onShareYear={shareYearFolder}
                     onAssignFolderRule={(type, path) => setAutoPresetAssignment({ type, scope: 'folder', path })}
                     onRenameSubfolder={handleRequestRenameSubfolder}
+                    onPasteInNewSubfolder={handleRequestPasteInNewSubfolder}
+                    canPasteInNewSubfolder={cutItems.length > 0
+                        && cutItems.every((entry) => Boolean(entry.volumeIdentity))
+                        && !cutPasteBusy
+                        && !pasteNewSubfolderBusy
+                        && !isDemoMode}
                 />
 
                 <div
@@ -5223,6 +5661,15 @@ function AppContent() {
                     onClose={handleCloseRenameSubfolder}
                     onSubmit={handleRenameSubfolderSubmit}
                 />
+                <PasteInNewSubfolderDialog
+                    open={Boolean(pasteNewSubfolderRequest)}
+                    directories={pasteNewSubfolderRequest?.directories || []}
+                    cutCount={cutItems.length}
+                    busy={pasteNewSubfolderBusy}
+                    error={pasteNewSubfolderError}
+                    onClose={handleClosePasteInNewSubfolder}
+                    onSubmit={handlePasteInNewSubfolderSubmit}
+                />
                 <EnumerationOrderDecisionDialog
                     open={Boolean(moveEnumerationPrompt)}
                     fileName={moveEnumerationPrompt?.fileName || ''}
@@ -5258,7 +5705,9 @@ function AppContent() {
                 />
                 <EnumerationRecoveryDialog
                     open={enumerationRecoveryOpen}
-                    entries={enumerationRecoveryEntries}
+                    entries={enumerationRecoveryEntries.filter((entry) =>
+                        entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                    )}
                     busy={enumerationRecoveryBusy}
                     progress={enumerationRecoveryProgress}
                     error={enumerationRecoveryError}
@@ -5266,6 +5715,7 @@ function AppContent() {
                         if (!enumerationRecoveryBusy) setEnumerationRecoveryOpen(false);
                     }}
                     onRecover={handleRecoverEnumerationTransaction}
+                    onDelete={handleDeleteEnumerationManifest}
                 />
                 <FileOperationErrorDialog
                     error={fileOperationError}

@@ -27,7 +27,9 @@ export default function Sidebar({
     onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule,
-    onRenameSubfolder
+    onRenameSubfolder,
+    onPasteInNewSubfolder,
+    canPasteInNewSubfolder = false
 }) {
     const sidebarRef = useRef(null);
     const draggingRef = useRef(false);
@@ -121,6 +123,8 @@ export default function Sidebar({
                                 onShareYear={onShareYear}
                                 onAssignFolderRule={onAssignFolderRule}
                                 onRenameSubfolder={onRenameSubfolder}
+                                onPasteInNewSubfolder={onPasteInNewSubfolder}
+                                canPasteInNewSubfolder={canPasteInNewSubfolder}
                             />
                         </section>
 
