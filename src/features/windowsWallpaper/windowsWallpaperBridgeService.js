@@ -4,6 +4,7 @@ export const WINDOWS_WALLPAPER_BRIDGE_DESCRIPTOR_PATH =
     '%profile%\\foo_crayonshell_windows_bridge\\service.json';
 
 const DESCRIPTOR_SERVICE = 'crayonshell-windows';
+const IMAGE_REFERENCE_PATTERN = /^backgrounds\\/(bg_[a-f0-9]{32}\\.(?:png|jpg|webp))$/i;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const INSTANCE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const BASE_URL_PATTERN = /^http:\/\/127\.0\.0\.1:(\d{1,5})$/;
@@ -130,6 +131,25 @@ export function createWindowsWallpaperBridgeService({
 
     async function queryCapabilities() { return fetchJson('/api/v1/wallpaper/capabilities'); }
     async function queryStatus() { return fetchJson('/api/v1/wallpaper/status'); }
+    async function resolveImagePath(reference) {
+        const match = String(reference || '').trim().match(IMAGE_REFERENCE_PATTERN);
+        if (!match) throw createWallpaperBridgeError('La referencia no pertenece a la biblioteca de fondos de CrayonShell.', 'INVALID_IMAGE_REFERENCE');
+        const sdk = getSdk();
+        if (typeof sdk?.misc?.getProfilePath !== 'function') {
+            throw createWallpaperBridgeError('El SDK no puede resolver la ruta del perfil de foobar2000.', 'PROFILE_PATH_UNAVAILABLE');
+        }
+        const profile = await sdk.misc.getProfilePath();
+        const profilePath = String(profile?.path || profile?.value || '').trim().replace(/[\\\\/]+$/, '');
+        if (profile?.success !== true || !profilePath) {
+            throw createWallpaperBridgeError('foobar2000 no devolvió una ruta de perfil válida.', 'PROFILE_PATH_UNAVAILABLE');
+        }
+        return profilePath + '\\\\CrayonShell\\\\backgrounds\\\\' + match[1];
+    }
+
+    async function applyImageReference(reference) {
+        return applyImage(await resolveImagePath(reference));
+    }
+
     async function applyImage(path) {
         if (typeof path !== 'string' || !path.trim()) throw createWallpaperBridgeError('La ruta de imagen no es válida.', 'INVALID_WALLPAPER_PATH');
         return fetchJson('/api/v1/wallpaper/apply', 'POST', { path });
@@ -142,7 +162,7 @@ export function createWindowsWallpaperBridgeService({
 
     return Object.freeze({
         connect, getSnapshot, subscribe, queryCapabilities, queryStatus,
-        applyImage, applyColor, restore, refreshDescriptor: readDescriptor
+        applyImage, applyImageReference, resolveImagePath, applyColor, applySolidColor: applyColor, restore, refreshDescriptor: readDescriptor
     });
 }
 
