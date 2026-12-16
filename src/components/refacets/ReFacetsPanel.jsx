@@ -25,7 +25,9 @@ export default function ReFacetsPanel({
     onBeforeFacetChange,
     onShareYear,
     onAssignFolderRule,
-    onRenameSubfolder
+    onRenameSubfolder,
+    onPasteInNewSubfolder,
+    canPasteInNewSubfolder = false
 }) {
     // Keep the original lazy start, but allow Spotlight to request this same
     // catalog without making hidden ReFacets selections synchronize a playlist.
@@ -319,6 +321,31 @@ export default function ReFacetsPanel({
         void runFacetChange(() => onRenameSubfolder?.(candidates));
     }
 
+    function requestPasteInNewSubfolder() {
+        const value = menu?.value;
+        const candidates = directories.filter((directory) => (
+            directory.subfolderValue === value
+            && directory.absolutePath
+            && directory.rootId != null
+            && directory.pathId != null
+            && Number(directory.trackCount) > 0
+        ));
+        if (!canPasteInNewSubfolder) {
+            addDiagnostic('error', 'Cut Selection está vacío o Paste está ocupado.');
+            setMenu(null);
+            return;
+        }
+        if (candidates.length === 0) {
+            addDiagnostic('error', 'No se encontró una ruta física para la subcarpeta seleccionada.');
+            setMenu(null);
+            return;
+        }
+
+        setMenu(null);
+        void runFacetChange(() => onPasteInNewSubfolder?.(candidates));
+    }
+
+
     function updatePref(key, value) {
         setPrefs((current) => ({ ...current, [key]: value }));
     }
@@ -494,6 +521,14 @@ export default function ReFacetsPanel({
                     )}
                     {menu.column === 'subfolder' && (
                         <>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                disabled={!menu.value || !onPasteInNewSubfolder || !canPasteInNewSubfolder}
+                                onClick={requestPasteInNewSubfolder}
+                            >
+                                Paste in new subfolder
+                            </button>
                             <button
                                 type="button"
                                 role="menuitem"
