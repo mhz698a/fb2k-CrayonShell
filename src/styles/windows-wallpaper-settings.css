@@ -6,3 +6,42 @@
 .windows-wallpaper-color{align-items:flex-start}.windows-wallpaper-color input{width:54px;height:32px;padding:2px}.windows-wallpaper-color code{color:var(--cs-text-muted)}
 .windows-wallpaper-note,.windows-wallpaper-message,.windows-wallpaper-error{margin:0}.windows-wallpaper-message{color:var(--cs-text-secondary);font-size:var(--cs-font-size-xs)}.windows-wallpaper-error{color:var(--cs-danger,#c33);font-size:var(--cs-font-size-xs)}.windows-wallpaper-settings :disabled{opacity:.56}
 @media(max-width:650px){.windows-wallpaper-fallback{grid-template-columns:minmax(0,1fr)}}
+
+
+.windows-wallpaper-diagnostics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px;
+    background: var(--cs-panel-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-wallpaper-diagnostics > div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+.windows-wallpaper-diagnostics > div > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+.windows-wallpaper-diagnostics strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+}
+.windows-wallpaper-diagnostics small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    overflow-wrap: anywhere;
+}
+.windows-wallpaper-diagnostics .is-error {
+    color: var(--cs-danger);
+}
+@media (max-width: 560px) {
+    .windows-wallpaper-diagnostics {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
