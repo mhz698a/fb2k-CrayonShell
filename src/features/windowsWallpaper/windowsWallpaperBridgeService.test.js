@@ -73,3 +73,75 @@ test('refreshes a stale loopback descriptor after the native service restarts', 
     assert.ok(urls.slice(1).every((entry) => entry.token === 'Bearer ' + newToken));
     assert.ok(urls.slice(1).every((entry) => entry.url.includes(':41002/')));
 });
+
+test('preserves HTTP 503 agent startup and IPC diagnostics without hiding the response', async () => {
+    const now = 2_000_000;
+    const token = 'C'.repeat(43);
+    let descriptorReads = 0;
+    const raw503 = JSON.stringify({
+        success: false,
+        error: {
+            code: 'WINDOWS_AGENT_UNAVAILABLE',
+            message: 'The Windows helper is not connected or did not answer the IPC request.',
+            win32Error: 2
+        },
+        agentStartError: 2,
+        agentProcessId: 0
+    });
+    const bridge = createWindowsWallpaperBridgeService({
+        now: () => now,
+        getSdk: () => ({
+            file: {
+                async read() {
+                    descriptorReads += 1;
+                    return {
+                        success: true,
+                        content: JSON.stringify(makeDescriptor(41003, token, now))
+                    };
+                }
+            }
+        }),
+        async fetchImpl(url) {
+            if (url.endsWith('/api/v1/system/health')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    async text() {
+                        return JSON.stringify({
+                            success: true,
+                            service: 'crayonshell-windows',
+                            agentConnected: false,
+                            agentStartError: 2,
+                            agentProcessId: 0
+                        });
+                    }
+                };
+            }
+            if (url.endsWith('/api/v1/agent/health')) {
+                return {
+                    ok: false,
+                    status: 503,
+                    async text() { return raw503; }
+                };
+            }
+            throw new Error('Unexpected endpoint: ' + url);
+        }
+    });
+
+    const result = await bridge.diagnose();
+    const snapshot = bridge.getSnapshot();
+
+    assert.equal(result.status, 'unavailable');
+    assert.equal(result.connected, false);
+    assert.equal(snapshot.phase, 'diagnostic-complete');
+    assert.equal(snapshot.lastError.httpStatus, 503);
+    assert.equal(snapshot.lastError.phase, 'agent-health');
+    assert.equal(snapshot.lastError.code, 'WINDOWS_AGENT_UNAVAILABLE');
+    assert.equal(snapshot.lastError.win32Error, 2);
+    assert.equal(snapshot.lastError.agentStartError, 2);
+    assert.equal(snapshot.lastError.agentProcessId, 0);
+    assert.equal(snapshot.lastError.responseBody, raw503);
+    assert.equal(snapshot.lastRequest.httpStatus, 503);
+    assert.equal(snapshot.requests.length, 2);
+    assert.equal(descriptorReads, 1);
+});
