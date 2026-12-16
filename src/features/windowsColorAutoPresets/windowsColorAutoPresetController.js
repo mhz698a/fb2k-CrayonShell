@@ -93,6 +93,7 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
 
     const base = {
         featureEnabled: settings.enabled,
+        mode: null,
         enabled: false,
         themeId: themeId || null,
         method: null,
@@ -111,8 +112,22 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
     const preset = settings.presets[themeId];
     if (!preset) return Object.freeze({ ...base, reason: 'no-preset' });
 
+    if (preset.mode === 'windows-light') {
+        // The Appearance Engine is implemented in a later stage. Until then,
+        // keep this saved intent inert and release a previous Accent session
+        // instead of sending an empty color to the Accent endpoint.
+        return Object.freeze({
+            ...base,
+            mode: 'windows-light',
+            enabled: false,
+            method: null,
+            reason: 'appearance-pending'
+        });
+    }
+
     return Object.freeze({
         ...base,
+        mode: 'custom-color',
         enabled: true,
         method: 'accent',
         color: preset.color,
@@ -252,7 +267,8 @@ export function createWindowsColorAutoPresetsController({
         const status = target.reason === 'default-theme' ? 'default-theme'
             : target.reason === 'no-preset' ? 'no-preset'
                 : target.reason === 'theme-unavailable' ? 'inactive'
-                    : 'disabled';
+                    : target.reason === 'appearance-pending' ? 'appearance-pending'
+                        : 'disabled';
         return publish({
             status,
             themeId: target.themeId,
@@ -313,7 +329,8 @@ export function createWindowsColorAutoPresetsController({
         return publish({
             status: failed ? 'partial'
                 : target.reason === 'default-theme' ? 'default-theme'
-                    : target.reason === 'no-preset' ? 'no-preset' : 'disabled',
+                    : target.reason === 'no-preset' ? 'no-preset'
+                        : target.reason === 'appearance-pending' ? 'appearance-pending' : 'disabled',
             themeId: target.themeId,
             accent,
             taskbar
