@@ -164,3 +164,40 @@ test('reacts to effective background changes without requiring a manual sync', a
     assert.equal(harness.controller.getSnapshot().source, 'subfolder');
     release();
 });
+
+test('retains HTTP 503, Win32, and agent startup details from the Bridge connection probe', async () => {
+    const harness = createHarness({
+        connection: {
+            connected: false,
+            status: 'unavailable',
+            error: 'The Windows helper did not start.',
+            lastError: {
+                code: 'WINDOWS_AGENT_UNAVAILABLE',
+                phase: 'agent-health',
+                method: 'GET',
+                endpoint: '/api/v1/agent/health',
+                httpStatus: 503,
+                win32Error: 2,
+                agentStartError: 2,
+                agentProcessId: 0,
+                responseBody: '{"success":false,"error":{"code":"WINDOWS_AGENT_UNAVAILABLE","win32Error":2},"agentStartError":2}'
+            }
+        }
+    });
+    const release = harness.controller.start();
+    await harness.controller.sync();
+
+    const state = harness.controller.getSnapshot();
+    assert.equal(state.status, 'error');
+    assert.equal(state.errorCode, 'WINDOWS_AGENT_UNAVAILABLE');
+    assert.equal(state.errorDetails.phase, 'agent-health');
+    assert.equal(state.errorDetails.method, 'GET');
+    assert.equal(state.errorDetails.endpoint, '/api/v1/agent/health');
+    assert.equal(state.errorDetails.httpStatus, 503);
+    assert.equal(state.errorDetails.win32Error, 2);
+    assert.equal(state.errorDetails.agentStartError, 2);
+    assert.equal(state.errorDetails.agentProcessId, 0);
+    assert.match(state.errorDetails.responseBody, /agentStartError/);
+    assert.equal(harness.calls.applyImageReference.length, 0);
+    release();
+});
