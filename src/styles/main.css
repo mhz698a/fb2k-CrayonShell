@@ -8697,8 +8697,13 @@ button.play-btn {
     margin: 0;
     color: var(--cs-warning);
 }
-.enumeration-recovery-entry > button {
-    justify-self: end;
+.enumeration-recovery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 7px;
+}
+.enumeration-recovery-entry > .enumeration-recovery-actions > button {
     min-height: 32px;
     padding: 6px 12px;
     color: var(--cs-text-primary);
@@ -8708,6 +8713,18 @@ button.play-btn {
     font: inherit;
     font-size: var(--cs-font-size-sm);
     cursor: pointer;
+}
+.enumeration-recovery-entry > .enumeration-recovery-actions > button.is-danger {
+    color: var(--cs-danger);
+    border-color: var(--cs-danger);
+}
+.enumeration-recovery-entry > .enumeration-recovery-actions > button:hover:not(:disabled) {
+    background: var(--cs-hover-background);
+}
+.enumeration-recovery-entry > .enumeration-recovery-delete-warning {
+    margin: 0;
+    color: var(--cs-warning);
+    font-size: var(--cs-font-size-xxs);
 }
 .enumeration-recovery-note {
     color: var(--cs-text-muted) !important;
