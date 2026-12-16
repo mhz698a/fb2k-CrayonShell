@@ -6,8 +6,10 @@ import '../../styles/windows-color-auto-preset-manager-dialog.css';
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const INITIAL_RULE_COLOR = '#007acc';
 
-function destinationLabel() {
-    return 'Color de énfasis de Windows';
+function destinationLabel(mode) {
+    return mode === 'windows-light'
+        ? 'Modo claro de Windows'
+        : 'Color personalizado · Windows Accent';
 }
 
 export default function WindowsColorAutoPresetManagerDialog({
@@ -71,7 +73,7 @@ export default function WindowsColorAutoPresetManagerDialog({
             presets: {
                 ...current.presets,
                 [selectedThemeId]: {
-                    target: 'accent',
+                    mode: 'custom-color',
                     color: INITIAL_RULE_COLOR
                 }
             }
@@ -89,6 +91,30 @@ export default function WindowsColorAutoPresetManagerDialog({
                 presets: {
                     ...current.presets,
                     [themeId]: { ...rule, ...patch }
+                }
+            };
+        });
+        setError('');
+    }
+
+    function updateRuleMode(themeId, mode) {
+        if (mode !== 'custom-color' && mode !== 'windows-light') return;
+        setDraft((current) => {
+            const rule = current.presets[themeId];
+            if (!rule) return current;
+            const nextRule = mode === 'windows-light'
+                ? { mode: 'windows-light' }
+                : {
+                    mode: 'custom-color',
+                    color: HEX_COLOR_PATTERN.test(rule.color || '')
+                        ? rule.color.toLowerCase()
+                        : INITIAL_RULE_COLOR
+                };
+            return {
+                ...current,
+                presets: {
+                    ...current.presets,
+                    [themeId]: nextRule
                 }
             };
         });
@@ -134,7 +160,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                 <header className="activitybar-manager-heading">
                     <div>
                         <strong id="WindowsColorPresetManagerTitle">Administrador de Windows Color Auto Presets</strong>
-                        <span>Añade únicamente los temas que necesiten una regla de color para Windows.</span>
+                        <span>Configura cómo debe presentarse Windows cuando se active cada tema.</span>
                         <span className="windows-color-preset-current-theme">
                             Tema actual: {activeTheme?.name || activeThemeId || 'No disponible'}
                         </span>
@@ -180,11 +206,11 @@ export default function WindowsColorAutoPresetManagerDialog({
 
                 <div className="windows-color-preset-manager-content">
                     <p className="windows-color-preset-manager-note">
-                        Aquí solo aparecen los temas que agregues. Cada regla cambia el color de énfasis nativo de
-                        Windows y activa su aplicación en Inicio y la barra de tareas. No se modifica la preferencia
-                        independiente de barras de título y bordes de ventana. Los tokens del tema no intervienen
-                        en el color y el tema Default restaura el estado anterior. Windows debe usar el modo Oscuro
-                        o Personalizado para mostrar el color en Inicio y la barra de tareas.
+                        Aquí solo aparecen los temas que agregues. Cada regla elige una modalidad de Windows:
+                        Color personalizado utiliza el modo oscuro y Windows Accent en Inicio y la barra de tareas;
+                        modo claro utiliza la apariencia clara nativa, con barra blanca y texto oscuro. No se modifica
+                        la preferencia independiente de barras de título y bordes de ventana. Los tokens del tema
+                        no determinan el color y Default restaura los cambios administrados.
                     </p>
 
                     {configuredThemes.length === 0 ? (
@@ -194,7 +220,8 @@ export default function WindowsColorAutoPresetManagerDialog({
                     ) : configuredThemes.map(({ theme, rule }) => {
                         const isDefault = theme.id === 'default' || theme.id === defaultThemeId;
                         const isActive = theme.id === activeThemeId;
-                        const hasValidRuleColor = HEX_COLOR_PATTERN.test(rule.color);
+                        const ruleMode = rule.mode === 'windows-light' ? 'windows-light' : 'custom-color';
+                        const hasValidRuleColor = HEX_COLOR_PATTERN.test(rule.color || '');
 
                         return (
                             <article
@@ -219,7 +246,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                                         <strong>Regla de Windows</strong>
                                         {!isDefault && (
                                             <span className="windows-color-preset-rule-destination">
-                                                {destinationLabel(rule.target)}
+                                                {destinationLabel(ruleMode)}
                                             </span>
                                         )}
                                     </div>
@@ -234,35 +261,61 @@ export default function WindowsColorAutoPresetManagerDialog({
                                         </div>
                                     ) : (
                                         <div className="windows-color-preset-rule-editor">
-                                            <div className="windows-color-preset-color-editor">
-                                                <div className="windows-color-preset-color-picker">
-                                                    <span>Color elegido</span>
-                                                    <HexColorPicker
-                                                        color={hasValidRuleColor ? rule.color : INITIAL_RULE_COLOR}
-                                                        onChange={(color) => updateRule(theme.id, { color })}
-                                                        aria-label={'Selector de color para ' + theme.name}
-                                                    />
-                                                    <span className="windows-color-preset-color-inputs">
-                                                        <input
-                                                            type="text"
-                                                            value={rule.color}
-                                                            onChange={(event) => updateRule(theme.id, { color: event.currentTarget.value })}
-                                                            placeholder="#RRGGBB"
-                                                            maxLength={7}
-                                                            spellCheck="false"
-                                                            aria-label={'Valor hexadecimal para ' + theme.name}
+                                            <label className="windows-color-preset-mode-field">
+                                                <span>Modo de apariencia de Windows</span>
+                                                <select
+                                                    value={ruleMode}
+                                                    onChange={(event) => updateRuleMode(theme.id, event.currentTarget.value)}
+                                                    aria-label={'Modo de apariencia de Windows para ' + theme.name}
+                                                >
+                                                    <option value="custom-color">Usar Color personalizado</option>
+                                                    <option value="windows-light">Usar modo claro de Windows</option>
+                                                </select>
+                                            </label>
+
+                                            {ruleMode === 'custom-color' ? (
+                                                <div className="windows-color-preset-color-editor">
+                                                    <div className="windows-color-preset-color-picker">
+                                                        <span>Color personalizado</span>
+                                                        <HexColorPicker
+                                                            color={hasValidRuleColor ? rule.color : INITIAL_RULE_COLOR}
+                                                            onChange={(color) => updateRule(theme.id, { color })}
+                                                            aria-label={'Selector de color para ' + theme.name}
                                                         />
-                                                    </span>
+                                                        <span className="windows-color-preset-color-inputs">
+                                                            <input
+                                                                type="text"
+                                                                value={rule.color || ''}
+                                                                onChange={(event) => updateRule(theme.id, { color: event.currentTarget.value })}
+                                                                placeholder="#RRGGBB"
+                                                                maxLength={7}
+                                                                spellCheck="false"
+                                                                aria-label={'Valor hexadecimal para ' + theme.name}
+                                                            />
+                                                        </span>
+                                                    </div>
+                                                    <div
+                                                        className="windows-color-preset-large-swatch"
+                                                        style={{ backgroundColor: hasValidRuleColor ? rule.color : 'transparent' }}
+                                                        aria-label={hasValidRuleColor ? 'Vista previa ' + rule.color : 'Color pendiente'}
+                                                    />
                                                 </div>
-                                                <div
-                                                    className="windows-color-preset-large-swatch"
-                                                    style={{ backgroundColor: hasValidRuleColor ? rule.color : 'transparent' }}
-                                                    aria-label={hasValidRuleColor ? 'Vista previa ' + rule.color : 'Color pendiente'}
-                                                />
-                                            </div>
+                                            ) : (
+                                                <div className="windows-color-preset-light-preview">
+                                                    <span className="windows-color-preset-light-swatch" aria-hidden="true"/>
+                                                    <div>
+                                                        <strong>Barra de tareas blanca</strong>
+                                                        <span>Windows usará el modo claro nativo, con texto e iconos oscuros. No se aplicará Color Accent ni un tinte artificial.</span>
+                                                    </div>
+                                                </div>
+                                            )}
 
                                             <div className="windows-color-preset-rule-actions">
-                                                <span>Windows actualizará el color de énfasis al activar este tema, con la sincronización habilitada.</span>
+                                                <span>
+                                                    {ruleMode === 'custom-color'
+                                                        ? 'Windows utilizará el modo oscuro y aplicará este color en Inicio y la barra de tareas.'
+                                                        : 'La modalidad se guardará ahora; su aplicación nativa se habilitará al completar la integración de Windows Bridge.'}
+                                                </span>
                                                 <button
                                                     className="is-danger"
                                                     type="button"
