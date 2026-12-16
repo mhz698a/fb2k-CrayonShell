@@ -145,3 +145,79 @@ test('preserves HTTP 503 agent startup and IPC diagnostics without hiding the re
     assert.equal(snapshot.requests.length, 2);
     assert.equal(descriptorReads, 1);
 });
+
+test('keeps Bridge and agent online when the Wallpaper engine itself returns HTTP 503', async () => {
+    const now = 3_000_000;
+    const token = 'D'.repeat(43);
+    const raw503 = JSON.stringify({
+        success: false,
+        state: 'error',
+        hresult: -2147024891,
+        win32Error: 5,
+        monitorCount: 1
+    });
+    const bridge = createWindowsWallpaperBridgeService({
+        now: () => now,
+        getSdk: () => ({
+            file: {
+                async read() {
+                    return {
+                        success: true,
+                        content: JSON.stringify(makeDescriptor(41004, token, now))
+                    };
+                }
+            }
+        }),
+        async fetchImpl(url, options) {
+            if (url.endsWith('/api/v1/system/health')) {
+                return makeJsonResponse({
+                    success: true,
+                    service: 'crayonshell-windows',
+                    agentConnected: true,
+                    agentProcessId: 4321,
+                    agentStartError: 0
+                });
+            }
+            if (url.endsWith('/api/v1/agent/health')) {
+                return makeJsonResponse({
+                    success: true,
+                    agent: 'connected',
+                    agentProcessId: 4321
+                });
+            }
+            if (url.endsWith('/api/v1/wallpaper/apply')) {
+                assert.equal(options.method, 'POST');
+                return {
+                    ok: false,
+                    status: 503,
+                    async text() { return raw503; }
+                };
+            }
+            throw new Error('Unexpected endpoint: ' + url);
+        }
+    });
+
+    const connection = await bridge.connect();
+    assert.equal(connection.connected, true);
+
+    await assert.rejects(
+        () => bridge.applyImage('C:\\Wallpapers\\test.jpg'),
+        (error) => {
+            assert.equal(error.httpStatus, 503);
+            assert.equal(error.phase, 'wallpaper-apply-image');
+            assert.equal(error.win32Error, 5);
+            assert.equal(error.hresult, -2147024891);
+            assert.equal(error.responseState, 'error');
+            return true;
+        }
+    );
+
+    const snapshot = bridge.getSnapshot();
+    assert.equal(snapshot.status, 'connected');
+    assert.equal(snapshot.connected, true);
+    assert.equal(snapshot.agentConnected, true);
+    assert.equal(snapshot.lastError.httpStatus, 503);
+    assert.equal(snapshot.lastError.win32Error, 5);
+    assert.equal(snapshot.lastError.hresult, -2147024891);
+    assert.equal(snapshot.lastError.responseBody, raw503);
+});
