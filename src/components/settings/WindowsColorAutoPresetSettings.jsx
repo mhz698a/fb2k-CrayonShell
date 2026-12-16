@@ -25,7 +25,7 @@ function colorStatus(status) {
     }
     if (status === 'unsupported' || status === 'external-conflict'
         || status === 'explorer-unavailable' || status === 'timeout'
-        || status === 'deferred' || status === 'pending'
+        || status === 'deferred' || status === 'pending' || status === 'appearance-pending'
         || status === 'restore-pending' || status === 'discovered' || status === 'no-preset'
         || status === 'blocked') {
         return 'warning';
@@ -53,6 +53,7 @@ function statusLabel(status) {
         applied: 'Aplicado',
         deferred: 'Pendiente por foco',
         pending: 'Pendiente',
+        'appearance-pending': 'Modo claro pendiente de integración',
         injecting: 'Conectando con Explorer',
         'waiting-for-taskbar': 'Esperando la barra de tareas',
         'external-conflict': 'Conflicto con TranslucentTB',
@@ -73,8 +74,10 @@ function statusLabel(status) {
     return labels[status] || status || 'Sin comprobar';
 }
 
-function destinationLabel() {
-    return 'Color de énfasis de Windows';
+function destinationLabel(mode) {
+    return mode === 'windows-light'
+        ? 'Modo claro de Windows'
+        : 'Color personalizado · Windows Accent';
 }
 
 function StatusCard({ title, status, detail }) {
@@ -208,17 +211,22 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     const checkedAt = controllerState.diagnosticsCheckedAt
         ? new Date(controllerState.diagnosticsCheckedAt).toLocaleString()
         : 'Sin ejecutar';
-    const activeSubsystemMatches = Boolean(activeRule && activeTheme
+    const activeRuleIsWindowsLight = activeRule?.mode === 'windows-light';
+    const activeSubsystemMatches = Boolean(activeRule && !activeRuleIsWindowsLight && activeTheme
         && controllerState.themeId === activeTheme.id
         && activeSubsystem?.color === activeRule.color);
     const effectiveStatus = !settings.enabled
         ? 'disabled'
         : activeIsDefault ? 'default-theme'
-            : activeRule
-                ? activeSubsystemMatches
-                    ? activeSubsystem?.status || controllerState.status
-                    : controllerState.status === 'error' ? 'error' : 'pending'
-                : 'no-preset';
+            : activeRuleIsWindowsLight
+                ? controllerState.status === 'unavailable' ? 'unavailable'
+                    : controllerState.status === 'partial' || controllerState.status === 'error'
+                        ? controllerState.status : 'appearance-pending'
+                : activeRule
+                    ? activeSubsystemMatches
+                        ? activeSubsystem?.status || controllerState.status
+                        : controllerState.status === 'error' ? 'error' : 'pending'
+                    : 'no-preset';
     const activeColor = activeRule?.color
         ? normalizeWindowsColorHex(activeRule.color)
         : null;
@@ -228,7 +236,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
             <div className="windows-color-auto-preset-heading">
                 <div>
                     <strong id="WindowsColorAutoPresetsHeading">Windows Color Auto Presets</strong>
-                    <span>Reglas de color de énfasis nativo de Windows asociadas al tema efectivo de CrayonShell.</span>
+                    <span>Reglas de apariencia de Windows asociadas al tema efectivo de CrayonShell.</span>
                 </div>
                 <span className={'windows-color-status-pill is-' + colorStatus(effectiveStatus)}>
                     {statusLabel(effectiveStatus)}
@@ -243,7 +251,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                 />
                 <span>
                     <strong>Aplicar automáticamente las reglas guardadas</strong>
-                    <small>Al cambiar el tema, CrayonShell aplica únicamente la regla asociada. Un tema sin regla no modifica Windows; Default restaura el estado anterior.</small>
+                    <small>Al cambiar el tema, CrayonShell aplica la modalidad configurada. Un tema sin regla no modifica Windows; Default restaura el estado anterior.</small>
                 </span>
             </label>
 
@@ -264,9 +272,12 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                     <p>Default libera cualquier cambio que Windows Color Auto Presets tenga bajo su control.</p>
                 ) : activeRule ? (
                     <div className="windows-color-current-rule-detail">
-                        <strong>{destinationLabel(activeRule.target)}</strong>
+                        <strong>{destinationLabel(activeRule.mode)}</strong>
                         {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
-                        {!activeSubsystem?.error && (
+                        {!activeSubsystem?.error && activeRuleIsWindowsLight && (
+                            <small>La regla está guardada. Su aplicación nativa se habilitará al completar la integración de Windows Appearance Engine.</small>
+                        )}
+                        {!activeSubsystem?.error && !activeRuleIsWindowsLight && (
                             <small>{statusLabel(effectiveStatus)}</small>
                         )}
                         {activeCapability?.error && <small>{activeCapability.error}</small>}
