@@ -223,6 +223,8 @@ test('transaction blocks preview entries with validation errors before creating 
 
 test('recovery listing separates physical recovery, silent playlist reconciliation, and ignored manifests', async () => {
     const { listEnumerationRecoveryTransactions } = await import('./enumerationTransaction.js');
+    const runningTemporary = 'C:\\Music\\_csrunning-partial0.mp3';
+    const rollbackTemporary = 'C:\\Music\\_csrollback-partial0.mp3';
     const memory = makeMemorySdk({ [ORIGINAL_ONE]: 'audio', [runningTemporary]: 'running temp', [rollbackTemporary]: 'rollback temp' });
     const root = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions';
     await memory.sdk.file.mkdir(root);
@@ -236,9 +238,6 @@ test('recovery listing separates physical recovery, silent playlist reconciliati
     const rolledBackPath = root + '\\files-rolled-back.json';
     const rollingBackPath = root + '\\rolling-back-complete.json';
     const rollbackPartialPath = root + '\\rolling-back-partial.json';
-    const runningTemporary = 'C:\\Music\\_csrunning-partial0.mp3';
-    const rollbackTemporary = 'C:\\Music\\_csrollback-partial0.mp3';
-
     await memory.sdk.file.write(pendingPath, JSON.stringify({
         format: 'CrayonShellEnumerationTransaction',
         version: 1,
