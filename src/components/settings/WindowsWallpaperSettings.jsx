@@ -50,6 +50,71 @@ function formatTimestamp(value) {
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 }
 
+async function copyTextToClipboard(value) {
+    const clipboard = globalThis.navigator?.clipboard;
+    if (typeof clipboard?.writeText === 'function') {
+        await clipboard.writeText(value);
+        return;
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    let copied = false;
+    try {
+        copied = document.execCommand('copy');
+    } finally {
+        textarea.remove();
+    }
+    if (!copied) {
+        throw new Error('Este WebView2 no permite copiar el diagnóstico al portapapeles.');
+    }
+}
+
+function createDiagnosticReport({ settings, background, sync, bridge }) {
+    // The public Bridge snapshot deliberately omits the bearer token.
+    return JSON.stringify({
+        report: 'CrayonShell Windows Wallpaper',
+        generatedAt: new Date().toISOString(),
+        settings: {
+            enabled: settings.enabled,
+            fallbackMode: settings.fallbackMode,
+            fallbackColor: settings.fallbackColor
+        },
+        effectiveBackground: {
+            status: background.status,
+            source: background.source,
+            imageReference: background.imageReference,
+            matchedPath: background.matchedPath,
+            error: background.error
+        },
+        synchronization: sync,
+        bridge: {
+            status: bridge.status,
+            connected: bridge.connected,
+            agentConnected: bridge.agentConnected,
+            phase: bridge.phase,
+            descriptorStatus: bridge.descriptorStatus,
+            descriptor: bridge.descriptor,
+            descriptorError: bridge.descriptorError,
+            systemHealth: bridge.systemHealth,
+            agentHealth: bridge.agentHealth,
+            wallpaperCapabilities: bridge.wallpaperCapabilities,
+            wallpaperStatus: bridge.wallpaperStatus,
+            activeRequest: bridge.activeRequest,
+            lastRequest: bridge.lastRequest,
+            lastError: bridge.lastError,
+            diagnosticUpdatedAt: bridge.diagnosticUpdatedAt,
+            updatedAt: bridge.updatedAt,
+            requests: bridge.requests
+        }
+    }, null, 2);
+}
+
 function DiagnosticValue({ label, value, error = false }) {
     if (value === null || value === undefined || value === '') return null;
     return (
@@ -65,6 +130,7 @@ export default function WindowsWallpaperSettings() {
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [diagnosticBusy, setDiagnosticBusy] = useState(false);
+    const [copyBusy, setCopyBusy] = useState(false);
     const [syncState, setSyncState] = useState(() => windowsWallpaperController.getSnapshot());
     const [backgroundState, setBackgroundState] = useState(() => backgroundAutoPresetController.getSnapshot());
     const [bridgeState, setBridgeState] = useState(() => windowsWallpaperBridgeService.getSnapshot());
@@ -119,6 +185,26 @@ export default function WindowsWallpaperSettings() {
         setMessage(result?.status === 'error'
             ? 'La sincronización volvió a fallar. Se conservaron los detalles del error.'
             : 'Solicitud de sincronización procesada.');
+    }
+
+    async function copyDiagnostic() {
+        setCopyBusy(true);
+        setMessage('');
+        setError('');
+        try {
+            const report = createDiagnosticReport({
+                settings,
+                background: backgroundAutoPresetController.getSnapshot() || backgroundState,
+                sync: windowsWallpaperController.getSnapshot() || syncState,
+                bridge: windowsWallpaperBridgeService.getSnapshot()
+            });
+            await copyTextToClipboard(report);
+            setMessage('Diagnóstico completo copiado al portapapeles.');
+        } catch (failure) {
+            setError(failure?.message || 'No se pudo copiar el diagnóstico.');
+        } finally {
+            setCopyBusy(false);
+        }
     }
 
     const lastError = bridgeState.lastError || syncState.errorDetails || null;
@@ -203,7 +289,14 @@ export default function WindowsWallpaperSettings() {
                 <button type="button" onClick={retrySync}>
                     Reintentar sincronización
                 </button>
+                <button type="button" onClick={copyDiagnostic} disabled={copyBusy}>
+                    {copyBusy ? 'Copiando…' : 'Copiar diagnóstico'}
+                </button>
             </div>
+            <p className="windows-wallpaper-note">
+                El reporte incluye el historial completo de solicitudes y puede contener rutas locales de archivos.
+                No incluye el token de autenticación del Bridge.
+            </p>
 
             <details className="windows-wallpaper-diagnostic-section" open={Boolean(lastError)}>
                 <summary>Conexión y agente de Windows</summary>
