@@ -4557,6 +4557,30 @@ function AppContent() {
                 safeToResumeOriginal = true;
             }
 
+            if (error?.code === 'ENUMERATION_RECOVERY_REQUIRED') {
+                try {
+                    const pendingEntries = await listEnumerationRecoveryTransactions(sdk);
+                    enumerationRecoveryLookupRef.current.add(activeGuid);
+                    enumerationRecoveryEntriesRef.current = pendingEntries;
+                    setEnumerationRecoveryEntries(pendingEntries);
+                    const visibleEntries = pendingEntries.filter((entry) =>
+                        entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                    );
+                    setEnumerationRecoveryOpen(visibleEntries.length > 0);
+                    setEnumerationRecoveryError('');
+                    for (const entry of pendingEntries.filter((candidate) =>
+                        candidate.requiresPlaylistReconciliation === true
+                    )) {
+                        await enumerationAutoReconcileRef.current?.(entry);
+                    }
+                } catch (recoveryScanError) {
+                    setActivityActionError(
+                        'No se pudo actualizar la lista de manifiestos pendientes: '
+                        + formatFileOperationError(recoveryScanError)
+                    );
+                }
+            }
+
             if (playbackWasStopped && playbackChange && safeToResumeOriginal) {
                 try {
                     await restorePlayback(
