@@ -233,6 +233,7 @@ test('recovery listing separates physical recovery, silent playlist reconciliati
     const preparedPath = root + '\\prepared.json';
     const runningPath = root + '\\running-untouched.json';
     const rolledBackPath = root + '\\files-rolled-back.json';
+    const rollingBackPath = root + '\\rolling-back-complete.json';
 
     await memory.sdk.file.write(pendingPath, JSON.stringify({
         format: 'CrayonShellEnumerationTransaction',
@@ -292,14 +293,34 @@ test('recovery listing separates physical recovery, silent playlist reconciliati
             rows: [{ index: 0, subsong: 0, handle: 'track-a' }]
         }]
     }), { atomic: true });
+    await memory.sdk.file.write(rollingBackPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'rolling-back-complete',
+        state: 'rolling-back',
+        phase: 'rollback',
+        action: 'apply',
+        items: [{
+            sourcePath: ORIGINAL_ONE,
+            originalName: '001. Album.mp3',
+            targetPath: 'C:\\Music\\1. Album.mp3',
+            temporaryPath: 'C:\\Music\\_csrollingback0.mp3',
+            status: 'rollback-finalizing',
+            currentLocation: 'temporary',
+            rows: [{ index: 0, subsong: 0, handle: 'track-a' }]
+        }]
+    }), { atomic: true });
 
     const found = await listEnumerationRecoveryTransactions(memory.sdk);
-    assert.equal(found.length, 3);
+    assert.equal(found.length, 4);
     assert.ok(found.some((entry) => entry.transactionId === 'pending'
         && entry.state === 'recovery-required'
         && entry.requiresPhysicalRecovery === true));
     assert.ok(found.some((entry) => entry.transactionId === 'invalid' && entry.state === 'invalid-manifest'));
     assert.ok(found.some((entry) => entry.transactionId === 'files-rolled-back'
+        && entry.requiresPlaylistReconciliation === true
+        && entry.requiresPhysicalRecovery === false));
+    assert.ok(found.some((entry) => entry.transactionId === 'rolling-back-complete'
         && entry.requiresPlaylistReconciliation === true
         && entry.requiresPhysicalRecovery === false));
     assert.equal(found.some((entry) => entry.transactionId === 'prepared'), false);
