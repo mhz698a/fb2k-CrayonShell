@@ -1,0 +1,281 @@
+# Modos de apariencia de Windows — plan y contrato
+
+## Objetivo
+
+Extender Windows Color Auto Presets para que cada tema de CrayonShell pueda seleccionar una de estas modalidades de apariencia de Windows:
+
+1. **Usar Color personalizado**: Windows en modo oscuro, con el color hexadecimal de la regla aplicado mediante el Windows Accent Engine. Se mantiene la colorización nativa de Inicio y la barra de tareas.
+2. **Usar modo claro de Windows**: Windows en modo claro nativo, con la barra de tareas blanca y texto/iconos oscuros. No se aplica un color Accent ni un tinte artificial a la barra.
+
+La modalidad pertenece a la regla del tema. No depende de cómo esté construido el tema visual de CrayonShell.
+
+Este documento define el contrato para la ampliación. La implementación se dividirá en las etapas descritas al final. No se debe modificar el Bridge de operaciones de archivos `foo_crayonshell_bridge`.
+
+## Alcance y límites
+
+- Se modifica el administrador de Windows Color Auto Presets y su proveedor global de ajustes.
+- La aplicación de cambios del sistema se realiza exclusivamente mediante `foo_crayonshell_windows_bridge`.
+- El frontend no escribe directamente en el Registro ni controla Explorer.
+- No se requiere elevación de privilegios: el alcance es HKCU del usuario actual.
+- No se modifican transparencia, contraste, fondos, barras de título ni bordes de ventana.
+- No se reactiva el antiguo destino Taskbar Tint para estas reglas. El modo personalizado utiliza Windows Accent; el modo claro utiliza la apariencia nativa de Windows.
+- La ausencia del Bridge nunca debe impedir que foobar2000 arranque, reproduzca audio o cambie de tema.
+
+## Modelo funcional de las reglas
+
+Cada tema admite una sola regla de apariencia.
+
+### Usar Color personalizado
+
+Contrato lógico:
+
+```js
+{
+    mode: 'custom-color',
+    color: '#RRGGBB'
+}
+```
+
+Comportamiento:
+
+- Establecer el modo de aplicaciones en oscuro.
+- Establecer el modo del sistema en oscuro.
+- Aplicar el color hexadecimal mediante Windows Accent Engine.
+- Mantener habilitada la preferencia nativa de color Accent en Inicio y la barra de tareas que administra el Accent Engine.
+- No utilizar el antiguo Taskbar Tint.
+
+Los dos valores de modo claro/oscuro deben quedar en `0` (oscuro) durante esta modalidad. El color se valida como `#RRGGBB` y es obligatorio.
+
+### Usar modo claro de Windows
+
+Contrato lógico:
+
+```js
+{
+    mode: 'windows-light'
+}
+```
+
+Comportamiento:
+
+- Liberar/restaurar primero cualquier sesión de Windows Accent que CrayonShell mantenga activa.
+- Establecer el modo de aplicaciones en claro.
+- Establecer el modo del sistema en claro.
+- No enviar color hexadecimal.
+- No aplicar Accent ni Taskbar Tint.
+- Dejar que Windows represente la barra de tareas mediante su apariencia clara nativa.
+
+Los dos valores de modo claro/oscuro deben quedar en `1` (claro) durante esta modalidad. La apariencia clara nativa es la que debe producir la barra blanca con texto e iconos oscuros; no se simulará ese resultado pintando la barra.
+
+### Temas sin regla, Default y desactivación
+
+- Un tema sin regla no mantiene una apariencia impuesta por CrayonShell.
+- El tema Default es una instrucción de liberación/restauración; no admite una regla.
+- Desactivar el interruptor global restaura los cambios que sigan siendo propiedad de CrayonShell.
+- Eliminar una regla del tema activo provoca la misma transición de liberación.
+- Guardar un borrador en el administrador no debe realizar cambios en Windows.
+
+## Contrato del Registro de Windows
+
+Los valores de apariencia a administrar se encuentran en:
+
+`HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize`
+
+| Valor | Tipo | Dato oscuro | Dato claro | Función |
+|---|---|---:|---:|---|
+| `AppsUseLightTheme` | REG_DWORD | 0 | 1 | Preferencia de color de las aplicaciones |
+| `SystemUsesLightTheme` | REG_DWORD | 0 | 1 | Preferencia de color del sistema |
+
+La documentación de Microsoft identifica ambos valores y su significado. Su lectura/escritura debe encapsularse en el nuevo Windows Appearance Engine; no se exponen rutas ni valores del Registro al frontend.
+
+El motor debe preservar el estado original exacto de ambos valores, incluyendo:
+- Si el valor no existía.
+- Su tipo original.
+- Sus bytes originales.
+- El último dato escrito por CrayonShell.
+
+La ausencia de alguno de estos valores no se debe sustituir por una conjetura ni por un valor predeterminado artificial.
+
+### Separación estricta de Color Accent
+
+El Windows Accent Engine existente ya administra la preferencia:
+
+`HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\ColorPrevalence`
+
+Esta preferencia corresponde a **Mostrar color de énfasis en Inicio y la barra de tareas** y forma parte de la sesión de Accent existente.
+
+No debe confundirse con:
+
+`HKCU\\Software\\Microsoft\\Windows\\DWM\\ColorPrevalence`
+
+Este último valor corresponde a la colorización de barras de título y bordes de ventana. Queda expresamente fuera del alcance y no se debe modificar.
+
+El modo personalizado debe reutilizar la escritura/restauración de Accent que ya existe. El modo claro debe liberar la sesión de Accent; no debe crear una segunda propiedad paralela sobre `ColorPrevalence`.
+
+## Transiciones obligatorias
+
+Todas las transiciones se serializan. No se permite ejecutar simultáneamente operaciones de Appearance y Accent que compitan por la apariencia del sistema.
+
+| Origen | Destino | Secuencia obligatoria |
+|---|---|---|
+| Sin sesión | Color personalizado | Aplicar modo oscuro; después aplicar Accent |
+| Sin sesión | Modo claro | Aplicar modo claro; confirmar resultado |
+| Color personalizado | Modo claro | Restaurar Accent; después aplicar modo claro |
+| Modo claro | Color personalizado | Aplicar modo oscuro; después aplicar Accent |
+| Cualquier modalidad | Tema sin regla / Default | Restaurar Accent y después Appearance |
+| Cualquier modalidad | Aplicación global desactivada | Restaurar Accent y después Appearance |
+| Cualquier modalidad | Cierre de foobar2000 | Restauración nativa de ambos motores |
+
+La secuencia no debe borrar la sesión original de Appearance al cambiar de oscuro a claro o viceversa. Mientras CrayonShell conserve la propiedad de la sesión, el motor debe actualizar el estado aplicado esperado sin reemplazar la instantánea original.
+
+Si una fase falla:
+- No se informa la transición como aplicada.
+- No se aplica la siguiente fase cuando su precondición no se confirmó.
+- Se conserva toda marca/journal necesaria para recuperar.
+- Si una restauración falla, la aplicación de la modalidad contraria queda bloqueada hasta reconciliar la restauración pendiente.
+- Los errores de Appearance y Accent se informan por separado.
+
+## Propiedad, restauración y ciclo de vida
+
+### Journal del Windows Appearance Engine
+
+Se utilizará un journal durable independiente, previsto como `appearance-recovery.bin`, dentro del directorio protegido del Windows Bridge.
+
+Debe registrar:
+- Versión del esquema.
+- Estado original exacto de `AppsUseLightTheme` y `SystemUsesLightTheme`.
+- Estado esperado escrito por CrayonShell.
+- Estado de sesión y operación pendiente.
+- Datos necesarios para una restauración repetible.
+
+La restauración será ownership-aware: solo se revierte un valor cuyo contenido actual siga coincidiendo con el último contenido escrito por CrayonShell. Un cambio externo posterior del usuario o de Windows se conserva y se comunica como conflicto.
+
+El journal no se elimina hasta completar la restauración y su verificación. Una restauración parcial debe poder reintentarse sin perder la instantánea original.
+
+### Coordinación con Accent
+
+Appearance y Accent tienen journals separados y responsabilidades no solapadas:
+
+- Appearance: `AppsUseLightTheme` y `SystemUsesLightTheme`.
+- Accent: color, paleta y preferencia de colorización de Inicio/barra de tareas ya administradas por el motor existente.
+
+El controlador de CrayonShell conserva marcas durables que indiquen qué motores podrían necesitar restauración. Una marca ausente, corrupta o ambigua se interpreta de manera conservadora y no permite olvidar una sesión potencialmente activa.
+
+### Cierre y recuperación
+
+La restauración no depende de React, de `beforeunload` ni de que WebView2 permanezca abierto.
+
+El Windows Agent debe restaurar Appearance y Accent durante:
+- El comando de apagado ordenado del Bridge.
+- La detección de terminación/desconexión del proceso anfitrión.
+- La recuperación del journal al iniciar una nueva instancia del helper.
+
+La recuperación debe completarse antes de aceptar nuevas solicitudes de aplicación. Si un journal no puede recuperarse, la capacidad afectada permanece bloqueada y el error se expone en los diagnósticos.
+
+## Contrato de integración
+
+### CrayonShell
+
+- ThemeService sigue siendo la única fuente del tema efectivo.
+- Windows Color Auto Presets conserva el opt-in global.
+- Cada regla define `mode`; solo `custom-color` contiene `color`.
+- La aplicación se realiza desde el controlador existente, mediante una cola secuencial.
+- La ausencia del Bridge conserva los ajustes y las marcas de recuperación sin afectar el reproductor.
+- El administrador muestra y edita borradores; solo Guardar persiste reglas.
+- El guardado de la configuración no se confundirá con la confirmación de aplicación del sistema.
+
+### Windows Bridge
+
+Se añadirá un subsistema tipado de Appearance al protocolo existente, con operaciones equivalentes a:
+- Consultar capacidades y estado.
+- Aplicar modalidad `dark` o `light`.
+- Restaurar la sesión de Appearance.
+- Consultar resultado/error de operaciones.
+
+Las operaciones HTTP autenticadas y los mensajes IPC deben usar tipos y enumeraciones cerrados. No se aceptan rutas de Registro, comandos o nombres de valores arbitrarios enviados desde JavaScript.
+
+El helper conserva todas las operaciones de sistema fuera del hilo de interfaz de foobar2000. Se mantienen el listener loopback, la autenticación, las ACL y el versionado existentes.
+
+## Criterios de aceptación globales
+
+1. Una regla `custom-color` deja aplicaciones y sistema en modo oscuro y aplica el color personalizado en Inicio/barra de tareas.
+2. Una regla `windows-light` deja aplicaciones y sistema en modo claro y la barra de tareas usa la presentación clara nativa, sin Accent aplicado.
+3. Cambiar entre ambas modalidades no pierde la instantánea original.
+4. Default, tema sin regla y desactivación global restauran los valores originales.
+5. El cierre ordenado y la finalización inesperada de foobar2000 no dejan cambios abandonados.
+6. Los valores originalmente ausentes vuelven a quedar ausentes cuando se restaura la sesión.
+7. Los cambios externos del usuario no se sobrescriben durante la restauración.
+8. Nunca se escribe `DWM\\ColorPrevalence` ni se altera la preferencia independiente de barras de título/bordes.
+9. No se utiliza Taskbar Tint para simular el modo claro.
+10. Una falla del Bridge no interrumpe reproducción ni navegación de CrayonShell.
+
+## Etapas
+
+### Etapa 0 — Contrato y arquitectura
+- [x] Definir las dos modalidades y sus datos.
+- [x] Delimitar los valores del Registro y su propiedad.
+- [x] Definir coordinación Appearance/Accent, transición y restauración.
+- [x] Definir el ciclo de vida del helper y criterios de aceptación.
+- [x] Documentar la separación de responsabilidades en ambos repositorios.
+
+**Resultado:** contrato funcional y técnico aprobado. No incluye implementación de código.
+
+### Etapa 1 — Administrador de presets
+- Incorporar el selector `Usar Color personalizado` / `Usar modo claro de Windows`.
+- Mostrar el selector hexadecimal únicamente para Color personalizado.
+- Mostrar descripciones precisas del efecto en Windows.
+- Mantener guardado explícito y aislamiento del borrador.
+
+### Etapa 2 — Migración del esquema
+- Incrementar el esquema de Windows Color Auto Presets a versión 5.
+- Migrar cada regla existente a `mode: 'custom-color'`, preservando el color.
+- No crear reglas nuevas para temas que no tenían configuración.
+- Validar modalidades y colores según su contrato.
+- Mantener Settings Backup/Restore compatible.
+
+### Etapa 3 — Windows Appearance Engine
+- Implementar lectura/captura de los dos valores de apariencia.
+- Implementar aplicación de claro/oscuro y notificación a Windows.
+- Implementar verificación y diagnóstico de la aplicación.
+- Implementar journal independiente y restauración ownership-aware.
+- Mantener la ausencia original de valores y tipos/datos exactos.
+
+### Etapa 4 — Integración nativa y ciclo de vida
+- Añadir mensajes IPC, endpoints HTTP y capacidades de Appearance.
+- Coordinar las transiciones con Windows Accent Engine.
+- Incorporar restauración en Shutdown y desconexión del host.
+- Ejecutar recuperación del journal antes de aceptar nuevas operaciones.
+- Evitar la modificación de DWM ColorPrevalence y el uso de Taskbar Tint.
+
+### Etapa 5 — Controlador CrayonShell
+- Resolver `mode` desde la regla del tema efectivo.
+- Serializar las transiciones Appearance/Accent.
+- Ampliar las marcas persistentes de restauración.
+- Bloquear modalidades nuevas ante restauraciones pendientes.
+- Mantener la sincronización con ThemeService y los reintentos del Bridge.
+
+### Etapa 6 — Diagnóstico y cierre
+- Mostrar modalidad efectiva, estado de Appearance, estado de Accent y restauración pendiente.
+- Incorporar errores nativos diferenciados y marcas de tiempo.
+- Actualizar documentación de uso y arquitectura.
+- Cerrar la integración cuando se cumplan los criterios globales y se confirme el comportamiento en Windows 11 real.
+
+## Fuera de alcance
+
+- Cambiar los temas visuales internos de CrayonShell.
+- Cambiar barras de título o bordes de ventanas.
+- Cambiar transparencia, wallpaper, contraste o filtros de color.
+- Reintroducir Taskbar Tint como destino de usuario.
+- Modificar el Bridge de operaciones de archivos.
+- Mantener una modalidad de Windows después de cerrar foobar2000.
+
+## Referencias
+
+- Microsoft Learn — valores de personalización y modos de color: https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common
+- Microsoft Support — el color Accent en Inicio/barra de tareas solo está disponible con modo oscuro o personalizado: https://support.microsoft.com/en-us/windows/experience/personalization/personalize-your-colors-in-windows
+
+## Estado
+
+- Etapa 0: completada como documentación de arquitectura.
+- Etapa 1: siguiente.
+- No se ha implementado aún código funcional en esta ampliación.
