@@ -62,36 +62,52 @@ function createSimpleProvider(id, version = 1, initialValue = 'local', overrides
     return provider;
 }
 
-test('exports and restores Windows Color Auto Presets rules and activation state', async () => {
-    const windowsColorSettings = {
+test('exports v5 settings and migrates v4 Windows Color Auto Presets backups', async () => {
+    const legacySettingsV4 = {
         enabled: true,
         presets: {
             night: { target: 'accent', color: '#123456' },
-            white: { target: 'accent', color: '#abcdef' }
+            white: { mode: 'windows-light', color: '#ffffff' }
         }
     };
     const sourceStorage = createMemoryStorage({
         'crayonshell.windowsColorAutoPresets.v1': JSON.stringify({
             version: 4,
-            settings: windowsColorSettings
+            settings: legacySettingsV4
         })
     });
     const sourceRegistry = createSettingsRegistry();
     registerCoreSettingsProviders(sourceRegistry, sourceStorage);
 
-    const backup = createSettingsBackup(sourceRegistry);
-    assert.deepEqual(
-        backup.providers['windows.color-auto-presets'],
-        { version: 4, settings: windowsColorSettings }
-    );
+    const currentBackup = createSettingsBackup(sourceRegistry);
+    const expectedV5 = {
+        enabled: true,
+        presets: {
+            night: { mode: 'custom-color', color: '#123456' },
+            white: { mode: 'windows-light' }
+        }
+    };
+    assert.deepEqual(currentBackup.providers['windows.color-auto-presets'], {
+        version: 5,
+        settings: expectedV5
+    });
+    assert.equal(JSON.parse(
+        sourceStorage.getItem('crayonshell.windowsColorAutoPresets.v1')
+    ).version, 5);
 
+    const legacyBackup = createContainer({
+        'windows.color-auto-presets': {
+            version: 4,
+            settings: legacySettingsV4
+        }
+    });
     const destinationStorage = createMemoryStorage({
         'crayonshell.windowsColorAutoPresets.v1': JSON.stringify({
-            version: 4,
+            version: 5,
             settings: {
                 enabled: false,
                 presets: {
-                    old: { target: 'accent', color: '#ff0000' }
+                    old: { mode: 'custom-color', color: '#ff0000' }
                 }
             }
         })
@@ -99,12 +115,14 @@ test('exports and restores Windows Color Auto Presets rules and activation state
     const destinationRegistry = createSettingsRegistry();
     registerCoreSettingsProviders(destinationRegistry, destinationStorage);
 
-    const plan = inspectSettingsBackup(destinationRegistry, backup);
+    const plan = inspectSettingsBackup(destinationRegistry, legacyBackup);
     const preview = plan.providers.find((row) => row.id === 'windows.color-auto-presets');
-    assert.equal(preview.status, 'ready');
-    assert.deepEqual(preview.settings, windowsColorSettings);
+    assert.equal(preview.status, 'migrated');
+    assert.equal(preview.sourceVersion, 4);
+    assert.equal(preview.targetVersion, 5);
+    assert.deepEqual(preview.settings, expectedV5);
 
-    const result = await applySettingsBackup(destinationRegistry, backup, {
+    const result = await applySettingsBackup(destinationRegistry, legacyBackup, {
         providerIds: ['windows.color-auto-presets']
     });
     assert.equal(result.success, true);
@@ -113,8 +131,8 @@ test('exports and restores Windows Color Auto Presets rules and activation state
     const restored = JSON.parse(
         destinationStorage.getItem('crayonshell.windowsColorAutoPresets.v1')
     );
-    assert.equal(restored.version, 4);
-    assert.deepEqual(restored.settings, windowsColorSettings);
+    assert.equal(restored.version, 5);
+    assert.deepEqual(restored.settings, expectedV5);
 });
 
 test('inspects a backup without writing and exposes provider versions and machine-specific warnings', () => {
