@@ -45,3 +45,132 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+
+.windows-wallpaper-diagnostic-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.windows-wallpaper-diagnostic-actions button {
+    min-height: 32px;
+    padding: 6px 10px;
+    color: var(--cs-text-primary);
+    background: var(--cs-button-secondary-background, var(--cs-panel-background));
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    cursor: pointer;
+}
+.windows-wallpaper-diagnostic-actions button:disabled {
+    cursor: progress;
+}
+.windows-wallpaper-diagnostic-section {
+    min-width: 0;
+    padding: 10px;
+    background: var(--cs-panel-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-wallpaper-diagnostic-section > summary {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+    cursor: pointer;
+}
+.windows-wallpaper-diagnostic-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    margin-top: 12px;
+}
+.windows-wallpaper-diagnostic-value {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.windows-wallpaper-diagnostic-value > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+.windows-wallpaper-diagnostic-value > strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    font-weight: var(--cs-font-weight-medium);
+    overflow-wrap: anywhere;
+}
+.windows-wallpaper-diagnostic-value > strong.is-error {
+    color: var(--cs-danger);
+}
+.windows-wallpaper-response-body {
+    max-height: 180px;
+    margin: 10px 0 0;
+    padding: 8px;
+    overflow: auto;
+    color: var(--cs-text-secondary);
+    background: var(--cs-input-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    font-family: var(--cs-font-family-monospace, monospace);
+    font-size: var(--cs-font-size-xxs);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.windows-wallpaper-request-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+}
+.windows-wallpaper-request {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 8px;
+    background: var(--cs-surface-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-wallpaper-request-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+.windows-wallpaper-request-heading strong {
+    min-width: 0;
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-xs);
+    overflow-wrap: anywhere;
+}
+.windows-wallpaper-request-heading span {
+    flex: 0 0 auto;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+    font-variant-numeric: tabular-nums;
+}
+.windows-wallpaper-request-heading span.is-error,
+.windows-wallpaper-request .is-error {
+    color: var(--cs-danger);
+}
+.windows-wallpaper-request small {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    overflow-wrap: anywhere;
+}
+.windows-wallpaper-request code {
+    max-height: 90px;
+    overflow: auto;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xxs);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+    .windows-wallpaper-diagnostic-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
