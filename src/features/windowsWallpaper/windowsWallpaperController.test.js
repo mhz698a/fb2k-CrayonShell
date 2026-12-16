@@ -89,6 +89,13 @@ function createHarness({
         setApplyResponse(value) { currentApplyResponse = value; },
         setAccentColor(value) {
             currentAccentColor = value;
+            settingsListeners.forEach((listener) => listener({
+                type: 'settings-applied',
+                providerIds: ['windows.color-auto-presets']
+            }));
+        },
+        setThemeAccentColor(value) {
+            currentAccentColor = value;
             themeListeners.forEach((listener) => listener());
         }
     };
