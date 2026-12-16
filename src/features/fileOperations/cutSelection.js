@@ -140,7 +140,7 @@ export function buildCutPasteBatchPlan(cutItems, {
     const nativeTargetPath = getNativeWindowsFilePath(targetPath);
     const nativeRequestedDirectory = getNativeWindowsFilePath(requestedTargetDirectory);
     const targetDirectory = nativeRequestedDirectory
-        ? nativeRequestedDirectory.replace(/[\\/]+$/, '').replace(/\\/g, '\\\\') + '\\\\'
+        ? nativeRequestedDirectory.replace(/\//g, '\\').replace(/[\\]+$/, '') + '\\'
         : nativeTargetPath ? getParentDirectory(nativeTargetPath) : '';
     if (!targetDirectory) {
         throw new TypeError('No se pudo resolver la carpeta destino mediante una ruta nativa de Windows.');
@@ -158,7 +158,7 @@ export function buildCutPasteBatchPlan(cutItems, {
     if (requiresNumberingDecision && numberingDecision !== 'keep' && numberingDecision !== 'remove') {
         return Object.freeze({
             requiresNumberingDecision: true,
-            targetPath: nativeTargetPath,
+            targetPath: nativeTargetPath || targetDirectory,
             targetDirectory,
             files: []
         });
