@@ -359,10 +359,14 @@ export function createWindowsWallpaperBridgeService({
                 request.responseBody = details.responseBody;
             }
             recordRequest(request);
+            const transportFailure = request.httpStatus === null;
+            const agentFailure = details.code === 'WINDOWS_AGENT_UNAVAILABLE'
+                || phase === 'agent-health'
+                || phase === 'system-health';
             publish({
-                status: 'degraded',
-                connected: false,
-                agentConnected: false,
+                status: transportFailure || agentFailure ? 'degraded' : state.status,
+                connected: transportFailure || agentFailure ? false : state.connected,
+                agentConnected: transportFailure || agentFailure ? false : state.agentConnected,
                 phase,
                 lastError: details
             });
