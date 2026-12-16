@@ -130,6 +130,56 @@ test('resuelve reglas anteriores de Accent y Taskbar al color de énfasis nativo
     assert.notEqual(target.color, nightTheme.tokens.accent);
 });
 
+test('resuelve windows-light como modalidad guardada sin destino Accent', () => {
+    const target = resolveWindowsColorAutoPresetTarget(
+        makeThemeSnapshot(dayTheme),
+        enabledSettings({ day: { mode: 'windows-light' } })
+    );
+    assert.equal(target.mode, 'windows-light');
+    assert.equal(target.enabled, false);
+    assert.equal(target.method, null);
+    assert.equal(target.reason, 'appearance-pending');
+    assert.equal(target.accentColor, null);
+});
+
+test('windows-light no contacta Bridge ni intenta aplicar un color vacío', async () => {
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: createThemeSource(makeThemeSnapshot(dayTheme)),
+        getSettings: () => enabledSettings({ day: { mode: 'windows-light' } })
+    });
+    controller.start();
+    const state = await controller.sync();
+
+    assert.equal(state.status, 'appearance-pending');
+    assert.deepEqual(bridge.calls, []);
+    controller.stop();
+});
+
+test('windows-light restaura una sesión Accent anterior antes de quedar pendiente', async () => {
+    const storage = createStorage();
+    writeWindowsColorPendingRestoreState({ accent: true, taskbar: false }, storage);
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: createThemeSource(makeThemeSnapshot(dayTheme)),
+        getSettings: () => enabledSettings({ day: { mode: 'windows-light' } }),
+        storage
+    });
+    controller.start();
+    const state = await controller.sync();
+
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore'
+    ]);
+    assert.equal(state.status, 'appearance-pending');
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: false, taskbar: false
+    });
+    controller.stop();
+});
+
 test('Default y un tema sin regla no aplican colores', () => {
     const settings = enabledSettings({ night: { target: 'taskbar', color: '#123456' } });
     const defaultTarget = resolveWindowsColorAutoPresetTarget(makeThemeSnapshot(defaultTheme), settings);
