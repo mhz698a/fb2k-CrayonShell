@@ -232,11 +232,17 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 **Límite de esta etapa:** el administrador puede guardar ambas modalidades. `windows-light` todavía no modifica la apariencia de Windows. `custom-color` conserva la aplicación Accent existente, pero el cambio automático a modo oscuro para aplicaciones y sistema también queda pendiente del Appearance Engine. La aplicación nativa de ambas modalidades se completará con las etapas del Bridge y el controlador. El esquema continúa en versión 4; el versionado formal y la migración desde versión 4 permanecen en la Etapa 2.
 
 ### Etapa 2 — Migración del esquema
-- Incrementar el esquema de Windows Color Auto Presets a versión 5.
-- Migrar cada regla existente a `mode: 'custom-color'`, preservando el color.
-- No crear reglas nuevas para temas que no tenían configuración.
-- Validar modalidades y colores según su contrato.
-- Mantener Settings Backup/Restore compatible.
+
+- [x] Incrementar el proveedor de Windows Color Auto Presets de versión 4 a versión 5.
+- [x] Migrar reglas v4 basadas en `target` a `mode: 'custom-color'`, preservando el color hexadecimal.
+- [x] Conservar `windows-light` durante la migración, eliminando campos de color residuales.
+- [x] Migrar automáticamente el almacenamiento local v4 al leerlo y persistir el sobre v5.
+- [x] Mantener las migraciones anteriores de versiones 1, 2 y 3.
+- [x] Permitir importar respaldos de proveedor v4; el preview informa `migrated` y la aplicación guarda v5.
+- [x] Exportar los ajustes actuales como proveedor v5 sin cambiar el formato global de respaldo (continúa en versión 1).
+- [x] Rechazar una versión local posterior a v5 para evitar sobrescribir silenciosamente datos nuevos.
+
+**Resultado:** almacenamiento local y Settings Backup/Restore utilizan el mismo modelo v5. Los datos v4 mantienen colores y modos claros; los temas sin regla siguen sin obtener reglas implícitas.
 
 ### Etapa 3 — Windows Appearance Engine
 - Implementar lectura/captura de los dos valores de apariencia.
@@ -283,10 +289,10 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 
 - [x] Etapa 0 — Contrato funcional y especificación del Windows Appearance Engine, documentados en ambos repositorios.
 - [x] Etapa 1 — Administrador por tema con selector de modalidad, edición condicional del color y vista explicativa del modo claro. El normalizador admite el nuevo modelo sin romper las reglas existentes; el controlador no intenta aplicar todavía el modo claro.
-- [ ] Etapa 2 — Migración formal del esquema a versión 5 y compatibilidad de Settings Backup/Restore desde versión 4.
+- [x] Etapa 2 — Migración de almacenamiento local y compatibilidad de Settings Backup/Restore del proveedor v4 a v5.
 - [ ] Etapa 3 — Windows Appearance Engine nativo.
 - [ ] Etapa 4 — IPC/HTTP, coordinación con Accent y recuperación de ciclo de vida.
 - [ ] Etapa 5 — Aplicación de modalidades desde el controlador de CrayonShell.
 - [ ] Etapa 6 — Diagnósticos y validación final.
 
-**Siguiente:** Etapa 2 — Migración del esquema. No se ha implementado todavía la aplicación nativa de Windows Light.
+**Siguiente:** Etapa 3 — Windows Appearance Engine en el repositorio Windows Bridge. La aplicación nativa de las modalidades todavía no está implementada.
