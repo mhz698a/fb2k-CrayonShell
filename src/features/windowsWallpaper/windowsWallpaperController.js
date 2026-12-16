@@ -99,10 +99,21 @@ export function createWindowsWallpaperController({
                 const connection = await bridge.connect();
                 if (current !== requestId) return { stale: true };
                 if (connection?.connected !== true) {
+                    const diagnostic = connection?.lastError || null;
                     const error = new Error(
-                        connection?.error || 'Windows Bridge no confirmó la conexión con Windows Agent.'
+                        connection?.error || diagnostic?.message
+                        || 'Windows Bridge no confirmó la conexión con Windows Agent.'
                     );
-                    error.code = 'WINDOWS_WALLPAPER_BRIDGE_UNAVAILABLE';
+                    error.code = diagnostic?.code || 'WINDOWS_WALLPAPER_BRIDGE_UNAVAILABLE';
+                    error.phase = diagnostic?.phase || connection?.phase || 'agent-health';
+                    error.httpStatus = diagnostic?.httpStatus ?? null;
+                    error.win32Error = diagnostic?.win32Error ?? null;
+                    error.agentStartError = diagnostic?.agentStartError ?? null;
+                    error.agentProcessId = diagnostic?.agentProcessId ?? null;
+                    error.hresult = diagnostic?.hresult ?? null;
+                    error.responseBody = diagnostic?.responseBody || '';
+                    error.endpoint = diagnostic?.endpoint || '';
+                    error.method = diagnostic?.method || '';
                     throw error;
                 }
 
@@ -182,7 +193,18 @@ export function createWindowsWallpaperController({
                     source,
                     imageReference,
                     error: error?.message || String(error),
-                    errorCode: error?.code || 'WINDOWS_WALLPAPER_ERROR'
+                    errorCode: error?.code || 'WINDOWS_WALLPAPER_ERROR',
+                    errorDetails: {
+                        phase: error?.phase || '',
+                        method: error?.method || '',
+                        endpoint: error?.endpoint || '',
+                        httpStatus: error?.httpStatus ?? null,
+                        win32Error: error?.win32Error ?? null,
+                        agentStartError: error?.agentStartError ?? null,
+                        agentProcessId: error?.agentProcessId ?? null,
+                        hresult: error?.hresult ?? null,
+                        responseBody: error?.responseBody || ''
+                    }
                 });
             }
         });
