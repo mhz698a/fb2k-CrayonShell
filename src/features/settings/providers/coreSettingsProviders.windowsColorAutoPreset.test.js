@@ -31,8 +31,8 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
     assert.deepEqual(provider.readSettings(), {
         enabled: true,
         presets: {
-            night: { target: 'accent', color: '#123456' },
-            white: { target: 'accent', color: '#654321' }
+            night: { mode: 'custom-color', color: '#123456' },
+            white: { mode: 'windows-light' }
         }
     });
 
@@ -45,6 +45,6 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
         taskbarAlpha: 160
     }, 1);
     assert.deepEqual(migrated.presets, {
-        night: { target: 'accent', color: '#abcdef' }
+        night: { mode: 'custom-color', color: '#abcdef' }
     });
 });
