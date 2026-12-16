@@ -28,6 +28,7 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
         }
     };
     provider.applySettings(provider.validateSettings(settings));
+    assert.equal(JSON.parse(storage.values.get('crayonshell.windowsColorAutoPresets.v1')).version, 5);
     assert.deepEqual(provider.readSettings(), {
         enabled: true,
         presets: {
