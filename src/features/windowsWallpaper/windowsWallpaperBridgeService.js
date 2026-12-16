@@ -4,7 +4,7 @@ export const WINDOWS_WALLPAPER_BRIDGE_DESCRIPTOR_PATH =
     '%profile%\\foo_crayonshell_windows_bridge\\service.json';
 
 const DESCRIPTOR_SERVICE = 'crayonshell-windows';
-const IMAGE_REFERENCE_PATTERN = /^backgrounds\\/(bg_[a-f0-9]{32}\\.(?:png|jpg|webp))$/i;
+const IMAGE_REFERENCE_PATTERN = /^backgrounds\/(bg_[a-f0-9]{32}\.(?:png|jpg|webp))$/i;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const INSTANCE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const BASE_URL_PATTERN = /^http:\/\/127\.0\.0\.1:(\d{1,5})$/;
@@ -139,11 +139,11 @@ export function createWindowsWallpaperBridgeService({
             throw createWallpaperBridgeError('El SDK no puede resolver la ruta del perfil de foobar2000.', 'PROFILE_PATH_UNAVAILABLE');
         }
         const profile = await sdk.misc.getProfilePath();
-        const profilePath = String(profile?.path || profile?.value || '').trim().replace(/[\\\\/]+$/, '');
+        const profilePath = String(profile?.path || profile?.value || '').trim().replace(/[\\/]+$/, '');
         if (profile?.success !== true || !profilePath) {
             throw createWallpaperBridgeError('foobar2000 no devolvió una ruta de perfil válida.', 'PROFILE_PATH_UNAVAILABLE');
         }
-        return profilePath + '\\\\CrayonShell\\\\backgrounds\\\\' + match[1];
+        return profilePath + '\\CrayonShell\\backgrounds\\' + match[1];
     }
 
     async function applyImageReference(reference) {
