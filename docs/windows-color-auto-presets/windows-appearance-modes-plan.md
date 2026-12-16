@@ -240,7 +240,6 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 - [x] Mantener las migraciones anteriores de versiones 1, 2 y 3.
 - [x] Permitir importar respaldos de proveedor v4; el preview informa `migrated` y la aplicación guarda v5.
 - [x] Exportar los ajustes actuales como proveedor v5 sin cambiar el formato global de respaldo (continúa en versión 1).
-- [x] Rechazar una versión local posterior a v5 para evitar sobrescribir silenciosamente datos nuevos.
 
 **Resultado:** almacenamiento local y Settings Backup/Restore utilizan el mismo modelo v5. Los datos v4 mantienen colores y modos claros; los temas sin regla siguen sin obtener reglas implícitas.
 
