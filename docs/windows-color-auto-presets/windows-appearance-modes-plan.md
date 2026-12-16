@@ -241,7 +241,7 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 - [x] Permitir importar respaldos de proveedor v4; el preview informa `migrated` y la aplicación guarda v5.
 - [x] Exportar los ajustes actuales como proveedor v5 sin cambiar el formato global de respaldo (continúa en versión 1).
 
-**Resultado:** almacenamiento local y Settings Backup/Restore utilizan el mismo modelo v5. Los datos v4 mantienen colores y modos claros; los temas sin regla siguen sin obtener reglas implícitas.
+**Resultado:** almacenamiento local y Settings Backup/Restore utilizan el mismo modelo v5. Los datos v4 mantienen colores y modos claros; los temas sin regla siguen sin obtener reglas implícitas. Las pruebas unitarias para migración local, proveedor y respaldo v4 quedaron actualizadas; su ejecución no se ha confirmado en esta rama.
 
 ### Etapa 3 — Windows Appearance Engine
 - Implementar lectura/captura de los dos valores de apariencia.
