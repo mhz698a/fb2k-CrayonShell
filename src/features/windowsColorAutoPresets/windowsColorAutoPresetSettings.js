@@ -26,9 +26,25 @@ function normalizePreset(value, themeId) {
         throw new TypeError('La regla de Windows para "' + themeId + '" debe ser un objeto.');
     }
 
-    const legacyTarget = String(value.target || 'taskbar').trim().toLowerCase();
-    if (!PRESET_TARGETS.has(legacyTarget)) {
-        throw new TypeError('La regla de "' + themeId + '" contiene un destino de Windows no válido.');
+    const mode = value.mode === undefined
+        ? 'custom-color'
+        : String(value.mode).trim().toLowerCase();
+
+    if (mode === 'windows-light') {
+        // Light mode has no user-selected Accent color. Ignore legacy fields
+        // so a stale target/color can never reactivate Accent accidentally.
+        return Object.freeze({ mode: 'windows-light' });
+    }
+
+    if (mode !== 'custom-color') {
+        throw new TypeError('La regla de "' + themeId + '" contiene un modo de apariencia no válido.');
+    }
+
+    if (value.mode === undefined) {
+        const legacyTarget = String(value.target || 'taskbar').trim().toLowerCase();
+        if (!PRESET_TARGETS.has(legacyTarget)) {
+            throw new TypeError('La regla de "' + themeId + '" contiene un destino de Windows no válido.');
+        }
     }
 
     const color = typeof value.color === 'string' ? value.color.trim().toLowerCase() : '';
@@ -36,9 +52,9 @@ function normalizePreset(value, themeId) {
         throw new TypeError('El color de "' + themeId + '" debe ser un color sólido #RRGGBB.');
     }
 
-    // Legacy taskbar/accent rules now converge on native Windows Accent.
-    // Alpha belonged to ExplorerTAP and is no longer part of this method.
-    return Object.freeze({ target: 'accent', color });
+    // Legacy taskbar/accent rules converge on the new custom-color mode.
+    // Alpha belonged to ExplorerTAP and is no longer part of this model.
+    return Object.freeze({ mode: 'custom-color', color });
 }
 
 function normalizePresetCollection(value) {
