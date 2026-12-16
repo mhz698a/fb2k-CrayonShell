@@ -5,6 +5,7 @@ import { createCoreSettingsProviders } from './coreSettingsProviders.js';
 function createStorage() {
     const values = new Map();
     return {
+        values,
         getItem(key) { return values.get(key) ?? null; },
         setItem(key, value) { values.set(key, String(value)); }
     };
