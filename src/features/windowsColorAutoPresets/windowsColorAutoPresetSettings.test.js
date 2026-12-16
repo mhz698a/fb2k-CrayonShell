@@ -38,8 +38,8 @@ test('normaliza reglas Accent y Taskbar antiguas al color de énfasis nativo', (
         }
     });
     assert.equal(settings.enabled, true);
-    assert.deepEqual(settings.presets.night, { target: 'accent', color: '#12ab34' });
-    assert.deepEqual(settings.presets.white, { target: 'accent', color: '#9022ff' });
+    assert.deepEqual(settings.presets.night, { mode: 'custom-color', color: '#12ab34' });
+    assert.deepEqual(settings.presets.white, { mode: 'custom-color', color: '#9022ff' });
 });
 
 test('guarda reglas nuevas sin alfa ni acoplamiento a los tokens del tema', () => {
@@ -56,10 +56,31 @@ test('guarda reglas nuevas sin alfa ni acoplamiento a los tokens del tema', () =
     }, storage);
     assert.equal(storage.values.has(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY), true);
     assert.deepEqual(readWindowsColorAutoPresetSettings(storage), second);
-    assert.deepEqual(second.presets.night, { target: 'accent', color: '#fedcba' });
+    assert.deepEqual(second.presets.night, { mode: 'custom-color', color: '#fedcba' });
     assert.deepEqual(normalizeWindowsColorAutoPresetSettings({
         enabled: true, presets: {}
     }).presets, {});
+});
+
+test('admite las dos modalidades y elimina el color de las reglas claras', () => {
+    const normalized = normalizeWindowsColorAutoPresetSettings({
+        enabled: true,
+        presets: {
+            night: { mode: 'custom-color', color: '#123ABC' },
+            day: { mode: 'windows-light', color: '#ffffff', target: 'accent' }
+        }
+    });
+
+    assert.deepEqual(normalized.presets.night, {
+        mode: 'custom-color', color: '#123abc'
+    });
+    assert.deepEqual(normalized.presets.day, { mode: 'windows-light' });
+    assert.throws(() => normalizeWindowsColorAutoPresetSettings({
+        presets: { day: { mode: 'automatic' } }
+    }), /modo de apariencia no válido/);
+    assert.throws(() => normalizeWindowsColorAutoPresetSettings({
+        presets: { night: { mode: 'custom-color', color: 'transparent' } }
+    }), /#RRGGBB/);
 });
 
 test('migra overrides globales antiguos al Accent nativo con el método seleccionado', () => {
@@ -72,8 +93,8 @@ test('migra overrides globales antiguos al Accent nativo con el método seleccio
         taskbarAlpha: 112
     }, 1);
     assert.deepEqual(migratedTaskbar.presets, {
-        night: { target: 'accent', color: '#234567' },
-        white: { target: 'accent', color: '#aabbcc' }
+        night: { mode: 'custom-color', color: '#234567' },
+        white: { mode: 'custom-color', color: '#aabbcc' }
     });
 
     const migratedAccent = migrateWindowsColorAutoPresetSettings({
@@ -85,7 +106,7 @@ test('migra overrides globales antiguos al Accent nativo con el método seleccio
         taskbarAlpha: 40
     }, 1);
     assert.deepEqual(migratedAccent.presets, {
-        night: { target: 'accent', color: '#654321' }
+        night: { mode: 'custom-color', color: '#654321' }
     });
 });
 
@@ -105,7 +126,7 @@ test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
         taskbarAlpha: 80
     }, 1);
     assert.deepEqual(migratedV1.presets.night, {
-        target: 'accent', color: '#123456'
+        mode: 'custom-color', color: '#123456'
     });
 
     const migratedV2 = provider.migrateSettings({
@@ -113,7 +134,7 @@ test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
         presets: { night: { target: 'accent', color: '#654321', alpha: 132 } }
     }, 2);
     assert.deepEqual(migratedV2.presets.night, {
-        target: 'accent', color: '#654321'
+        mode: 'custom-color', color: '#654321'
     });
 
     const migratedV3 = provider.migrateSettings({
@@ -121,7 +142,7 @@ test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
         presets: { night: { target: 'taskbar', color: '#aabbcc', alpha: 42 } }
     }, 3);
     assert.deepEqual(migratedV3.presets.night, {
-        target: 'accent', color: '#aabbcc'
+        mode: 'custom-color', color: '#aabbcc'
     });
 
     provider.applySettings({
@@ -129,7 +150,7 @@ test('migra respaldos de versiones 1, 2 y 3 a la versión 4', () => {
         presets: { night: { target: 'accent', color: '#123456' } }
     });
     assert.deepEqual(provider.readSettings().presets.night, {
-        target: 'accent', color: '#123456'
+        mode: 'custom-color', color: '#123456'
     });
 });
 
