@@ -256,17 +256,22 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 
 ### Etapa 4 — Integración nativa y ciclo de vida
 - [x] Añadir mensajes IPC 1.3, endpoints HTTP y capacidades de Appearance.
-- [ ] Coordinar las transiciones desde CrayonShell con Windows Accent Engine en una cola secuencial.
+- [x] Exponer en el cliente de Bridge las operaciones de capacidades, estado, Apply y Restore.
+- [x] Coordinar las transiciones desde CrayonShell con Windows Accent Engine en una cola secuencial.
 - [x] Incorporar restauración en Shutdown y desconexión del host.
 - [x] Ejecutar recuperación del journal antes de aceptar nuevas operaciones.
-- [x] Evitar la modificación de DWM ColorPrevalence y el uso de Taskbar Tint.
+- [x] Evitar la modificación de DWM ColorPrevalence y el uso de Taskbar Tint para las reglas nuevas.
 
 ### Etapa 5 — Controlador CrayonShell
-- Resolver `mode` desde la regla del tema efectivo.
-- Serializar las transiciones Appearance/Accent.
-- Ampliar las marcas persistentes de restauración.
-- Bloquear modalidades nuevas ante restauraciones pendientes.
-- Mantener la sincronización con ThemeService y los reintentos del Bridge.
+- [x] Resolver `mode` desde la regla del tema efectivo.
+- [x] Para `custom-color`, confirmar Dark antes de aplicar Accent.
+- [x] Para `windows-light`, restaurar Accent y sesiones Taskbar Tint heredadas antes de aplicar Light.
+- [x] En Default, tema sin regla o desactivación global, restaurar Accent y después Appearance.
+- [x] Ampliar las marcas persistentes de restauración a Appearance (formato v2), migrando marcas v1 sin perder Accent/Taskbar.
+- [x] Bloquear modalidades nuevas ante restauraciones pendientes o conflictos de propiedad.
+- [x] Mantener la sincronización con ThemeService, la cola existente y los reintentos del Bridge.
+
+**Resultado de las etapas 4 y 5:** las dos modalidades ya se aplican desde la regla del tema efectivo. Los cambios nativos se confirman antes de avanzar a la siguiente fase; las marcas se conservan ante errores, conflictos externos o pérdida de conexión. La pantalla de ajustes muestra capacidades y estado de Appearance/Accent y permite restaurar también la sesión Appearance. Las pruebas unitarias del cliente y del controlador quedaron actualizadas; aún no se ha confirmado su ejecución.
 
 ### Etapa 6 — Diagnóstico y cierre
 - Mostrar modalidad efectiva, estado de Appearance, estado de Accent y restauración pendiente.
@@ -294,8 +299,8 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 - [x] Etapa 1 — Administrador por tema con selector de modalidad, edición condicional del color y vista explicativa del modo claro. El normalizador admite el nuevo modelo sin romper las reglas existentes; el controlador no intenta aplicar todavía el modo claro.
 - [x] Etapa 2 — Migración de almacenamiento local y compatibilidad de Settings Backup/Restore del proveedor v4 a v5.
 - [x] Etapa 3 — Windows Appearance Engine nativo, journal, IPC/HTTP y recuperación de ciclo de vida en Bridge.
-- [ ] Etapa 4 — Orquestación secuencial de Appearance y Accent desde CrayonShell.
-- [ ] Etapa 5 — Aplicación de modalidades desde el controlador de CrayonShell.
-- [ ] Etapa 6 — Diagnósticos y validación final.
+- [x] Etapa 4 — Cliente HTTP de Appearance y coordinación secuencial Appearance/Accent.
+- [x] Etapa 5 — Aplicación automática desde el controlador, marcas de restauración v2 y estados en la pantalla de ajustes.
+- [ ] Etapa 6 — Diagnósticos finales y validación en Windows 11 real.
 
-**Siguiente:** Etapa 4 — conectar el controlador de CrayonShell con los endpoints nativos y serializar las transiciones de Appearance/Accent. El motor del Bridge ya está implementado, pero la interfaz aún no lo invoca.
+**Siguiente:** Etapa 6 — cerrar diagnósticos nativos, revisar resultados de compilación/pruebas y confirmar las transiciones en Windows 11.

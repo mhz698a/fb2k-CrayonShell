@@ -74,6 +74,18 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         if (url.endsWith('/api/v1/agent/health')) {
             return jsonResponse({ success: true, agent: 'connected', protocolVersion: 1 });
         }
+        if (url.endsWith('/api/v1/appearance/capabilities')) {
+            return jsonResponse({ success: true, supported: true, provider: 'windows-registry-v1' });
+        }
+        if (url.endsWith('/api/v1/appearance/status')) {
+            return jsonResponse({ success: true, state: 'dark-applied', mode: 'dark' });
+        }
+        if (url.endsWith('/api/v1/appearance/apply')) {
+            return jsonResponse({ success: true, status: 'success', mode: 'dark' });
+        }
+        if (url.endsWith('/api/v1/appearance/restore')) {
+            return jsonResponse({ success: true, status: 'success' });
+        }
         if (url.endsWith('/api/v1/accent/capabilities')) {
             return jsonResponse({ success: true, supported: true, provider: 'windows11-registry-v1' });
         }
@@ -106,6 +118,14 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     const connected = await service.connect();
     assert.equal(connected.connected, true);
     assert.equal(service.getSnapshot().agentConnected, true);
+    assert.equal((await service.queryAppearanceCapabilities()).supported, true);
+    assert.equal((await service.queryAppearanceStatus()).mode, 'dark');
+    assert.equal((await service.applyAppearance('dark')).status, 'success');
+    assert.equal((await service.restoreAppearance()).success, true);
+    await assert.rejects(service.applyAppearance('system'), (error) => {
+        assert.equal(error.code, 'INVALID_APPEARANCE_MODE');
+        return true;
+    });
     assert.equal((await service.queryAccentCapabilities()).supported, true);
     assert.equal((await service.queryTaskbarCapabilities()).supported, true);
     assert.equal((await service.queryTaskbarStatus()).state, 'applied');
@@ -120,6 +140,8 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         assert.equal(request.options.cache, 'no-store');
         assert.equal(request.options.credentials, 'omit');
     }
+    const appearanceApply = requests.find((request) => request.url.endsWith('/api/v1/appearance/apply'));
+    assert.deepEqual(JSON.parse(appearanceApply.options.body), { mode: 'dark' });
     const accentApply = requests.find((request) => request.url.endsWith('/api/v1/accent/apply'));
     assert.deepEqual(JSON.parse(accentApply.options.body), { color: '#123456' });
     const taskbarApply = requests.find((request) => request.url.endsWith('/api/v1/taskbar/apply'));

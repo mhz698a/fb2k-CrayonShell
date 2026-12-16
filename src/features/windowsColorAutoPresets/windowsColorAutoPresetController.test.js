@@ -69,6 +69,25 @@ function createBridgeStub(overrides = {}) {
             calls.push(['connect']);
             return service.getSnapshot();
         },
+        async queryAppearanceCapabilities() {
+            calls.push(['appearance-capabilities']);
+            return { supported: true, provider: 'windows-registry-v1' };
+        },
+        async queryAppearanceStatus() {
+            calls.push(['appearance-status']);
+            return { success: true, state: 'dark-applied', mode: 'dark' };
+        },
+        async applyAppearance(mode) {
+            calls.push(['appearance-apply', mode]);
+            return {
+                success: true, status: 'success', mode,
+                readbackVerified: true, notificationSent: true
+            };
+        },
+        async restoreAppearance() {
+            calls.push(['appearance-restore']);
+            return { success: true, status: 'success' };
+        },
         async queryAccentCapabilities() {
             calls.push(['accent-capabilities']);
             return { supported: true };
@@ -136,13 +155,14 @@ test('resuelve windows-light como modalidad guardada sin destino Accent', () => 
         enabledSettings({ day: { mode: 'windows-light' } })
     );
     assert.equal(target.mode, 'windows-light');
-    assert.equal(target.enabled, false);
-    assert.equal(target.method, null);
-    assert.equal(target.reason, 'appearance-pending');
+    assert.equal(target.enabled, true);
+    assert.equal(target.method, 'appearance');
+    assert.equal(target.appearanceMode, 'light');
+    assert.equal(target.reason, null);
     assert.equal(target.accentColor, null);
 });
 
-test('windows-light no contacta Bridge ni intenta aplicar un color vacío', async () => {
+test('windows-light aplica la apariencia clara nativa sin enviar un color Accent', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -152,12 +172,24 @@ test('windows-light no contacta Bridge ni intenta aplicar un color vacío', asyn
     controller.start();
     const state = await controller.sync();
 
-    assert.equal(state.status, 'appearance-pending');
-    assert.deepEqual(bridge.calls, []);
+    assert.equal(state.status, 'active');
+    assert.deepEqual(state.appearance, {
+        status: 'applied',
+        mode: 'light',
+        response: {
+            success: true, status: 'success', mode: 'light',
+            readbackVerified: true, notificationSent: true
+        },
+        error: null
+    });
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'appearance-capabilities', 'appearance-apply'
+    ]);
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
     controller.stop();
 });
 
-test('windows-light restaura una sesión Accent anterior antes de quedar pendiente', async () => {
+test('windows-light restaura Accent antes de aplicar la apariencia clara', async () => {
     const storage = createStorage();
     writeWindowsColorPendingRestoreState({ accent: true, taskbar: false }, storage);
     const bridge = createBridgeStub();
@@ -171,11 +203,12 @@ test('windows-light restaura una sesión Accent anterior antes de quedar pendien
     const state = await controller.sync();
 
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-restore'
+        'connect', 'accent-restore', 'appearance-capabilities', 'appearance-apply'
     ]);
-    assert.equal(state.status, 'appearance-pending');
+    assert.equal(state.status, 'active');
+    assert.equal(state.appearance.status, 'applied');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: false
+        accent: false, taskbar: false, appearance: true
     });
     controller.stop();
 });
@@ -205,7 +238,8 @@ test('aplica Accent nativo inmediatamente sin consultar ExplorerTAP', async () =
     assert.equal(state.accent.status, 'applied');
     assert.equal(state.accent.color, '#315a84');
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-capabilities', 'accent-apply'
+        'connect', 'appearance-capabilities', 'appearance-apply',
+        'accent-capabilities', 'accent-apply'
     ]);
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'), false);
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-apply'), false);
@@ -228,7 +262,8 @@ test('al cambiar de tema aplica el color de énfasis de la nueva regla', async (
     const state = await controller.sync();
 
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-capabilities', 'accent-apply'
+        'connect', 'appearance-capabilities', 'appearance-apply',
+        'accent-capabilities', 'accent-apply'
     ]);
     assert.equal(state.accent.status, 'applied');
     assert.equal(state.accent.color, '#334455');
@@ -314,7 +349,9 @@ test('un tema sin regla restaura el color de énfasis administrado', async () =>
     bridge.calls.length = 0;
     sourceTheme.update(makeThemeSnapshot(dayTheme));
     const state = await controller.sync();
-    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'accent-restore']);
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore', 'appearance-restore'
+    ]);
     assert.equal(state.status, 'no-preset');
     controller.stop();
 });
@@ -334,7 +371,9 @@ test('Default restaura Accent y no aplica el color del tema predeterminado', asy
     bridge.calls.length = 0;
     sourceTheme.update(makeThemeSnapshot(defaultTheme));
     await controller.sync();
-    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'accent-restore']);
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore', 'appearance-restore'
+    ]);
     assert.equal(controller.getState().status, 'default-theme');
     assert.equal(bridge.calls.some((call) => call[0].endsWith('-apply')), false);
     controller.stop();
@@ -355,7 +394,7 @@ test('restaura una sesión Taskbar Tint antigua incluso cuando el tema no tiene 
     assert.equal(state.status, 'no-preset');
     assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'taskbar-restore']);
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: false
+        accent: false, taskbar: false, appearance: false
     });
     controller.stop();
 });
@@ -410,9 +449,11 @@ test('desactivar la función restaura la sesión Accent sin volver a aplicar la 
         presets: { night: { target: 'taskbar', color: '#123456' } }
     });
     const state = await controller.sync();
-    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'accent-restore']);
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore', 'appearance-restore'
+    ]);
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: false
+        accent: false, taskbar: false, appearance: false
     });
     assert.equal(state.status, 'disabled');
     controller.stop();
@@ -436,7 +477,7 @@ test('restaura una sesión Taskbar Tint anterior antes de aplicar Accent', async
     assert.ok(calls.indexOf('accent-apply') > calls.indexOf('taskbar-restore'));
     assert.equal(state.accent.status, 'applied');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true, taskbar: false
+        accent: true, taskbar: false, appearance: true
     });
     controller.stop();
 });
@@ -446,7 +487,7 @@ test('guarda la marca Accent antes de solicitar el cambio nativo', async () => {
     const bridge = createBridgeStub({
         async applyAccent(color) {
             assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-                accent: true, taskbar: false
+                accent: true, taskbar: false, appearance: true
             });
             this.calls.push(['accent-apply', color]);
             return { success: true, status: 'applied' };
@@ -463,7 +504,7 @@ test('guarda la marca Accent antes de solicitar el cambio nativo', async () => {
     const state = await controller.sync();
     assert.equal(state.accent.status, 'applied');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true, taskbar: false
+        accent: true, taskbar: false, appearance: true
     });
     controller.stop();
 });
@@ -487,7 +528,7 @@ test('Bridge ausente conserva las marcas pendientes para restaurar después', as
     const state = await controller.sync();
     assert.equal(state.status, 'unavailable');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: true
+        accent: false, taskbar: true, appearance: false
     });
     controller.stop();
 });
@@ -501,9 +542,11 @@ test('diagnóstico manual comprueba solo el proveedor nativo de Windows Accent',
     const state = await controller.refreshDiagnostics();
     assert.equal(state.bridge.connected, true);
     assert.equal(state.capabilities.accent.status, 'available');
+    assert.equal(state.capabilities.appearance.status, 'available');
     assert.equal(state.capabilities.taskbar.status, 'legacy-disabled');
     assert.ok(state.diagnosticsCheckedAt);
     assert.ok(bridge.calls.some((call) => call[0] === 'accent-capabilities'));
+    assert.ok(bridge.calls.some((call) => call[0] === 'appearance-capabilities'));
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'), false);
     assert.equal(bridge.calls.some((call) => call[0].endsWith('-apply')), false);
     controller.stop();
@@ -532,15 +575,281 @@ test('diagnóstico manual informa cuando Windows Accent no es compatible', async
     controller.stop();
 });
 
+test('migra una marca pendiente v1 sin descartar Accent o Taskbar', () => {
+    const storage = createStorage();
+    storage.setItem(
+        'crayonshell.windowsColorAutoPresets.pendingRestore.v1',
+        JSON.stringify({ version: 1, accent: true, taskbar: false })
+    );
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: true, taskbar: false, appearance: false
+    });
+    writeWindowsColorPendingRestoreState(
+        readWindowsColorPendingRestoreState(storage), storage
+    );
+    const persisted = JSON.parse(storage.getItem(
+        'crayonshell.windowsColorAutoPresets.pendingRestore.v1'
+    ));
+    assert.deepEqual(persisted, {
+        version: 2, accent: true, taskbar: false, appearance: false
+    });
+});
+
 test('marca de restauración corrupta se interpreta de forma conservadora', () => {
     const storage = createStorage();
     storage.setItem(
         'crayonshell.windowsColorAutoPresets.pendingRestore.v1',
-        JSON.stringify({ version: 1, accent: 'yes', taskbar: false })
+        JSON.stringify({ version: 2, accent: 'yes', taskbar: false, appearance: false })
     );
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true, taskbar: true
+        accent: true, taskbar: true, appearance: true
     });
+});
+
+test('transiciona de Color personalizado a Windows Light y vuelve a Dark en orden', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const storage = createStorage();
+    const settings = enabledSettings({
+        night: { mode: 'custom-color', color: '#123456' },
+        day: { mode: 'windows-light' }
+    });
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: sourceTheme,
+        getSettings: () => settings,
+        storage
+    });
+    controller.start();
+    const dark = await controller.sync();
+    assert.equal(dark.status, 'active');
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'appearance-capabilities', 'appearance-apply',
+        'accent-capabilities', 'accent-apply'
+    ]);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: true, taskbar: false, appearance: true
+    });
+
+    bridge.calls.length = 0;
+    sourceTheme.update(makeThemeSnapshot(dayTheme));
+    const light = await controller.sync();
+    assert.equal(light.status, 'active');
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore', 'appearance-capabilities', 'appearance-apply'
+    ]);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: false, taskbar: false, appearance: true
+    });
+
+    bridge.calls.length = 0;
+    sourceTheme.update(makeThemeSnapshot(nightTheme));
+    const darkAgain = await controller.sync();
+    assert.equal(darkAgain.status, 'active');
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'appearance-capabilities', 'appearance-apply',
+        'accent-capabilities', 'accent-apply'
+    ]);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: true, taskbar: false, appearance: true
+    });
+    controller.stop();
+});
+
+test('no aplica Appearance Light si no puede liberar Accent', async () => {
+    const storage = createStorage();
+    writeWindowsColorPendingRestoreState({
+        accent: true, taskbar: false, appearance: true
+    }, storage);
+    const bridge = createBridgeStub({
+        async restoreAccent() {
+            this.calls.push(['accent-restore']);
+            throw new Error('Ownership conflict en Accent.');
+        }
+    });
+    const controller = makeController({
+        bridge,
+        themeSource: createThemeSource(makeThemeSnapshot(dayTheme)),
+        getSettings: () => enabledSettings({ day: { mode: 'windows-light' } }),
+        storage
+    });
+    controller.start();
+    const state = await controller.sync();
+    assert.equal(state.status, 'partial');
+    assert.equal(state.appearance.status, 'blocked');
+    assert.equal(bridge.calls.some((call) => call[0] === 'appearance-apply'), false);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: true, taskbar: false, appearance: true
+    });
+    controller.stop();
+});
+
+test('no aplica Accent si Windows no confirma primero Appearance Dark', async () => {
+    const storage = createStorage();
+    const bridge = createBridgeStub({
+        async applyAppearance(mode) {
+            this.calls.push(['appearance-apply', mode]);
+            throw new Error('Appearance no confirmó Dark.');
+        }
+    });
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({
+            night: { mode: 'custom-color', color: '#445566' }
+        }),
+        storage
+    });
+    controller.start();
+    const state = await controller.sync();
+    assert.equal(state.status, 'partial');
+    assert.equal(state.appearance.status, 'error');
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-capabilities'), false);
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: false, taskbar: false, appearance: true
+    });
+    controller.stop();
+});
+
+test('persiste la marca Appearance antes de solicitar una modalidad nativa', async () => {
+    const storage = createStorage();
+    const bridge = createBridgeStub({
+        async applyAppearance(mode) {
+            assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+                accent: false, taskbar: false, appearance: true
+            });
+            this.calls.push(['appearance-apply', mode]);
+            return {
+                success: true, status: 'success', mode,
+                readbackVerified: true, notificationSent: true
+            };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        themeSource: createThemeSource(makeThemeSnapshot(dayTheme)),
+        getSettings: () => enabledSettings({ day: { mode: 'windows-light' } }),
+        storage
+    });
+    controller.start();
+    const state = await controller.sync();
+    assert.equal(state.appearance.status, 'applied');
+    controller.stop();
+});
+
+test('un conflicto externo al restaurar Accent bloquea Windows Light y conserva la marca', async () => {
+    const storage = createStorage();
+    writeWindowsColorPendingRestoreState({
+        accent: true, taskbar: false, appearance: false
+    }, storage);
+    const bridge = createBridgeStub({
+        async restoreAccent() {
+            this.calls.push(['accent-restore']);
+            return {
+                success: true,
+                status: 'restored-with-external-changes',
+                externalChangesPreserved: true
+            };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        themeSource: createThemeSource(makeThemeSnapshot(dayTheme)),
+        getSettings: () => enabledSettings({ day: { mode: 'windows-light' } }),
+        storage
+    });
+    controller.start();
+    const state = await controller.sync();
+    assert.equal(state.status, 'partial');
+    assert.equal(state.appearance.status, 'blocked');
+    assert.equal(bridge.calls.some((call) => call[0] === 'appearance-apply'), false);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: true, taskbar: false, appearance: false
+    });
+    controller.stop();
+});
+
+test('no solicita cambios cuando Appearance aún no ha recuperado su journal', async () => {
+    const bridge = createBridgeStub({
+        async queryAppearanceCapabilities() {
+            this.calls.push(['appearance-capabilities']);
+            return { supported: true, recoveryReady: false };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({
+            night: { mode: 'custom-color', color: '#223344' }
+        })
+    });
+    controller.start();
+    const state = await controller.sync();
+    assert.equal(state.status, 'partial');
+    assert.equal(state.appearance.status, 'error');
+    assert.match(state.appearance.error, /recuperación de su journal/);
+    assert.equal(bridge.calls.some((call) => call[0] === 'appearance-apply'), false);
+    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
+    controller.stop();
+});
+
+test('si Appearance detecta un conflicto externo al restaurar, mantiene la marca pendiente', async () => {
+    const storage = createStorage();
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const bridge = createBridgeStub({
+        async restoreAppearance() {
+            this.calls.push(['appearance-restore']);
+            throw new Error('Ownership conflict de Appearance.');
+        }
+    });
+    const controller = makeController({
+        bridge,
+        themeSource: sourceTheme,
+        getSettings: () => enabledSettings({
+            night: { mode: 'custom-color', color: '#223344' }
+        }),
+        storage
+    });
+    controller.start();
+    await controller.sync();
+    bridge.calls.length = 0;
+    sourceTheme.update(makeThemeSnapshot(defaultTheme));
+    const state = await controller.sync();
+    assert.equal(state.status, 'partial');
+    assert.equal(state.appearance.status, 'error');
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: false, taskbar: false, appearance: true
+    });
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore', 'appearance-restore'
+    ]);
+    controller.stop();
+});
+
+test('Default restaura Accent antes que Appearance y elimina ambas marcas', async () => {
+    const storage = createStorage();
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: sourceTheme,
+        getSettings: () => enabledSettings({
+            night: { mode: 'custom-color', color: '#223344' }
+        }),
+        storage
+    });
+    controller.start();
+    await controller.sync();
+    bridge.calls.length = 0;
+    sourceTheme.update(makeThemeSnapshot(defaultTheme));
+    const state = await controller.sync();
+    assert.equal(state.status, 'default-theme');
+    assert.deepEqual(bridge.calls.map((call) => call[0]), [
+        'connect', 'accent-restore', 'appearance-restore'
+    ]);
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        accent: false, taskbar: false, appearance: false
+    });
+    controller.stop();
 });
 
 test('no vuelve a aplicar la misma regla Accent en actualizaciones del mismo tema', async () => {

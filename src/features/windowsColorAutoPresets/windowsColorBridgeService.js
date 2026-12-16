@@ -406,6 +406,34 @@ export function createWindowsColorBridgeService({
         }
     }
 
+    async function queryAppearanceCapabilities() {
+        return fetchJson('/api/v1/appearance/capabilities');
+    }
+
+    async function queryAppearanceStatus() {
+        return fetchJson('/api/v1/appearance/status');
+    }
+
+    async function applyAppearance(mode) {
+        if (mode !== 'dark' && mode !== 'light') {
+            throw createBridgeError(
+                'La modalidad de Appearance debe ser dark o light.',
+                'INVALID_APPEARANCE_MODE'
+            );
+        }
+        return fetchJson('/api/v1/appearance/apply', {
+            method: 'POST',
+            body: { mode }
+        });
+    }
+
+    async function restoreAppearance() {
+        return fetchJson('/api/v1/appearance/restore', {
+            method: 'POST',
+            body: {}
+        });
+    }
+
     async function queryAccentCapabilities() {
         return fetchJson('/api/v1/accent/capabilities');
     }
@@ -450,6 +478,10 @@ export function createWindowsColorBridgeService({
         connect,
         getSnapshot,
         subscribe,
+        queryAppearanceCapabilities,
+        queryAppearanceStatus,
+        applyAppearance,
+        restoreAppearance,
         queryAccentCapabilities,
         queryTaskbarCapabilities,
         applyAccent,

@@ -206,12 +206,12 @@ export default function WindowsColorAutoPresetManagerDialog({
 
                 <div className="windows-color-preset-manager-content">
                     <p className="windows-color-preset-manager-note">
-                        Aquí solo aparecen los temas que agregues. Color personalizado conserva la aplicación
-                        de Windows Accent en Inicio y la barra de tareas; la sincronización automática del modo
-                        oscuro se completará con Windows Appearance Engine. Modo claro utiliza la apariencia clara
-                        nativa, con barra blanca y texto oscuro, y quedará disponible al integrar ese motor. No se
-                        modifica la preferencia independiente de barras de título y bordes de ventana. Los tokens
-                        del tema no determinan el color y Default restaura los cambios administrados.
+                        Aquí solo aparecen los temas que agregues. Color personalizado establece primero
+                        el modo oscuro nativo de Windows y después aplica Windows Accent en Inicio y la barra de
+                        tareas. Modo claro libera primero Accent y establece la apariencia clara nativa, con barra
+                        clara y texto oscuro. Ambas modalidades se aplican al activar el tema y restauran los
+                        valores originales al pasar a Default, a un tema sin regla o al desactivar la función.
+                        No se modifica la preferencia independiente de barras de título y bordes de ventana.
                     </p>
 
                     {configuredThemes.length === 0 ? (
@@ -314,8 +314,8 @@ export default function WindowsColorAutoPresetManagerDialog({
                                             <div className="windows-color-preset-rule-actions">
                                                 <span>
                                                     {ruleMode === 'custom-color'
-                                                        ? 'Windows Accent aplicará este color en Inicio y la barra de tareas. La sincronización automática del modo oscuro se completará con Appearance Engine.'
-                                                        : 'La modalidad se guardará ahora; su aplicación nativa se habilitará al completar la integración de Windows Bridge.'}
+                                                        ? 'CrayonShell establecerá el modo oscuro nativo y, tras confirmarlo, aplicará este color con Windows Accent.'
+                                                        : 'CrayonShell restaurará primero la sesión Accent y después aplicará el modo claro nativo de Windows.'}
                                                 </span>
                                                 <button
                                                     className="is-danger"

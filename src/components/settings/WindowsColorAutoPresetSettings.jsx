@@ -26,8 +26,9 @@ function colorStatus(status) {
     if (status === 'unsupported' || status === 'external-conflict'
         || status === 'explorer-unavailable' || status === 'timeout'
         || status === 'deferred' || status === 'pending' || status === 'appearance-pending'
-        || status === 'restore-pending' || status === 'discovered' || status === 'no-preset'
-        || status === 'blocked') {
+        || status === 'restore-pending' || status === 'restore-blocked'
+        || status === 'recovery-pending' || status === 'discovered'
+        || status === 'no-preset' || status === 'blocked') {
         return 'warning';
     }
     if (status === 'error' || status === 'unavailable' || status === 'degraded'
@@ -53,7 +54,7 @@ function statusLabel(status) {
         applied: 'Aplicado',
         deferred: 'Pendiente por foco',
         pending: 'Pendiente',
-        'appearance-pending': 'Modo claro pendiente de integración',
+        'recovery-pending': 'Recuperación nativa pendiente',
         injecting: 'Conectando con Explorer',
         'waiting-for-taskbar': 'Esperando la barra de tareas',
         'external-conflict': 'Conflicto con TranslucentTB',
@@ -62,6 +63,7 @@ function statusLabel(status) {
         accepted: 'Solicitud enviada',
         active: 'Aplicado al tema activo',
         'restore-pending': 'Restauración pendiente',
+        'restore-blocked': 'Restauración bloqueada',
         restored: 'Restaurado',
         inactive: 'Inactivo',
         disabled: 'Desactivado',
@@ -167,7 +169,9 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     }
 
     async function restoreWindowsState() {
-        if (!controllerState.pendingRestore?.accent && !controllerState.pendingRestore?.taskbar) return;
+        if (!controllerState.pendingRestore?.accent
+            && !controllerState.pendingRestore?.taskbar
+            && !controllerState.pendingRestore?.appearance) return;
         setRestoreBusy(true);
         setError('');
         setNotice('');
@@ -179,7 +183,8 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
             if (!next) return;
             const result = await windowsColorAutoPresetController.sync();
             setControllerState(result);
-            if (result.pendingRestore?.accent || result.pendingRestore?.taskbar) {
+            if (result.pendingRestore?.accent || result.pendingRestore?.taskbar
+                || result.pendingRestore?.appearance) {
                 setError('La restauración sigue pendiente. Se conserva la marca para reintentarlo cuando Windows Bridge esté disponible.');
             } else {
                 setNotice('Windows fue restaurado y la aplicación automática de reglas quedó desactivada.');
@@ -203,29 +208,38 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         ? settings.presets[activeTheme.id] || null
         : null;
     const pendingRestore = controllerState.pendingRestore || {};
-    const hasPendingRestore = pendingRestore.accent === true || pendingRestore.taskbar === true;
+    const hasPendingRestore = pendingRestore.accent === true
+        || pendingRestore.taskbar === true
+        || pendingRestore.appearance === true;
     const bridge = controllerState.bridge || {};
     const capabilities = controllerState.capabilities || {};
     const activeRuleIsWindowsLight = activeRule?.mode === 'windows-light';
     const activeCapability = activeRule && !activeRuleIsWindowsLight ? capabilities.accent : null;
     const activeSubsystem = activeRule ? controllerState.accent : null;
+    const activeAppearance = activeRule ? controllerState.appearance : null;
     const checkedAt = controllerState.diagnosticsCheckedAt
         ? new Date(controllerState.diagnosticsCheckedAt).toLocaleString()
         : 'Sin ejecutar';
     const activeSubsystemMatches = Boolean(activeRule && !activeRuleIsWindowsLight && activeTheme
         && controllerState.themeId === activeTheme.id
-        && activeSubsystem?.color === activeRule.color);
+        && activeSubsystem?.color === activeRule.color
+        && activeAppearance?.status === 'applied'
+        && activeAppearance?.mode === 'dark');
     const effectiveStatus = !settings.enabled
         ? 'disabled'
         : activeIsDefault ? 'default-theme'
             : activeRuleIsWindowsLight
                 ? controllerState.status === 'unavailable' ? 'unavailable'
                     : controllerState.status === 'partial' || controllerState.status === 'error'
-                        ? controllerState.status : 'appearance-pending'
+                        ? controllerState.status
+                        : controllerState.themeId === activeTheme?.id
+                            && activeAppearance?.status === 'applied'
+                            && activeAppearance?.mode === 'light' ? 'active' : 'pending'
                 : activeRule
                     ? activeSubsystemMatches
                         ? activeSubsystem?.status || controllerState.status
-                        : controllerState.status === 'error' ? 'error' : 'pending'
+                        : ['error', 'partial', 'unavailable'].includes(controllerState.status)
+                            ? controllerState.status : 'pending'
                     : 'no-preset';
     const activeColor = activeRule?.color
         ? normalizeWindowsColorHex(activeRule.color)
@@ -273,12 +287,21 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                 ) : activeRule ? (
                     <div className="windows-color-current-rule-detail">
                         <strong>{destinationLabel(activeRule.mode)}</strong>
-                        {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
-                        {!activeSubsystem?.error && activeRuleIsWindowsLight && (
-                            <small>La regla está guardada. Su aplicación nativa se habilitará al completar la integración de Windows Appearance Engine.</small>
+                        {(activeAppearance?.error || activeSubsystem?.error) && (
+                            <small>{activeAppearance?.error || activeSubsystem?.error}</small>
                         )}
-                        {!activeSubsystem?.error && !activeRuleIsWindowsLight && (
-                            <small>{statusLabel(effectiveStatus)}</small>
+                        {!activeAppearance?.error && !activeSubsystem?.error && activeRuleIsWindowsLight && (
+                            <small>
+                                {activeAppearance?.status === 'applied'
+                                    ? 'Windows está utilizando su modo claro nativo, con barra clara y texto oscuro.'
+                                    : statusLabel(activeAppearance?.status || effectiveStatus)}
+                            </small>
+                        )}
+                        {!activeAppearance?.error && !activeSubsystem?.error && !activeRuleIsWindowsLight && (
+                            <small>
+                                Apariencia: {statusLabel(activeAppearance?.status || 'pending')} ·
+                                Accent: {statusLabel(activeSubsystem?.status || effectiveStatus)}
+                            </small>
                         )}
                         {activeCapability?.error && <small>{activeCapability.error}</small>}
                     </div>
@@ -298,7 +321,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                 <div className="windows-color-section-heading">
                     <div>
                         <strong>Estado de Windows Bridge</strong>
-                        <span>La comprobación es manual y no aplica colores. Valida el servicio y el proveedor nativo de Windows Accent; no inicia ExplorerTAP.</span>
+                        <span>La comprobación es manual y no modifica Windows. Consulta Bridge, Windows Agent y los proveedores nativos de Appearance y Accent.</span>
                     </div>
                     <button type="button" onClick={() => void refreshDiagnostics()} disabled={diagnosticsBusy}>
                         <i className="fa fa-refresh" aria-hidden="true"/>
@@ -317,6 +340,11 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                         detail={bridge.agentConnected ? 'Heartbeat confirmado' : ''}
                     />
                     <StatusCard
+                        title="Windows Appearance"
+                        status={capabilities.appearance?.status || 'unknown'}
+                        detail={capabilities.appearance?.error || capabilities.appearance?.data?.provider || ''}
+                    />
+                    <StatusCard
                         title="Color de énfasis e Inicio/barra de tareas"
                         status={capabilities.accent?.status || 'unknown'}
                         detail={capabilities.accent?.error || capabilities.accent?.data?.provider || ''}
@@ -333,7 +361,8 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                         <small>
                             {[
                                 pendingRestore.accent ? 'Color de énfasis' : null,
-                                pendingRestore.taskbar ? 'Sesión anterior de Taskbar Tint' : null
+                                pendingRestore.taskbar ? 'Sesión anterior de Taskbar Tint' : null,
+                                pendingRestore.appearance ? 'Windows Appearance' : null
                             ].filter(Boolean).join(' y ')} aún pertenece a una sesión de CrayonShell.
                         </small>
                     </div>
