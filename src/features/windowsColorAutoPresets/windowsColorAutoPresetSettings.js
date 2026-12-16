@@ -1,7 +1,7 @@
 export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.v1';
 
-export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 4;
+export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 5;
 
 export const DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS = Object.freeze({
     enabled: false,
@@ -137,11 +137,13 @@ export function normalizeWindowsColorAutoPresetSettings(value = {}) {
 }
 
 export function migrateWindowsColorAutoPresetSettings(value, fromVersion) {
-    if (fromVersion !== 1 && fromVersion !== 2 && fromVersion !== 3) {
+    if (![1, 2, 3, 4].includes(fromVersion)) {
         throw new RangeError('No existe una migración de Windows Color Auto Presets desde la versión ' + fromVersion + '.');
     }
-    // Version 4 routes every rule through native Windows Accent. Legacy
-    // taskbar alpha is discarded because Windows controls its own opacity.
+
+    // Versions 1–3 contain legacy global overrides or target-based rules.
+    // Version 4 stores one rule per theme; migration normalizes those rules
+    // into the explicit v5 mode model while preserving saved Windows-light rules.
     return normalizeWindowsColorAutoPresetSettings(value);
 }
 
@@ -160,11 +162,36 @@ export function readWindowsColorAutoPresetSettings(storageOverride) {
         const raw = storage?.getItem(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY);
         if (!raw) return normalizeWindowsColorAutoPresetSettings();
         const parsed = JSON.parse(raw);
-        const source = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-            ? parsed.settings && typeof parsed.settings === 'object'
-                ? parsed.settings
-                : parsed
-            : {};
+        const isEnvelope = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+            && parsed.settings && typeof parsed.settings === 'object'
+            && !Array.isArray(parsed.settings);
+        const source = isEnvelope ? parsed.settings
+            : parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+                ? parsed
+                : {};
+
+        if (isEnvelope && Number.isSafeInteger(parsed.version)
+            && parsed.version < WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION) {
+            const migrated = migrateWindowsColorAutoPresetSettings(source, parsed.version);
+            try {
+                storage?.setItem?.(WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY, JSON.stringify({
+                    version: WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION,
+                    settings: migrated
+                }));
+            } catch (migrationError) {
+                console.warn('[Windows Color Auto Presets] No se pudo persistir la migración local.', migrationError);
+            }
+            return migrated;
+        }
+
+        if (isEnvelope && Number.isSafeInteger(parsed.version)
+            && parsed.version > WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION) {
+            throw new RangeError(
+                'Los ajustes de Windows Color Auto Presets usan una versión más reciente ('
+                + parsed.version + ') que esta aplicación (' + WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION + ').'
+            );
+        }
+
         return normalizeWindowsColorAutoPresetSettings(source);
     } catch {
         return normalizeWindowsColorAutoPresetSettings();
@@ -188,7 +215,7 @@ export function createWindowsColorAutoPresetSettingsProvider(storageOverride) {
     return Object.freeze({
         id: 'windows.color-auto-presets',
         label: 'Windows Color Auto Presets',
-        description: 'Activación y reglas de color definidas por el usuario para cada tema de CrayonShell.',
+        description: 'Modalidad de apariencia de Windows y color personalizado por tema de CrayonShell.',
         version: WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION,
         order: 90,
         readSettings: () => readWindowsColorAutoPresetSettings(storageOverride),
