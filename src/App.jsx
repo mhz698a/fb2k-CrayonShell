@@ -89,6 +89,7 @@ import ConfirmationDialog from './components/ConfirmationDialog.jsx';
 import {
     executeEnumerationTransaction,
     listEnumerationRecoveryTransactions,
+    deleteEnumerationRecoveryManifest,
     markEnumerationRecoveryCommitted,
     markEnumerationTransactionCommitted,
     recoverEnumerationTransaction,
@@ -297,6 +298,9 @@ function AppContent() {
         resolve?.(accepted === true);
     }, []);
     const enumerationRecoveryLookupRef = useRef(new Set());
+    const enumerationRecoveryEntriesRef = useRef(enumerationRecoveryEntries);
+    enumerationRecoveryEntriesRef.current = enumerationRecoveryEntries;
+    const enumerationAutoReconcileRef = useRef(null);
     const enumerationOperationRef = useRef(false);
     const contextMenuRequestRef = useRef(0);
     const renameSubfolderRequestRef = useRef(0);
@@ -637,11 +641,22 @@ function AppContent() {
                 const sdk = getFooSdk();
                 const entries = await listEnumerationRecoveryTransactions(sdk);
                 if (!current) return;
+
                 enumerationRecoveryLookupRef.current.add(activePlaylistGuid);
-                if (entries.length > 0) {
-                    setEnumerationRecoveryEntries(entries);
-                    setEnumerationRecoveryOpen(true);
-                    setEnumerationRecoveryError('');
+                enumerationRecoveryEntriesRef.current = entries;
+                setEnumerationRecoveryEntries(entries);
+
+                const visibleEntries = entries.filter((entry) =>
+                    entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                );
+                setEnumerationRecoveryOpen(visibleEntries.length > 0);
+                setEnumerationRecoveryError('');
+
+                // Files already restored to their original names do not need a
+                // recovery dialog. Finish their playlist reconciliation silently.
+                for (const entry of entries.filter((candidate) => candidate.requiresPlaylistReconciliation === true)) {
+                    if (!current) return;
+                    await enumerationAutoReconcileRef.current?.(entry);
                 }
             } catch (error) {
                 if (current) {
@@ -2393,7 +2408,16 @@ function AppContent() {
                 case 'playlist.enumeration.regenerate':
                 case 'playlist.enumeration.remove': {
                     if (enumerationRecoveryEntries.length > 0) {
-                        setEnumerationRecoveryOpen(true);
+                        const visibleRecoveryEntries = enumerationRecoveryEntries.filter((entry) =>
+                            entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                        );
+                        if (visibleRecoveryEntries.length > 0) {
+                            setEnumerationRecoveryOpen(true);
+                        } else {
+                            setActivityActionError(
+                                'La enumeración está bloqueada mientras se completa la reconciliación pendiente de la playlist.'
+                            );
+                        }
                         break;
                     }
                     const actionById = {
@@ -4561,22 +4585,24 @@ function AppContent() {
         }
     };
 
-    const handleRecoverEnumerationTransaction = async (entry) => {
+    const handleRecoverEnumerationTransaction = async (entry, { automatic = false } = {}) => {
         if (!entry || enumerationRecoveryBusy) return;
         if (entry.state === 'invalid-manifest') {
             setEnumerationRecoveryError('El manifiesto no se puede interpretar. No se modificó ningún archivo.');
             return;
         }
 
-        const confirmation = await requestConfirmation({
-            title: 'Confirmar recuperación de enumeración',
-            message: 'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán únicamente las referencias de la playlist que todavía apunten a los nombres nuevos.',
-            details: entry.manifestPath,
-            confirmLabel: 'Restaurar nombres originales',
-            cancelLabel: 'Cancelar',
-            danger: true
-        });
-        if (!confirmation) return;
+        if (!automatic) {
+            const confirmation = await requestConfirmation({
+                title: 'Confirmar recuperación de enumeración',
+                message: 'Se restaurarán los nombres originales de los archivos de esta transacción y se corregirán únicamente las referencias de la playlist que todavía apunten a los nombres nuevos.',
+                details: entry.manifestPath,
+                confirmLabel: 'Restaurar nombres originales',
+                cancelLabel: 'Cancelar',
+                danger: true
+            });
+            if (!confirmation) return;
+        }
 
         setEnumerationRecoveryBusy(true);
         setEnumerationRecoveryError('');
@@ -4751,9 +4777,11 @@ function AppContent() {
                 await refreshPlaylist();
             }
 
-            setEnumerationRecoveryEntries((current) =>
-                current.filter((candidate) => candidate.manifestPath !== entry.manifestPath)
+            const remainingEntries = enumerationRecoveryEntriesRef.current.filter(
+                (candidate) => candidate.manifestPath !== entry.manifestPath
             );
+            enumerationRecoveryEntriesRef.current = remainingEntries;
+            setEnumerationRecoveryEntries(remainingEntries);
             setEnumerationRecoveryProgress({
                 phase: 'complete',
                 completed: entry.changedFiles,
@@ -4761,11 +4789,61 @@ function AppContent() {
                 message: 'Nombres originales y referencias de playlist restaurados'
             });
             setEnumerationRecoveryError('');
-            if (enumerationRecoveryEntries.length <= 1) {
-                setEnumerationRecoveryOpen(false);
-            }
+            const hasVisibleEntries = remainingEntries.some((candidate) =>
+                candidate.requiresPhysicalRecovery === true || candidate.state === 'invalid-manifest'
+            );
+            if (!hasVisibleEntries) setEnumerationRecoveryOpen(false);
         } catch (error) {
-            setEnumerationRecoveryError(formatFileOperationError(error, 'No se pudo recuperar la transacción.'));
+            const message = formatFileOperationError(error, 'No se pudo recuperar la transacción.');
+            if (automatic) {
+                enumerationRecoveryLookupRef.current.delete(activePlaylistGuid);
+                setActivityActionError('No se pudo completar automáticamente la reconciliación de la playlist: ' + message);
+            } else {
+                setEnumerationRecoveryError(message);
+            }
+        } finally {
+            setEnumerationRecoveryBusy(false);
+        }
+    };
+
+    enumerationAutoReconcileRef.current = (entry) =>
+        handleRecoverEnumerationTransaction(entry, { automatic: true });
+
+    const handleDeleteEnumerationManifest = async (entry) => {
+        if (!entry || enumerationRecoveryBusy) return;
+
+        const confirmation = await requestConfirmation({
+            title: 'Eliminar manifiesto de enumeración',
+            message: 'Se enviará únicamente el manifiesto a la Papelera. No se modificarán archivos ni filas de playlist. Si la transacción todavía necesita recuperación, eliminarlo hará perder los datos necesarios para reconstruir los nombres originales y podría dejar archivos con nombres temporales o nuevos.',
+            details: entry.manifestPath,
+            confirmLabel: 'Enviar a Papelera',
+            cancelLabel: 'Conservar manifiesto',
+            danger: true
+        });
+        if (!confirmation) return;
+
+        setEnumerationRecoveryBusy(true);
+        setEnumerationRecoveryError('');
+        try {
+            const sdk = getFooSdk();
+            await deleteEnumerationRecoveryManifest(sdk, entry.manifestPath);
+            const remainingEntries = enumerationRecoveryEntriesRef.current.filter(
+                (candidate) => candidate.manifestPath !== entry.manifestPath
+            );
+            enumerationRecoveryEntriesRef.current = remainingEntries;
+            setEnumerationRecoveryEntries(remainingEntries);
+            setEnumerationRecoveryProgress({
+                phase: 'complete',
+                completed: 1,
+                total: 1,
+                message: 'Manifiesto enviado a la Papelera'
+            });
+            const hasVisibleEntries = remainingEntries.some((candidate) =>
+                candidate.requiresPhysicalRecovery === true || candidate.state === 'invalid-manifest'
+            );
+            if (!hasVisibleEntries) setEnumerationRecoveryOpen(false);
+        } catch (error) {
+            setEnumerationRecoveryError(formatFileOperationError(error, 'No se pudo eliminar el manifiesto.'));
         } finally {
             setEnumerationRecoveryBusy(false);
         }
@@ -5603,7 +5681,9 @@ function AppContent() {
                 />
                 <EnumerationRecoveryDialog
                     open={enumerationRecoveryOpen}
-                    entries={enumerationRecoveryEntries}
+                    entries={enumerationRecoveryEntries.filter((entry) =>
+                        entry.requiresPhysicalRecovery === true || entry.state === 'invalid-manifest'
+                    )}
                     busy={enumerationRecoveryBusy}
                     progress={enumerationRecoveryProgress}
                     error={enumerationRecoveryError}
@@ -5611,6 +5691,7 @@ function AppContent() {
                         if (!enumerationRecoveryBusy) setEnumerationRecoveryOpen(false);
                     }}
                     onRecover={handleRecoverEnumerationTransaction}
+                    onDelete={handleDeleteEnumerationManifest}
                 />
                 <FileOperationErrorDialog
                     error={fileOperationError}
