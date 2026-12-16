@@ -244,18 +244,22 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 **Resultado:** almacenamiento local y Settings Backup/Restore utilizan el mismo modelo v5. Los datos v4 mantienen colores y modos claros; los temas sin regla siguen sin obtener reglas implícitas. Las pruebas unitarias para migración local, proveedor y respaldo v4 quedaron actualizadas; su ejecución no se ha confirmado en esta rama.
 
 ### Etapa 3 — Windows Appearance Engine
-- Implementar lectura/captura de los dos valores de apariencia.
-- Implementar aplicación de claro/oscuro y notificación a Windows.
-- Implementar verificación y diagnóstico de la aplicación.
-- Implementar journal independiente y restauración ownership-aware.
-- Mantener la ausencia original de valores y tipos/datos exactos.
+- [x] Implementar lectura/captura de los dos valores de apariencia.
+- [x] Implementar aplicación de claro/oscuro y notificación a Windows.
+- [x] Implementar verificación de lectura posterior y diagnóstico de la aplicación.
+- [x] Implementar journal independiente, protegido, versionado y restauración ownership-aware.
+- [x] Mantener la ausencia original de valores y tipos/datos exactos.
+- [x] Exponer capacidades, estado, Apply y Restore por IPC 1.3 y HTTP autenticado.
+- [x] Recuperar el journal antes del HELLO y restaurar en Shutdown/desconexión del host.
+
+**Resultado:** Bridge cuenta con un motor que administra exclusivamente `AppsUseLightTheme` y `SystemUsesLightTheme`. No modifica `DWM\ColorPrevalence`, `ColorPrevalence` ni aplica RGB/Taskbar Tint. Los errores de escritura, notificación o restauración conservan el journal y bloquean nuevas modalidades hasta reconciliar el estado. Las pruebas del motor, IPC y parser HTTP quedaron incorporadas; no se han ejecutado en esta etapa.
 
 ### Etapa 4 — Integración nativa y ciclo de vida
-- Añadir mensajes IPC, endpoints HTTP y capacidades de Appearance.
-- Coordinar las transiciones con Windows Accent Engine.
-- Incorporar restauración en Shutdown y desconexión del host.
-- Ejecutar recuperación del journal antes de aceptar nuevas operaciones.
-- Evitar la modificación de DWM ColorPrevalence y el uso de Taskbar Tint.
+- [x] Añadir mensajes IPC 1.3, endpoints HTTP y capacidades de Appearance.
+- [ ] Coordinar las transiciones desde CrayonShell con Windows Accent Engine en una cola secuencial.
+- [x] Incorporar restauración en Shutdown y desconexión del host.
+- [x] Ejecutar recuperación del journal antes de aceptar nuevas operaciones.
+- [x] Evitar la modificación de DWM ColorPrevalence y el uso de Taskbar Tint.
 
 ### Etapa 5 — Controlador CrayonShell
 - Resolver `mode` desde la regla del tema efectivo.
@@ -289,9 +293,9 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 - [x] Etapa 0 — Contrato funcional y especificación del Windows Appearance Engine, documentados en ambos repositorios.
 - [x] Etapa 1 — Administrador por tema con selector de modalidad, edición condicional del color y vista explicativa del modo claro. El normalizador admite el nuevo modelo sin romper las reglas existentes; el controlador no intenta aplicar todavía el modo claro.
 - [x] Etapa 2 — Migración de almacenamiento local y compatibilidad de Settings Backup/Restore del proveedor v4 a v5.
-- [ ] Etapa 3 — Windows Appearance Engine nativo.
-- [ ] Etapa 4 — IPC/HTTP, coordinación con Accent y recuperación de ciclo de vida.
+- [x] Etapa 3 — Windows Appearance Engine nativo, journal, IPC/HTTP y recuperación de ciclo de vida en Bridge.
+- [ ] Etapa 4 — Orquestación secuencial de Appearance y Accent desde CrayonShell.
 - [ ] Etapa 5 — Aplicación de modalidades desde el controlador de CrayonShell.
 - [ ] Etapa 6 — Diagnósticos y validación final.
 
-**Siguiente:** Etapa 3 — Windows Appearance Engine en el repositorio Windows Bridge. La aplicación nativa de las modalidades todavía no está implementada.
+**Siguiente:** Etapa 4 — conectar el controlador de CrayonShell con los endpoints nativos y serializar las transiciones de Appearance/Accent. El motor del Bridge ya está implementado, pero la interfaz aún no lo invoca.
