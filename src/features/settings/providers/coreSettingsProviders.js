@@ -52,6 +52,7 @@ import {
 import {
     createWindowsColorAutoPresetSettingsProvider
 } from '../../windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
+import { createWindowsWallpaperSettingsProvider } from '../../windowsWallpaper/windowsWallpaperSettings.js';
 import {
     readPlaylistDisplaySettings,
     normalizePlaylistDisplaySettings,
