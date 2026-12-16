@@ -1128,6 +1128,12 @@ function AppContent() {
                 reportFileOperationFailure('Paste Selection',new Error(
                     'La selección Cut cambió mientras se esperaba la decisión de numeración.'
                 ),{pendingCutPathKeys:pendingKeys,currentCutPathKeys:currentKeys});
+                if(pending.newFolder){
+                    void cleanupCreatedEmptyDirectory(
+                        pending.newFolderOptions?.destinationDirectory||pending.targetPath,
+                        pending.newFolderOptions?.createdFolder===true
+                    );
+                }
                 return;
             }
         }else if (!cutItem || normalizeMediaPath(cutItem.path) !== pending.sourcePath
@@ -1135,6 +1141,25 @@ function AppContent() {
             reportFileOperationFailure('Paste',new Error(
                 'La pista marcada para mover cambió. Vuelve a marcarla con Cut.'
             ),{pendingSourcePath:pending.sourcePath});
+            return;
+        }
+
+        if(pending.newFolder){
+            void (async()=>{
+                const result=await pasteCutSelectionIntoFolder(
+                    null,
+                    decision,
+                    pending.newFolderOptions||{}
+                );
+                if(result?.success&&result.destinationDirectory){
+                    const navigation=refacetsNavigationRef.current?.selectDirectoryByPath(
+                        result.destinationDirectory
+                    );
+                    if(navigation?.stale){
+                        setActivityActionError('Los archivos se movieron, pero ReFacets no pudo seleccionar la nueva subcarpeta. Actualiza el árbol de Media Library.');
+                    }
+                }
+            })();
             return;
         }
 
@@ -1150,7 +1175,16 @@ function AppContent() {
 
     const handleMoveEnumerationKeep = () => runMoveEnumerationDecision('keep');
     const handleMoveEnumerationRemove = () => runMoveEnumerationDecision('remove');
-    const handleMoveEnumerationCancel = () => setMoveEnumerationPrompt(null);
+    const handleMoveEnumerationCancel = () => {
+        const pending=moveEnumerationPrompt;
+        setMoveEnumerationPrompt(null);
+        if(pending?.newFolder){
+            void cleanupCreatedEmptyDirectory(
+                pending.newFolderOptions?.destinationDirectory||pending.targetPath,
+                pending.newFolderOptions?.createdFolder===true
+            );
+        }
+    };
 
     const getPlaylistIndex=(guid)=>{
         const playlist=playlists.find(entry=>entry.guid===guid);
