@@ -241,7 +241,7 @@ test('uses the active CrayonShell Windows Accent rule as the wallpaper fallback'
     release();
 });
 
-test('updates the wallpaper color when the active Accent rule changes', async () => {
+test('re-applies the wallpaper when Accent rules or the active theme change', async () => {
     const harness = createHarness({
         background: { status: 'neutral', imageReference: '', source: 'neutral' },
         fallbackMode: 'accent',
@@ -253,8 +253,17 @@ test('updates the wallpaper color when the active Accent rule changes', async ()
     harness.setAccentColor('#abcdef');
     await harness.controller.sync();
 
-    assert.deepEqual(harness.calls.applySolidColor, ['#123456', '#abcdef']);
-    assert.equal(harness.controller.getSnapshot().accentColor, '#abcdef');
+    harness.setThemeAccentColor('#fedcba');
+    await harness.controller.sync();
+
+    assert.deepEqual(harness.calls.applySolidColor, ['#123456', '#abcdef', '#fedcba']);
+    assert.equal(harness.controller.getSnapshot().accentColor, '#fedcba');
+
+    harness.setAccentColor(null);
+    await harness.controller.sync();
+
+    assert.equal(harness.calls.restore, 1);
+    assert.equal(harness.controller.getSnapshot().status, 'fallback-accent-unavailable');
     release();
 });
 
