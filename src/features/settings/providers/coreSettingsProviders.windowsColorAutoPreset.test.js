@@ -17,14 +17,14 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
     );
 
     assert.ok(provider);
-    assert.equal(provider.version, 4);
+    assert.equal(provider.version, 5);
     assert.equal(provider.readSettings().enabled, false);
 
     const settings = {
         enabled: true,
         presets: {
-            night: { target: 'accent', color: '#123456' },
-            white: { target: 'accent', color: '#654321' }
+            night: { mode: 'custom-color', color: '#123456' },
+            white: { mode: 'windows-light' }
         }
     };
     provider.applySettings(provider.validateSettings(settings));
