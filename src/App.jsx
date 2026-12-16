@@ -31,6 +31,7 @@ import ChapterInspectorDialog from './components/ChapterInspectorDialog.jsx';
 import PropertiesPanel from './components/PropertiesPanel.jsx';
 import RenameFileDialog from './components/RenameFileDialog.jsx';
 import RenameSubfolderDialog from './components/RenameSubfolderDialog.jsx';
+import PasteInNewSubfolderDialog from './components/PasteInNewSubfolderDialog.jsx';
 import BackgroundLibraryDialog from './components/BackgroundLibraryDialog.jsx';
 import AutoPresetAssignmentDialog from './components/AutoPresetAssignmentDialog.jsx';
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
@@ -268,6 +269,9 @@ function AppContent() {
     const [renameSubfolderMapsLoading, setRenameSubfolderMapsLoading] = useState(false);
     const [renameSubfolderBusy, setRenameSubfolderBusy] = useState(false);
     const [renameSubfolderError, setRenameSubfolderError] = useState('');
+    const [pasteNewSubfolderRequest, setPasteNewSubfolderRequest] = useState(null);
+    const [pasteNewSubfolderBusy, setPasteNewSubfolderBusy] = useState(false);
+    const [pasteNewSubfolderError, setPasteNewSubfolderError] = useState('');
     const [enumerationPreview, setEnumerationPreview] = useState(null);
     const [enumerationDuplicateReview, setEnumerationDuplicateReview] = useState(null);
     const [moveEnumerationPrompt, setMoveEnumerationPrompt] = useState(null);
@@ -1161,6 +1165,29 @@ function AppContent() {
         const index=Math.max(value.lastIndexOf('\\'),value.lastIndexOf('/'));
         return index<0?'':value.slice(0,index+1);
     };
+    const normalizeNativeDirectoryIdentity=(path)=>normalizeNativeWindowsFilePath(path).replace(/[\\]+$/,'');
+    async function cleanupCreatedEmptyDirectory(directoryPath,createdByOperation){
+        if(!createdByOperation||!directoryPath)return false;
+        try{
+            const sdk=getFooSdk();
+            const info=await sdk.file.getInfo(directoryPath);
+            if(!info||info.success===false||!info.exists||info.isDirectory!==true)return false;
+            const listing=await sdk.file.list(directoryPath,{pattern:'*'});
+            if(!listing||listing.success===false
+                ||!Array.isArray(listing.files)||!Array.isArray(listing.directories)){
+                throw new Error(listing?.error||'No se pudo comprobar si la carpeta creada continúa vacía.');
+            }
+            if(listing.files.length||listing.directories.length)return false;
+            const removed=await sdk.file.delete(directoryPath,{moveToTrash:false});
+            if(!removed||removed.success===false){
+                throw new Error(removed?.error||'No se pudo retirar la carpeta vacía creada por Paste in new subfolder.');
+            }
+            return true;
+        }catch(error){
+            console.warn('[Paste in new subfolder] No se pudo limpiar la carpeta vacía creada por esta operación.',error);
+            return false;
+        }
+    }
     const reportFileOperationFailure=(operation,error,context={},title='')=>{
         const failure=error instanceof Error?error:new Error(String(error||'Error no identificado.'));
         const message=formatFileOperationError(failure,'La operación no se pudo completar.');
