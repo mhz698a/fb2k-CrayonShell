@@ -206,12 +206,12 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     const hasPendingRestore = pendingRestore.accent === true || pendingRestore.taskbar === true;
     const bridge = controllerState.bridge || {};
     const capabilities = controllerState.capabilities || {};
-    const activeCapability = activeRule ? capabilities.accent : null;
+    const activeRuleIsWindowsLight = activeRule?.mode === 'windows-light';
+    const activeCapability = activeRule && !activeRuleIsWindowsLight ? capabilities.accent : null;
     const activeSubsystem = activeRule ? controllerState.accent : null;
     const checkedAt = controllerState.diagnosticsCheckedAt
         ? new Date(controllerState.diagnosticsCheckedAt).toLocaleString()
         : 'Sin ejecutar';
-    const activeRuleIsWindowsLight = activeRule?.mode === 'windows-light';
     const activeSubsystemMatches = Boolean(activeRule && !activeRuleIsWindowsLight && activeTheme
         && controllerState.themeId === activeTheme.id
         && activeSubsystem?.color === activeRule.color);
