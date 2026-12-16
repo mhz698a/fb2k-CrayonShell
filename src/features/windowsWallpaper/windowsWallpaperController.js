@@ -2,78 +2,233 @@ import { settingsService } from '../settings/index.js';
 import { backgroundAutoPresetController } from '../backgrounds/backgroundAutoPresetController.js';
 import { windowsWallpaperBridgeService } from './windowsWallpaperBridgeService.js';
 import { normalizeWindowsWallpaperSettings } from './windowsWallpaperSettings.js';
+
 const SETTINGS_ID = 'windows.wallpaper';
-export function createWindowsWallpaperController({ bridge = windowsWallpaperBridgeService, backgrounds = backgroundAutoPresetController, settings = settingsService } = {}) {
-    let started = false, requestId = 0, queue = Promise.resolve(), lastOperationKey = '';
-    let state = { status: 'idle', enabled: false, source: 'neutral', error: '', updatedAt: null };
-    const listeners = new Set(), unsubscribers = [];
+
+function getResponseError(response, operation) {
+    const message = response?.error?.message
+        || response?.error
+        || response?.message
+        || ('Windows Bridge no confirmó la operación: ' + operation + '.');
+    const error = new Error(String(message));
+    error.code = response?.error?.code || response?.code || 'WINDOWS_WALLPAPER_OPERATION_FAILED';
+    return error;
+}
+
+function assertBridgeSuccess(response, operation) {
+    if (!response || response.success !== true) {
+        throw getResponseError(response, operation);
+    }
+    return response;
+}
+
+export function createWindowsWallpaperController({
+    bridge = windowsWallpaperBridgeService,
+    backgrounds = backgroundAutoPresetController,
+    settings = settingsService
+} = {}) {
+    let started = false;
+    let requestId = 0;
+    let queue = Promise.resolve();
+    let lastOperationKey = '';
+    let state = {
+        status: 'idle',
+        enabled: false,
+        source: 'neutral',
+        imageReference: '',
+        error: '',
+        errorCode: '',
+        updatedAt: null
+    };
+    const listeners = new Set();
+    const unsubscribers = [];
+
     function publish(patch) {
         state = { ...state, ...patch, updatedAt: new Date().toISOString() };
-        listeners.forEach((listener) => { try { listener({ ...state }); } catch (error) { console.error('[Windows Wallpaper] Error notificando un cambio.', error); } });
+        listeners.forEach((listener) => {
+            try {
+                listener({ ...state });
+            } catch (error) {
+                console.error('[Windows Wallpaper] Error notificando un cambio.', error);
+            }
+        });
         return { ...state };
     }
-    function getSnapshot() { return { ...state }; }
-    function subscribe(listener) {
-        if (typeof listener !== 'function') throw new TypeError('El suscriptor de Windows Wallpaper debe ser una función.');
-        listeners.add(listener); listener(getSnapshot()); return () => listeners.delete(listener);
+
+    function getSnapshot() {
+        return { ...state };
     }
+
+    function subscribe(listener) {
+        if (typeof listener !== 'function') {
+            throw new TypeError('El suscriptor de Windows Wallpaper debe ser una función.');
+        }
+        listeners.add(listener);
+        listener(getSnapshot());
+        return () => listeners.delete(listener);
+    }
+
     function scheduleSync() {
         const current = ++requestId;
         queue = queue.catch(() => undefined).then(async () => {
             if (current !== requestId) return { stale: true };
+
             const prefs = normalizeWindowsWallpaperSettings(settings.getSettings(SETTINGS_ID));
             const bg = backgrounds.getSnapshot() || {};
+            const activeImage = bg.status === 'active' && Boolean(bg.imageReference);
+            const source = activeImage ? (bg.source || 'neutral') : 'neutral';
+            const imageReference = activeImage ? bg.imageReference : '';
+
             try {
                 if (!prefs.enabled) {
-                    if (lastOperationKey !== 'disabled') await bridge.restore();
+                    if (lastOperationKey !== 'disabled') {
+                        assertBridgeSuccess(await bridge.restore(), 'restaurar el fondo original');
+                    }
                     if (current !== requestId) return { stale: true };
                     lastOperationKey = 'disabled';
-                    return publish({ status: 'restored', enabled: false, source: 'neutral', error: '' });
+                    return publish({
+                        status: 'disabled',
+                        enabled: false,
+                        source: 'neutral',
+                        imageReference: '',
+                        error: '',
+                        errorCode: ''
+                    });
                 }
-                await bridge.connect();
+
+                const connection = await bridge.connect();
                 if (current !== requestId) return { stale: true };
-                if (bg.status === 'active' && bg.imageReference) {
-                    const key = 'image:' + bg.imageReference;
-                    if (lastOperationKey !== key) await bridge.applyImageReference(bg.imageReference);
+                if (connection?.connected !== true) {
+                    const error = new Error(
+                        connection?.error || 'Windows Bridge no confirmó la conexión con Windows Agent.'
+                    );
+                    error.code = 'WINDOWS_WALLPAPER_BRIDGE_UNAVAILABLE';
+                    throw error;
+                }
+
+                if (activeImage) {
+                    const key = 'image:' + imageReference;
+                    if (lastOperationKey !== key) {
+                        const response = assertBridgeSuccess(
+                            await bridge.applyImageReference(imageReference),
+                            'aplicar la imagen de fondo'
+                        );
+                        if (response.externalChangesPreserved === true
+                            || response.state === 'external-changes-preserved') {
+                            if (current !== requestId) return { stale: true };
+                            lastOperationKey = '';
+                            return publish({
+                                status: 'external-conflict',
+                                enabled: true,
+                                source,
+                                imageReference,
+                                error: 'Windows detectó un cambio externo y conservó el fondo elegido fuera de CrayonShell.',
+                                errorCode: 'WINDOWS_WALLPAPER_EXTERNAL_CHANGE'
+                            });
+                        }
+                    }
                     if (current !== requestId) return { stale: true };
                     lastOperationKey = key;
-                    return publish({ status: 'applied', enabled: true, source: bg.source || 'neutral', error: '' });
+                    return publish({
+                        status: 'applied',
+                        enabled: true,
+                        source,
+                        imageReference,
+                        error: '',
+                        errorCode: ''
+                    });
                 }
+
                 if (prefs.fallbackMode === 'solid') {
                     const key = 'color:' + prefs.fallbackColor;
-                    if (lastOperationKey !== key) await bridge.applySolidColor(prefs.fallbackColor);
+                    if (lastOperationKey !== key) {
+                        assertBridgeSuccess(
+                            await bridge.applySolidColor(prefs.fallbackColor),
+                            'aplicar el color de respaldo'
+                        );
+                    }
                     if (current !== requestId) return { stale: true };
                     lastOperationKey = key;
-                    return publish({ status: 'fallback-color', enabled: true, source: 'neutral', error: '' });
+                    return publish({
+                        status: 'fallback-color',
+                        enabled: true,
+                        source: 'neutral',
+                        imageReference: '',
+                        error: '',
+                        errorCode: ''
+                    });
                 }
-                if (lastOperationKey !== 'fallback-restore') await bridge.restore();
+
+                if (lastOperationKey !== 'fallback-restore') {
+                    assertBridgeSuccess(await bridge.restore(), 'restaurar el fondo original');
+                }
                 if (current !== requestId) return { stale: true };
                 lastOperationKey = 'fallback-restore';
-                return publish({ status: 'fallback-restored', enabled: true, source: 'neutral', error: '' });
+                return publish({
+                    status: 'fallback-restored',
+                    enabled: true,
+                    source: 'neutral',
+                    imageReference: '',
+                    error: '',
+                    errorCode: ''
+                });
             } catch (error) {
-                return publish({ status: 'error', enabled: prefs.enabled, source: bg.source || 'neutral', error: error?.message || String(error) });
+                if (current !== requestId) return { stale: true };
+                // Keep the operation retryable on the next playback/preset update.
+                lastOperationKey = '';
+                return publish({
+                    status: 'error',
+                    enabled: prefs.enabled,
+                    source,
+                    imageReference,
+                    error: error?.message || String(error),
+                    errorCode: error?.code || 'WINDOWS_WALLPAPER_ERROR'
+                });
             }
         });
         return queue;
     }
+
     function start() {
         if (started) return () => stop();
         started = true;
-        unsubscribers.push(backgrounds.subscribe(() => { void scheduleSync(); }));
+
+        unsubscribers.push(backgrounds.subscribe(() => {
+            void scheduleSync();
+        }));
         unsubscribers.push(settings.subscribe((event) => {
             if (event?.type === 'settings-applied' && event.providerIds?.includes(SETTINGS_ID)) {
-                lastOperationKey = ''; void scheduleSync();
+                lastOperationKey = '';
+                void scheduleSync();
             }
         }));
         void scheduleSync();
         return () => stop();
     }
+
     function stop() {
         requestId += 1;
-        while (unsubscribers.length) { try { unsubscribers.pop()?.(); } catch { /* Continue disposing. */ } }
+        while (unsubscribers.length) {
+            try {
+                unsubscribers.pop()?.();
+            } catch {
+                // Continue disposing remaining subscriptions.
+            }
+        }
         started = false;
     }
-    return Object.freeze({ start, stop, getSnapshot, subscribe, sync: scheduleSync });
+
+    return Object.freeze({
+        start,
+        stop,
+        getSnapshot,
+        subscribe,
+        sync: scheduleSync
+    });
 }
+
 export const windowsWallpaperController = createWindowsWallpaperController();
-export function startWindowsWallpaperController() { return windowsWallpaperController.start(); }
+
+export function startWindowsWallpaperController() {
+    return windowsWallpaperController.start();
+}
