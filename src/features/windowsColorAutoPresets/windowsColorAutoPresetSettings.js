@@ -184,14 +184,6 @@ export function readWindowsColorAutoPresetSettings(storageOverride) {
             return migrated;
         }
 
-        if (isEnvelope && Number.isSafeInteger(parsed.version)
-            && parsed.version > WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION) {
-            throw new RangeError(
-                'Los ajustes de Windows Color Auto Presets usan una versión más reciente ('
-                + parsed.version + ') que esta aplicación (' + WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION + ').'
-            );
-        }
-
         return normalizeWindowsColorAutoPresetSettings(source);
     } catch {
         return normalizeWindowsColorAutoPresetSettings();
