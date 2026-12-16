@@ -124,6 +124,32 @@ test('builds a same-volume batch plan without changing source filenames', () => 
     ]);
 });
 
+test('builds a batch plan directly from a new sibling directory path', () => {
+    const plan = buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\Source\\A.flac', 1),
+        cutFile('E:\\Music\\Source\\B.flac', 2)
+    ], {
+        targetDirectory: 'E:/Music/New Folder',
+        targetVolumeIdentity: volume
+    });
+
+    assert.equal(plan.requiresNumberingDecision, false);
+    assert.equal(plan.targetDirectory, 'E:\\Music\\New Folder\\');
+    assert.deepEqual(plan.files.map((file) => file.destinationPath), [
+        'E:\\Music\\New Folder\\A.flac',
+        'E:\\Music\\New Folder\\B.flac'
+    ]);
+});
+
+test('rejects a non-native target directory for new-subfolder paste', () => {
+    assert.throws(() => buildCutPasteBatchPlan([
+        cutFile('E:\\Music\\Source\\A.flac', 1)
+    ], {
+        targetDirectory: 'file:///E:/Music/New%20Folder',
+        targetVolumeIdentity: volume
+    }), /ruta nativa de Windows/);
+});
+
 test('requests one numbering decision for the complete batch', () => {
     const plan = buildCutPasteBatchPlan([
         cutFile('E:\\Music\\01. A.flac', 1),
