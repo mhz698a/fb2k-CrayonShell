@@ -173,7 +173,8 @@
     min-width: 0;
 }
 .windows-color-preset-rule-editor label > span:first-child,
-.windows-color-preset-color-editor label > span:first-child {
+.windows-color-preset-color-editor label > span:first-child,
+.windows-color-preset-color-picker > span:first-child {
     color: var(--cs-text-secondary);
     font-size: var(--cs-font-size-xs);
 }
@@ -190,15 +191,16 @@
     align-items: center;
     gap: 7px;
 }
-.windows-color-preset-color-inputs input[type="color"] {
-    flex: 0 0 36px;
-    width: 36px;
-    height: 30px;
-    padding: 2px;
-    background: var(--cs-input-background);
-    border: 1px solid var(--cs-border);
-    border-radius: var(--cs-radius-sm);
-    cursor: pointer;
+.windows-color-preset-color-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+.windows-color-preset-color-picker .react-colorful {
+    width: 100%;
+    max-width: 360px;
+    height: 160px;
 }
 .windows-color-preset-color-inputs input[type="text"] {
     width: 100%;
