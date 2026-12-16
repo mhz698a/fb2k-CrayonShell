@@ -1705,6 +1705,18 @@ function AppContent() {
                 }
             }
 
+            if(newFolderOperation){
+                const finalDestinationListing=await sdk.file.list(targetPath,{pattern:'*'});
+                if(!finalDestinationListing||finalDestinationListing.success===false
+                    ||!Array.isArray(finalDestinationListing.files)
+                    ||!Array.isArray(finalDestinationListing.directories)){
+                    throw new Error(finalDestinationListing?.error||'No se pudo verificar la carpeta de destino justo antes de iniciar el movimiento.');
+                }
+                if(finalDestinationListing.files.length||finalDestinationListing.directories.length){
+                    throw new Error('La carpeta destino dejó de estar vacía durante la preparación. No se moverá ningún archivo.');
+                }
+            }
+
             playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
             const playbackPathKey=normalizeNativeWindowsFilePath(playbackSnapshot.currentTrackPath);
             if(playbackSnapshot.state!=='stopped'&&!playbackPathKey){
