@@ -5330,6 +5330,12 @@ function AppContent() {
                     onShareYear={shareYearFolder}
                     onAssignFolderRule={(type, path) => setAutoPresetAssignment({ type, scope: 'folder', path })}
                     onRenameSubfolder={handleRequestRenameSubfolder}
+                    onPasteInNewSubfolder={handleRequestPasteInNewSubfolder}
+                    canPasteInNewSubfolder={cutItems.length > 0
+                        && cutItems.every((entry) => Boolean(entry.volumeIdentity))
+                        && !cutPasteBusy
+                        && !pasteNewSubfolderBusy
+                        && !isDemoMode}
                 />
 
                 <div
@@ -5540,6 +5546,15 @@ function AppContent() {
                     error={renameSubfolderError}
                     onClose={handleCloseRenameSubfolder}
                     onSubmit={handleRenameSubfolderSubmit}
+                />
+                <PasteInNewSubfolderDialog
+                    open={Boolean(pasteNewSubfolderRequest)}
+                    directories={pasteNewSubfolderRequest?.directories || []}
+                    cutCount={cutItems.length}
+                    busy={pasteNewSubfolderBusy}
+                    error={pasteNewSubfolderError}
+                    onClose={handleClosePasteInNewSubfolder}
+                    onSubmit={handlePasteInNewSubfolderSubmit}
                 />
                 <EnumerationOrderDecisionDialog
                     open={Boolean(moveEnumerationPrompt)}
