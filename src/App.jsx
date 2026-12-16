@@ -3101,7 +3101,7 @@ function AppContent() {
             }
 
             const name = validateSubfolderName(String(folderName || '').trim());
-            const sourceDirectory = getNativeWindowsFilePath(directory.absolutePath);
+            const sourceDirectory = getNativeWindowsFilePath(directory.absolutePath).replace(/[\\/]+$/, '');
             if (!sourceDirectory) {
                 throw new Error('La subcarpeta seleccionada no tiene una ruta nativa de Windows válida.');
             }
