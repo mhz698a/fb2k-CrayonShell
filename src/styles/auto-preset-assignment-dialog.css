@@ -1,0 +1,110 @@
+/* Auto Preset assignment — selectable theme and background lists */
+.auto-preset-assignment-field {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+}
+
+.auto-preset-assignment-field > span {
+    color: var(--cs-text-secondary, #aaa);
+    font-size: 11px;
+}
+
+.auto-preset-assignment-options {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    box-sizing: border-box;
+    width: 100%;
+    max-height: min(300px, 42vh);
+    padding: 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: var(--cs-surface-background, rgba(0, 0, 0, .15));
+    border: 1px solid var(--cs-border, rgba(255, 255, 255, .15));
+    border-radius: var(--cs-radius-sm, 5px);
+    overscroll-behavior: contain;
+    scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
+    scrollbar-width: thin;
+}
+
+.auto-preset-assignment-option {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 40px;
+    padding: 7px 9px;
+    color: var(--cs-text-primary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.auto-preset-assignment-option:hover:not(:disabled) {
+    background: var(--cs-hover-background);
+    border-color: var(--cs-border);
+}
+
+.auto-preset-assignment-option.is-selected {
+    background: var(--cs-hover-background);
+    border-color: var(--cs-accent);
+    box-shadow: inset 0 0 0 1px var(--cs-accent);
+}
+
+.auto-preset-assignment-option:focus-visible {
+    outline: var(--cs-focus-ring-width) solid var(--cs-focus-ring);
+    outline-offset: 1px;
+}
+
+.auto-preset-assignment-option:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.auto-preset-assignment-option-main {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.auto-preset-assignment-option-label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--cs-text-primary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.auto-preset-assignment-option .auto-preset-background-thumbnail {
+    flex: 0 0 76px;
+    width: 76px;
+    height: 48px;
+}
+
+.auto-preset-assignment-option-state {
+    display: inline-flex;
+    flex: 0 0 18px;
+    align-items: center;
+    justify-content: center;
+    color: var(--cs-accent);
+}
+
+.auto-preset-assignment-option-state > i {
+    font-size: 13px;
+}
+
+@media (max-width: 560px) {
+    .auto-preset-assignment-options {
+        max-height: min(260px, 38vh);
+    }
+}
