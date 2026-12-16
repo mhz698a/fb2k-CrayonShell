@@ -1,11 +1,6 @@
-import SmeeClient from 'smee-client';
-import { exec } from 'child_process';
-import http from 'http';
-import fs from 'fs';
-import path from 'path';
+import { exec, spawn } from 'child_process';
 
 const startTime = performance.now();
-const SMEE_URL = process.env.SMEE_URL;
 
 // Colores ANSI estilo Vite
 const c = {
@@ -26,9 +21,9 @@ function formatTime() {
   return `${h}:${m}:${s}`;
 }
 
-function log(message, type = 'info') {
+function log(message, type = 'info', tagName = 'github') {
   const time = `${c.dim}${formatTime()}${c.reset}`;
-  const tag = `${c.cyan}${c.bold}[github]${c.reset}`;
+  const tag = `${c.cyan}${c.bold}[${tagName}]${c.reset}`;
   
   let formattedMsg = message;
   if (type === 'success') formattedMsg = `${c.green}${message}${c.reset}`;
@@ -38,29 +33,30 @@ function log(message, type = 'info') {
   console.log(`${time} ${tag} ${formattedMsg}`);
 }
 
-if (!SMEE_URL) {
-  log('Error: Falta SMEE_URL en tu archivo .env.local', 'error');
-  process.exit(1);
-}
-
-let isPaused = false;
+const runningTasks = new Set();
 
 function getActivePR() {
-  const prFile = path.resolve(process.cwd(), '.current_pr.tmp');
-  if (!fs.existsSync(prFile)) return null;
-  return fs.readFileSync(prFile, 'utf8').trim() || null;
+  return new Promise((resolve) => {
+    exec('gh pr view --json number -q .number', (err, stdout) => {
+      if (err) {
+        resolve(null);
+        return;
+      }
+      resolve(stdout.trim() || null);
+    });
+  });
 }
 
-function syncActivePR(reason = '') {
-  const prNumber = getActivePR();
+async function syncActivePR() {
+  log('Consultando PR de la rama actual...');
+  const prNumber = await getActivePR();
   
   if (!prNumber) {
-    log('No se detectó .current_pr.tmp (ninguna PR activa en pruebas).', 'warn');
+    log('La rama actual no tiene una PR activa en GitHub.', 'warn');
     return;
   }
 
-  const prefix = reason ? `${reason} ` : '';
-  log(`${prefix}Sincronizando PR #${prNumber} con GitHub CLI...`);
+  log(`Descargando cambios de la PR #${prNumber} con GitHub CLI...`);
 
   exec(`gh pr checkout ${prNumber} --force`, (err, stdout, stderr) => {
     if (err) {
@@ -71,73 +67,75 @@ function syncActivePR(reason = '') {
   });
 }
 
-function togglePause() {
-  isPaused = !isPaused;
-  if (isPaused) {
-    log('Sincronización PAUSADA. Escribe "1:p" + Enter para reanudar.', 'warn');
-  } else {
-    log('Sincronización REANUDADA.', 'success');
-    syncActivePR('Buscando cambios recientes...');
+function runNpmScript(scriptName, tagName) {
+  if (runningTasks.has(scriptName)) {
+    log(`Ya hay un proceso "${scriptName}" en ejecución. Espera a que termine...`, 'warn', tagName);
+    return;
   }
+
+  runningTasks.add(scriptName);
+  const taskStart = performance.now();
+  log(`Ejecutando npm run ${scriptName}...`, 'info', tagName);
+
+  const child = spawn('npm', ['run', scriptName], { shell: true });
+
+  child.stdout.on('data', (chunk) => {
+    const lines = chunk.toString().split(/\r?\n/);
+    for (const line of lines) {
+      if (line.trim()) {
+        log(line, 'info', tagName);
+      }
+    }
+  });
+
+  child.stderr.on('data', (chunk) => {
+    const lines = chunk.toString().split(/\r?\n/);
+    for (const line of lines) {
+      if (line.trim()) {
+        log(line, 'error', tagName);
+      }
+    }
+  });
+
+  child.on('close', (code) => {
+    runningTasks.delete(scriptName);
+    const duration = Math.round(performance.now() - taskStart);
+
+    if (code === 0) {
+      log(`"${scriptName}" completado con éxito en ${duration} ms.`, 'success', tagName);
+    } else {
+      log(`"${scriptName}" falló con código ${code} (${duration} ms).`, 'error', tagName);
+    }
+  });
 }
 
 process.stdin.setEncoding('utf8');
 process.stdin.resume();
 process.stdin.on('data', (data) => {
-  if (data.trim().toLowerCase() === 'p') {
-    togglePause();
+  const input = data.trim().toLowerCase();
+  
+  if (input === 'p') {
+    syncActivePR();
+  } else if (input === 'b') {
+    runNpmScript('build', 'build');
+  } else if (input === 't') {
+    runNpmScript('test', 'test');
   }
 });
 
-const smee = new SmeeClient({
-  source: SMEE_URL,
-  target: 'http://localhost:3001/webhook',
-  logger: { 
-    info: () => {}, 
-    error: (err) => log(err, 'error') 
-  }
-});
-
-const server = http.createServer((req, res) => {
-  if (req.method === 'POST' && req.url === '/webhook') {
-    if (isPaused) {
-      res.end('PAUSED');
-      return;
-    }
-
-    let body = '';
-    req.on('data', chunk => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        const payload = JSON.parse(body);
-        const activePrNumber = getActivePR();
-        if (!activePrNumber) return;
-
-        const eventPrNumber = String(payload.pull_request?.number || payload.number || '');
-        
-        if (!eventPrNumber || eventPrNumber === activePrNumber) {
-          syncActivePR('Cambio detectado en GitHub.');
-        }
-      } catch (e) {}
-    });
-  }
-  res.end('OK');
-});
-
-server.listen(3001, () => {
-  smee.start();
-
+// Banner inicial
+(async () => {
+  const activePr = await getActivePR();
   const readyMs = Math.round(performance.now() - startTime);
-  const activePr = getActivePR();
   const prStatus = activePr 
     ? `${c.cyan}#${activePr}${c.reset}` 
-    : `${c.dim}ninguna activa (.current_pr.tmp)${c.reset}`;
+    : `${c.dim}ninguna en la rama actual${c.reset}`;
 
   console.log('');
-  console.log(`  ${c.cyan}${c.bold}GITHUB SYNC${c.reset} ${c.cyan}v1.0.0${c.reset}  ${c.dim}ready in${c.reset} ${c.bold}${readyMs} ms${c.reset}`);
+  console.log(`  ${c.cyan}${c.bold}GITHUB SYNC${c.reset} ${c.cyan}v2.1.0${c.reset}  ${c.dim}ready in${c.reset} ${c.bold}${readyMs} ms${c.reset}`);
   console.log('');
-  console.log(`  ${c.cyan}➜${c.reset}  ${c.bold}Webhook:${c.reset}  ${c.cyan}http://localhost:${c.bold}3001${c.reset}${c.cyan}/webhook${c.reset}`);
+  console.log(`  ${c.cyan}➜${c.reset}  ${c.bold}Modo:${c.reset}      ${c.cyan}Manual (gh CLI)${c.reset}`);
   console.log(`  ${c.cyan}➜${c.reset}  ${c.bold}PR Activa:${c.reset} ${prStatus}`);
-  console.log(`  ${c.dim}➜  Control:   escribe 1:p + Enter para pausar/reanudar${c.reset}`);
+  console.log(`  ${c.dim}➜  Control:   1:p (pull PR) | 1:b (build) | 1:t (test) + Enter${c.reset}`);
   console.log('');
-});
+})();
