@@ -223,7 +223,7 @@ test('transaction blocks preview entries with validation errors before creating 
 
 test('recovery listing separates physical recovery, silent playlist reconciliation, and ignored manifests', async () => {
     const { listEnumerationRecoveryTransactions } = await import('./enumerationTransaction.js');
-    const memory = makeMemorySdk({ [ORIGINAL_ONE]: 'audio' });
+    const memory = makeMemorySdk({ [ORIGINAL_ONE]: 'audio', [runningTemporary]: 'running temp', [rollbackTemporary]: 'rollback temp' });
     const root = PROFILE_PATH + '\\CrayonShell\\EnumerationTransactions';
     await memory.sdk.file.mkdir(root);
 
@@ -232,8 +232,12 @@ test('recovery listing separates physical recovery, silent playlist reconciliati
     const invalidPath = root + '\\invalid.json';
     const preparedPath = root + '\\prepared.json';
     const runningPath = root + '\\running-untouched.json';
+    const runningPartialPath = root + '\\running-partial.json';
     const rolledBackPath = root + '\\files-rolled-back.json';
     const rollingBackPath = root + '\\rolling-back-complete.json';
+    const rollbackPartialPath = root + '\\rolling-back-partial.json';
+    const runningTemporary = 'C:\\Music\\_csrunning-partial0.mp3';
+    const rollbackTemporary = 'C:\\Music\\_csrollback-partial0.mp3';
 
     await memory.sdk.file.write(pendingPath, JSON.stringify({
         format: 'CrayonShellEnumerationTransaction',
@@ -277,6 +281,22 @@ test('recovery listing separates physical recovery, silent playlist reconciliati
             currentLocation: 'source'
         }]
     }), { atomic: true });
+    await memory.sdk.file.write(runningPartialPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'running-partial',
+        state: 'running',
+        phase: 'staging',
+        action: 'apply',
+        items: [{
+            sourcePath: ORIGINAL_ONE,
+            originalName: '001. Album.mp3',
+            targetPath: 'C:\\Music\\1. Album.mp3',
+            temporaryPath: runningTemporary,
+            status: 'staging',
+            currentLocation: 'source'
+        }]
+    }), { atomic: true });
     await memory.sdk.file.write(rolledBackPath, JSON.stringify({
         format: 'CrayonShellEnumerationTransaction',
         version: 1,
@@ -310,9 +330,26 @@ test('recovery listing separates physical recovery, silent playlist reconciliati
             rows: [{ index: 0, subsong: 0, handle: 'track-a' }]
         }]
     }), { atomic: true });
+    await memory.sdk.file.write(rollbackPartialPath, JSON.stringify({
+        format: 'CrayonShellEnumerationTransaction',
+        version: 1,
+        transactionId: 'rolling-back-partial',
+        state: 'rolling-back',
+        phase: 'rollback',
+        action: 'apply',
+        items: [{
+            sourcePath: ORIGINAL_TWO,
+            originalName: '002. Album.mp3',
+            targetPath: ORIGINAL_ONE,
+            temporaryPath: rollbackTemporary,
+            status: 'rollback-finalizing',
+            currentLocation: 'source',
+            rows: [{ index: 1, subsong: 0, handle: 'track-b' }]
+        }]
+    }), { atomic: true });
 
     const found = await listEnumerationRecoveryTransactions(memory.sdk);
-    assert.equal(found.length, 4);
+    assert.equal(found.length, 6);
     assert.ok(found.some((entry) => entry.transactionId === 'pending'
         && entry.state === 'recovery-required'
         && entry.requiresPhysicalRecovery === true));
@@ -323,6 +360,10 @@ test('recovery listing separates physical recovery, silent playlist reconciliati
     assert.ok(found.some((entry) => entry.transactionId === 'rolling-back-complete'
         && entry.requiresPlaylistReconciliation === true
         && entry.requiresPhysicalRecovery === false));
+    assert.ok(found.some((entry) => entry.transactionId === 'running-partial'
+        && entry.requiresPhysicalRecovery === true));
+    assert.ok(found.some((entry) => entry.transactionId === 'rolling-back-partial'
+        && entry.requiresPhysicalRecovery === true));
     assert.equal(found.some((entry) => entry.transactionId === 'prepared'), false);
     assert.equal(found.some((entry) => entry.transactionId === 'running-untouched'), false);
 });
