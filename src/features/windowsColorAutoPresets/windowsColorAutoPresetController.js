@@ -564,7 +564,10 @@ export function createWindowsColorAutoPresetsController({
             lastIntentSignature = null;
             return publish({ status: 'unavailable', bridge: connection });
         }
-        if (!wasConnected) {
+        if (!wasConnected || state.status === 'partial') {
+            // Retry failed native apply/restore operations even when the HTTP
+            // service stayed connected. A partial state must not become a
+            // permanent pending-restore marker that only retries on restart.
             lastIntentSignature = null;
             return scheduleSync();
         }
