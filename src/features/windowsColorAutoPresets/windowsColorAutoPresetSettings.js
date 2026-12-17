@@ -1,7 +1,7 @@
 export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.v1';
 
-export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 4;
+export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 5;
 
 export const DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS = Object.freeze({
     enabled: false,
@@ -10,7 +10,8 @@ export const DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS = Object.freeze({
 
 const THEME_ID_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/;
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
-const PRESET_TARGETS = new Set(['accent', 'taskbar']);
+const PRESET_MODES = new Set(['dark-accent', 'light-taskbar']);
+const LEGACY_PRESET_TARGETS = new Set(['accent', 'taskbar']);
 const MAX_THEME_PRESETS = 100;
 
 function normalizeThemeId(value) {
@@ -26,9 +27,20 @@ function normalizePreset(value, themeId) {
         throw new TypeError('La regla de Windows para "' + themeId + '" debe ser un objeto.');
     }
 
-    const legacyTarget = String(value.target || 'taskbar').trim().toLowerCase();
-    if (!PRESET_TARGETS.has(legacyTarget)) {
-        throw new TypeError('La regla de "' + themeId + '" contiene un destino de Windows no válido.');
+    let mode = typeof value.mode === 'string'
+        ? value.mode.trim().toLowerCase()
+        : '';
+    if (!mode) {
+        const legacyTarget = String(value.target || 'taskbar').trim().toLowerCase();
+        if (!LEGACY_PRESET_TARGETS.has(legacyTarget)) {
+            throw new TypeError('La regla de "' + themeId + '" contiene un destino de Windows no válido.');
+        }
+        // Previous schemas used Accent or Taskbar Tint as a single destination.
+        // Their effective behavior was the custom Accent color in dark mode.
+        mode = 'dark-accent';
+    }
+    if (!PRESET_MODES.has(mode)) {
+        throw new TypeError('La regla de "' + themeId + '" contiene un modo de apariencia de Windows no válido.');
     }
 
     const color = typeof value.color === 'string' ? value.color.trim().toLowerCase() : '';
@@ -36,9 +48,7 @@ function normalizePreset(value, themeId) {
         throw new TypeError('El color de "' + themeId + '" debe ser un color sólido #RRGGBB.');
     }
 
-    // Legacy taskbar/accent rules now converge on native Windows Accent.
-    // Alpha belonged to ExplorerTAP and is no longer part of this method.
-    return Object.freeze({ target: 'accent', color });
+    return Object.freeze({ mode, color });
 }
 
 function normalizePresetCollection(value) {
@@ -121,11 +131,11 @@ export function normalizeWindowsColorAutoPresetSettings(value = {}) {
 }
 
 export function migrateWindowsColorAutoPresetSettings(value, fromVersion) {
-    if (fromVersion !== 1 && fromVersion !== 2 && fromVersion !== 3) {
+    if (![1, 2, 3, 4].includes(fromVersion)) {
         throw new RangeError('No existe una migración de Windows Color Auto Presets desde la versión ' + fromVersion + '.');
     }
-    // Version 4 routes every rule through native Windows Accent. Legacy
-    // taskbar alpha is discarded because Windows controls its own opacity.
+    // Version 5 adds an explicit Windows appearance mode to each theme rule.
+    // Older Accent/Taskbar rules map to the established dark custom-color mode.
     return normalizeWindowsColorAutoPresetSettings(value);
 }
 

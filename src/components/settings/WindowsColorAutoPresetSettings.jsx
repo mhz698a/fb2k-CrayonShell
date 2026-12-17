@@ -73,8 +73,10 @@ function statusLabel(status) {
     return labels[status] || status || 'Sin comprobar';
 }
 
-function destinationLabel() {
-    return 'Color de énfasis de Windows';
+function modeLabel(mode) {
+    return mode === 'light-taskbar'
+        ? 'Modo claro de Windows · barra blanca'
+        : 'Color personalizado · modo oscuro';
 }
 
 function StatusCard({ title, status, detail }) {
@@ -228,7 +230,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
             <div className="windows-color-auto-preset-heading">
                 <div>
                     <strong id="WindowsColorAutoPresetsHeading">Windows Color Auto Presets</strong>
-                    <span>Reglas de color de énfasis nativo de Windows asociadas al tema efectivo de CrayonShell.</span>
+                    <span>Modos de apariencia de Windows y color Accent manual asociados al tema efectivo de CrayonShell.</span>
                 </div>
                 <span className={'windows-color-status-pill is-' + colorStatus(effectiveStatus)}>
                     {statusLabel(effectiveStatus)}
@@ -264,7 +266,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                     <p>Default libera cualquier cambio que Windows Color Auto Presets tenga bajo su control.</p>
                 ) : activeRule ? (
                     <div className="windows-color-current-rule-detail">
-                        <strong>{destinationLabel(activeRule.target)}</strong>
+                        <strong>{modeLabel(activeRule.mode)}</strong>
                         {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
                         {!activeSubsystem?.error && (
                             <small>{statusLabel(effectiveStatus)}</small>
