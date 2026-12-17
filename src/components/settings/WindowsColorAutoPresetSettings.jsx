@@ -65,7 +65,7 @@ function statusLabel(status) {
         active: 'Aplicado al tema activo',
         'restore-pending': 'Restauración pendiente',
         'restore-blocked': 'Restauración bloqueada',
-        'disabled-for-light': 'Énfasis de Inicio y barra desactivado para modo claro',
+        'disabled-for-light': 'Accent azul clásico #0078D7 (oculto en Inicio/barra)',
         restored: 'Restaurado',
         inactive: 'Inactivo',
         disabled: 'Desactivado',
