@@ -4,15 +4,11 @@ import {
     normalizeWindowsColorAutoPresetSettings,
     readWindowsColorAutoPresetSettings
 } from './windowsColorAutoPresetSettings.js';
-import { normalizeWindowsColorHex } from './windowsColorValue.js';
 import { createWindowsColorBridgeService } from './windowsColorBridgeService.js';
 import { createWindowsAppearanceSessionCoordinator } from './windowsAppearanceSessionCoordinator.js';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
-const TASKBAR_STATUS_POLL_INTERVAL_MS = 1000;
-const TASKBAR_STATUS_POLL_TIMEOUT_MS = 105000;
-const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'restoring']);
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
@@ -135,9 +131,6 @@ export function createWindowsColorAutoPresetsController({
     setIntervalFn = globalThis.setInterval?.bind(globalThis),
     clearIntervalFn = globalThis.clearInterval?.bind(globalThis),
     reconnectIntervalMs = RECONNECT_INTERVAL_MS,
-    taskbarStatusPollIntervalMs = TASKBAR_STATUS_POLL_INTERVAL_MS,
-    taskbarStatusPollTimeoutMs = TASKBAR_STATUS_POLL_TIMEOUT_MS,
-    delayFn = (milliseconds) => new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds))
 } = {}) {
     const appearanceCoordinator = sessionCoordinator
         || createWindowsAppearanceSessionCoordinator({ bridgeService });
@@ -340,156 +333,6 @@ export function createWindowsColorAutoPresetsController({
             accent,
             taskbar
         });
-    }
-
-    async function applyAccent(target, generation, supported) {
-        if (!target.accentColor) {
-            return restoreManagedSubsystem(target, generation, 'accent');
-        }
-        if (supported !== true) {
-            if (pendingRestore.accent) {
-                return restoreManagedSubsystem(target, generation, 'accent');
-            }
-            return {
-                status: supported?.error ? 'error' : 'unsupported',
-                color: target.accentColor,
-                error: supported?.error?.message || null
-            };
-        }
-
-        // Persist ownership before sending a request. The server may apply the
-        // color even when WebView2 loses the response or closes unexpectedly.
-        if (!markManaged('accent')) {
-            return {
-                status: 'error',
-                color: target.accentColor,
-                error: 'No se puede aplicar Accent sin guardar primero su marca de restauración.'
-            };
-        }
-
-        activeMethod = 'accent';
-        try {
-            const response = await bridgeService.applyAccent(target.accentColor);
-            if (generation !== sequence) return { status: 'stale' };
-            return {
-                status: response.status === 'deferred-by-focus' ? 'deferred' : 'applied',
-                color: target.accentColor,
-                response,
-                error: null
-            };
-        } catch (error) {
-            return {
-                status: 'error',
-                color: target.accentColor,
-                error: error?.message || String(error)
-            };
-        }
-    }
-
-    async function waitForTaskbarResult(initialResponse, generation) {
-        if (!TASKBAR_PENDING_STATES.has(initialResponse?.state)
-            || typeof bridgeService.queryTaskbarStatus !== 'function') {
-            return initialResponse;
-        }
-
-        const expectedJobId = Number(initialResponse.jobId) || 0;
-        const interval = Math.max(50, Number(taskbarStatusPollIntervalMs) || TASKBAR_STATUS_POLL_INTERVAL_MS);
-        const timeout = Math.max(interval, Number(taskbarStatusPollTimeoutMs) || TASKBAR_STATUS_POLL_TIMEOUT_MS);
-        const maxAttempts = Math.ceil(timeout / interval);
-        let latest = initialResponse;
-
-        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-            if (generation !== sequence) return { state: 'stale' };
-            await delayFn(interval);
-            if (generation !== sequence) return { state: 'stale' };
-            try {
-                const observed = await bridgeService.queryTaskbarStatus();
-                if (expectedJobId > 0 && Number(observed?.jobId) !== expectedJobId) continue;
-                latest = observed;
-            } catch (error) {
-                return { ...latest, state: 'error', error: error?.message || String(error) };
-            }
-            if (!TASKBAR_PENDING_STATES.has(latest?.state)) return latest;
-        }
-
-        return {
-            ...latest,
-            state: 'timeout',
-            error: 'Windows Bridge no confirmó la aplicación del color de la barra de tareas dentro del tiempo esperado.'
-        };
-    }
-
-    async function applyTaskbar(target, generation, supported) {
-        if (!target.taskbarColor) {
-            return restoreManagedSubsystem(target, generation, 'taskbar');
-        }
-        if (supported !== true) {
-            if (pendingRestore.taskbar) {
-                return restoreManagedSubsystem(target, generation, 'taskbar');
-            }
-            const message = supported?.externalTranslucentTbConflict
-                ? 'Se detectó una instancia externa de TranslucentTB; Taskbar Tint no modificará la barra.'
-                : supported?.explorerFound === false
-                    ? 'No se encontró la ventana de Explorer que contiene la barra de tareas.'
-                    : supported?.error?.message || supported?.reason || 'El proveedor Taskbar Tint no es compatible con este entorno.';
-            return {
-                status: supported?.externalTranslucentTbConflict ? 'external-conflict'
-                    : supported?.explorerFound === false ? 'explorer-unavailable'
-                        : supported?.error ? 'error' : 'unsupported',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                error: message
-            };
-        }
-
-        if (!markManaged('taskbar')) {
-            return {
-                status: 'error',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                error: 'No se puede aplicar Taskbar Tint sin guardar primero su marca de restauración.'
-            };
-        }
-
-        activeMethod = 'taskbar';
-        try {
-            const accepted = await bridgeService.applyTaskbar(
-                target.taskbarColor, target.taskbarAlpha
-            );
-            if (generation !== sequence) return { status: 'stale' };
-            const response = await waitForTaskbarResult(accepted, generation);
-            if (generation !== sequence || response?.state === 'stale') return { status: 'stale' };
-            const failures = {
-                unsupported: Number(response?.taskbarCount) === 0
-                    ? 'Explorer no expuso el elemento XAML Taskbar.TaskbarFrame/BackgroundFill; no se pudo aplicar el color.'
-                    : 'El entorno de Windows no admite Taskbar Tint.',
-                'external-conflict': 'Se detectó una instancia externa de TranslucentTB; la barra no se modificó.',
-                'explorer-unavailable': 'No se pudo localizar la instancia de Explorer que contiene la barra de tareas.',
-                timeout: response?.error || 'No se confirmó la aplicación del color de la barra de tareas.',
-                error: Number(response?.win32Error) === 1460
-                    ? 'Windows Agent agotó la espera de comunicación con Explorer/TAP (Win32 1460). Revisa el Registro de Aplicación del Visor de eventos para identificar la operación nativa que no respondió.'
-                    : response?.error || 'Explorer rechazó la operación de Taskbar Tint.'
-            };
-            const win32Diagnostic = Number(response?.win32Error) > 0
-                ? ' (Win32 ' + response.win32Error + ')'
-                : '';
-            return {
-                status: response.state === 'applied' ? 'applied' : response.state || 'accepted',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                response,
-                error: (failures[response?.state] || response?.error || null)
-                    ? (failures[response?.state] || response?.error) + win32Diagnostic
-                    : null
-            };
-        } catch (error) {
-            return {
-                status: 'error',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                error: error?.message || String(error)
-            };
-        }
     }
 
     async function applySelectedSubsystem(target, generation) {
