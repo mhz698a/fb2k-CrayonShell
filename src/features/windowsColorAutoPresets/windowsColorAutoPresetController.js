@@ -9,6 +9,7 @@ import {
 } from './windowsColorAutoPresetSettings.js';
 import { normalizeWindowsColorHex } from './windowsColorValue.js';
 import { createWindowsColorBridgeService } from './windowsColorBridgeService.js';
+import { windowsColorAutoPresetDiagnostics } from './windowsColorAutoPresetDiagnostics.js';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
@@ -178,6 +179,7 @@ export function createWindowsColorAutoPresetsController({
     deferredAccentRetryBaseDelayMs = DEFERRED_ACCENT_RETRY_BASE_DELAY_MS,
     deferredAccentRetryMaxDelayMs = DEFERRED_ACCENT_RETRY_MAX_DELAY_MS,
     maxDeferredAccentRetries = DEFERRED_ACCENT_RETRY_ATTEMPTS,
+    diagnostics = windowsColorAutoPresetDiagnostics,
     delayFn = (milliseconds) => new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds))
 } = {}) {
     const pendingStorage = resolveStorage(storage);
@@ -256,6 +258,124 @@ export function createWindowsColorAutoPresetsController({
         return () => listeners.delete(listener);
     }
 
+    function recordDiagnostic(event, details = {}) {
+        try {
+            if (diagnostics?.getSnapshot?.().enabled !== true) return null;
+            return diagnostics.record(event, {
+                ...details,
+                controllerGeneration: sequence
+            });
+        } catch (error) {
+            console.warn('[Windows Color Auto Presets] No se pudo registrar el diagnóstico.', error);
+            return null;
+        }
+    }
+
+    async function traceBridgeOperation(operation, callback, details = {}) {
+        const startedAt = Date.now();
+        recordDiagnostic('bridge-request', { operation, ...details });
+        try {
+            const response = await callback();
+            const durationMs = Math.max(0, Date.now() - startedAt);
+            recordDiagnostic('bridge-response', {
+                operation,
+                durationMs,
+                success: response?.success !== false,
+                response
+            });
+            if (response?.bridgeTrace) {
+                recordDiagnostic('bridge-trace', {
+                    operation,
+                    durationMs,
+                    trace: response.bridgeTrace
+                });
+            }
+            return response;
+        } catch (error) {
+            recordDiagnostic('bridge-error', {
+                operation,
+                durationMs: Math.max(0, Date.now() - startedAt),
+                error: error?.message || String(error),
+                code: error?.code || null,
+                status: Number.isFinite(error?.status) ? error.status : null,
+                win32Error: Number.isFinite(error?.win32Error) ? error.win32Error : null,
+                response: error?.responsePayload || null
+            });
+            throw error;
+        }
+    }
+
+    function scheduleAccentWorkerDiagnostics(operation, response, target) {
+        const expectedGeneration = Number(response?.notificationGeneration) || 0;
+        if (expectedGeneration <= 0 || diagnostics?.getSnapshot?.().enabled !== true
+            || typeof bridgeService.queryAccentDiagnostics !== 'function') return;
+
+        recordDiagnostic('accent-notification-queued', {
+            operation,
+            themeId: target?.themeId || null,
+            mode: target?.mode || null,
+            requestedColor: target?.accentColor || target?.color || response?.appliedRgb || null,
+            notificationGeneration: expectedGeneration
+        });
+
+        Promise.resolve().then(async () => {
+            const maximumAttempts = 25;
+            for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
+                if (diagnostics?.getSnapshot?.().enabled !== true) return;
+                await delayFn(100);
+                if (diagnostics?.getSnapshot?.().enabled !== true) return;
+
+                let snapshot;
+                try {
+                    snapshot = await traceBridgeOperation(
+                        'accent.diagnostics',
+                        () => bridgeService.queryAccentDiagnostics(),
+                        { themeId: target?.themeId || null, requestedGeneration: expectedGeneration, attempt }
+                    );
+                } catch (error) {
+                    recordDiagnostic('accent-notification-diagnostics-error', {
+                        operation,
+                        notificationGeneration: expectedGeneration,
+                        attempt,
+                        error: error?.message || String(error)
+                    });
+                    return;
+                }
+
+                const latestGeneration = Number(snapshot?.latestGeneration) || 0;
+                const completedGeneration = Number(snapshot?.completedGeneration) || 0;
+                const requestedCompleted = completedGeneration >= expectedGeneration;
+                const coalescedIntoNewer = latestGeneration > expectedGeneration
+                    && completedGeneration >= latestGeneration
+                    && snapshot?.notificationPending !== true;
+                if (requestedCompleted || coalescedIntoNewer) {
+                    recordDiagnostic('accent-notification-completed', {
+                        operation,
+                        themeId: target?.themeId || null,
+                        requestedGeneration: expectedGeneration,
+                        coalescedIntoNewerGeneration: coalescedIntoNewer,
+                        attempt,
+                        worker: snapshot
+                    });
+                    return;
+                }
+            }
+
+            recordDiagnostic('accent-notification-timeout', {
+                operation,
+                themeId: target?.themeId || null,
+                requestedGeneration: expectedGeneration,
+                message: 'El worker no confirmó el despacho dentro de 2.5 segundos.'
+            });
+        }).catch((error) => {
+            recordDiagnostic('accent-notification-poll-error', {
+                operation,
+                notificationGeneration: expectedGeneration,
+                error: error?.message || String(error)
+            });
+        });
+    }
+
     function persistPendingRestore(nextState) {
         try {
             const saved = writeWindowsColorPendingRestoreState(nextState, pendingStorage);
@@ -332,11 +452,18 @@ export function createWindowsColorAutoPresetsController({
         }
 
         try {
-            const response = subsystem === 'accent'
-                ? await bridgeService.restoreAccent()
-                : subsystem === 'taskbar'
-                    ? await bridgeService.restoreTaskbar()
-                    : await bridgeService.restoreAppearance();
+            const operation = subsystem === 'accent' ? 'accent.restore'
+                : subsystem === 'appearance' ? 'appearance.restore' : 'taskbar.restore';
+            const response = await traceBridgeOperation(operation, () => (
+                subsystem === 'accent'
+                    ? bridgeService.restoreAccent()
+                    : subsystem === 'taskbar'
+                        ? bridgeService.restoreTaskbar()
+                        : bridgeService.restoreAppearance()
+            ), { themeId: target.themeId, subsystem });
+            if (subsystem === 'accent' && response?.notificationGeneration) {
+                scheduleAccentWorkerDiagnostics(operation, response, target);
+            }
             if (generation !== sequence) return { status: 'stale' };
             if (response?.success === false
                 || response?.externalChangesPreserved === true
@@ -454,7 +581,8 @@ export function createWindowsColorAutoPresetsController({
 
         let capabilities;
         try {
-            capabilities = await bridgeService.queryAppearanceCapabilities();
+            capabilities = await traceBridgeOperation('appearance.capabilities',
+                () => bridgeService.queryAppearanceCapabilities(), { themeId: state.themeId, mode });
         } catch (error) {
             return { status: 'error', mode, error: error?.message || String(error) };
         }
@@ -484,7 +612,8 @@ export function createWindowsColorAutoPresetsController({
         }
 
         try {
-            const response = await bridgeService.applyAppearance(mode);
+            const response = await traceBridgeOperation('appearance.apply',
+                () => bridgeService.applyAppearance(mode), { themeId: state.themeId, mode });
             if (generation !== sequence) return { status: 'stale' };
             if (response?.success !== true
                 || response.mode !== mode
@@ -520,12 +649,15 @@ export function createWindowsColorAutoPresetsController({
         }
 
         try {
-            const response = await bridgeService.disableAccentForLight(normalizedColor);
+            const response = await traceBridgeOperation('accent.disable-start-taskbar',
+                () => bridgeService.disableAccentForLight(normalizedColor), {
+                    themeId: state.themeId, mode: 'windows-light', color: normalizedColor
+                });
             if (generation !== sequence) return { status: 'stale' };
             if (response?.success !== true
                 || response.status !== 'disabled-for-light'
                 || response.readbackVerified !== true
-                || response.notificationSent !== true
+                || (response.notificationQueued !== true && response.notificationSent !== true)
                 || response.snapshotActive !== true
                 || response.appliedRgb !== requestedRgb) {
                 const detail = response?.message || response?.error
@@ -533,6 +665,9 @@ export function createWindowsColorAutoPresetsController({
                 throw new Error(detail);
             }
             activeMethod = 'accent';
+            scheduleAccentWorkerDiagnostics('accent.disable-start-taskbar', response, {
+                themeId: state.themeId, mode: 'windows-light', accentColor: normalizedColor
+            });
             return {
                 status: 'disabled-for-light',
                 color: normalizedColor,
@@ -574,7 +709,10 @@ export function createWindowsColorAutoPresetsController({
         }
 
         try {
-            const response = await bridgeService.applyAccent(target.accentColor);
+            const response = await traceBridgeOperation('accent.apply',
+                () => bridgeService.applyAccent(target.accentColor), {
+                    themeId: target.themeId, mode: target.mode, color: target.accentColor
+                });
             if (generation !== sequence) return { status: 'stale' };
             if (response?.success !== true) {
                 throw new Error(response?.message || response?.error
@@ -596,10 +734,11 @@ export function createWindowsColorAutoPresetsController({
                 || response.applied !== true
                 || response.appliedRgb !== requestedRgb
                 || response.readbackVerified !== true
-                || response.notificationSent !== true) {
+                || (response.notificationQueued !== true && response.notificationSent !== true)) {
                 throw new Error(response?.message || response?.error
-                    || 'Windows no confirmó el Accent solicitado, su lectura posterior y la notificación del sistema.');
+                    || 'Windows no confirmó el Accent solicitado, su lectura posterior y la cola de notificación del sistema.');
             }
+            scheduleAccentWorkerDiagnostics('accent.apply', response, target);
             return {
                 status: 'applied',
                 color: target.accentColor,
@@ -834,7 +973,8 @@ export function createWindowsColorAutoPresetsController({
 
         let supported;
         try {
-            const capabilities = await bridgeService.queryAccentCapabilities();
+            const capabilities = await traceBridgeOperation('accent.capabilities',
+                () => bridgeService.queryAccentCapabilities(), { themeId: target.themeId, mode: target.mode });
             supported = capabilities?.supported === true ? true : capabilities;
         } catch (error) {
             supported = { error };
@@ -901,6 +1041,15 @@ export function createWindowsColorAutoPresetsController({
         let target;
         try {
             target = readTarget();
+            recordDiagnostic('preset-target-resolved', {
+                themeId: target.themeId,
+                featureEnabled: target.featureEnabled,
+                enabled: target.enabled,
+                mode: target.mode,
+                appearanceMode: target.appearanceMode,
+                color: target.accentColor || target.color,
+                reason: target.reason
+            });
         } catch (error) {
             return publish({
                 status: 'error',
@@ -925,7 +1074,8 @@ export function createWindowsColorAutoPresetsController({
 
         let connection;
         try {
-            connection = await bridgeService.connect();
+            connection = await traceBridgeOperation('bridge.connect',
+                () => bridgeService.connect(), { themeId: target.themeId, mode: target.mode });
         } catch (error) {
             connection = {
                 connected: false,
@@ -935,6 +1085,10 @@ export function createWindowsColorAutoPresetsController({
         }
         if (generation !== sequence) return getState();
         if (!connection.connected) {
+            recordDiagnostic('preset-application-blocked', {
+                themeId: target.themeId, mode: target.mode,
+                reason: 'bridge-disconnected', error: connection.error || null
+            });
             return publish({
                 status: 'unavailable',
                 themeId: target.themeId,
@@ -964,6 +1118,15 @@ export function createWindowsColorAutoPresetsController({
 
         const result = await applySelectedSubsystem(target, generation);
         if (generation !== sequence) return getState();
+        recordDiagnostic('preset-application-result', {
+            themeId: target.themeId,
+            mode: target.mode,
+            requestedColor: target.accentColor || target.color,
+            status: result?.status || 'unknown',
+            appearance: result?.appearance || null,
+            accent: result?.accent || null,
+            taskbar: result?.taskbar || null
+        });
         if (result.accent?.status === 'deferred') {
             lastIntentSignature = null;
             scheduleDeferredAccentRetry(generation, signature);
@@ -1142,6 +1305,26 @@ export function createWindowsColorAutoPresetsController({
                 data: null,
                 error: error?.message || String(error)
             };
+        }
+
+        if (diagnostics?.getSnapshot?.().enabled === true
+            && typeof bridgeService.queryAccentDiagnostics === 'function') {
+            try {
+                const nativeDiagnostics = await traceBridgeOperation(
+                    'accent.diagnostics',
+                    () => bridgeService.queryAccentDiagnostics(),
+                    { source: 'manual-diagnostics-refresh' }
+                );
+                recordDiagnostic('accent-worker-snapshot', {
+                    source: 'manual-diagnostics-refresh',
+                    worker: nativeDiagnostics
+                });
+            } catch (failure) {
+                recordDiagnostic('accent-worker-diagnostics-error', {
+                    source: 'manual-diagnostics-refresh',
+                    error: failure?.message || String(failure)
+                });
+            }
         }
 
         return publish({

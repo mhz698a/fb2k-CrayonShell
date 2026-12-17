@@ -438,6 +438,10 @@ export function createWindowsColorBridgeService({
         return fetchJson('/api/v1/accent/capabilities');
     }
 
+    async function queryAccentDiagnostics() {
+        return fetchJson('/api/v1/accent/diagnostics');
+    }
+
     async function queryTaskbarCapabilities() {
         return fetchJson('/api/v1/taskbar/capabilities');
     }
@@ -490,6 +494,7 @@ export function createWindowsColorBridgeService({
         applyAppearance,
         restoreAppearance,
         queryAccentCapabilities,
+        queryAccentDiagnostics,
         queryTaskbarCapabilities,
         applyAccent,
         restoreAccent,
