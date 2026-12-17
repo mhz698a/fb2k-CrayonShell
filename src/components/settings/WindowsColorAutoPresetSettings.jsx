@@ -477,7 +477,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                             <div className="windows-color-log-entry-heading">
                                 <strong>{entry.event}</strong>
                                 <time dateTime={entry.timestamp}>
-                                    {new Date(entry.timestamp).toLocaleTimeString()}
+                                    {new Date(entry.timestamp).toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })}
                                 </time>
                             </div>
                             <pre>{JSON.stringify(entry.details, null, 2)}</pre>
