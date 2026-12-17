@@ -43,6 +43,16 @@ El Bridge debe distinguir escritura verificada, notificación enviada y actualiz
 - El protocolo nativo 1.3 define consultas de capacidades/estado, aplicación tipada y restauración.
 - La ejecución real de los nuevos modos, su coordinador y la restauración nativa pertenecen a las etapas siguientes.
 
+## Etapa 2 — resultado
+
+- Se centralizó el arranque de los controladores de apariencia en una secuencia determinista.
+- Theme Engine se inicializa primero; después Theme Auto-Presets resuelve el contexto de reproducción actual; por último Windows Color Auto Presets comienza a consumir el tema efectivo.
+- Se eliminó la dependencia de que dos efectos React separados se ejecuten en el orden esperado.
+- El desmontaje libera primero Windows Color Auto Presets y después Theme Auto-Presets.
+- Se añadieron pruebas para orden de arranque, error de inicialización, cancelación y limpieza inversa.
+- La resolución continúa usando ThemeService como estado efectivo; no se consulta previewTheme ni se duplican las reglas de pista/carpeta.
+- La aplicación nativa de los modos sigue pendiente de las etapas de coordinador y Bridge. Los modos nuevos no deben enviarse como solicitudes legacy de Accent solamente.
+
 ## Pull requests
 
 - Windows Bridge: [PR #3](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/3)
