@@ -65,7 +65,7 @@ function statusLabel(status) {
         active: 'Aplicado al tema activo',
         'restore-pending': 'Restauración pendiente',
         'restore-blocked': 'Restauración bloqueada',
-        'disabled-for-light': 'Accent azul clásico #0078D7 (oculto en Inicio/barra)',
+        'disabled-for-light': 'Accent configurado (oculto en Inicio/barra)',
         restored: 'Restaurado',
         inactive: 'Inactivo',
         disabled: 'Desactivado',
@@ -216,7 +216,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     const bridge = controllerState.bridge || {};
     const capabilities = controllerState.capabilities || {};
     const activeRuleIsWindowsLight = activeRule?.mode === 'windows-light';
-    const activeCapability = activeRule && !activeRuleIsWindowsLight ? capabilities.accent : null;
+    const activeCapability = activeRule ? capabilities.accent : null;
     const activeSubsystem = activeRule ? controllerState.accent : null;
     const activeAppearance = activeRule ? controllerState.appearance : null;
     const checkedAt = controllerState.diagnosticsCheckedAt
@@ -236,7 +236,9 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                         ? controllerState.status
                         : controllerState.themeId === activeTheme?.id
                             && activeAppearance?.status === 'applied'
-                            && activeAppearance?.mode === 'light' ? 'active' : 'pending'
+                            && activeAppearance?.mode === 'light'
+                            && activeSubsystem?.status === 'disabled-for-light'
+                            && activeSubsystem?.color === activeRule.color ? 'active' : 'pending'
                 : activeRule
                     ? activeSubsystemMatches
                         ? activeSubsystem?.status || controllerState.status
@@ -296,7 +298,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                             <small>
                                 {activeAppearance?.status === 'applied'
                                     ? (activeSubsystem?.status === 'disabled-for-light'
-                                        ? 'Windows está en modo claro nativo. Accent base: #0078D7; permanece oculto en Inicio y la barra de tareas.'
+                                        ? 'Windows está en modo claro nativo. Accent ' + activeColor.toUpperCase() + ' permanece aplicado y oculto en Inicio y la barra de tareas.'
                                         : 'Windows está utilizando su modo claro nativo, con barra clara y texto oscuro.')
                                     : statusLabel(activeAppearance?.status || effectiveStatus)}
                             </small>

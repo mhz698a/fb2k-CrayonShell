@@ -6,14 +6,16 @@ import {
 } from './windowsColorAutoPresetSettings.js';
 import { normalizeWindowsColorHex } from './windowsColorValue.js';
 import { createWindowsColorBridgeService } from './windowsColorBridgeService.js';
+import {
+    getPlaybackTrackContext,
+    subscribePlaybackTrackContext
+} from '../playbackAutomation/playbackTrackContext.js';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
 const TASKBAR_STATUS_POLL_INTERVAL_MS = 1000;
 const TASKBAR_STATUS_POLL_TIMEOUT_MS = 105000;
 const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'restoring']);
-const WINDOWS_LIGHT_ACCENT_RGB = 0x0078D7;
-const WINDOWS_LIGHT_ACCENT_COLOR = '#0078D7';
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
@@ -132,7 +134,11 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
             mode: 'windows-light',
             appearanceMode: 'light',
             enabled: true,
-            method: 'appearance',
+            method: 'accent',
+            color: preset.color,
+            accentColor: preset.color,
+            taskbarColor: null,
+            taskbarAlpha: 255,
             reason: null
         });
     }
@@ -156,6 +162,8 @@ export function createWindowsColorAutoPresetsController({
     bridgeService = createWindowsColorBridgeService(),
     getThemeSnapshot = () => themeService.getSnapshot(),
     subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
+    subscribeTrackContext = (listener) => subscribePlaybackTrackContext(listener),
+    getPlaybackTrackContextSnapshot = () => getPlaybackTrackContext(),
     getSettings = () => readWindowsColorAutoPresetSettings(),
     subscribeSettings = null,
     storage,
@@ -438,7 +446,16 @@ export function createWindowsColorAutoPresetsController({
         }
     }
 
-    async function disableAccentForLight(generation) {
+    async function disableAccentForLight(generation, color) {
+        const normalizedColor = normalizeWindowsColorHex(color);
+        if (!normalizedColor) {
+            return {
+                status: 'error',
+                color: null,
+                error: 'La regla de Windows Light no contiene un color Accent #RRGGBB válido.'
+            };
+        }
+        const requestedRgb = Number.parseInt(normalizedColor.slice(1), 16);
         if (!markManaged('accent')) {
             return {
                 status: 'error',
@@ -448,22 +465,22 @@ export function createWindowsColorAutoPresetsController({
         }
 
         try {
-            const response = await bridgeService.disableAccentForLight();
+            const response = await bridgeService.disableAccentForLight(normalizedColor);
             if (generation !== sequence) return { status: 'stale' };
             if (response?.success !== true
                 || response.status !== 'disabled-for-light'
                 || response.readbackVerified !== true
                 || response.notificationSent !== true
                 || response.snapshotActive !== true
-                || response.appliedRgb !== WINDOWS_LIGHT_ACCENT_RGB) {
+                || response.appliedRgb !== requestedRgb) {
                 const detail = response?.message || response?.error
-                    || 'Windows no confirmó la desactivación del color de énfasis de Inicio y la barra de tareas.';
+                    || 'Windows no confirmó el Accent solicitado ni su ocultación en Inicio y la barra de tareas.';
                 throw new Error(detail);
             }
             activeMethod = 'accent';
             return {
                 status: 'disabled-for-light',
-                color: WINDOWS_LIGHT_ACCENT_COLOR,
+                color: normalizedColor,
                 response,
                 error: null
             };
@@ -628,7 +645,7 @@ export function createWindowsColorAutoPresetsController({
 
     async function applySelectedSubsystem(target, generation) {
         if (target.mode === 'windows-light') {
-            const accent = await disableAccentForLight(generation);
+            const accent = await disableAccentForLight(generation, target.accentColor);
             if (generation !== sequence || accent.status === 'stale') return getState();
             if (accent.status === 'error') {
                 return publish({
@@ -780,7 +797,8 @@ export function createWindowsColorAutoPresetsController({
             // activeMethod remains a single marker for the last subsystem
             // written, so it cannot represent this combined state.
             return pendingRestore.accent
-                && state.accent?.status === 'disabled-for-light';
+                && state.accent?.status === 'disabled-for-light'
+                && state.accent?.color === target.accentColor;
         }
         return target.mode === 'custom-color'
             && activeMethod === 'accent'
@@ -1034,6 +1052,25 @@ export function createWindowsColorAutoPresetsController({
         unsubscribers.push(subscribeThemeUpdates(() => {
             scheduleSyncIfIntentChanged();
         }));
+        if (typeof subscribeTrackContext === 'function') {
+            unsubscribers.push(subscribeTrackContext((event) => {
+                if (event?.type !== 'trackChanged' && event?.type !== 'stopped') return;
+                const reason = String(event?.context?.reason || '');
+                if (event?.type === 'stopped'
+                    && (reason === 'starting_another' || reason === 'shutting_down')) return;
+                // Theme Auto-Presets subscribes first and applies the new theme
+                // synchronously. Invalidate after that listener so this
+                // controller reconciles the newly selected track immediately.
+                lastIntentSignature = null;
+                scheduleSync();
+            }));
+        }
+        // A playing-track event may have arrived before this controller starts.
+        try {
+            if (getPlaybackTrackContextSnapshot()?.path) lastIntentSignature = null;
+        } catch {
+            // The initial sync below still resolves the current theme.
+        }
         if (typeof subscribeSettings === 'function') {
             unsubscribers.push(subscribeSettings(() => {
                 scheduleSyncIfIntentChanged();

@@ -456,10 +456,10 @@ export function createWindowsColorBridgeService({
         });
     }
 
-    async function disableAccentForLight() {
+    async function disableAccentForLight(color) {
         return fetchJson('/api/v1/accent/disable-start-taskbar', {
             method: 'POST',
-            body: {}
+            body: { color }
         });
     }
 

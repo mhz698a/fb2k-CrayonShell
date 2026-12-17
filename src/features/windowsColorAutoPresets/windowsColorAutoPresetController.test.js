@@ -104,12 +104,12 @@ function createBridgeStub(overrides = {}) {
             calls.push(['accent-restore']);
             return { success: true, status: 'restored' };
         },
-        async disableAccentForLight() {
-            calls.push(['accent-disable']);
+        async disableAccentForLight(color) {
+            calls.push(['accent-disable', color]);
             return {
                 success: true, status: 'disabled-for-light',
                 readbackVerified: true, notificationSent: true, snapshotActive: true,
-                appliedRgb: 0x0078D7
+                appliedRgb: Number.parseInt(String(color || '#007acc').slice(1), 16)
             };
         },
         async applyTaskbar(color, alpha) {
@@ -133,11 +133,13 @@ function enabledSettings(presets) {
     return normalizeWindowsColorAutoPresetSettings({ enabled: true, presets });
 }
 
-function makeController({ bridge, themeSource, getSettings, storage = createStorage(), setIntervalFn = null }) {
+function makeController({ bridge, themeSource, getSettings, storage = createStorage(), setIntervalFn = null, trackContextSource = null }) {
     return createWindowsColorAutoPresetsController({
         bridgeService: bridge,
         getThemeSnapshot: themeSource?.getSnapshot || (() => makeThemeSnapshot(nightTheme)),
         subscribeThemeUpdates: themeSource?.subscribe || (() => () => {}),
+        subscribeTrackContext: trackContextSource?.subscribe || (() => () => {}),
+        getPlaybackTrackContextSnapshot: trackContextSource?.getSnapshot || (() => ({ path: '' })),
         getSettings,
         storage,
         setIntervalFn
@@ -157,17 +159,19 @@ test('resuelve reglas anteriores de Accent y Taskbar al color de énfasis nativo
     assert.notEqual(target.color, nightTheme.tokens.accent);
 });
 
-test('resuelve windows-light como modalidad guardada sin destino Accent', () => {
+test('resuelve windows-light con Accent configurable oculto en Inicio/barra', () => {
     const target = resolveWindowsColorAutoPresetTarget(
         makeThemeSnapshot(dayTheme),
-        enabledSettings({ day: { mode: 'windows-light' } })
+        enabledSettings({ day: { mode: 'windows-light', color: '#123456' } })
     );
     assert.equal(target.mode, 'windows-light');
     assert.equal(target.enabled, true);
-    assert.equal(target.method, 'appearance');
+    assert.equal(target.method, 'accent');
     assert.equal(target.appearanceMode, 'light');
     assert.equal(target.reason, null);
-    assert.equal(target.accentColor, null);
+    assert.equal(target.accentColor, '#123456');
+    assert.equal(target.color, '#123456');
+    assert.equal(target.taskbarColor, null);
 });
 
 test('windows-light desactiva el Accent de Inicio/barra antes de aplicar apariencia clara', async () => {
@@ -194,8 +198,9 @@ test('windows-light desactiva el Accent de Inicio/barra antes de aplicar aparien
         'connect', 'accent-disable', 'appearance-capabilities', 'appearance-apply'
     ]);
     assert.equal(state.accent.status, 'disabled-for-light');
-    assert.equal(state.accent.color, '#0078D7');
-    assert.equal(state.accent.response.appliedRgb, 0x0078D7);
+    assert.equal(state.accent.color, '#007acc');
+    assert.equal(state.accent.response.appliedRgb, 0x007acc);
+    assert.deepEqual(bridge.calls.find((call) => call[0] === 'accent-disable'), ['accent-disable', '#007acc']);
     assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
     assert.deepEqual(state.pendingRestore, {
         accent: true, taskbar: false, appearance: true
@@ -675,7 +680,7 @@ test('transiciona de Color personalizado a Windows Light y vuelve a Dark en orde
     controller.stop();
 });
 
-test('bloquea Windows Light si el Bridge no confirma el azul clásico como Accent base', async () => {
+test('bloquea Windows Light si el Bridge no confirma el Accent configurado', async () => {
     const bridge = createBridgeStub({
         async disableAccentForLight() {
             this.calls.push(['accent-disable']);
@@ -689,7 +694,7 @@ test('bloquea Windows Light si el Bridge no confirma el azul clásico como Accen
     const controller = makeController({
         bridge,
         themeSource: createThemeSource(makeThemeSnapshot(dayTheme)),
-        getSettings: () => enabledSettings({ day: { mode: 'windows-light' } })
+        getSettings: () => enabledSettings({ day: { mode: 'windows-light', color: '#abcdef' } })
     });
     controller.start();
     const state = await controller.sync();

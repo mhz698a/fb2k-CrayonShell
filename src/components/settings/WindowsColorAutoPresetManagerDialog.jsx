@@ -102,14 +102,10 @@ export default function WindowsColorAutoPresetManagerDialog({
         setDraft((current) => {
             const rule = current.presets[themeId];
             if (!rule) return current;
-            const nextRule = mode === 'windows-light'
-                ? { mode: 'windows-light' }
-                : {
-                    mode: 'custom-color',
-                    color: HEX_COLOR_PATTERN.test(rule.color || '')
-                        ? rule.color.toLowerCase()
-                        : INITIAL_RULE_COLOR
-                };
+            const color = HEX_COLOR_PATTERN.test(rule.color || '')
+                ? rule.color.toLowerCase()
+                : INITIAL_RULE_COLOR;
+            const nextRule = { mode, color };
             return {
                 ...current,
                 presets: {
@@ -207,11 +203,12 @@ export default function WindowsColorAutoPresetManagerDialog({
                 <div className="windows-color-preset-manager-content">
                     <p className="windows-color-preset-manager-note">
                         Aquí solo aparecen los temas que agregues. Color personalizado establece primero
-                        el modo oscuro nativo de Windows y después aplica Windows Accent en Inicio y la barra de
-                        tareas. Modo claro libera primero Accent y establece la apariencia clara nativa, con barra
-                        clara y texto oscuro. Ambas modalidades se aplican al activar el tema y restauran los
-                        valores originales al pasar a Default, a un tema sin regla o al desactivar la función.
-                        No se modifica la preferencia independiente de barras de título y bordes de ventana.
+                        el modo oscuro nativo de Windows y aplica el Accent elegido en Inicio y la barra de
+                        tareas. Modo claro conserva y aplica el Accent seleccionado en Windows, pero mantiene
+                        desactivado ColorPrevalence para que no se muestre en Inicio ni en la barra de tareas.
+                        Ambas modalidades restauran los valores originales al pasar a Default, a un tema sin regla
+                        o al desactivar la función. No se modifica la preferencia independiente de barras de título
+                        y bordes de ventana.
                     </p>
 
                     {configuredThemes.length === 0 ? (
@@ -274,39 +271,41 @@ export default function WindowsColorAutoPresetManagerDialog({
                                                 </select>
                                             </label>
 
-                                            {ruleMode === 'custom-color' ? (
-                                                <div className="windows-color-preset-color-editor">
-                                                    <div className="windows-color-preset-color-picker">
-                                                        <span>Color personalizado</span>
-                                                        <HexColorPicker
-                                                            color={hasValidRuleColor ? rule.color : INITIAL_RULE_COLOR}
-                                                            onChange={(color) => updateRule(theme.id, { color })}
-                                                            aria-label={'Selector de color para ' + theme.name}
-                                                        />
-                                                        <span className="windows-color-preset-color-inputs">
-                                                            <input
-                                                                type="text"
-                                                                value={rule.color || ''}
-                                                                onChange={(event) => updateRule(theme.id, { color: event.currentTarget.value })}
-                                                                placeholder="#RRGGBB"
-                                                                maxLength={7}
-                                                                spellCheck="false"
-                                                                aria-label={'Valor hexadecimal para ' + theme.name}
-                                                            />
-                                                        </span>
-                                                    </div>
-                                                    <div
-                                                        className="windows-color-preset-large-swatch"
-                                                        style={{ backgroundColor: hasValidRuleColor ? rule.color : 'transparent' }}
-                                                        aria-label={hasValidRuleColor ? 'Vista previa ' + rule.color : 'Color pendiente'}
+                                            <div className="windows-color-preset-color-editor">
+                                                <div className="windows-color-preset-color-picker">
+                                                    <span>{ruleMode === 'windows-light' ? 'Color Accent de Windows' : 'Color personalizado'}</span>
+                                                    <HexColorPicker
+                                                        color={hasValidRuleColor ? rule.color : INITIAL_RULE_COLOR}
+                                                        onChange={(color) => updateRule(theme.id, { color })}
+                                                        aria-label={'Selector de Accent para ' + theme.name}
                                                     />
+                                                    <span className="windows-color-preset-color-inputs">
+                                                        <input
+                                                            type="text"
+                                                            value={rule.color || ''}
+                                                            onChange={(event) => updateRule(theme.id, { color: event.currentTarget.value })}
+                                                            placeholder="#RRGGBB"
+                                                            maxLength={7}
+                                                            spellCheck="false"
+                                                            aria-label={'Valor hexadecimal de Accent para ' + theme.name}
+                                                        />
+                                                    </span>
+                                                    {ruleMode === 'windows-light' && (
+                                                        <small>Se aplicará como Accent interno de Windows, pero permanecerá oculto en Inicio y la barra de tareas.</small>
+                                                    )}
                                                 </div>
-                                            ) : (
+                                                <div
+                                                    className="windows-color-preset-large-swatch"
+                                                    style={{ backgroundColor: hasValidRuleColor ? rule.color : 'transparent' }}
+                                                    aria-label={hasValidRuleColor ? 'Vista previa ' + rule.color : 'Color pendiente'}
+                                                />
+                                            </div>
+                                            {ruleMode === 'windows-light' && (
                                                 <div className="windows-color-preset-light-preview">
                                                     <span className="windows-color-preset-light-swatch" aria-hidden="true"/>
                                                     <div>
                                                         <strong>Barra de tareas blanca</strong>
-                                                        <span>Windows usará el modo claro nativo, con texto e iconos oscuros. No se aplicará Color Accent ni un tinte artificial.</span>
+                                                        <span>Windows usará su modo claro nativo, con texto e iconos oscuros. El Accent se conserva en el sistema, sin mostrarse en Inicio ni en la barra.</span>
                                                     </div>
                                                 </div>
                                             )}
@@ -315,7 +314,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                                                 <span>
                                                     {ruleMode === 'custom-color'
                                                         ? 'CrayonShell establecerá el modo oscuro nativo y, tras confirmarlo, aplicará este color con Windows Accent.'
-                                                        : 'CrayonShell restaurará primero la sesión Accent y después aplicará el modo claro nativo de Windows.'}
+                                                        : 'CrayonShell aplicará primero el Accent configurado manteniéndolo oculto en Inicio/barra y después activará el modo claro nativo de Windows.'}
                                                 </span>
                                                 <button
                                                     className="is-danger"

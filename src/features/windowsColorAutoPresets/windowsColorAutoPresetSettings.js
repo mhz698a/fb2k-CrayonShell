@@ -1,7 +1,7 @@
 export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.v1';
 
-export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 5;
+export const WINDOWS_COLOR_AUTO_PRESET_SETTINGS_VERSION = 6;
 
 export const DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS = Object.freeze({
     enabled: false,
@@ -10,6 +10,7 @@ export const DEFAULT_WINDOWS_COLOR_AUTO_PRESET_SETTINGS = Object.freeze({
 
 const THEME_ID_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{0,38}[a-z0-9])?$/;
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
+const DEFAULT_WINDOWS_LIGHT_ACCENT_COLOR = '#007acc';
 const PRESET_TARGETS = new Set(['accent', 'taskbar']);
 const MAX_THEME_PRESETS = 100;
 
@@ -31,9 +32,15 @@ function normalizePreset(value, themeId) {
         : String(value.mode).trim().toLowerCase();
 
     if (mode === 'windows-light') {
-        // Light mode has no user-selected Accent color. Ignore legacy fields
-        // so a stale target/color can never reactivate Accent accidentally.
-        return Object.freeze({ mode: 'windows-light' });
+        // Older v5 rules never exposed a Light Accent picker. New v6 rules
+        // preserve the explicit color selected in CrayonShell.
+        const color = value.color === undefined
+            ? DEFAULT_WINDOWS_LIGHT_ACCENT_COLOR
+            : typeof value.color === 'string' ? value.color.trim().toLowerCase() : '';
+        if (!HEX_COLOR_PATTERN.test(color)) {
+            throw new TypeError('El color Accent de "' + themeId + '" debe ser un color sólido #RRGGBB.');
+        }
+        return Object.freeze({ mode: 'windows-light', color });
     }
 
     if (mode !== 'custom-color') {
@@ -137,14 +144,23 @@ export function normalizeWindowsColorAutoPresetSettings(value = {}) {
 }
 
 export function migrateWindowsColorAutoPresetSettings(value, fromVersion) {
-    if (![1, 2, 3, 4].includes(fromVersion)) {
+    if (![1, 2, 3, 4, 5].includes(fromVersion)) {
         throw new RangeError('No existe una migración de Windows Color Auto Presets desde la versión ' + fromVersion + '.');
     }
 
-    // Versions 1–3 contain legacy global overrides or target-based rules.
-    // Version 4 stores one rule per theme; migration normalizes those rules
-    // into the explicit v5 mode model while preserving saved Windows-light rules.
-    return normalizeWindowsColorAutoPresetSettings(value);
+    // Versions 1–5 stored Windows Light without a selectable Accent color.
+    // Drop dormant legacy color fields and migrate to the documented fallback.
+    const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const legacyPresets = source.presets && typeof source.presets === 'object'
+        && !Array.isArray(source.presets) ? source.presets : null;
+    if (!legacyPresets) return normalizeWindowsColorAutoPresetSettings(source);
+    const presets = Object.fromEntries(Object.entries(legacyPresets).map(([themeId, preset]) => [
+        themeId,
+        preset && typeof preset === 'object' && preset.mode === 'windows-light'
+            ? { mode: 'windows-light' }
+            : preset
+    ]));
+    return normalizeWindowsColorAutoPresetSettings({ ...source, presets });
 }
 
 function getStorage(storage) {

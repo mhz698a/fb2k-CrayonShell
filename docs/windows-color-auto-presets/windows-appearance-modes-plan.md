@@ -52,20 +52,21 @@ Contrato lógico:
 
 ```js
 {
-    mode: 'windows-light'
+    mode: 'windows-light',
+    color: '#RRGGBB' // Accent elegido para Windows Light
 }
 ```
 
 Comportamiento:
 
-- Reemplazar el color Accent interno y las ocho entradas de AccentPalette por el azul clásico de Windows `#0078D7` (RGB 0,120,215), en vez de dejar valores RGB del preset anterior.
+- Reemplazar el color Accent interno y las ocho entradas de AccentPalette por el RGB elegido para la regla `windows-light`, en vez de dejar valores RGB del preset anterior.
 - Suspender su visualización en Inicio/barra mediante `REG_DWORD 0` en `Personalize\\ColorPrevalence`; verificar la lectura posterior de todos los valores y notificar a Windows.
 - Mantener activo el journal de Accent y la instantánea original; no restaurar ni eliminar la sesión al entrar en modo claro.
 - La referencia de Microsoft para el azul clásico predeterminado es `0xff0078d7`: https://learn.microsoft.com/en-us/windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-themes-windowcolor.
 - Si la primera regla activa es Windows Light, crear la instantánea de Accent antes de modificar la preferencia.
 - Establecer el modo de aplicaciones en claro.
 - Establecer el modo del sistema en claro.
-- No aplicar el color hexadecimal del preset ni mostrar Accent en Inicio/barra o aplicar Taskbar Tint. El Accent interno se normaliza a `#0078D7`, pero `ColorPrevalence=0` mantiene oculto ese color en esas superficies.
+- Aplicar el color hexadecimal configurado para `windows-light` como Accent interno, pero mantener `ColorPrevalence=0` para ocultarlo en Inicio/barra. No aplicar Taskbar Tint.
 - Dejar que Windows represente la barra de tareas mediante su apariencia clara nativa.
 
 Los dos valores de modo claro/oscuro deben quedar en `1` (claro) durante esta modalidad. La apariencia clara nativa es la que debe producir la barra blanca con texto e iconos oscuros; no se simulará ese resultado pintando la barra.
@@ -113,7 +114,7 @@ No debe confundirse con:
 
 Este último valor corresponde a la colorización de barras de título y bordes de ventana. Queda expresamente fuera del alcance y no se debe modificar.
 
-El modo personalizado debe reutilizar la escritura/restauración de Accent que ya existe. El modo claro utiliza el mismo Accent Engine para aplicar `#0078D7` a todos los valores internos de color (incluida `AccentPalette`) y mantener `ColorPrevalence=0`; de ese modo se elimina el color anterior sin volverlo visible en Inicio/barra. La operación conserva el journal y la instantánea originales. Al salir de la sesión administrada, el restore devuelve los datos originales exactos o elimina los valores que originalmente no existían. No se crea una segunda propiedad ni un segundo journal para `ColorPrevalence`.
+El modo personalizado debe reutilizar la escritura/restauración de Accent que ya existe. El modo claro utiliza el mismo Accent Engine para aplicar el color elegido en la regla `windows-light` a todos los valores internos (incluida `AccentPalette`) y mantener `ColorPrevalence=0`; así se conserva el énfasis elegido sin volverlo visible en Inicio/barra. La operación conserva el journal y la instantánea originales. Al salir de la sesión administrada, el restore devuelve los datos originales exactos o elimina los valores que originalmente no existían. No se crea una segunda propiedad ni un segundo journal para `ColorPrevalence`.
 
 ## Transiciones obligatorias
 
@@ -122,8 +123,8 @@ Todas las transiciones se serializan. No se permite ejecutar simultáneamente op
 | Origen | Destino | Secuencia obligatoria |
 |---|---|---|
 | Sin sesión | Color personalizado | Aplicar modo oscuro; después aplicar Accent |
-| Sin sesión | Modo claro | Capturar baseline de Accent; aplicar `#0078D7` a todos los valores Accent; mantener ColorPrevalence=0; después aplicar modo claro |
-| Color personalizado | Modo claro | Reemplazar el RGB anterior por `#0078D7`, mantener ColorPrevalence=0 y el journal Accent activo; después aplicar modo claro |
+| Sin sesión | Modo claro | Capturar baseline; aplicar el Accent de la regla a todos los valores Accent; mantener ColorPrevalence=0; después aplicar modo claro |
+| Color personalizado | Modo claro | Reemplazar el RGB anterior por el Accent de la regla, mantener ColorPrevalence=0 y el journal Accent activo; después aplicar modo claro |
 | Modo claro | Color personalizado | Aplicar modo oscuro; después reutilizar el journal, reactivar Accent y aplicar el color |
 | Cualquier modalidad | Tema sin regla / Default | Restaurar Accent y después Appearance |
 | Cualquier modalidad | Aplicación global desactivada | Restaurar Accent y después Appearance |
@@ -202,7 +203,7 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 ## Criterios de aceptación globales
 
 1. Una regla `custom-color` deja aplicaciones y sistema en modo oscuro y aplica el color personalizado en Inicio/barra de tareas.
-2. Una regla `windows-light` deja aplicaciones y sistema en modo claro, establece y verifica `Personalize\\ColorPrevalence=0`, y la barra de tareas usa la presentación clara nativa sin color de énfasis visible.
+2. Una regla `windows-light` deja aplicaciones y sistema en modo claro, establece y verifica `Personalize\\ColorPrevalence=0`, conserva el Accent seleccionado en CrayonShell y mantiene la barra/Inicio sin color de énfasis visible.
 3. Cambiar entre ambas modalidades no pierde la instantánea original.
 4. Default, tema sin regla y desactivación global restauran los valores originales.
 5. El cierre ordenado y la finalización inesperada de foobar2000 no dejan cambios abandonados.
