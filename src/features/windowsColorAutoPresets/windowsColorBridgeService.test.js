@@ -149,8 +149,10 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     }
     const appearanceApply = requests.find((request) => request.url.endsWith('/api/v1/appearance/apply'));
     assert.deepEqual(JSON.parse(appearanceApply.options.body), { mode: 'dark' });
-    assert.ok(requests.some((request) =>
-        request.url.endsWith('/api/v1/accent/disable-start-taskbar')));
+    const accentSuspend = requests.find((request) =>
+        request.url.endsWith('/api/v1/accent/disable-start-taskbar'));
+    assert.equal(accentSuspend.options.method, 'POST');
+    assert.deepEqual(JSON.parse(accentSuspend.options.body), {});
     const accentApply = requests.find((request) => request.url.endsWith('/api/v1/accent/apply'));
     assert.deepEqual(JSON.parse(accentApply.options.body), { color: '#123456' });
     const taskbarApply = requests.find((request) => request.url.endsWith('/api/v1/taskbar/apply'));
