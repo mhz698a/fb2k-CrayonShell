@@ -5,7 +5,6 @@ import { createCoreSettingsProviders } from './coreSettingsProviders.js';
 function createStorage() {
     const values = new Map();
     return {
-        values,
         getItem(key) { return values.get(key) ?? null; },
         setItem(key, value) { values.set(key, String(value)); }
     };
@@ -18,23 +17,22 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
     );
 
     assert.ok(provider);
-    assert.equal(provider.version, 5);
+    assert.equal(provider.version, 4);
     assert.equal(provider.readSettings().enabled, false);
 
     const settings = {
         enabled: true,
         presets: {
-            night: { mode: 'custom-color', color: '#123456' },
-            white: { mode: 'windows-light' }
+            night: { target: 'accent', color: '#123456' },
+            white: { target: 'accent', color: '#654321' }
         }
     };
     provider.applySettings(provider.validateSettings(settings));
-    assert.equal(JSON.parse(storage.values.get('crayonshell.windowsColorAutoPresets.v1')).version, 5);
     assert.deepEqual(provider.readSettings(), {
         enabled: true,
         presets: {
-            night: { mode: 'custom-color', color: '#123456' },
-            white: { mode: 'windows-light' }
+            night: { target: 'accent', color: '#123456' },
+            white: { target: 'accent', color: '#654321' }
         }
     });
 
@@ -47,6 +45,6 @@ test('Windows Color Auto Presets se registra como provider versionado y conserva
         taskbarAlpha: 160
     }, 1);
     assert.deepEqual(migrated.presets, {
-        night: { mode: 'custom-color', color: '#abcdef' }
+        night: { target: 'accent', color: '#abcdef' }
     });
 });

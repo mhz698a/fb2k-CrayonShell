@@ -74,18 +74,6 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         if (url.endsWith('/api/v1/agent/health')) {
             return jsonResponse({ success: true, agent: 'connected', protocolVersion: 1 });
         }
-        if (url.endsWith('/api/v1/appearance/capabilities')) {
-            return jsonResponse({ success: true, supported: true, provider: 'windows-registry-v1' });
-        }
-        if (url.endsWith('/api/v1/appearance/status')) {
-            return jsonResponse({ success: true, state: 'dark-applied', mode: 'dark' });
-        }
-        if (url.endsWith('/api/v1/appearance/apply')) {
-            return jsonResponse({ success: true, status: 'success', mode: 'dark' });
-        }
-        if (url.endsWith('/api/v1/appearance/restore')) {
-            return jsonResponse({ success: true, status: 'success' });
-        }
         if (url.endsWith('/api/v1/accent/capabilities')) {
             return jsonResponse({ success: true, supported: true, provider: 'windows11-registry-v1' });
         }
@@ -104,13 +92,6 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         if (url.endsWith('/api/v1/accent/restore')) {
             return jsonResponse({ success: true, status: 'restored' });
         }
-        if (url.endsWith('/api/v1/accent/disable-start-taskbar')) {
-            return jsonResponse({
-                success: true, status: 'disabled-for-light',
-                readbackVerified: true, notificationSent: true, snapshotActive: true,
-                appliedRgb: 0x0078D7
-            });
-        }
         if (url.endsWith('/api/v1/taskbar/restore')) {
             return jsonResponse({ success: true, state: 'disabled' });
         }
@@ -125,23 +106,12 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     const connected = await service.connect();
     assert.equal(connected.connected, true);
     assert.equal(service.getSnapshot().agentConnected, true);
-    assert.equal((await service.queryAppearanceCapabilities()).supported, true);
-    assert.equal((await service.queryAppearanceStatus()).mode, 'dark');
-    assert.equal((await service.applyAppearance('dark')).status, 'success');
-    assert.equal((await service.restoreAppearance()).success, true);
-    await assert.rejects(service.applyAppearance('system'), (error) => {
-        assert.equal(error.code, 'INVALID_APPEARANCE_MODE');
-        return true;
-    });
     assert.equal((await service.queryAccentCapabilities()).supported, true);
     assert.equal((await service.queryTaskbarCapabilities()).supported, true);
     assert.equal((await service.queryTaskbarStatus()).state, 'applied');
     assert.equal((await service.applyAccent('#123456')).status, 'applied');
     assert.equal((await service.applyTaskbar('#abcdef', 96)).state, 'applied');
     assert.equal((await service.restoreAccent()).status, 'restored');
-    const lightAccent = await service.disableAccentForLight();
-    assert.equal(lightAccent.status, 'disabled-for-light');
-    assert.equal(lightAccent.appliedRgb, 0x0078D7);
     assert.equal((await service.restoreTaskbar()).state, 'disabled');
 
     assert.ok(requests.length >= 9);
@@ -150,12 +120,6 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         assert.equal(request.options.cache, 'no-store');
         assert.equal(request.options.credentials, 'omit');
     }
-    const appearanceApply = requests.find((request) => request.url.endsWith('/api/v1/appearance/apply'));
-    assert.deepEqual(JSON.parse(appearanceApply.options.body), { mode: 'dark' });
-    const accentSuspend = requests.find((request) =>
-        request.url.endsWith('/api/v1/accent/disable-start-taskbar'));
-    assert.equal(accentSuspend.options.method, 'POST');
-    assert.deepEqual(JSON.parse(accentSuspend.options.body), {});
     const accentApply = requests.find((request) => request.url.endsWith('/api/v1/accent/apply'));
     assert.deepEqual(JSON.parse(accentApply.options.body), { color: '#123456' });
     const taskbarApply = requests.find((request) => request.url.endsWith('/api/v1/taskbar/apply'));

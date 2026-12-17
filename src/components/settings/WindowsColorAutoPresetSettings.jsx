@@ -8,10 +8,6 @@ import {
     windowsColorAutoPresetController
 } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetController.js';
 import { normalizeWindowsColorHex } from '../../features/windowsColorAutoPresets/windowsColorValue.js';
-import {
-    sanitizeWindowsColorDiagnosticValue,
-    windowsColorAutoPresetDiagnostics
-} from '../../features/windowsColorAutoPresets/windowsColorAutoPresetDiagnostics.js';
 import '../../styles/windows-color-auto-preset-settings.css';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
@@ -24,16 +20,14 @@ function readSettings() {
 
 function colorStatus(status) {
     if (status === 'available' || status === 'connected' || status === 'applied'
-        || status === 'active' || status === 'restored' || status === 'ready'
-        || status === 'disabled-for-light') {
+        || status === 'active' || status === 'restored' || status === 'ready') {
         return 'ready';
     }
     if (status === 'unsupported' || status === 'external-conflict'
         || status === 'explorer-unavailable' || status === 'timeout'
-        || status === 'deferred' || status === 'pending' || status === 'appearance-pending'
-        || status === 'restore-pending' || status === 'restore-blocked'
-        || status === 'recovery-pending' || status === 'discovered'
-        || status === 'no-preset' || status === 'blocked') {
+        || status === 'deferred' || status === 'pending'
+        || status === 'restore-pending' || status === 'discovered' || status === 'no-preset'
+        || status === 'blocked') {
         return 'warning';
     }
     if (status === 'error' || status === 'unavailable' || status === 'degraded'
@@ -59,7 +53,6 @@ function statusLabel(status) {
         applied: 'Aplicado',
         deferred: 'Pendiente por foco',
         pending: 'Pendiente',
-        'recovery-pending': 'Recuperación nativa pendiente',
         injecting: 'Conectando con Explorer',
         'waiting-for-taskbar': 'Esperando la barra de tareas',
         'external-conflict': 'Conflicto con TranslucentTB',
@@ -68,8 +61,6 @@ function statusLabel(status) {
         accepted: 'Solicitud enviada',
         active: 'Aplicado al tema activo',
         'restore-pending': 'Restauración pendiente',
-        'restore-blocked': 'Restauración bloqueada',
-        'disabled-for-light': 'Accent configurado (oculto en Inicio/barra)',
         restored: 'Restaurado',
         inactive: 'Inactivo',
         disabled: 'Desactivado',
@@ -82,10 +73,8 @@ function statusLabel(status) {
     return labels[status] || status || 'Sin comprobar';
 }
 
-function destinationLabel(mode) {
-    return mode === 'windows-light'
-        ? 'Modo claro de Windows'
-        : 'Color personalizado · Windows Accent';
+function destinationLabel() {
+    return 'Color de énfasis de Windows';
 }
 
 function StatusCard({ title, status, detail }) {
@@ -110,9 +99,6 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         () => windowsColorAutoPresetController.getState()
     );
     const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
-    const [diagnosticSnapshot, setDiagnosticSnapshot] = useState(
-        () => windowsColorAutoPresetDiagnostics.getSnapshot()
-    );
     const [restoreBusy, setRestoreBusy] = useState(false);
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
@@ -120,7 +106,6 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     useEffect(() => {
         const unsubscribeTheme = themeService.subscribe(setThemeSnapshot);
         const unsubscribeController = windowsColorAutoPresetController.subscribe(setControllerState);
-        const unsubscribeDiagnostics = windowsColorAutoPresetDiagnostics.subscribe(setDiagnosticSnapshot);
         const unsubscribeSettings = settingsService.subscribe((event) => {
             if (event?.type === 'settings-applied'
                 && event.providerIds?.includes(SETTINGS_ID)) {
@@ -136,7 +121,6 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         return () => {
             unsubscribeTheme();
             unsubscribeController();
-            unsubscribeDiagnostics();
             unsubscribeSettings();
         };
     }, []);
@@ -162,74 +146,6 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         saveSettings({ ...settingsRef.current, enabled });
     }
 
-    function setDiagnosticLogging(enabled) {
-        const next = windowsColorAutoPresetDiagnostics.setEnabled(enabled);
-        setDiagnosticSnapshot(next);
-        if (enabled) {
-            windowsColorAutoPresetDiagnostics.record('diagnostic-session-start', {
-                themeId: themeSnapshot.activeThemeId || null,
-                activeRuleMode: settingsRef.current.presets?.[themeSnapshot.activeThemeId]?.mode || null,
-                source: 'settings'
-            });
-            windowsColorAutoPresetController.sync().catch(() => undefined);
-        }
-    }
-
-    function clearDiagnosticLog() {
-        const next = windowsColorAutoPresetDiagnostics.clear();
-        setDiagnosticSnapshot(next);
-        setNotice('Registro diagnóstico vaciado.');
-    }
-
-    async function copyDiagnosticLog() {
-        const snapshot = windowsColorAutoPresetDiagnostics.getSnapshot();
-        const payload = sanitizeWindowsColorDiagnosticValue({
-            schemaVersion: 1,
-            exportedAt: new Date().toISOString(),
-            loggingEnabled: snapshot.enabled,
-            effectivePreset: {
-                themeId: controllerState.themeId || activeTheme?.id || null,
-                themeName: activeTheme?.name || null,
-                mode: activeRule?.mode || null,
-                color: activeColor,
-                status: controllerState.status || null
-            },
-            bridge: {
-                status: bridge.status || null,
-                connected: bridge.connected === true,
-                agentConnected: bridge.agentConnected === true,
-                error: bridge.error || null,
-                instanceId: bridge.instanceId || null
-            },
-            controller: controllerState,
-            events: snapshot.events
-        });
-        const content = JSON.stringify(payload, null, 2);
-
-        try {
-            if (globalThis.navigator?.clipboard?.writeText) {
-                await globalThis.navigator.clipboard.writeText(content);
-            } else if (globalThis.document?.body && globalThis.document.createElement) {
-                const textarea = globalThis.document.createElement('textarea');
-                textarea.value = content;
-                textarea.setAttribute('readonly', '');
-                textarea.style.position = 'fixed';
-                textarea.style.opacity = '0';
-                globalThis.document.body.appendChild(textarea);
-                textarea.select();
-                const copied = globalThis.document.execCommand?.('copy') === true;
-                globalThis.document.body.removeChild(textarea);
-                if (!copied) throw new Error('El portapapeles no permitió copiar el diagnóstico.');
-            } else {
-                throw new Error('El portapapeles no está disponible en este WebView2.');
-            }
-            setError('');
-            setNotice('Diagnóstico completo copiado al portapapeles.');
-        } catch (failure) {
-            setError(failure?.message || 'No se pudo copiar el diagnóstico.');
-        }
-    }
-
     async function refreshDiagnostics() {
         setDiagnosticsBusy(true);
         setError('');
@@ -248,9 +164,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     }
 
     async function restoreWindowsState() {
-        if (!controllerState.pendingRestore?.accent
-            && !controllerState.pendingRestore?.taskbar
-            && !controllerState.pendingRestore?.appearance) return;
+        if (!controllerState.pendingRestore?.accent && !controllerState.pendingRestore?.taskbar) return;
         setRestoreBusy(true);
         setError('');
         setNotice('');
@@ -262,8 +176,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
             if (!next) return;
             const result = await windowsColorAutoPresetController.sync();
             setControllerState(result);
-            if (result.pendingRestore?.accent || result.pendingRestore?.taskbar
-                || result.pendingRestore?.appearance) {
+            if (result.pendingRestore?.accent || result.pendingRestore?.taskbar) {
                 setError('La restauración sigue pendiente. Se conserva la marca para reintentarlo cuando Windows Bridge esté disponible.');
             } else {
                 setNotice('Windows fue restaurado y la aplicación automática de reglas quedó desactivada.');
@@ -287,52 +200,35 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         ? settings.presets[activeTheme.id] || null
         : null;
     const pendingRestore = controllerState.pendingRestore || {};
-    const hasPendingRestore = pendingRestore.accent === true
-        || pendingRestore.taskbar === true
-        || pendingRestore.appearance === true;
+    const hasPendingRestore = pendingRestore.accent === true || pendingRestore.taskbar === true;
     const bridge = controllerState.bridge || {};
     const capabilities = controllerState.capabilities || {};
-    const activeRuleIsWindowsLight = activeRule?.mode === 'windows-light';
     const activeCapability = activeRule ? capabilities.accent : null;
     const activeSubsystem = activeRule ? controllerState.accent : null;
-    const activeAppearance = activeRule ? controllerState.appearance : null;
     const checkedAt = controllerState.diagnosticsCheckedAt
         ? new Date(controllerState.diagnosticsCheckedAt).toLocaleString()
         : 'Sin ejecutar';
-    const activeSubsystemMatches = Boolean(activeRule && !activeRuleIsWindowsLight && activeTheme
+    const activeSubsystemMatches = Boolean(activeRule && activeTheme
         && controllerState.themeId === activeTheme.id
-        && activeSubsystem?.color === activeRule.color
-        && activeAppearance?.status === 'applied'
-        && activeAppearance?.mode === 'dark');
+        && activeSubsystem?.color === activeRule.color);
     const effectiveStatus = !settings.enabled
         ? 'disabled'
         : activeIsDefault ? 'default-theme'
-            : activeRuleIsWindowsLight
-                ? controllerState.status === 'unavailable' ? 'unavailable'
-                    : controllerState.status === 'partial' || controllerState.status === 'error'
-                        ? controllerState.status
-                        : controllerState.themeId === activeTheme?.id
-                            && activeAppearance?.status === 'applied'
-                            && activeAppearance?.mode === 'light'
-                            && activeSubsystem?.status === 'disabled-for-light'
-                            && activeSubsystem?.color === activeRule.color ? 'active' : 'pending'
-                : activeRule
-                    ? activeSubsystemMatches
-                        ? activeSubsystem?.status || controllerState.status
-                        : ['error', 'partial', 'unavailable'].includes(controllerState.status)
-                            ? controllerState.status : 'pending'
-                    : 'no-preset';
+            : activeRule
+                ? activeSubsystemMatches
+                    ? activeSubsystem?.status || controllerState.status
+                    : controllerState.status === 'error' ? 'error' : 'pending'
+                : 'no-preset';
     const activeColor = activeRule?.color
         ? normalizeWindowsColorHex(activeRule.color)
         : null;
-    const diagnosticEvents = diagnosticSnapshot.events || [];
 
     return (
         <section className="windows-color-auto-preset-settings" aria-labelledby="WindowsColorAutoPresetsHeading">
             <div className="windows-color-auto-preset-heading">
                 <div>
                     <strong id="WindowsColorAutoPresetsHeading">Windows Color Auto Presets</strong>
-                    <span>Reglas de apariencia de Windows asociadas al tema efectivo de CrayonShell.</span>
+                    <span>Reglas de color de énfasis nativo de Windows asociadas al tema efectivo de CrayonShell.</span>
                 </div>
                 <span className={'windows-color-status-pill is-' + colorStatus(effectiveStatus)}>
                     {statusLabel(effectiveStatus)}
@@ -347,7 +243,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                 />
                 <span>
                     <strong>Aplicar automáticamente las reglas guardadas</strong>
-                    <small>Al cambiar el tema, CrayonShell aplica la modalidad configurada. Un tema sin regla no modifica Windows; Default restaura el estado anterior.</small>
+                    <small>Al cambiar el tema, CrayonShell aplica únicamente la regla asociada. Un tema sin regla no modifica Windows; Default restaura el estado anterior.</small>
                 </span>
             </label>
 
@@ -368,24 +264,10 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                     <p>Default libera cualquier cambio que Windows Color Auto Presets tenga bajo su control.</p>
                 ) : activeRule ? (
                     <div className="windows-color-current-rule-detail">
-                        <strong>{destinationLabel(activeRule.mode)}</strong>
-                        {(activeAppearance?.error || activeSubsystem?.error) && (
-                            <small>{activeAppearance?.error || activeSubsystem?.error}</small>
-                        )}
-                        {!activeAppearance?.error && !activeSubsystem?.error && activeRuleIsWindowsLight && (
-                            <small>
-                                {activeAppearance?.status === 'applied'
-                                    ? (activeSubsystem?.status === 'disabled-for-light'
-                                        ? 'Windows está en modo claro nativo. Accent ' + activeColor.toUpperCase() + ' permanece aplicado y oculto en Inicio y la barra de tareas.'
-                                        : 'Windows está utilizando su modo claro nativo, con barra clara y texto oscuro.')
-                                    : statusLabel(activeAppearance?.status || effectiveStatus)}
-                            </small>
-                        )}
-                        {!activeAppearance?.error && !activeSubsystem?.error && !activeRuleIsWindowsLight && (
-                            <small>
-                                Apariencia: {statusLabel(activeAppearance?.status || 'pending')} ·
-                                Accent: {statusLabel(activeSubsystem?.status || effectiveStatus)}
-                            </small>
+                        <strong>{destinationLabel(activeRule.target)}</strong>
+                        {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
+                        {!activeSubsystem?.error && (
+                            <small>{statusLabel(effectiveStatus)}</small>
                         )}
                         {activeCapability?.error && <small>{activeCapability.error}</small>}
                     </div>
@@ -405,7 +287,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                 <div className="windows-color-section-heading">
                     <div>
                         <strong>Estado de Windows Bridge</strong>
-                        <span>La comprobación es manual y no modifica Windows. Consulta Bridge, Windows Agent y los proveedores nativos de Appearance y Accent.</span>
+                        <span>La comprobación es manual y no aplica colores. Valida el servicio y el proveedor nativo de Windows Accent; no inicia ExplorerTAP.</span>
                     </div>
                     <button type="button" onClick={() => void refreshDiagnostics()} disabled={diagnosticsBusy}>
                         <i className="fa fa-refresh" aria-hidden="true"/>
@@ -424,11 +306,6 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                         detail={bridge.agentConnected ? 'Heartbeat confirmado' : ''}
                     />
                     <StatusCard
-                        title="Windows Appearance"
-                        status={capabilities.appearance?.status || 'unknown'}
-                        detail={capabilities.appearance?.error || capabilities.appearance?.data?.provider || ''}
-                    />
-                    <StatusCard
                         title="Color de énfasis e Inicio/barra de tareas"
                         status={capabilities.accent?.status || 'unknown'}
                         detail={capabilities.accent?.error || capabilities.accent?.data?.provider || ''}
@@ -436,54 +313,6 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
 
                 </div>
                 <p className="windows-color-diagnostics-time">Última comprobación: {checkedAt}</p>
-
-                <div className="windows-color-log-controls">
-                    <label className="windows-color-setting-toggle">
-                        <input
-                            type="checkbox"
-                            checked={diagnosticSnapshot.enabled}
-                            onChange={(event) => setDiagnosticLogging(event.currentTarget.checked)}
-                        />
-                        <span>
-                            <strong>Registrar operaciones detalladas</strong>
-                            <small>Registra evaluación del preset, tiempos HTTP/IPC, cada escritura y lectura del registro (incluidos los bytes de AccentPalette), rollback y notificaciones nativas. Desactivado por defecto.</small>
-                        </span>
-                    </label>
-                    <div className="windows-color-log-actions">
-                        <button type="button" onClick={() => void copyDiagnosticLog()}>
-                            <i className="fa fa-copy" aria-hidden="true"/>
-                            Copiar diagnóstico
-                        </button>
-                        <button type="button" onClick={clearDiagnosticLog} disabled={diagnosticEvents.length === 0}>
-                            <i className="fa fa-trash" aria-hidden="true"/>
-                            Vaciar registro
-                        </button>
-                    </div>
-                </div>
-
-                <div className="windows-color-log-heading">
-                    <strong>Registro de operaciones</strong>
-                    <span>{diagnosticEvents.length} / {diagnosticSnapshot.maxEvents} eventos · {diagnosticSnapshot.enabled ? 'Registro activo' : 'Registro detenido'}</span>
-                </div>
-                <div className="windows-color-log-list" aria-live="polite">
-                    {diagnosticEvents.length === 0 ? (
-                        <p className="windows-color-log-empty">
-                            {diagnosticSnapshot.enabled
-                                ? 'Esperando operaciones de Windows Color Auto Presets.'
-                                : 'Activa el registro para capturar la próxima evaluación de preset y cada operación del Bridge.'}
-                        </p>
-                    ) : diagnosticEvents.slice(-80).reverse().map((entry) => (
-                        <article className="windows-color-log-entry" key={entry.id}>
-                            <div className="windows-color-log-entry-heading">
-                                <strong>{entry.event}</strong>
-                                <time dateTime={entry.timestamp}>
-                                    {new Date(entry.timestamp).toLocaleTimeString(undefined, { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })}
-                                </time>
-                            </div>
-                            <pre>{JSON.stringify(entry.details, null, 2)}</pre>
-                        </article>
-                    ))}
-                </div>
             </div>
 
             {hasPendingRestore && (
@@ -493,8 +322,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                         <small>
                             {[
                                 pendingRestore.accent ? 'Color de énfasis' : null,
-                                pendingRestore.taskbar ? 'Sesión anterior de Taskbar Tint' : null,
-                                pendingRestore.appearance ? 'Windows Appearance' : null
+                                pendingRestore.taskbar ? 'Sesión anterior de Taskbar Tint' : null
                             ].filter(Boolean).join(' y ')} aún pertenece a una sesión de CrayonShell.
                         </small>
                     </div>

@@ -406,40 +406,8 @@ export function createWindowsColorBridgeService({
         }
     }
 
-    async function queryAppearanceCapabilities() {
-        return fetchJson('/api/v1/appearance/capabilities');
-    }
-
-    async function queryAppearanceStatus() {
-        return fetchJson('/api/v1/appearance/status');
-    }
-
-    async function applyAppearance(mode) {
-        if (mode !== 'dark' && mode !== 'light') {
-            throw createBridgeError(
-                'La modalidad de Appearance debe ser dark o light.',
-                'INVALID_APPEARANCE_MODE'
-            );
-        }
-        return fetchJson('/api/v1/appearance/apply', {
-            method: 'POST',
-            body: { mode }
-        });
-    }
-
-    async function restoreAppearance() {
-        return fetchJson('/api/v1/appearance/restore', {
-            method: 'POST',
-            body: {}
-        });
-    }
-
     async function queryAccentCapabilities() {
         return fetchJson('/api/v1/accent/capabilities');
-    }
-
-    async function queryAccentDiagnostics() {
-        return fetchJson('/api/v1/accent/diagnostics');
     }
 
     async function queryTaskbarCapabilities() {
@@ -457,13 +425,6 @@ export function createWindowsColorBridgeService({
         return fetchJson('/api/v1/accent/restore', {
             method: 'POST',
             body: {}
-        });
-    }
-
-    async function disableAccentForLight(color) {
-        return fetchJson('/api/v1/accent/disable-start-taskbar', {
-            method: 'POST',
-            body: { color }
         });
     }
 
@@ -489,16 +450,10 @@ export function createWindowsColorBridgeService({
         connect,
         getSnapshot,
         subscribe,
-        queryAppearanceCapabilities,
-        queryAppearanceStatus,
-        applyAppearance,
-        restoreAppearance,
         queryAccentCapabilities,
-        queryAccentDiagnostics,
         queryTaskbarCapabilities,
         applyAccent,
         restoreAccent,
-        disableAccentForLight,
         applyTaskbar,
         queryTaskbarStatus,
         restoreTaskbar,

@@ -226,33 +226,6 @@ test('controller applies a rule and restores the manually selected theme when pl
     controller.stop();
 });
 
-test('publishes the current theme before downstream automation starts when no track is playing', () => {
-    const controller = createThemeAutoPresetController({
-        getSettings: () => createSettings(),
-        getThemeSnapshot: () => ({
-            themes,
-            defaultThemeId: 'default',
-            preferredThemeId: 'white',
-            activeThemeId: 'white',
-            activeTheme: themes.find((theme) => theme.id === 'white')
-        }),
-        getCurrentTrackPath: () => '',
-        isAvailable: () => true,
-        subscribeEvents: () => () => {},
-        subscribeThemeUpdates: () => () => {}
-    });
-
-    controller.start();
-    const state = controller.getState();
-
-    assert.equal(state.status, 'active');
-    assert.equal(state.activeThemeId, 'white');
-    assert.equal(state.targetThemeId, 'white');
-    assert.equal(state.activationSource, 'initial');
-    assert.equal(state.trackPath, '');
-    controller.stop();
-});
-
 test('a newly disabled rule takes effect when the next track is resolved', () => {
     let activeThemeId = 'default';
     const applied = [];

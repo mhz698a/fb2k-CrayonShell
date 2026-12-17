@@ -97,24 +97,6 @@ export function createThemeAutoPresetController({
         return () => listeners.delete(listener);
     }
 
-    function publishCurrentTheme(snapshot = getThemeSnapshot(), source = 'initial', status = 'active') {
-        const activeThemeId = snapshot?.activeThemeId || null;
-        const activeTheme = snapshot?.activeTheme
-            || snapshot?.themes?.find((theme) => theme.id === activeThemeId)
-            || null;
-        return publish({
-            status,
-            activeThemeId,
-            activeThemeName: activeTheme?.name || activeThemeId || '',
-            targetThemeId: activeThemeId,
-            activationSource: source,
-            trackPath: '',
-            matchedPath: '',
-            ruleId: null,
-            error: ''
-        });
-    }
-
     function syncTrack(trackPath, options = {}) {
         trackPath = getPlaybackTrackPath(trackPath);
         const sequence = ++requestSequence;
@@ -207,8 +189,6 @@ export function createThemeAutoPresetController({
         // after a manual selection so stale theme IDs always fall back safely.
         if (catalogChanged && state.trackPath) {
             syncTrack(state.trackPath, { force: true });
-        } else if (catalogChanged && !applyingThemeInternally) {
-            publishCurrentTheme(snapshot, 'external');
         }
     }
 
@@ -235,30 +215,26 @@ export function createThemeAutoPresetController({
         } catch (error) {
             console.error('[Theme Auto-Presets] Could not read the current playback context.', error);
         }
-        return currentPath ? syncTrack(currentPath, { force: true }) : null;
+        if (currentPath) syncTrack(currentPath, { force: true });
     }
 
     function start() {
         if (started) {
             // HMR and repeated initialization must still re-apply the current rule.
-            const resolved = syncCurrentPlaybackTrack();
-            if (!resolved && state.status !== 'unavailable') {
-                publishCurrentTheme(getThemeSnapshot(), 'initial');
-            }
+            syncCurrentPlaybackTrack();
+            return () => stop();
+        }
+        if (!isAvailable()) {
+            publish({
+                status: 'unavailable',
+                error: 'El puente nativo de foobar2000 no está disponible.'
+            });
             return () => stop();
         }
         started = true;
         const initialSnapshot = getThemeSnapshot();
         lastThemeCatalogSignature = getThemeCatalogSignature(initialSnapshot);
         lastObservedActiveThemeId = initialSnapshot.activeThemeId || null;
-
-        if (!isAvailable()) {
-            // Playback automation may be unavailable, but manually selected
-            // Theme Engine changes must still reach Windows Color Auto-Presets.
-            unsubscribers.push(subscribeThemeUpdates(handleThemeServiceChanged));
-            publishCurrentTheme(initialSnapshot, 'initial', 'unavailable');
-            return () => stop();
-        }
         const trackContextUnsubscribe = typeof subscribeTrackContext === 'function'
             ? subscribeTrackContext(handlePlaybackContext)
             : subscribeEvents === subscribePlaybackEvent
@@ -275,8 +251,7 @@ export function createThemeAutoPresetController({
             trackContextUnsubscribe,
             subscribeThemeUpdates(handleThemeServiceChanged)
         );
-        const resolved = syncCurrentPlaybackTrack();
-        if (!resolved) publishCurrentTheme(initialSnapshot, 'initial');
+        syncCurrentPlaybackTrack();
         return () => stop();
     }
 
@@ -311,17 +286,6 @@ export function startThemeAutoPresetController() {
 
 export function getThemeAutoPresetState() {
     return themeAutoPresetController.getState();
-}
-
-export function getEffectiveThemeAutoPresetSnapshot() {
-    const snapshot = themeService.getSnapshot();
-    const resolved = themeAutoPresetController.getState();
-    const activeThemeId = String(resolved.activeThemeId || '').trim().toLowerCase();
-    if (!activeThemeId || activeThemeId === snapshot.activeThemeId) return snapshot;
-
-    const activeTheme = snapshot.themes?.find((theme) => theme.id === activeThemeId);
-    if (!activeTheme) return snapshot;
-    return { ...snapshot, activeThemeId, activeTheme };
 }
 
 export function subscribeThemeAutoPresetState(listener) {

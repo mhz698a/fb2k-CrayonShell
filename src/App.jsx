@@ -513,6 +513,42 @@ function AppContent() {
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => startDspAutoActivationController(), []);
+    useEffect(() => {
+        let active = true;
+        let releaseController = null;
+
+        // Theme Auto-Presets must resolve only after saved themes and the
+        // persisted Theme Engine selection have finished initializing.
+        themeService.initialize().then(() => {
+            if (active) releaseController = startThemeAutoPresetController();
+        }).catch((error) => {
+            console.error('[Theme Auto-Presets] No se pudo inicializar Theme Engine.', error);
+        });
+
+        return () => {
+            active = false;
+            releaseController?.();
+        };
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        let releaseController = null;
+
+        // Windows colors listen to the effective Theme Engine selection,
+        // including the resolution performed by Theme Auto-Presets above.
+        themeService.initialize().then(() => {
+            if (active) releaseController = startWindowsColorAutoPresetsController();
+        }).catch((error) => {
+            console.warn('[Windows Color Auto Presets] Theme Engine no está disponible.', error);
+        });
+
+        return () => {
+            active = false;
+            releaseController?.();
+        };
+    }, []);
+
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
     }, []);
@@ -5008,39 +5044,6 @@ function AppContent() {
             );
         }
     }, [playingTrackPath, playingTrackSubsong, playbackController.playbackState, isDemoMode]);
-
-    useEffect(() => {
-        // Playback's initial snapshot is published above before either
-        // automation starts. Resolve the effective theme first, then let
-        // Windows Color consume that committed theme state.
-        if (!playbackController.initialized
-            && playbackController.connectionState !== 'unavailable') return undefined;
-
-        let active = true;
-        let releaseThemeController = null;
-        let releaseWindowsColorController = null;
-        themeService.initialize().then(() => {
-            if (!active) return;
-
-            // start() synchronously resolves the current playback context and
-            // publishes the resulting active theme before Windows Color starts.
-            releaseThemeController = startThemeAutoPresetController();
-            if (!active) {
-                releaseThemeController?.();
-                releaseThemeController = null;
-                return;
-            }
-            releaseWindowsColorController = startWindowsColorAutoPresetsController();
-        }).catch((error) => {
-            console.warn('[Theme Auto-Presets / Windows Color] No se pudo inicializar Theme Engine.', error);
-        });
-
-        return () => {
-            active = false;
-            releaseWindowsColorController?.();
-            releaseThemeController?.();
-        };
-    }, [playbackController.initialized, playbackController.connectionState]);
 
     useEffect(() => {
         const unsubscribe = backgroundAutoPresetController.subscribe((snapshot) => {

@@ -291,7 +291,7 @@ No se debe instalar para uso diario hasta que pase ese CI y se valide el ciclo d
 
 El servicio windowsColorBridgeService lee %profile%\\foo_crayonshell_windows_bridge\\service.json mediante el SDK confiable, valida loopback/protocolo/token/expiración y verifica system health + agent heartbeat antes de enviar comandos. Si el proceso cambia de instancia, vuelve a leer el descriptor y renueva la autenticación.
 
-Windows Color Auto Presets no escucha directamente las mutaciones de ThemeService. Consume el estado efectivo publicado por Theme Auto-Presets después de resolver el contexto de reproducción. El orden obligatorio es Playback Controller → publicación del contexto de pista → Theme Auto-Presets → publicación del tema efectivo → Windows Color Auto Presets → Bridge. Esto evita que Accent aplique el tema anterior mientras Theme Auto-Presets todavía está resolviendo una regla de pista o carpeta. La detención publica primero el tema de fallback y después sincroniza Accent. Las selecciones manuales externas se publican también como tema efectivo. La previsualización temporal de tokens del editor no se considera una transición confirmada. El tema Default libera los subsistemas; el color de Accent procede de la regla explícita de cada tema.
+El controlador escucha ThemeService; no duplica el catálogo ni las reglas de Theme Auto Presets. El tema activo cambia tanto en selección manual como en resolución automática y ambas rutas actualizan los subsistemas. Ignora la previsualización temporal de tokens del editor. El tema Default libera ambos subsistemas; tokens.accent es el color de origen, con sobrescrituras por tema y alfa independiente para Taskbar Tint.
 
 El foco y la vida del proceso siguen bajo el componente nativo de etapa 5. React envía intención de apariencia, no un estado de foco simulado. La ausencia del bridge queda como capacidad no disponible y se reintenta sin afectar reproducción ni cambios de tema.
 
@@ -311,17 +311,3 @@ La integración de etapa 6 mantiene la marca pendiente de restauración separada
 - [ ] Controlled validation of Accent, Taskbar Tint, focus transitions and restoration in the real Windows 11 environment.
 
 See `docs/windows-color-auto-presets/stage7-appearance-settings.md` for the behavior contract and current validation limits.
-
-
----
-
-## Ampliación — Modos de apariencia de Windows
-
-Se añade una modalidad de apariencia por tema a Windows Color Auto Presets:
-
-- **Usar Color personalizado:** Windows oscuro + Windows Accent, con colorización nativa de Inicio y la barra de tareas.
-- **Usar modo claro de Windows:** Windows claro nativo, sin Accent ni Taskbar Tint; la barra utiliza la presentación clara del sistema.
-
-El contrato, las transiciones, el alcance del Registro, la recuperación y las etapas de esta ampliación se documentan en [windows-appearance-modes-plan.md](./windows-appearance-modes-plan.md). La especificación nativa complementaria está en [foo_crayonshell_windows_bridge: windows-appearance-modes.md](https://github.com/mhz698a/foo_crayonshell_windows_bridge/blob/feature/windows-appearance-modes-stage0/docs/architecture/windows-appearance-modes.md).
-
-**Estado actualizado:** Etapas 0, 1 y 2 completadas en la rama `feature/windows-appearance-modes-stage0`. El administrador permite guardar ambas modalidades; el proveedor de ajustes ya usa versión 5 y migra el almacenamiento local y los respaldos v4 conservando colores y reglas claras. La siguiente etapa es la Etapa 3 — Windows Appearance Engine en el repositorio Windows Bridge. La aplicación nativa de modo claro/oscuro aún no está implementada. No se han abierto PR para esta ampliación.
