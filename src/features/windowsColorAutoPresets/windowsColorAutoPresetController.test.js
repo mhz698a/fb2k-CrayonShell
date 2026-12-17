@@ -104,6 +104,13 @@ function createBridgeStub(overrides = {}) {
             calls.push(['accent-restore']);
             return { success: true, status: 'restored' };
         },
+        async disableAccentForLight() {
+            calls.push(['accent-disable']);
+            return {
+                success: true, status: 'disabled-for-light',
+                readbackVerified: true, notificationSent: true, snapshotActive: true
+            };
+        },
         async applyTaskbar(color, alpha) {
             calls.push(['taskbar-apply', color, alpha]);
             return { success: true, state: 'applied' };
@@ -162,7 +169,7 @@ test('resuelve windows-light como modalidad guardada sin destino Accent', () => 
     assert.equal(target.accentColor, null);
 });
 
-test('windows-light aplica la apariencia clara nativa sin enviar un color Accent', async () => {
+test('windows-light desactiva el Accent de Inicio/barra antes de aplicar apariencia clara', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -183,13 +190,17 @@ test('windows-light aplica la apariencia clara nativa sin enviar un color Accent
         error: null
     });
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'appearance-capabilities', 'appearance-apply'
+        'connect', 'accent-disable', 'appearance-capabilities', 'appearance-apply'
     ]);
+    assert.equal(state.accent.status, 'disabled-for-light');
     assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
+    assert.deepEqual(state.pendingRestore, {
+        accent: true, taskbar: false, appearance: true
+    });
     controller.stop();
 });
 
-test('windows-light restaura Accent antes de aplicar la apariencia clara', async () => {
+test('windows-light desactiva temporalmente Accent antes de aplicar la apariencia clara', async () => {
     const storage = createStorage();
     writeWindowsColorPendingRestoreState({ accent: true, taskbar: false }, storage);
     const bridge = createBridgeStub();
@@ -203,12 +214,13 @@ test('windows-light restaura Accent antes de aplicar la apariencia clara', async
     const state = await controller.sync();
 
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-restore', 'appearance-capabilities', 'appearance-apply'
+        'connect', 'accent-disable', 'appearance-capabilities', 'appearance-apply'
     ]);
     assert.equal(state.status, 'active');
+    assert.equal(state.accent.status, 'disabled-for-light');
     assert.equal(state.appearance.status, 'applied');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: false, appearance: true
+        accent: true, taskbar: false, appearance: true
     });
     controller.stop();
 });
@@ -636,10 +648,10 @@ test('transiciona de Color personalizado a Windows Light y vuelve a Dark en orde
     const light = await controller.sync();
     assert.equal(light.status, 'active');
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-restore', 'appearance-capabilities', 'appearance-apply'
+        'connect', 'accent-disable', 'appearance-capabilities', 'appearance-apply'
     ]);
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: false, appearance: true
+        accent: true, taskbar: false, appearance: true
     });
 
     bridge.calls.length = 0;
@@ -656,14 +668,14 @@ test('transiciona de Color personalizado a Windows Light y vuelve a Dark en orde
     controller.stop();
 });
 
-test('no aplica Appearance Light si no puede liberar Accent', async () => {
+test('no aplica Appearance Light si no puede desactivar el Accent de Inicio/barra', async () => {
     const storage = createStorage();
     writeWindowsColorPendingRestoreState({
         accent: true, taskbar: false, appearance: true
     }, storage);
     const bridge = createBridgeStub({
-        async restoreAccent() {
-            this.calls.push(['accent-restore']);
+        async disableAccentForLight() {
+            this.calls.push(['accent-disable']);
             throw new Error('Ownership conflict en Accent.');
         }
     });
@@ -716,7 +728,7 @@ test('persiste la marca Appearance antes de solicitar una modalidad nativa', asy
     const bridge = createBridgeStub({
         async applyAppearance(mode) {
             assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-                accent: false, taskbar: false, appearance: true
+                accent: true, taskbar: false, appearance: true
             });
             this.calls.push(['appearance-apply', mode]);
             return {
@@ -737,17 +749,17 @@ test('persiste la marca Appearance antes de solicitar una modalidad nativa', asy
     controller.stop();
 });
 
-test('un conflicto externo al restaurar Accent bloquea Windows Light y conserva la marca', async () => {
+test('un conflicto externo al desactivar Accent bloquea Windows Light y conserva la marca', async () => {
     const storage = createStorage();
     writeWindowsColorPendingRestoreState({
         accent: true, taskbar: false, appearance: false
     }, storage);
     const bridge = createBridgeStub({
-        async restoreAccent() {
-            this.calls.push(['accent-restore']);
+        async disableAccentForLight() {
+            this.calls.push(['accent-disable']);
             return {
-                success: true,
-                status: 'restored-with-external-changes',
+                success: false,
+                status: 'ownership-conflict',
                 externalChangesPreserved: true
             };
         }
