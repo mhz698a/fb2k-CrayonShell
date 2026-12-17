@@ -436,6 +436,43 @@ export function createWindowsColorAutoPresetsController({
         }
     }
 
+    async function disableAccentForLight(generation) {
+        if (!markManaged('accent')) {
+            return {
+                status: 'error',
+                color: null,
+                error: 'No se puede pasar a modo claro sin guardar primero la marca de restauración de Accent.'
+            };
+        }
+
+        try {
+            const response = await bridgeService.disableAccentForLight();
+            if (generation !== sequence) return { status: 'stale' };
+            if (response?.success !== true
+                || response.status !== 'disabled-for-light'
+                || response.readbackVerified !== true
+                || response.notificationSent !== true
+                || response.snapshotActive !== true) {
+                const detail = response?.message || response?.error
+                    || 'Windows no confirmó la desactivación del color de énfasis de Inicio y la barra de tareas.';
+                throw new Error(detail);
+            }
+            activeMethod = 'accent';
+            return {
+                status: 'disabled-for-light',
+                color: null,
+                response,
+                error: null
+            };
+        } catch (error) {
+            return {
+                status: 'error',
+                color: null,
+                error: error?.message || String(error)
+            };
+        }
+    }
+
     async function applyAccent(target, generation, supported) {
         if (!target.accentColor) {
             return restoreManagedSubsystem(target, generation, 'accent');
@@ -588,8 +625,8 @@ export function createWindowsColorAutoPresetsController({
 
     async function applySelectedSubsystem(target, generation) {
         if (target.mode === 'windows-light') {
-            const accent = await restoreManagedSubsystem(target, generation, 'accent');
-            if (generation !== sequence) return getState();
+            const accent = await disableAccentForLight(generation);
+            if (generation !== sequence || accent.status === 'stale') return getState();
             if (accent.status === 'error') {
                 return publish({
                     status: 'partial',
@@ -598,7 +635,7 @@ export function createWindowsColorAutoPresetsController({
                     appearance: {
                         status: 'blocked',
                         mode: 'light',
-                        error: 'No se aplicó el modo claro porque la sesión Accent anterior no se pudo restaurar.'
+                        error: 'No se aplicó el modo claro porque Windows no confirmó antes la desactivación del color de énfasis en Inicio y la barra de tareas.'
                     },
                     taskbar: pendingRestore.taskbar
                         ? { status: 'restore-pending', color: null, alpha: 255, error: null }
@@ -734,7 +771,11 @@ export function createWindowsColorAutoPresetsController({
             || activeAppearanceMode !== target.appearanceMode) {
             return false;
         }
-        if (target.mode === 'windows-light') return !pendingRestore.accent;
+        if (target.mode === 'windows-light') {
+            return pendingRestore.accent
+                && activeMethod === 'accent'
+                && state.accent?.status === 'disabled-for-light';
+        }
         return target.mode === 'custom-color'
             && activeMethod === 'accent'
             && pendingRestore.accent
