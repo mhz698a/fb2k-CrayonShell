@@ -120,6 +120,13 @@ La aplicación de los valores y la notificación nativa están conectadas; la co
 
 **Límite:** el diagnóstico distingue valores solicitados, readback, notificación y sesión, pero no inspecciona los píxeles finales de la barra de tareas. `visualConfirmation` continúa como `not-verified`.
 
+**Validación CI de Etapa 7 — ejecución 50165875389:**
+
+- Las pruebas de persistencia y secuencia del registro, pausa/reanudación/limpieza, y conservación de errores nativos estructurados aprobaron.
+- Suite global: **836 pruebas, 811 aprobadas y 25 fallidas**. Las 25 fallas corresponden a módulos ajenos a Windows Color Auto Presets.
+- `Build production files`: correcto.
+- La ejecución queda globalmente en `failure` por esas 25 pruebas preexistentes; no se declara verde la suite completa.
+
 ## Pull requests
 
 - Windows Bridge: [PR #3](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/3)
