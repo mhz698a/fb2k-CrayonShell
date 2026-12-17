@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
     createWindowsColorAutoPresetsController,
     readWindowsColorPendingRestoreState,
+    WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY,
     resolveWindowsColorAutoPresetTarget,
     writeWindowsColorPendingRestoreState
 } from './windowsColorAutoPresetController.js';
@@ -684,5 +685,103 @@ test('no vuelve a aplicar la misma intención de apariencia en actualizaciones d
     assert.deepEqual(bridge.calls, callsAfterApply);
     assert.equal(controller.getState().status, 'active');
     assert.equal(controller.getState().accent.color, '#4b6381');
+    controller.stop();
+});
+
+test('registra y persiste la secuencia de aplicación de Windows Appearance', async () => {
+    const storage = createStorage();
+    const bridge = createBridgeStub({
+        async applyWindowsAppearance(mode, color) {
+            this.calls.push(['appearance-apply', mode, color]);
+            return {
+                success: true,
+                status: 'applied',
+                mode,
+                accentColor: color,
+                appsUseLightTheme: mode === 'light-taskbar' ? 1 : 0,
+                systemUsesLightTheme: mode === 'light-taskbar' ? 1 : 0,
+                taskbarAccentVisible: mode === 'dark-accent',
+                readbackVerified: true,
+                notificationSent: true,
+                sessionActive: true,
+                taskbarAccentSuppressed: mode === 'light-taskbar',
+                externalChangesPreserved: false
+            };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        getSettings: () => enabledSettings({
+            night: { mode: 'dark-accent', color: '#315a84' }
+        }),
+        storage
+    });
+
+    controller.start();
+    const result = await controller.sync();
+    assert.equal(result.status, 'active');
+
+    const diagnostics = controller.getDiagnostics();
+    assert.equal(diagnostics.enabled, true);
+    assert.ok(diagnostics.entries.some((entry) => entry.event === 'preset.target.resolved'));
+    assert.ok(diagnostics.entries.some((entry) => entry.event === 'bridge.connect.confirmed'));
+    assert.ok(diagnostics.entries.some((entry) => entry.event === 'restore.marker.persisted'));
+    assert.ok(diagnostics.entries.some((entry) => entry.event === 'appearance.apply.requested'));
+    const applyResult = diagnostics.entries.find((entry) =>
+        entry.event === 'appearance.apply.result');
+    assert.equal(applyResult.level, 'info');
+    assert.equal(applyResult.details.response.readbackVerified, true);
+    assert.equal(applyResult.details.response.notificationSent, true);
+    assert.equal(applyResult.details.response.taskbarAccentVisible, true);
+
+    const persisted = JSON.parse(storage.getItem(WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY));
+    assert.equal(persisted.version, 1);
+    assert.equal(persisted.enabled, true);
+    assert.ok(persisted.entries.length > 0);
+
+    const report = JSON.parse(controller.createDiagnosticsReport());
+    assert.equal(report.report, 'CrayonShell Windows Color Auto Presets');
+    assert.ok(report.entries.some((entry) => entry.event === 'appearance.apply.result'));
+    assert.equal(JSON.stringify(report).includes('Authorization'), false);
+    controller.stop();
+});
+
+test('permite pausar, reanudar y limpiar la captura de diagnóstico', async () => {
+    const storage = createStorage();
+    const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
+    const controller = makeController({
+        bridge: createBridgeStub(),
+        themeSource: sourceTheme,
+        getSettings: () => enabledSettings({
+            night: { mode: 'dark-accent', color: '#223344' },
+            day: { mode: 'light-taskbar', color: '#445566' }
+        }),
+        storage
+    });
+
+    controller.start();
+    await controller.sync();
+    const beforePause = controller.getDiagnostics().entries.length;
+    assert.ok(beforePause > 0);
+
+    const paused = controller.setDiagnosticsEnabled(false);
+    assert.equal(paused.diagnosticsEnabled, false);
+    assert.equal(paused.diagnostics.at(-1).event, 'diagnostics.capture.disabled');
+    const afterPause = paused.diagnostics.length;
+
+    sourceTheme.update(makeThemeSnapshot(dayTheme));
+    await controller.sync();
+    assert.equal(controller.getDiagnostics().entries.length, afterPause);
+
+    const resumed = controller.setDiagnosticsEnabled(true);
+    assert.equal(resumed.diagnosticsEnabled, true);
+    assert.equal(resumed.diagnostics.at(-1).event, 'diagnostics.capture.enabled');
+
+    const cleared = controller.clearDiagnostics();
+    assert.equal(cleared.diagnostics.length, 0);
+    assert.deepEqual(controller.getDiagnostics().entries, []);
+    const persisted = JSON.parse(storage.getItem(WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY));
+    assert.equal(persisted.enabled, true);
+    assert.deepEqual(persisted.entries, []);
     controller.stop();
 });
