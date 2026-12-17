@@ -964,7 +964,15 @@ export function createWindowsColorAutoPresetsController({
         } else {
             resetDeferredAccentRetries(null);
         }
-        if (result.status === 'partial' || result.status === 'unsupported') {
+        const hasTerminalUnsupportedSubsystem = result.status === 'unsupported'
+            || ['accent', 'appearance', 'taskbar'].some(
+                (subsystem) => result[subsystem]?.status === 'unsupported'
+            );
+        // Keep unsupported hardware/OS configurations stable. Retry partial
+        // operational failures, but do not poll a known unsupported provider
+        // every 15 seconds; a changed target or Bridge reconnection can still
+        // trigger a fresh evaluation.
+        if (result.status === 'partial' && !hasTerminalUnsupportedSubsystem) {
             lastIntentSignature = null;
         }
         return result;
