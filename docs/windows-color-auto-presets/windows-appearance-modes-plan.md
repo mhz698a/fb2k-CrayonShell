@@ -58,8 +58,10 @@ Contrato lógico:
 
 Comportamiento:
 
-- Suspender primero el color de énfasis de Inicio y la barra de tareas mediante el Accent Engine: escribir REG_DWORD 0 en Personalize\\ColorPrevalence, verificar la lectura posterior y notificar a Windows.
+- Reemplazar el color Accent interno y las ocho entradas de AccentPalette por el azul clásico de Windows `#0078D7` (RGB 0,120,215), en vez de dejar valores RGB del preset anterior.
+- Suspender su visualización en Inicio/barra mediante `REG_DWORD 0` en `Personalize\\ColorPrevalence`; verificar la lectura posterior de todos los valores y notificar a Windows.
 - Mantener activo el journal de Accent y la instantánea original; no restaurar ni eliminar la sesión al entrar en modo claro.
+- La referencia de Microsoft para el azul clásico predeterminado es `0xff0078d7`: https://learn.microsoft.com/en-us/windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-themes-windowcolor.
 - Si la primera regla activa es Windows Light, crear la instantánea de Accent antes de modificar la preferencia.
 - Establecer el modo de aplicaciones en claro.
 - Establecer el modo del sistema en claro.
@@ -111,7 +113,7 @@ No debe confundirse con:
 
 Este último valor corresponde a la colorización de barras de título y bordes de ventana. Queda expresamente fuera del alcance y no se debe modificar.
 
-El modo personalizado debe reutilizar la escritura/restauración de Accent que ya existe. El modo claro utiliza una operación de suspensión del mismo Accent Engine: cambia `ColorPrevalence` a `0`, pero conserva el journal y la instantánea originales. Al salir de la sesión administrada, el restore devuelve el dato original exacto o elimina el valor si originalmente no existía. No se crea una segunda propiedad ni un segundo journal para `ColorPrevalence`.
+El modo personalizado debe reutilizar la escritura/restauración de Accent que ya existe. El modo claro utiliza el mismo Accent Engine para aplicar `#0078D7` a todos los valores internos de color (incluida `AccentPalette`) y mantener `ColorPrevalence=0`; de ese modo se elimina el color anterior sin volverlo visible en Inicio/barra. La operación conserva el journal y la instantánea originales. Al salir de la sesión administrada, el restore devuelve los datos originales exactos o elimina los valores que originalmente no existían. No se crea una segunda propiedad ni un segundo journal para `ColorPrevalence`.
 
 ## Transiciones obligatorias
 
@@ -120,8 +122,8 @@ Todas las transiciones se serializan. No se permite ejecutar simultáneamente op
 | Origen | Destino | Secuencia obligatoria |
 |---|---|---|
 | Sin sesión | Color personalizado | Aplicar modo oscuro; después aplicar Accent |
-| Sin sesión | Modo claro | Capturar baseline de Accent y desactivar ColorPrevalence; después aplicar modo claro |
-| Color personalizado | Modo claro | Suspender ColorPrevalence con el journal de Accent activo; después aplicar modo claro |
+| Sin sesión | Modo claro | Capturar baseline de Accent; aplicar `#0078D7` a todos los valores Accent; mantener ColorPrevalence=0; después aplicar modo claro |
+| Color personalizado | Modo claro | Reemplazar el RGB anterior por `#0078D7`, mantener ColorPrevalence=0 y el journal Accent activo; después aplicar modo claro |
 | Modo claro | Color personalizado | Aplicar modo oscuro; después reutilizar el journal, reactivar Accent y aplicar el color |
 | Cualquier modalidad | Tema sin regla / Default | Restaurar Accent y después Appearance |
 | Cualquier modalidad | Aplicación global desactivada | Restaurar Accent y después Appearance |
