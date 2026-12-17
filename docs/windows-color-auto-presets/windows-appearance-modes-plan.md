@@ -5,7 +5,7 @@
 Extender Windows Color Auto Presets para que cada tema de CrayonShell pueda seleccionar una de estas modalidades de apariencia de Windows:
 
 1. **Usar Color personalizado**: Windows en modo oscuro, con el color hexadecimal de la regla aplicado mediante el Windows Accent Engine. Se mantiene la colorización nativa de Inicio y la barra de tareas.
-2. **Usar modo claro de Windows**: Windows en modo claro nativo, con la barra de tareas blanca y texto/iconos oscuros. No se aplica un color Accent ni un tinte artificial a la barra.
+2. **Usar modo claro de Windows**: Windows en modo claro nativo, con la barra de tareas blanca y texto/iconos oscuros. Se desactiva el color de énfasis de Inicio/barra de tareas mediante la preferencia nativa de Windows; no se aplica un color Accent visible ni un tinte artificial a la barra.
 
 La modalidad pertenece a la regla del tema. No depende de cómo esté construido el tema visual de CrayonShell.
 
@@ -58,11 +58,12 @@ Contrato lógico:
 
 Comportamiento:
 
-- Liberar/restaurar primero cualquier sesión de Windows Accent que CrayonShell mantenga activa.
+- Suspender primero el color de énfasis de Inicio y la barra de tareas mediante el Accent Engine: escribir REG_DWORD 0 en Personalize\\ColorPrevalence, verificar la lectura posterior y notificar a Windows.
+- Mantener activo el journal de Accent y la instantánea original; no restaurar ni eliminar la sesión al entrar en modo claro.
+- Si la primera regla activa es Windows Light, crear la instantánea de Accent antes de modificar la preferencia.
 - Establecer el modo de aplicaciones en claro.
 - Establecer el modo del sistema en claro.
-- No enviar color hexadecimal.
-- No aplicar Accent ni Taskbar Tint.
+- No enviar color hexadecimal ni aplicar un color Accent visible o Taskbar Tint.
 - Dejar que Windows represente la barra de tareas mediante su apariencia clara nativa.
 
 Los dos valores de modo claro/oscuro deben quedar en `1` (claro) durante esta modalidad. La apariencia clara nativa es la que debe producir la barra blanca con texto e iconos oscuros; no se simulará ese resultado pintando la barra.
@@ -110,7 +111,7 @@ No debe confundirse con:
 
 Este último valor corresponde a la colorización de barras de título y bordes de ventana. Queda expresamente fuera del alcance y no se debe modificar.
 
-El modo personalizado debe reutilizar la escritura/restauración de Accent que ya existe. El modo claro debe liberar la sesión de Accent; no debe crear una segunda propiedad paralela sobre `ColorPrevalence`.
+El modo personalizado debe reutilizar la escritura/restauración de Accent que ya existe. El modo claro utiliza una operación de suspensión del mismo Accent Engine: cambia `ColorPrevalence` a `0`, pero conserva el journal y la instantánea originales. Al salir de la sesión administrada, el restore devuelve el dato original exacto o elimina el valor si originalmente no existía. No se crea una segunda propiedad ni un segundo journal para `ColorPrevalence`.
 
 ## Transiciones obligatorias
 
@@ -119,9 +120,9 @@ Todas las transiciones se serializan. No se permite ejecutar simultáneamente op
 | Origen | Destino | Secuencia obligatoria |
 |---|---|---|
 | Sin sesión | Color personalizado | Aplicar modo oscuro; después aplicar Accent |
-| Sin sesión | Modo claro | Aplicar modo claro; confirmar resultado |
-| Color personalizado | Modo claro | Restaurar Accent; después aplicar modo claro |
-| Modo claro | Color personalizado | Aplicar modo oscuro; después aplicar Accent |
+| Sin sesión | Modo claro | Capturar baseline de Accent y desactivar ColorPrevalence; después aplicar modo claro |
+| Color personalizado | Modo claro | Suspender ColorPrevalence con el journal de Accent activo; después aplicar modo claro |
+| Modo claro | Color personalizado | Aplicar modo oscuro; después reutilizar el journal, reactivar Accent y aplicar el color |
 | Cualquier modalidad | Tema sin regla / Default | Restaurar Accent y después Appearance |
 | Cualquier modalidad | Aplicación global desactivada | Restaurar Accent y después Appearance |
 | Cualquier modalidad | Cierre de foobar2000 | Restauración nativa de ambos motores |
@@ -157,7 +158,7 @@ El journal no se elimina hasta completar la restauración y su verificación. Un
 Appearance y Accent tienen journals separados y responsabilidades no solapadas:
 
 - Appearance: `AppsUseLightTheme` y `SystemUsesLightTheme`.
-- Accent: color, paleta y preferencia de colorización de Inicio/barra de tareas ya administradas por el motor existente.
+- Accent: color, paleta y preferencia de colorización de Inicio/barra de tareas ya administradas por el motor existente. La suspensión temporal para Windows Light conserva este mismo journal.
 
 El controlador de CrayonShell conserva marcas durables que indiquen qué motores podrían necesitar restauración. Una marca ausente, corrupta o ambigua se interpreta de manera conservadora y no permite olvidar una sesión potencialmente activa.
 
@@ -199,7 +200,7 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 ## Criterios de aceptación globales
 
 1. Una regla `custom-color` deja aplicaciones y sistema en modo oscuro y aplica el color personalizado en Inicio/barra de tareas.
-2. Una regla `windows-light` deja aplicaciones y sistema en modo claro y la barra de tareas usa la presentación clara nativa, sin Accent aplicado.
+2. Una regla `windows-light` deja aplicaciones y sistema en modo claro, establece y verifica `Personalize\\ColorPrevalence=0`, y la barra de tareas usa la presentación clara nativa sin color de énfasis visible.
 3. Cambiar entre ambas modalidades no pierde la instantánea original.
 4. Default, tema sin regla y desactivación global restauran los valores originales.
 5. El cierre ordenado y la finalización inesperada de foobar2000 no dejan cambios abandonados.
@@ -265,13 +266,13 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 ### Etapa 5 — Controlador CrayonShell
 - [x] Resolver `mode` desde la regla del tema efectivo.
 - [x] Para `custom-color`, confirmar Dark antes de aplicar Accent.
-- [x] Para `windows-light`, restaurar Accent y sesiones Taskbar Tint heredadas antes de aplicar Light.
+- [x] Para `windows-light`, suspender el color de énfasis de Inicio/barra con el journal Accent activo y restaurar sesiones Taskbar Tint heredadas antes de aplicar Light.
 - [x] En Default, tema sin regla o desactivación global, restaurar Accent y después Appearance.
 - [x] Ampliar las marcas persistentes de restauración a Appearance (formato v2), migrando marcas v1 sin perder Accent/Taskbar.
 - [x] Bloquear modalidades nuevas ante restauraciones pendientes o conflictos de propiedad.
 - [x] Mantener la sincronización con ThemeService, la cola existente y los reintentos del Bridge.
 
-**Resultado de las etapas 4 y 5:** las dos modalidades ya se aplican desde la regla del tema efectivo. Los cambios nativos se confirman antes de avanzar a la siguiente fase; las marcas se conservan ante errores, conflictos externos o pérdida de conexión. La pantalla de ajustes muestra capacidades y estado de Appearance/Accent y permite restaurar también la sesión Appearance. Las pruebas unitarias del cliente y del controlador quedaron actualizadas; aún no se ha confirmado su ejecución.
+**Resultado de las etapas 4 y 5:** las dos modalidades ya se aplican desde la regla del tema efectivo. En Windows Light, el Accent Engine desactiva y verifica temporalmente ColorPrevalence sin perder la instantánea original; el modo claro solo se aplica después de esa confirmación. Al salir de la sesión, Accent recupera el valor original. Los cambios nativos se confirman antes de avanzar a la siguiente fase; las marcas se conservan ante errores, conflictos externos o pérdida de conexión. Las pruebas unitarias actualizadas aún no se han ejecutado en CI.
 
 ### Etapa 6 — Diagnóstico y cierre
 - Mostrar modalidad efectiva, estado de Appearance, estado de Accent y restauración pendiente.
@@ -292,6 +293,7 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 
 - Microsoft Learn — valores de personalización y modos de color: https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common
 - Microsoft Support — el color Accent en Inicio/barra de tareas solo está disponible con modo oscuro o personalizado: https://support.microsoft.com/en-us/windows/experience/personalization/personalize-your-colors-in-windows
+- Microsoft Support — Configuración > Personalización > Colores: «Mostrar color de énfasis en Inicio y la barra de tareas» solo está disponible en modo oscuro o personalizado: https://support.microsoft.com/en-us/windows/experience/personalization/personalize-your-colors-in-windows
 
 ## Estado
 
