@@ -406,6 +406,37 @@ export function createWindowsColorBridgeService({
         }
     }
 
+    async function queryWindowsAppearanceCapabilities() {
+        return fetchJson('/api/v1/windows-appearance/capabilities');
+    }
+
+    async function queryWindowsAppearanceStatus() {
+        return fetchJson('/api/v1/windows-appearance/status');
+    }
+
+    async function applyWindowsAppearance(mode, color) {
+        const normalizedMode = String(mode || '').trim().toLowerCase();
+        const normalizedColor = String(color || '').trim().toLowerCase();
+        if (!['dark-accent', 'light-taskbar'].includes(normalizedMode)
+            || !/^#[0-9a-f]{6}$/.test(normalizedColor)) {
+            throw createBridgeError(
+                'La intención de apariencia debe incluir un modo y un color #RRGGBB válidos.',
+                'INVALID_WINDOWS_APPEARANCE'
+            );
+        }
+        return fetchJson('/api/v1/windows-appearance/apply', {
+            method: 'POST',
+            body: { mode: normalizedMode, color: normalizedColor }
+        });
+    }
+
+    async function restoreWindowsAppearance() {
+        return fetchJson('/api/v1/windows-appearance/restore', {
+            method: 'POST',
+            body: {}
+        });
+    }
+
     async function queryAccentCapabilities() {
         return fetchJson('/api/v1/accent/capabilities');
     }
@@ -450,6 +481,10 @@ export function createWindowsColorBridgeService({
         connect,
         getSnapshot,
         subscribe,
+        queryWindowsAppearanceCapabilities,
+        queryWindowsAppearanceStatus,
+        applyWindowsAppearance,
+        restoreWindowsAppearance,
         queryAccentCapabilities,
         queryTaskbarCapabilities,
         applyAccent,
