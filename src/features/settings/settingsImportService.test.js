@@ -113,7 +113,7 @@ test('exports and restores Windows Color Auto Presets rules and activation state
     const restored = JSON.parse(
         destinationStorage.getItem('crayonshell.windowsColorAutoPresets.v1')
     );
-    assert.equal(restored.version, 4);
+    assert.equal(restored.version, 5);
     assert.deepEqual(restored.settings, windowsColorSettings);
 });
 
