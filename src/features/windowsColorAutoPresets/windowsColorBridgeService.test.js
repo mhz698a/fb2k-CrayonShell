@@ -104,6 +104,12 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         if (url.endsWith('/api/v1/accent/restore')) {
             return jsonResponse({ success: true, status: 'restored' });
         }
+        if (url.endsWith('/api/v1/accent/disable-start-taskbar')) {
+            return jsonResponse({
+                success: true, status: 'disabled-for-light',
+                readbackVerified: true, notificationSent: true, snapshotActive: true
+            });
+        }
         if (url.endsWith('/api/v1/taskbar/restore')) {
             return jsonResponse({ success: true, state: 'disabled' });
         }
@@ -132,6 +138,7 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     assert.equal((await service.applyAccent('#123456')).status, 'applied');
     assert.equal((await service.applyTaskbar('#abcdef', 96)).state, 'applied');
     assert.equal((await service.restoreAccent()).status, 'restored');
+    assert.equal((await service.disableAccentForLight()).status, 'disabled-for-light');
     assert.equal((await service.restoreTaskbar()).state, 'disabled');
 
     assert.ok(requests.length >= 9);
@@ -142,6 +149,8 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     }
     const appearanceApply = requests.find((request) => request.url.endsWith('/api/v1/appearance/apply'));
     assert.deepEqual(JSON.parse(appearanceApply.options.body), { mode: 'dark' });
+    assert.ok(requests.some((request) =>
+        request.url.endsWith('/api/v1/accent/disable-start-taskbar')));
     const accentApply = requests.find((request) => request.url.endsWith('/api/v1/accent/apply'));
     assert.deepEqual(JSON.parse(accentApply.options.body), { color: '#123456' });
     const taskbarApply = requests.find((request) => request.url.endsWith('/api/v1/taskbar/apply'));
