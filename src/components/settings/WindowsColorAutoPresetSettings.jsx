@@ -446,7 +446,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                         />
                         <span>
                             <strong>Registrar operaciones detalladas</strong>
-                            <small>Guarda temporalmente eventos de CrayonShell, HTTP Bridge, Agent, registro y notificaciones nativas. Desactivado por defecto.</small>
+                            <small>Registra evaluación del preset, tiempos HTTP/IPC, cada escritura y lectura del registro (incluidos los bytes de AccentPalette), rollback y notificaciones nativas. Desactivado por defecto.</small>
                         </span>
                     </label>
                     <div className="windows-color-log-actions">
