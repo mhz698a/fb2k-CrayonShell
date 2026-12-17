@@ -6,8 +6,10 @@ import '../../styles/windows-color-auto-preset-manager-dialog.css';
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const INITIAL_RULE_COLOR = '#007acc';
 
-function destinationLabel() {
-    return 'Color de énfasis de Windows';
+function modeLabel(mode) {
+    return mode === 'light-taskbar'
+        ? 'Usar modo claro de Windows'
+        : 'Usar Color personalizado';
 }
 
 export default function WindowsColorAutoPresetManagerDialog({
@@ -71,7 +73,7 @@ export default function WindowsColorAutoPresetManagerDialog({
             presets: {
                 ...current.presets,
                 [selectedThemeId]: {
-                    target: 'accent',
+                    mode: 'dark-accent',
                     color: INITIAL_RULE_COLOR
                 }
             }
@@ -180,11 +182,12 @@ export default function WindowsColorAutoPresetManagerDialog({
 
                 <div className="windows-color-preset-manager-content">
                     <p className="windows-color-preset-manager-note">
-                        Aquí solo aparecen los temas que agregues. Cada regla cambia el color de énfasis nativo de
-                        Windows y activa su aplicación en Inicio y la barra de tareas. No se modifica la preferencia
-                        independiente de barras de título y bordes de ventana. Los tokens del tema no intervienen
-                        en el color y el tema Default restaura el estado anterior. Windows debe usar el modo Oscuro
-                        o Personalizado para mostrar el color en Inicio y la barra de tareas.
+                        Aquí solo aparecen los temas que agregues. Cada regla conserva un Accent elegido manualmente
+                        y selecciona cómo debe verse Windows: modo oscuro con Accent visible en la barra de tareas,
+                        o modo claro con barra blanca y texto negro mientras el Accent se conserva para otras
+                        superficies compatibles. No se modifica la preferencia independiente de barras de título y
+                        bordes de ventana. Los tokens del tema no intervienen en el color y Default restaura el
+                        estado anterior de Windows.
                     </p>
 
                     {configuredThemes.length === 0 ? (
@@ -219,7 +222,7 @@ export default function WindowsColorAutoPresetManagerDialog({
                                         <strong>Regla de Windows</strong>
                                         {!isDefault && (
                                             <span className="windows-color-preset-rule-destination">
-                                                {destinationLabel(rule.target)}
+                                                {modeLabel(rule.mode)}
                                             </span>
                                         )}
                                     </div>
@@ -234,6 +237,38 @@ export default function WindowsColorAutoPresetManagerDialog({
                                         </div>
                                     ) : (
                                         <div className="windows-color-preset-rule-editor">
+                                            <div
+                                                className="windows-color-preset-mode-selector"
+                                                role="radiogroup"
+                                                aria-label={'Modo de apariencia de Windows para ' + theme.name}
+                                            >
+                                                <label className={rule.mode === 'dark-accent' ? 'is-selected' : ''}>
+                                                    <input
+                                                        type="radio"
+                                                        name={'windows-color-mode-' + theme.id}
+                                                        value="dark-accent"
+                                                        checked={rule.mode === 'dark-accent'}
+                                                        onChange={() => updateRule(theme.id, { mode: 'dark-accent' })}
+                                                    />
+                                                    <span>
+                                                        <strong>Usar Color personalizado</strong>
+                                                        <small>Windows en modo oscuro; el Accent elegido se muestra en la barra de tareas.</small>
+                                                    </span>
+                                                </label>
+                                                <label className={rule.mode === 'light-taskbar' ? 'is-selected' : ''}>
+                                                    <input
+                                                        type="radio"
+                                                        name={'windows-color-mode-' + theme.id}
+                                                        value="light-taskbar"
+                                                        checked={rule.mode === 'light-taskbar'}
+                                                        onChange={() => updateRule(theme.id, { mode: 'light-taskbar' })}
+                                                    />
+                                                    <span>
+                                                        <strong>Usar modo claro de Windows</strong>
+                                                        <small>Barra de tareas blanca con texto negro; el Accent se conserva en otras superficies compatibles.</small>
+                                                    </span>
+                                                </label>
+                                            </div>
                                             <div className="windows-color-preset-color-editor">
                                                 <div className="windows-color-preset-color-picker">
                                                     <span>Color elegido</span>
@@ -262,7 +297,11 @@ export default function WindowsColorAutoPresetManagerDialog({
                                             </div>
 
                                             <div className="windows-color-preset-rule-actions">
-                                                <span>Windows actualizará el color de énfasis al activar este tema, con la sincronización habilitada.</span>
+                                                <span>
+                                                    {rule.mode === 'light-taskbar'
+                                                        ? 'Al activar este tema, Windows usará modo claro y mantendrá el Accent fuera del tinte de la barra de tareas.'
+                                                        : 'Al activar este tema, Windows usará modo oscuro y aplicará el Accent elegido a la barra de tareas.'}
+                                                </span>
                                                 <button
                                                     className="is-danger"
                                                     type="button"

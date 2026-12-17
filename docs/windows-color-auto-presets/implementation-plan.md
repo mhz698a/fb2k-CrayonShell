@@ -1,313 +1,157 @@
-# Windows Color Auto Presets — plan de implementación
+# Windows Color Auto Presets — plan revisado
 
 ## Objetivo
 
-Sincronizar el color de énfasis de Windows 11 y el tinte de la barra de tareas con el tema efectivo de CrayonShell, con restauración fiable cuando corresponda y sin bloquear la interfaz de foobar2000.
+El administrador asocia una regla explícita a cada tema de CrayonShell. Cada regla contiene un modo de apariencia de Windows y un color Accent seleccionado manualmente. Theme Auto-Presets sigue siendo la única autoridad que decide el tema efectivo; Windows Color Auto Presets solo consume ese resultado.
 
-Este documento es la hoja de ruta funcional. Las etapas se implementarán incrementalmente y no se abrirá una PR nueva por cada etapa dentro del mismo repositorio.
+## Modos por regla
 
-## Decisiones de arquitectura
+| Opción | Modo de Windows | Barra de tareas | Color Accent |
+|---|---|---|---|
+| **Usar Color personalizado** | Oscuro | Accent visible | Se aplica el color elegido |
+| **Usar modo claro de Windows** | Claro | Blanca, con texto negro; sin tinte Accent | Se conserva el color elegido para otras superficies compatibles |
 
-### 1. Bridge exclusivo
+La segunda opción no borra ni sustituye el Accent. Separa la apariencia de la barra de tareas del color que Windows conserva para otras superficies. No se modifica la preferencia independiente de barras de título y bordes de ventanas.
 
-Se creará un proyecto y repositorio independiente:
+Los colores son manuales. No se heredan de `theme.tokens.accent`. Cada tema tiene como máximo una regla. Default y un tema sin regla no aplican una nueva apariencia y liberan cualquier estado que siga bajo propiedad de la sesión de CrayonShell.
 
-- Nombre previsto: `foo_crayonshell_windows_bridge`.
-- Propósito único: controlar el énfasis de Windows 11 y la apariencia de su barra de tareas.
-- No se añadirán estas funciones a `foo_crayonshell_bridge`.
-- No se modificarán, reutilizarán ni acoplarán sus módulos de operaciones de archivos.
-- Ambos componentes podrán instalarse y ejecutarse simultáneamente.
+## Límites de responsabilidad
 
-El nuevo bridge seguirá el patrón técnico del bridge de archivos, adaptado a esta función:
+- **CrayonShell:** administra reglas, recibe el tema efectivo confirmado, conserva la línea base de la sesión y solicita una intención nativa.
+- **Windows Bridge:** consulta capacidades/estado, captura y modifica la apariencia de usuario de Windows, verifica la lectura posterior y restaura la línea base.
+- **Theme Auto-Presets:** sigue siendo la única autoridad para resolver el tema efectivo.
+- **Taskbar Tint/XAML:** no compite con Windows Accent dentro de estas reglas.
 
-- Componente C++ de foobar2000 para Win32/x86 y x64.
-- Servicio HTTP limitado a `127.0.0.1`, con puerto dinámico.
-- Token aleatorio generado con CNG para cada instancia.
-- Validación estricta de Host, Origin y autorización.
-- Descriptor de servicio en un directorio de perfil propio, con DACL restringida al usuario actual y LocalSystem.
-- Parser HTTP estricto, límites de tamaño, workers acotados y apagado ordenado.
-- Operaciones potencialmente largas como trabajos asíncronos con consulta de estado.
-- Sin operaciones de registro, Explorer o sistema en el hilo de interfaz de foobar2000.
-
-El descriptor y la identidad del servicio serán independientes de los utilizados por el bridge de archivos.
-
-### 2. Helper de Windows independiente del proceso de foobar2000
-
-El bridge podrá iniciar y supervisar un helper nativo, previsto como `CrayonShell.WindowsAgent.exe`.
-
-Se separan por una razón de arquitectura: el componente de foobar2000 debe admitir x86 y x64, mientras que Explorer en Windows 11 x64 es un proceso x64. El helper x64 permite mantener una integración compatible con Explorer cuando foobar2000 sea de 32 bits.
-
-El helper:
-
-- Ejecutará las operaciones de Windows fuera del hilo de foobar2000.
-- Recibirá instrucciones por Named Pipes locales con ACL del usuario actual y autenticación de sesión.
-- Mantendrá un heartbeat y un canal de desconexión detectable.
-- Supervisará el proceso anfitrión y la disponibilidad de Explorer.
-- Restaurará el estado ante la desconexión o terminación inesperada del bridge.
-- Informará capacidades, versión de Windows y errores concretos.
-
-La primera plataforma objetivo será Windows 11 x64. La compatibilidad ARM64 no se dará por supuesta.
-
-### 3. Dos destinos nativos, una sola regla activa
-
-Windows Bridge conserva dos adaptadores internos de aplicación:
-
-**Color de énfasis de Windows (Accent)**
-
-- Cambia el color de énfasis del ámbito del usuario de Windows.
-- Su alcance puede afectar superficies de Windows además de la barra; por eso el usuario debe escoger el color manualmente y evaluar su legibilidad.
-- La sesión conserva la lógica existente de foco y restauración.
-
-**Barra de tareas (Taskbar Tint)**
-
-- Cambia el Brush XAML de la barra de tareas mediante el adaptador nativo existente.
-- Permite color y alfa manuales.
-- Conserva su supervisión de Explorer y su restauración.
-
-CrayonShell ya no presenta estos destinos como dos switches independientes. Cada regla de tema selecciona exactamente uno. Al cambiar de destino, el controlador restaura el anterior y confirma la liberación de su propiedad antes de aplicar el siguiente. Nunca se mantienen ambos destinos aplicados por una misma sesión de presets.
-
-### 4. Reglas de color definidas por el usuario
-
-- Cada tema puede tener una sola regla explícita: `target`, `color` y `alpha`.
-- `target` acepta `accent` o `taskbar`; no hay aplicación simultánea.
-- `color` siempre es un valor sólido `#RRGGBB` elegido por el usuario.
-- `alpha` solo afecta al destino `taskbar` y conserva el rango 0–255.
-- Los tokens de color del tema se muestran en el administrador como referencia, pero no se copian, no se heredan y no sustituyen una regla ausente.
-- Un tema sin regla no modifica Windows.
-- Las reglas se guardan en el proveedor de ajustes globales, fuera de los JSON de tema.
-- Default siempre significa liberar los cambios controlados por CrayonShell y recuperar la apariencia anterior.
+El Bridge debe distinguir escritura verificada, notificación enviada y actualización visual. Una respuesta IPC/HTTP o una escritura del registro no demuestra por sí sola que el shell haya repintado. No se reinicia Explorer ni se alteran las preferencias de título/bordes.
 
 ## Etapas
 
-### Etapa 0 — Contrato y arquitectura
-
-**Alcance de esta etapa**
-
-- Registrar estas decisiones y el ciclo de vida de cada subsistema.
-- Definir el contrato del bridge, el helper, los estados y los mensajes de error.
-- Definir la ubicación independiente del descriptor y del journal de recuperación.
-- Documentar los límites de seguridad y de compatibilidad.
-- Establecer los criterios de aceptación para cada etapa.
-
-**Resultado:** arquitectura aprobada antes de empezar la implementación.
+1. **Contrato nativo y modelo visual:** definir mensajes tipados para consultar capacidades/estado, aplicar uno de los dos modos y restaurar. En CrayonShell, guardar `mode` + `color`, migrar las reglas anteriores al modo oscuro y mostrar las dos opciones en el administrador.
+2. **Resolución del preset:** consumir solo el tema efectivo de Theme Auto-Presets al iniciar, cambiar pista/carpeta, detener y volver al fallback.
+3. **Captura y propiedad de sesión:** capturar una única línea base, mantenerla a través de cambios de regla/modo y recuperar con propiedad conservadora.
+4. **Modo Color personalizado:** modo oscuro y Accent visible en la barra de tareas.
+5. **Modo claro de Windows:** modo claro, barra blanca/texto negro y Accent retenido sin tinte de barra de tareas.
+6. **Restauración y ciclo de vida:** Default, regla eliminada/desactivada, reconexión, cierre de foobar2000 y recuperación tras fallo.
+7. **Diagnóstico:** logs configurables, estado del Bridge, secuencia de operaciones y copia íntegra del diagnóstico.
+8. **Integración y validación:** arranque, reproducción activa, cambios de tema, stop/fallback, alternancia de modos, Default y cierre.
+
+## Etapa 1 — resultado
+
+- El esquema de configuración usa la versión 5 y cada regla contiene `mode` (`dark-accent` o `light-taskbar`) y `color` (`#RRGGBB`).
+- Los esquemas anteriores se migran al modo `dark-accent`; no se infiere un color a partir de los tokens del tema.
+- El administrador muestra un selector de modo por regla y conserva un único selector de color Accent.
+- El protocolo nativo 1.3 define consultas de capacidades/estado, aplicación tipada y restauración.
+- La ejecución real de los nuevos modos, su coordinador y la restauración nativa pertenecen a las etapas siguientes.
 
-### Etapa 1 — Crear el repositorio y la base del Windows Bridge
+## Etapa 2 — resultado
 
-- Crear el repositorio independiente `foo_crayonshell_windows_bridge`.
-- Crear la solución C++ y la estructura de módulos.
-- Configurar SDK de foobar2000 y compilaciones Win32/x86 y x64.
-- Preparar CI para compilar y ejecutar las pruebas nativas del componente en ambas arquitecturas.
-- Crear el esqueleto del helper Windows x64.
-- Establecer versionado, empaquetado y documentación propios.
-- Verificar que no exista dependencia de código ni de estado con `foo_crayonshell_bridge`.
-
-**Resultado:** ambos bridges son proyectos independientes y pueden convivir.
-
-### Etapa 2 — Servicio local, autenticación y canal IPC
-
-- Implementar el servidor loopback con puerto dinámico.
-- Implementar token CNG por instancia y descriptor protegido.
-- Implementar validación de origen, Host y autorización.
-- Implementar Named Pipes entre el componente y el helper, con ACL y autenticación de sesión.
-- Implementar workers acotados, cola de trabajos, cancelación cuando sea segura y consulta de estado.
-- Implementar endpoints tipados para consultar capacidades, iniciar/actualizar una sesión de color, consultar su estado y liberar la sesión.
-- Rechazar rutas de registro arbitrarias, comandos de shell y parámetros no admitidos.
-- Garantizar que las llamadas HTTP nunca esperen una operación de Explorer en el hilo de interfaz.
-
-**Resultado:** comunicación segura y asíncrona, sin aplicar todavía cambios persistentes de apariencia.
-
-### Etapa 3 — Windows Accent Engine
-
-- Investigar y encapsular distintos proveedores de cambio de color según versión y compilación de Windows 11.
-- Implementar detección de capacidades y selección de proveedor.
-- Evaluar los valores de personalización del usuario, las claves relevantes y el mecanismo correcto de notificación/refresco del shell.
-- Capturar antes de modificar los valores originales, incluyendo tipo, contenido y ausencia de valores.
-- Aplicar el color solicitado con validación de formato y rango.
-- Notificar los cambios a Windows mediante el mecanismo compatible con el proveedor seleccionado.
-- Leer de vuelta el estado efectivo y devolver diagnóstico si Windows no confirma el cambio.
-- Implementar restauración idempotente.
-
-No se asumirá que escribir una sola clave del registro es suficiente para todas las compilaciones. Cada proveedor deberá declarar qué versiones soporta y qué valores modifica.
-
-**Resultado:** cambio y restauración del énfasis de Windows, aislados del sistema de barra de tareas.
-
-### Etapa 4 — Taskbar Tint Engine
-
-- Integrar en el repositorio exclusivo la implementación necesaria basada en TranslucentTB.
-- Fijar la revisión upstream utilizada y conservar avisos, licencia y modificaciones.
-- Mantener la integración XAML/Explorer dentro del helper de arquitectura compatible.
-- Aplicar color y alfa personalizados a la barra de tareas.
-- Limitar el alcance a la barra de tareas; no cambiar Inicio, el fondo ni otras superficies.
-- Detectar ausencia, reinicio o incompatibilidad de Explorer.
-- Reaplicar el tinte después de reinicios de Explorer cuando la versión sea compatible.
-- Desactivar únicamente Taskbar Tint ante una incompatibilidad, sin afectar Accent Color ni foobar2000.
-- No modificar ni tomar control de una instalación externa de TranslucentTB.
-
-**Resultado:** tinte de la barra de tareas controlado por CrayonShell y aislado del resto de Windows.
-
-### Etapa 5 — Sesiones, foco, recuperación y propiedad de cambios
-
-- Implementar la máquina de estados de la sesión: inactiva, capturando, aplicada, restaurando, recuperada y error.
-- Detectar el foco real de la ventana de CrayonShell/foobar2000 mediante eventos de ventana de Windows; no depender solamente del foco interno de React.
-- Supervisar la vida del proceso anfitrión con un handle de proceso y heartbeat.
-- Guardar un journal atómico antes del primer cambio del sistema.
-- Registrar valores originales, valores aplicados, proveedor, proceso propietario y versión del esquema.
-- Restaurar al perder el foco, cambiar a Default, cerrar foobar2000 o perder el canal IPC.
-- En el siguiente inicio, detectar sesiones incompletas y recuperar antes de permitir una nueva aplicación.
-- Si el usuario modifica manualmente una preferencia mientras está activa la sesión, detectar el cambio externo y actualizar la referencia de restauración o suspender esa propiedad; nunca sobrescribir silenciosamente una modificación posterior del usuario.
-- Hacer que la restauración sea segura aunque se ejecute más de una vez.
-
-**Resultado:** los cambios no quedan abandonados después de un cierre inesperado, reinicio del helper o reinicio de Explorer.
-
-### Etapa 6 — Integración con Theme Engine y Theme Auto Presets
-
-- Crear el servicio frontend para descubrir, autenticar y consultar el nuevo bridge.
-- Leer el tema efectivo desde Theme Service, no duplicar el catálogo de temas.
-- Escuchar cambios manuales, cambios de Default y cambios automáticos.
-- Resolver una regla explícita del tema efectivo y enviar solamente su destino y color manual.
-- Enviar al helper el estado de foco y el estado de ejecución requerido.
-- Coordinar una sola transición de destino a la vez, restaurando el anterior antes de aplicar el siguiente y sin bloquear React ni WebView2.
-- Tratar la ausencia del bridge como una capacidad no disponible: CrayonShell debe seguir funcionando normalmente.
-
-**Resultado:** el tema efectivo gobierna los colores del sistema sin alterar el funcionamiento del reproductor.
+- Se centralizó el arranque de los controladores de apariencia en una secuencia determinista.
+- Theme Engine se inicializa primero; después Theme Auto-Presets resuelve el contexto de reproducción actual; por último Windows Color Auto Presets comienza a consumir el tema efectivo.
+- Se eliminó la dependencia de que dos efectos React separados se ejecuten en el orden esperado.
+- El desmontaje libera primero Windows Color Auto Presets y después Theme Auto-Presets.
+- Se añadieron pruebas para orden de arranque, error de inicialización, cancelación y limpieza inversa.
+- La resolución continúa usando ThemeService como estado efectivo; no se consulta previewTheme ni se duplican las reglas de pista/carpeta.
+- La aplicación nativa de los modos sigue pendiente de las etapas de coordinador y Bridge. Los modos nuevos no deben enviarse como solicitudes legacy de Accent solamente.
 
-### Etapa 7 — Administrador modal de presets por tema
+## Etapa 3 — resultado
 
-La sección Windows Color de Settings presenta el estado general y abre un diálogo dedicado a las reglas:
+- Se añadió un coordinador de sesión nativa con cola serial, descarte de solicitudes obsoletas y deduplicación de intenciones ya confirmadas.
+- Cada aplicación transmite un único par modo + color mediante los endpoints unificados de Windows Appearance.
+- Cambiar de tema, modo o color no restaura entre medias: el Bridge conserva la primera línea base y actualiza únicamente los valores esperados de la sesión.
+- La restauración completa se solicita una sola vez al entrar en Default, desactivar la función o quedar sin regla, y solo limpia el marcador tras confirmación nativa.
+- El marcador persistente pasa de v1 (accent/taskbar) a v2 (appearance/taskbar). Los marcadores v1 se leen conservadoramente y se migran al actualizar el estado.
+- Una sesión legacy de Taskbar Tint pendiente se restaura antes de transferir la propiedad a la sesión unificada.
+- El coordinador mantiene la línea base marcada ante errores o pérdida de respuesta; no asume que el Bridge no aplicó el cambio.
+- Los diagnósticos distinguen la lectura del registro, la notificación enviada y la confirmación visual. La confirmación visual permanece como no verificada.
+- Se añadieron pruebas para los dos modos, cambios de modo sin restauración intermedia, deduplicación, errores, restauración completa y migración del marcador anterior.
 
-- Activar/desactivar la aplicación automática de reglas.
-- Enumerar todos los temas integrados y personalizados en el administrador modal.
-- Mostrar los tokens de color y sus valores como referencia visual.
-- Añadir, editar o eliminar una regla por tema.
-- Elegir un único destino por regla: barra de tareas o color de énfasis de Windows.
-- Definir un color hexadecimal manual; no inferirlo desde `theme.tokens.accent`.
-- Ajustar alfa 0–255 solo para reglas dirigidas a la barra de tareas.
-- Guardar el borrador explícitamente antes de permitir su aplicación.
-- Mostrar el estado del Bridge, compatibilidad de destinos y restauración pendiente.
-- Ofrecer restauración manual del estado de Windows.
+La aplicación de los valores y la notificación nativa están conectadas; la confirmación visual en el escritorio y el ciclo completo de cierre/recuperación quedan para las etapas de validación y ciclo de vida.
 
-La interfaz no mostrará una operación como aplicada hasta recibir confirmación del bridge.
+## Etapa 4 — modo Color personalizado
 
-**Resultado:** configuración explícita y diagnóstico visible desde CrayonShell.
+- La regla efectiva se envía como una intención explícita `dark-accent` + color `#RRGGBB` por el endpoint unificado de Windows Appearance. El controlador no usa los endpoints legacy de Accent ni Taskbar Tint para esta regla.
+- El Bridge establece `AppsUseLightTheme=0`, `SystemUsesLightTheme=0` y `Personalize\\ColorPrevalence=1`, junto con los valores Accent y la paleta que consume Windows.
+- La respuesta nativa expone por separado la lectura verificada, la notificación enviada y la sesión de recuperación activa. El estado permite consultar modo oscuro, Accent solicitado y preferencia de Accent visible en Inicio/barra de tareas.
+- La transición de modo claro a modo oscuro vuelve a habilitar la prevalencia de Accent sin reemplazar la línea base original de la sesión.
+- Se ampliaron las pruebas nativas para ejercer el contrato tipado `DarkAccentVisible` y las pruebas de CrayonShell para cubrir capacidades, estado, aplicación, restauración, autenticación y rechazo de intenciones no válidas.
+- Se conserva la exclusión de `DWM\\ColorPrevalence` y `DWM\\EnableWindowColorization`; las preferencias independientes de barras de título y bordes no se modifican.
 
-### Etapa 8 — Distribución, actualización y compatibilidad
+**Límite de validación:** CI verifica los valores escritos y leídos, la notificación y la sesión nativa. No mide los píxeles de la barra de tareas ni demuestra que Explorer haya completado el repintado; `visualConfirmation` permanece en `not-verified` hasta una observación visual en Windows.
 
-- Empaquetar el componente foobar2000 para x86 y x64.
-- Distribuir el helper x64 junto con el componente, con extracción controlada a una ubicación del perfil protegida.
-- Versionar el protocolo HTTP, el descriptor y el IPC.
-- Implementar actualización sin dejar sesiones activas ni reemplazar un helper que esté ejecutándose.
-- Incorporar logs acotados y diagnósticos de Windows, proveedor y Explorer.
-- Definir matriz de compatibilidad por compilación de Windows 11.
-- Verificar instalación, actualización, desactivación, restauración y convivencia con el bridge de archivos.
-- Documentar la licencia y los avisos de terceros.
+## Etapa 5 — modo claro de Windows con taskbar neutral
 
-**Resultado:** paquete reproducible, actualizable y con compatibilidad declarada.
+- La regla `light-taskbar` se envía por la sesión unificada de Windows Appearance; no compone los endpoints legacy de Accent y Taskbar Tint.
+- Windows Bridge establece `AppsUseLightTheme=1` y `SystemUsesLightTheme=1`.
+- `Personalize\\ColorPrevalence=0` evita aplicar el Accent elegido como tinte de Inicio/barra de tareas.
+- El color manual se conserva en los valores Accent de DWM y Explorer y en las ocho entradas de `AccentPalette`; no se borra ni se sustituye por el color del tema.
+- La preferencia independiente de títulos y bordes (`DWM\\ColorPrevalence` y `DWM\\EnableWindowColorization`) queda fuera de la operación.
+- El cambio desde modo oscuro reutiliza la misma línea base. Alternar de nuevo al modo oscuro actualiza los valores esperados sin recapturar el estado original.
+- Se reforzaron las pruebas nativas para comprobar el readback de ambos valores de modo claro, el Accent retenido en DWM/Explorer/paleta completa y la invariancia de los valores DWM de títulos/bordes. Las pruebas existentes de CrayonShell cubren resolución explícita del modo claro, transición dark → light sin restauración intermedia y envío del payload tipado.
+- La restauración final sigue devolviendo los valores todavía administrados a la primera línea base y preservando los cambios externos.
 
-## Reglas de implementación para todas las etapas
+**Validación visual manual:** el usuario confirmó en un escritorio Windows que el modo claro funciona como se esperaba. El campo técnico `visualConfirmation` del Bridge sigue siendo `not-verified`, porque el proceso no dispone de una señal automática que inspeccione los píxeles finales.
 
-1. No modificar `foo_crayonshell_bridge`; queda reservado exclusivamente para operaciones de archivos.
-2. No ejecutar escrituras de registro, comunicación con Explorer, espera de procesos ni operaciones de barra de tareas en el hilo de interfaz de foobar2000.
-3. Toda operación externa debe ser acotada, asíncrona, cancelable cuando sea seguro y devolver errores identificables.
-4. La ausencia o fallo del Windows Bridge nunca debe impedir que CrayonShell arranque, cambie de tema o reproduzca audio.
-5. Accent Color y Taskbar Tint son adaptadores internos; una sesión de presets aplica uno solo y restaura el anterior antes de cambiar de destino.
-6. No elevar privilegios ni solicitar administrador para modificar preferencias del usuario actual.
-7. No tocar valores de Windows que el proveedor no necesite modificar.
-8. No asumir compatibilidad de Explorer por el número de versión únicamente; usar detección de capacidades y validación del proveedor.
-9. Mantener las etapas dentro de la PR de integración de CrayonShell y el trabajo del componente en su repositorio propio. GitHub no permite que una PR abarque dos repositorios: el repositorio del bridge tendrá su propia PR de implementación, vinculada a esta PR principal.
+## Etapa 6 — restauración, recuperación y ciclo de vida
 
-## Referencias técnicas
+- La sesión nativa pertenece al journal durable del Bridge, no al ciclo de vida del coordinador React.
+- CrayonShell escribe el marcador persistente de restauración antes de aplicar el primer cambio. Solo lo limpia después de recibir confirmación de restauración; si Bridge está desconectado o falla la restauración, conserva el marcador para reintentar. El sondeo de conexión vuelve a intentar automáticamente la restauración cuando el estado queda parcial y el tema objetivo está inactivo, incluso si el servicio HTTP nunca perdió conexión. No repite automáticamente una aplicación fallida mientras siga seleccionada una regla activa.
+- Al cerrar foobar2000, el componente Bridge detiene el servicio y envía `Shutdown` al helper. El helper intenta restaurar la sesión unificada de apariencia antes de finalizar.
+- Si el canal IPC se interrumpe inesperadamente, el helper también intenta restaurar. Si el proceso termina abruptamente, el journal durable se reconcilia al iniciar el siguiente helper, antes del mensaje `HELLO`.
+- Cuando el supervisor reinicia un helper mientras Bridge sigue activo, primero se recupera la línea base durable y luego el componente vuelve a aplicar su última intención en memoria.
+- Un journal activo vuelve a enviar la notificación de Windows en cada intento de recuperación, incluso si un intento anterior ya restauró los valores pero falló al notificar o limpiar el journal. Los journals parciales permanecen disponibles hasta completar la restauración.
+- Los cambios externos se preservan y se reportan; no se sustituyen por la línea base antigua.
+- Se añadieron pruebas nativas para recuperación parcial y reintento de notificación, además de pruebas CrayonShell para conservar/reintentar el marcador tras desconexión y fallos de Bridge y para no descartar la sesión al detener el coordinador.
+- Bridge registra en Windows Event Log los fallos de restauración durante el cierre o la pérdida del canal IPC, así como conflictos de propiedad externa.
 
-- [Windows settings: colores y valores de personalización](https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common)
-- [WM_SETTINGCHANGE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-settingchange)
-- [TranslucentTB — código y licencia GPL-3.0](https://github.com/TranslucentTB/TranslucentTB)
-- [Cómo funciona TranslucentTB — integración con Explorer y XAML](https://translucenttb.dev/docs/how-it-works/)
+**Límite:** un cierre forzado o una interrupción del sistema no puede ejecutar limpieza síncrona. En ese caso, la recuperación usa el journal durable al volver a iniciar el helper. El diagnóstico interactivo y copiable se desarrolla en la Etapa 7.
 
-## Estado
+## Etapa 7 — diagnóstico y observabilidad
 
-- [x] Etapa 0 — Arquitectura y hoja de ruta.
-- [x] Etapa 1 — Repositorio y base del nuevo bridge.
-- [x] Etapa 2 — Servicio local e IPC (CI x86/x64, IPC con helper, pruebas HTTP y empaquetado; pendiente validación en instalación real de foobar2000).
-- [x] Etapa 3 — Windows Accent Engine (primer proveedor Windows 11 x64 nativo; CI x86/x64 aprobado; sin instalación de uso real todavía).
-- [x] Etapa 4 — Taskbar Tint Engine (XAML TAP derivado de TranslucentTB 2026.4; CI x86/x64 y TAP/helper x64 aprobados; validación visual en escritorio pendiente).
-- [x] Etapa 5 — Implementación: journal durable, restauración con propiedad, recuperación al arranque, supervisor del helper, foco nativo, Accent diferido/restaurado por foco y replay de Accent/Taskbar Tint tras reinicio del helper.
-- [x] Etapa 5 — CI final del commit de foco/replay `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` aprobado en push y pull request (runs `47755858800` y `47755863853`).
-- [ ] Etapa 5 — Validación interactiva de foco y XAML en Windows 11 real.
-- [x] Etapa 6 — Implementación frontend: descubrimiento/autenticación del bridge, sincronización con ThemeService, Theme Auto Presets, overrides y restauración independiente. CI frontend aprobado en el run #784.
-- [ ] Etapa 7 — Administrador modal de reglas explícitas por tema: destino único, color manual, alfa opcional para barra, referencia visual de tokens, migración del esquema v1 y aplicación secuencial. El diseño anterior de switches y herencia automática de Accent queda retirado.
-- [ ] Etapa 7 — CI de la nueva interfaz/controlador y validación funcional de reglas de barra de tareas o Accent, cambios de destino, foco y restauración en Windows 11 real.
+- La consola de Windows Assets muestra el estado de Windows Bridge y Windows Agent, incluido PID del helper, instancia, versión/build del sistema, proveedor nativo y estado de recuperación del journal.
+- Se expone la lectura nativa completa de capabilities y Windows Appearance status devuelta por Bridge.
+- El registro de operaciones guarda hasta 250 eventos estructurados en el perfil local. Por defecto está activado cuando no existe una preferencia previa; el usuario puede pausar/reanudar la captura y limpiar el registro. La interfaz muestra los últimos 80 eventos.
+- El registro sigue resolución del preset, conexión/heartbeat, cambios de estado del Bridge, persistencia de marcas de restauración, solicitudes y resultados de apply/restore, errores de operación y actualización manual de diagnósticos.
+- Cada evento tiene timestamp, nivel, nombre y detalles estructurados. El coordinador preserva código, HTTP status, Win32 error y payload nativo cuando una petición falla; el reporte exportado no contiene credenciales Bearer ni el token del descriptor.
+- Se añadió **Copiar diagnóstico** para exportar el estado actual del controlador, Bridge/Agent, capacidades, estado nativo, marcas de recuperación y el registro completo.
+- Windows Bridge escribe al Windows Event Log los resultados de cada apply/restore: modo, Accent, resultado nativo, valores observados, readback, notificación, sesión y conflictos de propiedad. Los fallos se clasifican como Error y los conflictos externos como Warning.
+- Los fallos HTTP de apply/restore conservan en su JSON los indicadores nativos para que CrayonShell pueda mostrarlos y exportarlos sin perder detalle.
 
-- [ ] Etapa 8 — Distribución y compatibilidad.
+**Separación de canales:** el interruptor de captura controla el registro local de CrayonShell. Los eventos nativos de Windows Event Log permanecen disponibles como canal del sistema y no se desactivan desde la interfaz.
 
-### Estado técnico de la etapa 3
+**Límite:** el diagnóstico distingue valores solicitados, readback, notificación y sesión, pero no inspecciona los píxeles finales de la barra de tareas. `visualConfirmation` continúa como `not-verified`.
 
-La implementación está en la PR técnica [foo_crayonshell_windows_bridge #1](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/1), dentro del mismo branch de trabajo.
+**Validación CI de Etapa 7 — ejecución 50165875389:**
 
-- Proveedor inicial `windows11-registry-v1`: Windows 11 Workstation x64 nativo, build 22000 o posterior; ARM64 y Windows Server se rechazan.
-- Captura y restauración exacta de valores HKCU (tipo, bytes y valores ausentes). `AccentPalette` se captura, pero no se altera para evitar modificar superficies de barra de tareas sin un mapeo validado.
-- Escritura de valores DWM/Explorer, lectura posterior del registro y confirmación del color efectivo DWM mediante `DwmGetColorizationColor`.
-- Rollback en caso de error de escritura, notificación o discrepancia con el color efectivo.
-- CI aprobado en el commit técnico `bfa2b12620f2b85c73ee6e1218ca18b97fd55d20`: componente Win32/x64, helper x64, compilación y ejecución de pruebas x86/x64, empaquetado y checksum. Las pruebas de registro usan dobles simulados; no alteran el registro del runner.
+- Las pruebas de persistencia y secuencia del registro, pausa/reanudación/limpieza, y conservación de errores nativos estructurados aprobaron.
+- Suite global: **836 pruebas, 811 aprobadas y 25 fallidas**. Las 25 fallas corresponden a módulos ajenos a Windows Color Auto Presets.
+- `Build production files`: correcto.
+- La ejecución queda globalmente en `failure` por esas 25 pruebas preexistentes; no se declara verde la suite completa.
 
-### Estado técnico de la etapa 4
 
-La implementación está en la misma PR técnica [foo_crayonshell_windows_bridge #1](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/1) y el mismo branch de trabajo.
+## Etapa 8 — integración y validación final
 
-- Upstream fijado: TranslucentTB 2026.4, commit `05bbdf57c8a185bfbb44e5f11457e45365994e82`, GPL-3.0. El paquete conserva el texto completo de licencia y el aviso de modificaciones.
-- Proveedor limitado a Windows 11 Workstation x64 nativo, build 22000 o posterior y al `TaskbarFrame/BackgroundFill` de la barra XAML moderna.
-- Captura y restauración de la referencia exacta del Brush original, color sólido RGB con alfa 0–255 y seguimiento de reemplazos de brush por Windows.
-- TAP por sesión: CLSID y pipe propios, DLL de nombre aleatorio, DACL user/SYSTEM, rechazo de clientes remotos y verificación de PID, ruta y arquitectura de Explorer.
-- Supervisión de reinicios de Explorer, conflicto explícito ante un `TranslucentTB.exe` externo y endpoints independientes de capacidades, estado, aplicación y restauración.
-- No modifica Start, BackgroundStroke, bordes, taskbars clásicos, otras superficies ni una instalación externa de TranslucentTB.
-- CI aprobado en el commit técnico `7cc20012919a3a71a4c5a744d32d5951549691a5`: componente Win32/x64, TAP x64, helper x64, compilación y ejecución de suites x86/x64, empaquetado y checksum. Los workflows de PR y push terminaron en éxito:
-  - https://github.com/mhz698a/foo_crayonshell_windows_bridge/actions/runs/47748953472
-  - https://github.com/mhz698a/foo_crayonshell_windows_bridge/actions/runs/47748947303
+- Se conserva un único punto de arranque en `App.jsx`: Theme Engine se inicializa, Theme Auto-Presets resuelve el contexto actual y solo después Windows Color Auto Presets empieza a consumir el tema efectivo.
+- Se añadió una prueba de integración entre el bootstrap y el controlador real de Windows Color Auto Presets. Verifica que la primera aplicación use el tema publicado durante el arranque, que el cambio entre `light-taskbar` y `dark-accent` no restaure ni recapture la línea base, que Default restaure una sola vez y que el desmontaje libere primero Windows Color Auto Presets y luego Theme Auto-Presets.
+- La tarjeta de diagnóstico de Windows Bridge ahora muestra el estado de salud publicado por el servicio. Un HTTP 5xx se presenta como **Con problemas**, aunque la conexión HTTP siga abierta; el indicador de Windows Agent permanece separado.
+- Se amplió la prueba del Bridge para comprobar la distinción entre transporte conectado y salud degradada.
 
-El CI no inyecta en Explorer ni modifica la barra de tareas del runner. **Pendiente:** validar el árbol XAML, el aspecto y los cambios de Explorer en un escritorio Windows 11 real.
+### Validación manual en Windows — confirmada por el usuario
 
-**Instalación:** todavía no instalar en el perfil habitual. La etapa 5 pasó CI y la etapa 6 ya conecta el Theme Engine con el bridge, pero aún falta validar el CI frontend de esta etapa. Después quedan la interfaz de ajustes de etapa 7, distribución/actualización de etapa 8, la validación de carga/descarga en foobar2000/WebView2 y la comprobación visual de foco y XAML en Windows 11 real.
+El usuario confirmó que la compilación de producción con Vite terminó correctamente y que el comportamiento observado produjo los resultados esperados. Con esta confirmación queda completada la validación manual de la integración en Windows.
 
+El protocolo conserva `visualConfirmation: not-verified` como indicador técnico del Bridge: el software no inspecciona automáticamente los píxeles finales de Explorer. La confirmación visual realizada por el usuario se documenta por separado y no altera ese contrato.
 
-### Estado técnico de la etapa 5 — recuperación y ciclo de vida
+**Validación CI de Etapa 8 — ejecución 50167275488:**
 
-Implementación principal en la PR técnica [foo_crayonshell_windows_bridge #1](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/1).
+- Suite: **837 tests, 812 aprobados y 25 fallidos**.
+- La nueva prueba `integra el tema inicial publicado antes de aplicar, alterna modos y restaura al entrar en Default` aprobó.
+- Los 25 fallos restantes están en backgrounds, capítulos/CUE, metadatos de Windows, sincronización de playlist/carpetas, operaciones de archivos y herramientas multimedia. No hay un fallo reportado en los tests de Windows Color Auto Presets de esta ejecución.
+- `npm run build` y `scripts/verify-build.mjs`: correctos.
+- La suite global queda en `failure`; no se declara verde.
 
-- Journal binario versionado y acotado, checksum CRC-32, escritura atómica con flush/write-through y DACL protegida user/SYSTEM en el perfil de foobar2000.
-- Guarda el estado original exacto (tipo, bytes y ausencia) y el último valor escrito por el bridge para cada uno de los seis valores del registro que modifica Accent Color.
-- Recuperación obligatoria al iniciar el helper antes de IPC HELLO; un journal corrupto o una restauración fallida bloquea nuevas aplicaciones de Accent.
-- Restore ownership-aware: solo revierte valores que aún coinciden con el último valor escrito por CrayonShell. Conserva cambios posteriores del usuario/Windows, informa conflictos y mantiene el journal ante restauración parcial.
-- El componente supervisa proceso y PING cada dos segundos y relanza el helper. La instancia nueva recupera el journal antes de aceptar solicitudes.
-- Shutdown ordenado centralizado en el helper: detiene/restaura Taskbar Tint y restaura Accent antes de ACK.
-- CI aprobado para el commit de implementación 1184a78bb3ab7f72249d54b78bbf4c005184ba9b: componentes Win32/x64, helper/TAP x64, pruebas de recuperación y journal x86/x64, IPC de componente/helper y paquete/checksum.
-- El Brush XAML de la barra pertenece al proceso Explorer y no es serializable. El TAP lo restaura al perder el pipe; un helper reiniciado deja la barra en su apariencia original hasta que CrayonShell reaplique el tinte.
+**Estado de etapa:** integración y cobertura completadas. La validación visual y de ciclo de vida en el escritorio Windows queda pendiente. No se modifican los 25 módulos ajenos dentro de esta integración; cualquier corrección posterior se limita a los tests que fallen y a su causa concreta.
 
-**Estado de implementación de la etapa 5:** el bridge ahora usa `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` y comprueba el PID de la ventana foreground contra foobar2000; si el hook no está disponible, recurre a polling nativo de `GetForegroundWindow()`. Al perder el foco restaura Accent sin olvidar el color deseado; al recuperarlo lo reaplica. Las peticiones recibidas en segundo plano se difieren y la API declara `deferred-by-focus`. `AgentProcess` conserva el último Accent y el tinte de barra (RGB + alfa) durante reinicios del helper y los reenvía después de HELLO; Accent solo cuando el host está al frente. El TAP inicia su worker antes del handshake para recibir la petición de replay.
+## Pull requests
 
-El commit `0e39b9b914c17d3659be209d1ac0d1d4b00815d7` incluye pruebas IPC de transición de foco, deferred Accent, restore/reapply y replay de Taskbar Tint después de detener e iniciar el helper. Sus workflows push y pull request pasaron. El CI no sustituye la prueba de foco y aspecto de la barra en un escritorio real.
-
-No se debe instalar para uso diario hasta que pase ese CI y se valide el ciclo de vida foobar2000/WebView2, el foco y el aspecto XAML en Windows 11 real.
-
-
-### Estado técnico de la etapa 6 — integración frontend
-
-El servicio windowsColorBridgeService lee %profile%\\foo_crayonshell_windows_bridge\\service.json mediante el SDK confiable, valida loopback/protocolo/token/expiración y verifica system health + agent heartbeat antes de enviar comandos. Si el proceso cambia de instancia, vuelve a leer el descriptor y renueva la autenticación.
-
-El controlador escucha ThemeService; no duplica el catálogo ni las reglas de Theme Auto Presets. El tema activo cambia tanto en selección manual como en resolución automática y ambas rutas actualizan los subsistemas. Ignora la previsualización temporal de tokens del editor. El tema Default libera ambos subsistemas; tokens.accent es el color de origen, con sobrescrituras por tema y alfa independiente para Taskbar Tint.
-
-El foco y la vida del proceso siguen bajo el componente nativo de etapa 5. React envía intención de apariencia, no un estado de foco simulado. La ausencia del bridge queda como capacidad no disponible y se reintenta sin afectar reproducción ni cambios de tema.
-
-El provider global windows.color-auto-presets persiste master enable, toggles independientes, overrides por tema y alfa. Master enable inicia desactivado hasta que etapa 7 aporte los controles de Appearance. La etapa 6 no cambia colores de Windows de forma predeterminada.
-
-
-La integración de etapa 6 mantiene la marca pendiente de restauración separada de los respaldos globales. Antes de enviar un apply de Accent o Taskbar Tint, guarda qué subsistema puede haber quedado modificado; solo la respuesta satisfactoria de su endpoint restore permite borrar esa marca. Una marca dañada se interpreta conservadoramente como una posible sesión de ambos subsistemas. Sin el opt-in maestro y sin una marca pendiente, no lee el descriptor ni hace solicitudes loopback. Esto evita abrir el servicio local al iniciar CrayonShell cuando Windows Color Auto Presets está desactivado.
-
-
-### Stage 7 — Appearance settings
-
-- [x] Appearance section with explicit master opt-in, independent Accent and Taskbar switches, per-theme overrides, inheritance, alpha and local preview.
-- [x] Manual bridge/agent/provider capability diagnostics with separate status and errors.
-- [x] Manual disable-and-restore action scoped to durable ownership markers.
-- [x] User-reported experimental installation of the native component without perceptible performance degradation or UI stalls (initial observation; feature behavior remains under validation).
-- [x] Full frontend CI approval: run #784 passed all 466 tests and the production build.
-- [ ] Controlled validation of Accent, Taskbar Tint, focus transitions and restoration in the real Windows 11 environment.
-
-See `docs/windows-color-auto-presets/stage7-appearance-settings.md` for the behavior contract and current validation limits.
+- Windows Bridge: [PR #3](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/3)
+- CrayonShell: [PR #33](https://github.com/mhz698a/fb2k-CrayonShell/pull/33)

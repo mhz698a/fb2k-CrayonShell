@@ -73,8 +73,46 @@ function statusLabel(status) {
     return labels[status] || status || 'Sin comprobar';
 }
 
-function destinationLabel() {
-    return 'Color de énfasis de Windows';
+function modeLabel(mode) {
+    return mode === 'light-taskbar'
+        ? 'Modo claro de Windows · barra blanca'
+        : 'Color personalizado · modo oscuro';
+}
+
+async function copyTextToClipboard(value) {
+    const clipboard = globalThis.navigator?.clipboard;
+    if (typeof clipboard?.writeText === 'function') {
+        await clipboard.writeText(value);
+        return;
+    }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    let copied = false;
+    try {
+        copied = document.execCommand('copy');
+    } finally {
+        textarea.remove();
+    }
+    if (!copied) {
+        throw new Error('Este WebView2 no permite copiar el diagnóstico al portapapeles.');
+    }
+}
+
+function diagnosticLevelLabel(level) {
+    if (level === 'error') return 'Error';
+    if (level === 'warning') return 'Advertencia';
+    return 'Información';
+}
+
+function formatDiagnosticTimestamp(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value || '—') : date.toLocaleString();
 }
 
 function StatusCard({ title, status, detail }) {
@@ -99,6 +137,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         () => windowsColorAutoPresetController.getState()
     );
     const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+    const [diagnosticsCopyBusy, setDiagnosticsCopyBusy] = useState(false);
     const [restoreBusy, setRestoreBusy] = useState(false);
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
@@ -188,6 +227,33 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         }
     }
 
+    async function copyDiagnosticReport() {
+        setDiagnosticsCopyBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            const report = windowsColorAutoPresetController.createDiagnosticsReport();
+            await copyTextToClipboard(report);
+            setNotice('Diagnóstico completo copiado al portapapeles.');
+        } catch (failure) {
+            setError(failure?.message || 'No se pudo copiar el diagnóstico.');
+        } finally {
+            setDiagnosticsCopyBusy(false);
+        }
+    }
+
+    function setDiagnosticCapture(enabled) {
+        const next = windowsColorAutoPresetController.setDiagnosticsEnabled(enabled);
+        setControllerState(next);
+    }
+
+    function clearDiagnosticEntries() {
+        const next = windowsColorAutoPresetController.clearDiagnostics();
+        setControllerState(next);
+        setNotice('Registro de operaciones limpiado.');
+        setError('');
+    }
+
     const themes = themeSnapshot.themes || [];
     const activeTheme = themeSnapshot.activeTheme
         || themes.find((theme) => theme.id === themeSnapshot.activeThemeId)
@@ -203,6 +269,11 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     const hasPendingRestore = pendingRestore.accent === true || pendingRestore.taskbar === true;
     const bridge = controllerState.bridge || {};
     const capabilities = controllerState.capabilities || {};
+    const diagnosticEntries = Array.isArray(controllerState.diagnostics)
+        ? controllerState.diagnostics : [];
+    const diagnosticsEnabled = controllerState.diagnosticsEnabled !== false;
+    const nativeCapabilities = capabilities.accent?.data?.capabilities || null;
+    const nativeAppearanceStatus = capabilities.accent?.data?.status || null;
     const activeCapability = activeRule ? capabilities.accent : null;
     const activeSubsystem = activeRule ? controllerState.accent : null;
     const checkedAt = controllerState.diagnosticsCheckedAt
@@ -228,7 +299,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
             <div className="windows-color-auto-preset-heading">
                 <div>
                     <strong id="WindowsColorAutoPresetsHeading">Windows Color Auto Presets</strong>
-                    <span>Reglas de color de énfasis nativo de Windows asociadas al tema efectivo de CrayonShell.</span>
+                    <span>Modos de apariencia de Windows y color Accent manual asociados al tema efectivo de CrayonShell.</span>
                 </div>
                 <span className={'windows-color-status-pill is-' + colorStatus(effectiveStatus)}>
                     {statusLabel(effectiveStatus)}
@@ -264,7 +335,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                     <p>Default libera cualquier cambio que Windows Color Auto Presets tenga bajo su control.</p>
                 ) : activeRule ? (
                     <div className="windows-color-current-rule-detail">
-                        <strong>{destinationLabel(activeRule.target)}</strong>
+                        <strong>{modeLabel(activeRule.mode)}</strong>
                         {activeSubsystem?.error && <small>{activeSubsystem.error}</small>}
                         {!activeSubsystem?.error && (
                             <small>{statusLabel(effectiveStatus)}</small>
@@ -297,22 +368,98 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                 <div className="windows-color-status-grid">
                     <StatusCard
                         title="Windows Bridge"
-                        status={bridge.connected ? 'connected' : bridge.status || 'unknown'}
+                        status={bridge.status || (bridge.connected ? 'connected' : 'unknown')}
                         detail={bridge.error || (bridge.instanceId ? 'Instancia ' + bridge.instanceId.slice(0, 8) : '')}
                     />
                     <StatusCard
                         title="Windows Agent"
                         status={bridge.agentConnected ? 'connected' : bridge.connected ? 'unavailable' : 'unknown'}
-                        detail={bridge.agentConnected ? 'Heartbeat confirmado' : ''}
+                        detail={bridge.agentConnected
+                            ? 'Heartbeat confirmado' + (bridge.agentProcessId ? ' · PID ' + bridge.agentProcessId : '')
+                            : ''}
                     />
                     <StatusCard
                         title="Color de énfasis e Inicio/barra de tareas"
                         status={capabilities.accent?.status || 'unknown'}
-                        detail={capabilities.accent?.error || capabilities.accent?.data?.provider || ''}
+                        detail={capabilities.accent?.error || [
+                            nativeCapabilities?.provider || null,
+                            nativeCapabilities?.windows?.build ? 'Windows build ' + nativeCapabilities.windows.build : null,
+                            nativeCapabilities?.recoveryReady === true ? 'Journal listo'
+                                : nativeCapabilities?.recoveryReady === false ? 'Journal no recuperado' : null
+                        ].filter(Boolean).join(' · ')}
                     />
-
                 </div>
+                <details className="windows-color-native-diagnostics">
+                    <summary>Lectura nativa devuelta por Windows Bridge</summary>
+                    <pre>{JSON.stringify({
+                        capabilities: nativeCapabilities,
+                        appearanceStatus: nativeAppearanceStatus
+                    }, null, 2)}</pre>
+                </details>
                 <p className="windows-color-diagnostics-time">Última comprobación: {checkedAt}</p>
+            </div>
+
+            <div className="windows-color-operation-log">
+                <div className="windows-color-section-heading">
+                    <div>
+                        <strong>Registro de operaciones</strong>
+                        <span>Secuencia de resolución del preset, conexión, peticiones al Bridge, respuestas nativas y restauraciones. Se conservan hasta 250 eventos.</span>
+                    </div>
+                    <span className={'windows-color-status-pill is-' + (diagnosticsEnabled ? 'ready' : 'muted')}>
+                        {diagnosticsEnabled ? 'Capturando' : 'Pausado'}
+                    </span>
+                </div>
+                <label className="windows-color-setting-toggle windows-color-diagnostics-toggle">
+                    <input
+                        type="checkbox"
+                        checked={diagnosticsEnabled}
+                        onChange={(event) => setDiagnosticCapture(event.currentTarget.checked)}
+                    />
+                    <span>
+                        <strong>Activar registro de diagnóstico</strong>
+                        <small>El registro se guarda localmente en este perfil. No incluye el token Bearer del Bridge.</small>
+                    </span>
+                </label>
+                <div className="windows-color-operation-log-actions">
+                    <span>{diagnosticEntries.length} eventos guardados · mostrando los últimos {Math.min(80, diagnosticEntries.length)}</span>
+                    <div>
+                        <button
+                            type="button"
+                            onClick={() => void copyDiagnosticReport()}
+                            disabled={diagnosticsCopyBusy}
+                        >
+                            <i className="fa fa-copy" aria-hidden="true"/>
+                            {diagnosticsCopyBusy ? 'Copiando…' : 'Copiar diagnóstico'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={clearDiagnosticEntries}
+                            disabled={diagnosticEntries.length === 0}
+                        >
+                            <i className="fa fa-trash" aria-hidden="true"/>
+                            Limpiar
+                        </button>
+                    </div>
+                </div>
+                <div className="windows-color-operation-log-list" aria-live="polite">
+                    {diagnosticEntries.length === 0 ? (
+                        <p className="windows-color-diagnostics-empty">
+                            No hay eventos registrados. Activa la captura para registrar las siguientes operaciones.
+                        </p>
+                    ) : diagnosticEntries.slice(-80).reverse().map((entry, index) => (
+                        <article
+                            className={'windows-color-operation-log-entry is-' + (entry.level || 'info')}
+                            key={(entry.timestamp || 'event') + '-' + index}
+                        >
+                            <div className="windows-color-operation-log-entry-heading">
+                                <time dateTime={entry.timestamp}>{formatDiagnosticTimestamp(entry.timestamp)}</time>
+                                <strong>{entry.event}</strong>
+                                <span>{diagnosticLevelLabel(entry.level)}</span>
+                            </div>
+                            <pre>{JSON.stringify(entry.details || {}, null, 2)}</pre>
+                        </article>
+                    ))}
+                </div>
             </div>
 
             {hasPendingRestore && (

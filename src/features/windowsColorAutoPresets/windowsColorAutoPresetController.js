@@ -4,16 +4,57 @@ import {
     normalizeWindowsColorAutoPresetSettings,
     readWindowsColorAutoPresetSettings
 } from './windowsColorAutoPresetSettings.js';
-import { normalizeWindowsColorHex } from './windowsColorValue.js';
 import { createWindowsColorBridgeService } from './windowsColorBridgeService.js';
+import { createWindowsAppearanceSessionCoordinator } from './windowsAppearanceSessionCoordinator.js';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
-const TASKBAR_STATUS_POLL_INTERVAL_MS = 1000;
-const TASKBAR_STATUS_POLL_TIMEOUT_MS = 105000;
-const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'restoring']);
+
+export const WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY =
+    'crayonshell.windowsColorAutoPresets.diagnostics.v1';
+const MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES = 250;
+
+function readWindowsColorDiagnostics(storage) {
+    try {
+        const raw = storage?.getItem(WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY);
+        if (!raw) return { enabled: true, entries: [] };
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.entries)) {
+            return { enabled: true, entries: [] };
+        }
+        const entries = parsed.entries
+            .filter((entry) => entry && typeof entry === 'object'
+                && typeof entry.timestamp === 'string'
+                && typeof entry.event === 'string')
+            .slice(-MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES)
+            .map((entry) => ({
+                timestamp: entry.timestamp,
+                level: ['info', 'warning', 'error'].includes(entry.level) ? entry.level : 'info',
+                event: entry.event,
+                details: entry.details && typeof entry.details === 'object'
+                    ? entry.details : {}
+            }));
+        return { enabled: parsed.enabled !== false, entries };
+    } catch {
+        return { enabled: true, entries: [] };
+    }
+}
+
+function diagnosticError(error) {
+    return {
+        message: error?.message || String(error || 'Error desconocido'),
+        code: error?.code || null,
+        httpStatus: Number.isInteger(error?.status) ? error.status : null,
+        win32Error: Number.isInteger(error?.win32Error) ? error.win32Error : null,
+        response: error?.responsePayload && typeof error.responsePayload === 'object'
+            ? error.responsePayload : null
+    };
+}
+
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
+    'crayonshell.windowsColorAutoPresets.pendingRestore.v2';
+export const LEGACY_WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
 
 function resolveStorage(storageOverride) {
@@ -26,30 +67,46 @@ function resolveStorage(storageOverride) {
 }
 
 export function normalizeWindowsColorPendingRestoreState(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)
-        || value.version !== 1
-        || typeof value.accent !== 'boolean'
-        || typeof value.taskbar !== 'boolean') {
-        // A damaged marker must be handled conservatively. A restore against
-        // an inactive provider is idempotent, whereas forgetting a real marker
-        // could abandon a global Windows change.
-        return Object.freeze({ accent: true, taskbar: true });
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return Object.freeze({ appearance: true, taskbar: true });
     }
-    return Object.freeze({
-        accent: value.accent,
-        taskbar: value.taskbar
-    });
+
+    if (value.version === 2
+        && typeof value.appearance === 'boolean'
+        && typeof value.taskbar === 'boolean') {
+        return Object.freeze({
+            appearance: value.appearance,
+            taskbar: value.taskbar
+        });
+    }
+
+    // Version 1 used "accent" for the entire native Accent session. The
+    // unified appearance session now owns both Windows mode and Accent.
+    if (value.version === 1
+        && typeof value.accent === 'boolean'
+        && typeof value.taskbar === 'boolean') {
+        return Object.freeze({
+            appearance: value.accent,
+            taskbar: value.taskbar
+        });
+    }
+
+    return Object.freeze({ appearance: true, taskbar: true });
 }
 
 export function readWindowsColorPendingRestoreState(storageOverride) {
     const storage = resolveStorage(storageOverride);
     try {
-        const raw = storage?.getItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
-        if (!raw) return Object.freeze({ accent: false, taskbar: false });
-        return normalizeWindowsColorPendingRestoreState(JSON.parse(raw));
+        const currentRaw = storage?.getItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
+        if (currentRaw) return normalizeWindowsColorPendingRestoreState(JSON.parse(currentRaw));
+
+        const legacyRaw = storage?.getItem(LEGACY_WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
+        if (legacyRaw) return normalizeWindowsColorPendingRestoreState(JSON.parse(legacyRaw));
+
+        return Object.freeze({ appearance: false, taskbar: false });
     } catch {
         // If storage is readable only partially, err on the side of recovery.
-        return Object.freeze({ accent: true, taskbar: true });
+        return Object.freeze({ appearance: true, taskbar: true });
     }
 }
 
@@ -59,24 +116,27 @@ export function writeWindowsColorPendingRestoreState(value, storageOverride) {
         throw new Error('No hay almacenamiento local para guardar la marca de restauración de Windows.');
     }
     const state = normalizeWindowsColorPendingRestoreState({
-        version: 1,
-        accent: value?.accent === true,
+        version: 2,
+        appearance: value?.appearance === true,
         taskbar: value?.taskbar === true
     });
-    if (!state.accent && !state.taskbar) {
+    if (!state.appearance && !state.taskbar) {
         if (typeof storage.removeItem === 'function') {
             storage.removeItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
         } else {
             storage.setItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY, JSON.stringify({
-                version: 1, accent: false, taskbar: false
+                version: 2, appearance: false, taskbar: false
             }));
         }
     } else {
         storage.setItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY, JSON.stringify({
-            version: 1,
-            accent: state.accent,
+            version: 2,
+            appearance: state.appearance,
             taskbar: state.taskbar
         }));
+    }
+    if (typeof storage.removeItem === 'function') {
+        storage.removeItem(LEGACY_WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
     }
     return state;
 }
@@ -96,6 +156,7 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
         enabled: false,
         themeId: themeId || null,
         method: null,
+        mode: null,
         color: null,
         alpha: 255,
         accentColor: null,
@@ -114,12 +175,10 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
     return Object.freeze({
         ...base,
         enabled: true,
-        method: 'accent',
+        method: 'appearance',
+        mode: preset.mode,
         color: preset.color,
-        alpha: 255,
         accentColor: preset.color,
-        taskbarColor: null,
-        taskbarAlpha: 255,
         reason: null
     });
 }
@@ -130,15 +189,20 @@ export function createWindowsColorAutoPresetsController({
     subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
     getSettings = () => readWindowsColorAutoPresetSettings(),
     subscribeSettings = null,
+    sessionCoordinator = null,
     storage,
     setIntervalFn = globalThis.setInterval?.bind(globalThis),
     clearIntervalFn = globalThis.clearInterval?.bind(globalThis),
     reconnectIntervalMs = RECONNECT_INTERVAL_MS,
-    taskbarStatusPollIntervalMs = TASKBAR_STATUS_POLL_INTERVAL_MS,
-    taskbarStatusPollTimeoutMs = TASKBAR_STATUS_POLL_TIMEOUT_MS,
-    delayFn = (milliseconds) => new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds))
 } = {}) {
+    const appearanceCoordinator = sessionCoordinator
+        || createWindowsAppearanceSessionCoordinator({ bridgeService });
     const pendingStorage = resolveStorage(storage);
+    const diagnosticsStorage = pendingStorage;
+    const storedDiagnostics = readWindowsColorDiagnostics(diagnosticsStorage);
+    let diagnosticsEnabled = storedDiagnostics.enabled;
+    let diagnosticEntries = storedDiagnostics.entries;
+    let diagnosticSequence = 0;
     let pendingRestore = readWindowsColorPendingRestoreState(pendingStorage);
     let started = false;
     let sequence = 0;
@@ -156,11 +220,14 @@ export function createWindowsColorAutoPresetsController({
         accent: { status: 'idle', color: null, error: null },
         taskbar: { status: 'idle', color: null, alpha: 255, error: null },
         pendingRestore: { ...pendingRestore },
+        appearance: appearanceCoordinator.getState(),
         capabilities: {
             accent: { status: 'unknown', supported: null, data: null, error: null },
             taskbar: { status: 'unknown', supported: null, data: null, error: null }
         },
         diagnosticsCheckedAt: null,
+        diagnosticsEnabled,
+        diagnostics: diagnosticEntries,
         bridge: bridgeService.getSnapshot(),
         updatedAt: null
     };
@@ -172,6 +239,7 @@ export function createWindowsColorAutoPresetsController({
             ...state,
             ...patch,
             pendingRestore: { ...pendingRestore },
+            appearance: appearanceCoordinator.getState(),
             bridge: bridgeService.getSnapshot(),
             updatedAt: new Date().toISOString()
         };
@@ -191,10 +259,17 @@ export function createWindowsColorAutoPresetsController({
             accent: { ...state.accent },
             taskbar: { ...state.taskbar },
             pendingRestore: { ...pendingRestore },
+            appearance: { ...state.appearance },
             capabilities: {
                 accent: { ...state.capabilities.accent },
                 taskbar: { ...state.capabilities.taskbar }
             },
+            diagnosticsEnabled,
+            diagnostics: diagnosticEntries.map((entry) => ({
+                ...entry,
+                details: entry.details && typeof entry.details === 'object'
+                    ? { ...entry.details } : {}
+            })),
             bridge: { ...state.bridge }
         };
     }
@@ -207,13 +282,118 @@ export function createWindowsColorAutoPresetsController({
         return () => listeners.delete(listener);
     }
 
+    function persistDiagnostics() {
+        try {
+            diagnosticsStorage?.setItem(WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY, JSON.stringify({
+                version: 1,
+                enabled: diagnosticsEnabled,
+                entries: diagnosticEntries
+            }));
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function recordDiagnostic(event, level = 'info', details = {}) {
+        if (!diagnosticsEnabled) return null;
+        let safeDetails = {};
+        try {
+            safeDetails = details && typeof details === 'object'
+                ? JSON.parse(JSON.stringify(details))
+                : { value: details };
+        } catch {
+            safeDetails = { serializationError: 'No se pudieron serializar los detalles del evento.' };
+        }
+        const entry = {
+            id: ++diagnosticSequence,
+            timestamp: new Date().toISOString(),
+            level: ['info', 'warning', 'error'].includes(level) ? level : 'info',
+            event: String(event || 'event'),
+            details: safeDetails
+        };
+        diagnosticEntries = [...diagnosticEntries, entry]
+            .slice(-MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES);
+        persistDiagnostics();
+        publish({
+            diagnosticsEnabled,
+            diagnostics: diagnosticEntries
+        });
+        return entry;
+    }
+
+    function setDiagnosticsEnabled(value) {
+        const next = value === true;
+        if (next === diagnosticsEnabled) return getState();
+        if (!next && diagnosticsEnabled) {
+            // Preserve an explicit final record before capture is disabled.
+            const entry = {
+                id: ++diagnosticSequence,
+                timestamp: new Date().toISOString(),
+                level: 'info',
+                event: 'diagnostics.capture.disabled',
+                details: { reason: 'El usuario desactivó la captura de registros.' }
+            };
+            diagnosticEntries = [...diagnosticEntries, entry]
+                .slice(-MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES);
+        }
+        diagnosticsEnabled = next;
+        persistDiagnostics();
+        if (next) {
+            recordDiagnostic('diagnostics.capture.enabled', 'info', {
+                reason: 'El usuario activó la captura de registros.'
+            });
+        } else {
+            publish({ diagnosticsEnabled, diagnostics: diagnosticEntries });
+        }
+        return getState();
+    }
+
+    function clearDiagnostics() {
+        diagnosticEntries = [];
+        persistDiagnostics();
+        publish({ diagnosticsEnabled, diagnostics: diagnosticEntries });
+        return getState();
+    }
+
+    function createDiagnosticsReport() {
+        const snapshot = getState();
+        return JSON.stringify({
+            report: 'CrayonShell Windows Color Auto Presets',
+            generatedAt: new Date().toISOString(),
+            captureEnabled: diagnosticsEnabled,
+            controller: {
+                status: snapshot.status,
+                themeId: snapshot.themeId,
+                accent: snapshot.accent,
+                taskbar: snapshot.taskbar,
+                appearance: snapshot.appearance,
+                pendingRestore: snapshot.pendingRestore,
+                capabilities: snapshot.capabilities,
+                diagnosticsCheckedAt: snapshot.diagnosticsCheckedAt
+            },
+            bridge: {
+                status: snapshot.bridge?.status || null,
+                connected: snapshot.bridge?.connected === true,
+                agentConnected: snapshot.bridge?.agentConnected === true,
+                agentProcessId: snapshot.bridge?.agentProcessId || null,
+                instanceId: snapshot.bridge?.instanceId || null,
+                descriptorExpiresAt: snapshot.bridge?.descriptorExpiresAt || null,
+                error: snapshot.bridge?.error || null
+            },
+            entries: diagnosticEntries
+        }, null, 2);
+    }
+
     function persistPendingRestore(nextState) {
         try {
             const saved = writeWindowsColorPendingRestoreState(nextState, pendingStorage);
             pendingRestore = saved;
             state = { ...state, pendingRestore: { ...saved } };
+            recordDiagnostic('restore.marker.persisted', 'info', saved);
             return true;
         } catch (error) {
+            recordDiagnostic('restore.marker.persist.failed', 'error', diagnosticError(error));
             console.error('[Windows Color Auto Presets] No se pudo guardar la recuperación pendiente.', error);
             return false;
         }
@@ -245,7 +425,7 @@ export function createWindowsColorAutoPresetsController({
     }
 
     function hasPendingRestore() {
-        return pendingRestore.accent || pendingRestore.taskbar;
+        return pendingRestore.appearance || pendingRestore.taskbar;
     }
 
     function publishInactive(target) {
@@ -257,7 +437,7 @@ export function createWindowsColorAutoPresetsController({
             status,
             themeId: target.themeId,
             accent: {
-                status: pendingRestore.accent ? 'restore-pending' : 'inactive',
+                status: pendingRestore.appearance ? 'restore-pending' : 'inactive',
                 color: null,
                 error: null
             },
@@ -272,26 +452,57 @@ export function createWindowsColorAutoPresetsController({
 
     async function restoreManagedSubsystem(target, generation, subsystem) {
         if (!pendingRestore[subsystem]) {
-            return subsystem === 'accent'
+            return subsystem === 'appearance'
                 ? { status: 'inactive', color: null, error: null }
                 : { status: 'inactive', color: null, alpha: target.taskbarAlpha, error: null };
         }
 
+        recordDiagnostic('appearance.restore.requested', 'info', {
+            subsystem,
+            themeId: target.themeId,
+            reason: target.reason,
+            pendingRestore: { ...pendingRestore }
+        });
         try {
-            const response = subsystem === 'accent'
-                ? await bridgeService.restoreAccent()
+            const response = subsystem === 'appearance'
+                ? await appearanceCoordinator.restore({ force: true })
                 : await bridgeService.restoreTaskbar();
+            recordDiagnostic('appearance.restore.response', response?.success === false
+                || response?.status === 'restore-failed' ? 'error' : 'info', {
+                subsystem,
+                response
+            });
             if (generation !== sequence) return { status: 'stale' };
+            if (subsystem === 'appearance'
+                && !['restored', 'restored-with-external-changes'].includes(response?.status)) {
+                throw new Error(response?.error || 'Windows Bridge no confirmó la restauración de la apariencia.');
+            }
+            if (subsystem === 'taskbar'
+                && response?.success !== true) {
+                throw new Error(response?.error || response?.message || 'Taskbar Tint no confirmó su restauración.');
+            }
             if (!clearManaged(subsystem)) {
                 throw new Error('El sistema fue restaurado, pero no se pudo confirmar la limpieza de su marca pendiente.');
             }
-            if (activeMethod === subsystem) activeMethod = null;
-            return subsystem === 'accent'
-                ? { status: 'restored', color: null, response, error: null }
+            if (activeMethod === subsystem || (subsystem === 'appearance' && activeMethod === 'appearance')) {
+                activeMethod = null;
+            }
+            return subsystem === 'appearance'
+                ? {
+                    status: response.status,
+                    color: null,
+                    mode: null,
+                    response,
+                    error: null
+                }
                 : { status: 'restored', color: null, alpha: target.taskbarAlpha, response, error: null };
         } catch (error) {
-            return subsystem === 'accent'
-                ? { status: 'error', color: null, error: error?.message || String(error) }
+            recordDiagnostic('appearance.restore.failed', 'error', {
+                subsystem,
+                error: diagnosticError(error)
+            });
+            return subsystem === 'appearance'
+                ? { status: 'error', color: null, mode: null, error: error?.message || String(error) }
                 : {
                     status: 'error',
                     color: null,
@@ -304,7 +515,7 @@ export function createWindowsColorAutoPresetsController({
     async function restoreManagedSubsystems(target, generation) {
         // Restore sequentially. A prior session can leave one or both durable
         // markers set; never overlap native ownership transitions.
-        const accent = await restoreManagedSubsystem(target, generation, 'accent');
+        const accent = await restoreManagedSubsystem(target, generation, 'appearance');
         if (generation !== sequence) return getState();
         const taskbar = await restoreManagedSubsystem(target, generation, 'taskbar');
         if (generation !== sequence) return getState();
@@ -320,163 +531,13 @@ export function createWindowsColorAutoPresetsController({
         });
     }
 
-    async function applyAccent(target, generation, supported) {
-        if (!target.accentColor) {
-            return restoreManagedSubsystem(target, generation, 'accent');
-        }
-        if (supported !== true) {
-            if (pendingRestore.accent) {
-                return restoreManagedSubsystem(target, generation, 'accent');
-            }
-            return {
-                status: supported?.error ? 'error' : 'unsupported',
-                color: target.accentColor,
-                error: supported?.error?.message || null
-            };
-        }
-
-        // Persist ownership before sending a request. The server may apply the
-        // color even when WebView2 loses the response or closes unexpectedly.
-        if (!markManaged('accent')) {
-            return {
-                status: 'error',
-                color: target.accentColor,
-                error: 'No se puede aplicar Accent sin guardar primero su marca de restauración.'
-            };
-        }
-
-        activeMethod = 'accent';
-        try {
-            const response = await bridgeService.applyAccent(target.accentColor);
-            if (generation !== sequence) return { status: 'stale' };
-            return {
-                status: response.status === 'deferred-by-focus' ? 'deferred' : 'applied',
-                color: target.accentColor,
-                response,
-                error: null
-            };
-        } catch (error) {
-            return {
-                status: 'error',
-                color: target.accentColor,
-                error: error?.message || String(error)
-            };
-        }
-    }
-
-    async function waitForTaskbarResult(initialResponse, generation) {
-        if (!TASKBAR_PENDING_STATES.has(initialResponse?.state)
-            || typeof bridgeService.queryTaskbarStatus !== 'function') {
-            return initialResponse;
-        }
-
-        const expectedJobId = Number(initialResponse.jobId) || 0;
-        const interval = Math.max(50, Number(taskbarStatusPollIntervalMs) || TASKBAR_STATUS_POLL_INTERVAL_MS);
-        const timeout = Math.max(interval, Number(taskbarStatusPollTimeoutMs) || TASKBAR_STATUS_POLL_TIMEOUT_MS);
-        const maxAttempts = Math.ceil(timeout / interval);
-        let latest = initialResponse;
-
-        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-            if (generation !== sequence) return { state: 'stale' };
-            await delayFn(interval);
-            if (generation !== sequence) return { state: 'stale' };
-            try {
-                const observed = await bridgeService.queryTaskbarStatus();
-                if (expectedJobId > 0 && Number(observed?.jobId) !== expectedJobId) continue;
-                latest = observed;
-            } catch (error) {
-                return { ...latest, state: 'error', error: error?.message || String(error) };
-            }
-            if (!TASKBAR_PENDING_STATES.has(latest?.state)) return latest;
-        }
-
-        return {
-            ...latest,
-            state: 'timeout',
-            error: 'Windows Bridge no confirmó la aplicación del color de la barra de tareas dentro del tiempo esperado.'
-        };
-    }
-
-    async function applyTaskbar(target, generation, supported) {
-        if (!target.taskbarColor) {
-            return restoreManagedSubsystem(target, generation, 'taskbar');
-        }
-        if (supported !== true) {
-            if (pendingRestore.taskbar) {
-                return restoreManagedSubsystem(target, generation, 'taskbar');
-            }
-            const message = supported?.externalTranslucentTbConflict
-                ? 'Se detectó una instancia externa de TranslucentTB; Taskbar Tint no modificará la barra.'
-                : supported?.explorerFound === false
-                    ? 'No se encontró la ventana de Explorer que contiene la barra de tareas.'
-                    : supported?.error?.message || supported?.reason || 'El proveedor Taskbar Tint no es compatible con este entorno.';
-            return {
-                status: supported?.externalTranslucentTbConflict ? 'external-conflict'
-                    : supported?.explorerFound === false ? 'explorer-unavailable'
-                        : supported?.error ? 'error' : 'unsupported',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                error: message
-            };
-        }
-
-        if (!markManaged('taskbar')) {
-            return {
-                status: 'error',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                error: 'No se puede aplicar Taskbar Tint sin guardar primero su marca de restauración.'
-            };
-        }
-
-        activeMethod = 'taskbar';
-        try {
-            const accepted = await bridgeService.applyTaskbar(
-                target.taskbarColor, target.taskbarAlpha
-            );
-            if (generation !== sequence) return { status: 'stale' };
-            const response = await waitForTaskbarResult(accepted, generation);
-            if (generation !== sequence || response?.state === 'stale') return { status: 'stale' };
-            const failures = {
-                unsupported: Number(response?.taskbarCount) === 0
-                    ? 'Explorer no expuso el elemento XAML Taskbar.TaskbarFrame/BackgroundFill; no se pudo aplicar el color.'
-                    : 'El entorno de Windows no admite Taskbar Tint.',
-                'external-conflict': 'Se detectó una instancia externa de TranslucentTB; la barra no se modificó.',
-                'explorer-unavailable': 'No se pudo localizar la instancia de Explorer que contiene la barra de tareas.',
-                timeout: response?.error || 'No se confirmó la aplicación del color de la barra de tareas.',
-                error: Number(response?.win32Error) === 1460
-                    ? 'Windows Agent agotó la espera de comunicación con Explorer/TAP (Win32 1460). Revisa el Registro de Aplicación del Visor de eventos para identificar la operación nativa que no respondió.'
-                    : response?.error || 'Explorer rechazó la operación de Taskbar Tint.'
-            };
-            const win32Diagnostic = Number(response?.win32Error) > 0
-                ? ' (Win32 ' + response.win32Error + ')'
-                : '';
-            return {
-                status: response.state === 'applied' ? 'applied' : response.state || 'accepted',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                response,
-                error: (failures[response?.state] || response?.error || null)
-                    ? (failures[response?.state] || response?.error) + win32Diagnostic
-                    : null
-            };
-        } catch (error) {
-            return {
-                status: 'error',
-                color: target.taskbarColor,
-                alpha: target.taskbarAlpha,
-                error: error?.message || String(error)
-            };
-        }
-    }
-
     async function applySelectedSubsystem(target, generation) {
-        // New rules use native Windows Accent exclusively. Restore any
-        // Taskbar Tint session left by an older build before applying the color.
-        if (target.method !== 'accent') {
+        if (target.method !== 'appearance') {
             return restoreManagedSubsystems(target, generation);
         }
 
+        // Reconcile Taskbar Tint sessions created by an older build before
+        // the unified native appearance session takes ownership.
         const legacyTaskbar = await restoreManagedSubsystem(target, generation, 'taskbar');
         if (generation !== sequence) return getState();
         if (legacyTaskbar.status === 'error') {
@@ -485,49 +546,62 @@ export function createWindowsColorAutoPresetsController({
                 themeId: target.themeId,
                 accent: {
                     status: 'blocked',
+                    mode: target.mode,
                     color: target.color,
-                    error: 'No se aplicó el color de énfasis porque una sesión anterior de Taskbar Tint no pudo restaurarse.'
+                    error: 'No se aplicó la apariencia porque una sesión anterior de Taskbar Tint no pudo restaurarse.'
                 },
                 taskbar: legacyTaskbar
             });
         }
 
-        if (pendingRestore.accent && activeMethod !== 'accent') {
-            const staleAccent = await restoreManagedSubsystem(target, generation, 'accent');
-            if (generation !== sequence) return getState();
-            if (staleAccent.status === 'error') {
-                return publish({
-                    status: 'partial',
-                    themeId: target.themeId,
-                    accent: {
-                        status: 'blocked',
-                        color: target.color,
-                        error: 'No se aplicó el color de énfasis porque su sesión anterior aún no fue restaurada.'
-                    },
-                    taskbar: legacyTaskbar
-                });
-            }
+        // Keep the durable marker set across mode/color transitions. The
+        // Bridge owns the first baseline and updates only its expected values.
+        if (!markManaged('appearance')) {
+            return publish({
+                status: 'partial',
+                themeId: target.themeId,
+                accent: {
+                    status: 'error',
+                    mode: target.mode,
+                    color: target.color,
+                    error: 'No se puede aplicar la apariencia sin guardar primero su marca de restauración.'
+                },
+                taskbar: legacyTaskbar
+            });
         }
 
-        let supported;
-        try {
-            const capabilities = await bridgeService.queryAccentCapabilities();
-            supported = capabilities?.supported === true ? true : capabilities;
-        } catch (error) {
-            supported = { error };
-        }
-        if (generation !== sequence) return getState();
-
-        const selected = await applyAccent(target, generation, supported);
-        if (generation !== sequence || selected.status === 'stale') return getState();
-        if (pendingRestore.accent) activeMethod = 'accent';
-
-        const hasError = selected.status === 'error' || selected.status === 'blocked';
-        const hasUnsupported = selected.status === 'unsupported';
-        return publish({
-            status: hasError ? 'partial' : hasUnsupported ? 'unsupported' : 'active',
+        activeMethod = 'appearance';
+        recordDiagnostic('appearance.apply.requested', 'info', {
             themeId: target.themeId,
-            accent: selected,
+            mode: target.mode,
+            color: target.color,
+            pendingRestore: { ...pendingRestore }
+        });
+        const selected = await appearanceCoordinator.apply({
+            mode: target.mode,
+            color: target.color
+        });
+        recordDiagnostic('appearance.apply.result', selected.status === 'applied' ? 'info' : 'error', {
+            themeId: target.themeId,
+            mode: target.mode,
+            color: target.color,
+            coordinatorStatus: selected.status,
+            response: selected.response || null,
+            error: selected.error || null,
+            errorDetails: selected.errorDetails || null
+        });
+        if (generation !== sequence) return getState();
+        const applied = selected.status === 'applied';
+        return publish({
+            status: applied ? 'active' : 'partial',
+            themeId: target.themeId,
+            accent: {
+                status: applied ? 'applied' : selected.status || 'error',
+                mode: target.mode,
+                color: target.color,
+                response: selected.response || null,
+                error: selected.error || null
+            },
             taskbar: legacyTaskbar
         });
     }
@@ -539,18 +613,16 @@ export function createWindowsColorAutoPresetsController({
     }
 
     function hasActiveIntent(target) {
-        if (!target?.enabled || !['accent', 'taskbar'].includes(target.method)
+        if (!target?.enabled || target.method !== 'appearance'
             || state.status !== 'active'
             || state.themeId !== target.themeId
-            || activeMethod !== target.method
-            || !pendingRestore[target.method]) {
+            || activeMethod !== 'appearance'
+            || !pendingRestore.appearance) {
             return false;
         }
 
-        const selected = target.method === 'accent' ? state.accent : state.taskbar;
-        if (selected?.color !== target.color) return false;
-        return target.method !== 'taskbar'
-            || Number(selected?.alpha) === Number(target.alpha);
+        return state.accent?.mode === target.mode
+            && state.accent?.color === target.color;
     }
 
     function scheduleSyncIfIntentChanged() {
@@ -569,10 +641,22 @@ export function createWindowsColorAutoPresetsController({
         try {
             target = readTarget();
         } catch (error) {
+            recordDiagnostic('preset.target.resolve.failed', 'error', diagnosticError(error));
             return publish({
                 status: 'error',
                 accent: { ...state.accent, error: error?.message || String(error) },
                 taskbar: { ...state.taskbar, error: error?.message || String(error) }
+            });
+        }
+
+        const resolvedSignature = JSON.stringify(target);
+        if (resolvedSignature !== lastIntentSignature) {
+            recordDiagnostic('preset.target.resolved', 'info', {
+                themeId: target.themeId,
+                enabled: target.enabled,
+                reason: target.reason,
+                mode: target.mode,
+                color: target.color
             });
         }
 
@@ -589,6 +673,13 @@ export function createWindowsColorAutoPresetsController({
         lastIntentSignature = signature;
 
         let connection;
+        const wasConnected = bridgeService.getSnapshot()?.connected === true;
+        if (!wasConnected) {
+            recordDiagnostic('bridge.connect.requested', 'info', {
+                themeId: target.themeId,
+                reason: target.reason
+            });
+        }
         try {
             connection = await bridgeService.connect();
         } catch (error) {
@@ -600,24 +691,36 @@ export function createWindowsColorAutoPresetsController({
         }
         if (generation !== sequence) return getState();
         if (!connection.connected) {
+            recordDiagnostic('bridge.connect.failed', 'error', {
+                status: connection.status,
+                error: connection.error || null
+            });
             return publish({
                 status: 'unavailable',
                 themeId: target.themeId,
                 accent: {
-                    status: target.method === 'accent' ? 'pending'
-                        : pendingRestore.accent ? 'restore-pending' : 'inactive',
-                    color: target.method === 'accent' ? target.color : null,
+                    status: target.method === 'appearance' ? 'pending'
+                        : pendingRestore.appearance ? 'restore-pending' : 'inactive',
+                    mode: target.method === 'appearance' ? target.mode : null,
+                    color: target.method === 'appearance' ? target.color : null,
                     error: connection.error
                 },
                 taskbar: {
-                    status: target.method === 'taskbar' ? 'pending'
-                        : pendingRestore.taskbar ? 'restore-pending' : 'inactive',
-                    color: target.method === 'taskbar' ? target.color : null,
-                    alpha: target.method === 'taskbar' ? target.alpha : 255,
+                    status: 'inactive',
+                    color: null,
+                    alpha: 255,
                     error: connection.error
                 }
             });
         }
+        recordDiagnostic('bridge.connect.confirmed', 'info', {
+            status: connection.status,
+            connected: connection.connected === true,
+            agentConnected: connection.agentConnected === true,
+            agentProcessId: connection.agentProcessId || null,
+            instanceId: connection.instanceId || null,
+            previouslyConnected: wasConnected
+        });
 
         if (!target.enabled) return restoreManagedSubsystems(target, generation);
 
@@ -682,7 +785,10 @@ export function createWindowsColorAutoPresetsController({
             lastIntentSignature = null;
             return publish({ status: 'unavailable', bridge: connection });
         }
-        if (!wasConnected) {
+        if (!wasConnected || (!target.enabled && state.status === 'partial')) {
+            // Retry failed restores for inactive targets even when the HTTP
+            // service stayed connected. Do not automatically repeat a failed
+            // apply while an active user rule is still selected.
             lastIntentSignature = null;
             return scheduleSync();
         }
@@ -693,6 +799,9 @@ export function createWindowsColorAutoPresetsController({
     }
 
     async function refreshDiagnostics() {
+        recordDiagnostic('diagnostics.refresh.started', 'info', {
+            previousBridgeStatus: bridgeService.getSnapshot()?.status || null
+        });
         let connection;
         try {
             connection = await bridgeService.connect({ force: true });
@@ -713,31 +822,35 @@ export function createWindowsColorAutoPresetsController({
 
         if (!connection?.connected) {
             const error = connection?.error || 'Windows Bridge no está conectado.';
-            return publish({
+            recordDiagnostic('diagnostics.refresh.unavailable', 'error', {
+                status: connection?.status || null,
+                error
+            });
+            const result = publish({
                 capabilities: {
-                    accent: {
-                        status: 'unavailable',
-                        supported: false,
-                        data: null,
-                        error
-                    },
+                    accent: { status: 'unavailable', supported: false, data: null, error },
                     taskbar: legacyTaskbar
                 },
                 diagnosticsCheckedAt: new Date().toISOString()
             });
+            return result;
         }
 
         let accent;
         try {
-            const data = await bridgeService.queryAccentCapabilities();
+            const [capabilities, status] = await Promise.all([
+                bridgeService.queryWindowsAppearanceCapabilities(),
+                bridgeService.queryWindowsAppearanceStatus()
+            ]);
             accent = {
-                status: data?.supported === true ? 'available'
-                    : data?.supported === false ? 'unsupported' : 'unknown',
-                supported: data?.supported === true ? true
-                    : data?.supported === false ? false : null,
-                data,
-                error: data?.supported === false
-                    ? data.reason || data.message || 'El proveedor nativo de Windows Accent no admite este entorno.'
+                status: capabilities?.supported === true ? 'available'
+                    : capabilities?.supported === false ? 'unsupported' : 'unknown',
+                supported: capabilities?.supported === true ? true
+                    : capabilities?.supported === false ? false : null,
+                data: { capabilities, status },
+                error: capabilities?.supported === false
+                    ? capabilities.reason || capabilities.message
+                        || 'Windows Bridge no admite los dos modos de apariencia en este entorno.'
                     : null
             };
         } catch (error) {
@@ -749,6 +862,12 @@ export function createWindowsColorAutoPresetsController({
             };
         }
 
+        recordDiagnostic(accent.status === 'error' ? 'diagnostics.refresh.failed' : 'diagnostics.refresh.completed',
+            accent.status === 'error' ? 'error' : 'info', {
+                capabilities: accent.data?.capabilities || null,
+                status: accent.data?.status || null,
+                error: accent.error || null
+            });
         return publish({
             capabilities: { accent, taskbar: legacyTaskbar },
             diagnosticsCheckedAt: new Date().toISOString()
@@ -761,6 +880,10 @@ export function createWindowsColorAutoPresetsController({
             return () => stop();
         }
         started = true;
+        recordDiagnostic('controller.started', 'info', {
+            bridgeStatus: bridgeService.getSnapshot()?.status || null,
+            pendingRestore: { ...pendingRestore }
+        });
         unsubscribers.push(subscribeThemeUpdates(() => {
             scheduleSyncIfIntentChanged();
         }));
@@ -770,8 +893,43 @@ export function createWindowsColorAutoPresetsController({
             }));
         }
         if (typeof bridgeService.subscribe === 'function') {
-            unsubscribers.push(bridgeService.subscribe(() => {
-                publish({ bridge: bridgeService.getSnapshot() });
+            let previousBridge = bridgeService.getSnapshot();
+            unsubscribers.push(bridgeService.subscribe((nextBridge) => {
+                if (previousBridge?.connected !== nextBridge?.connected
+                    || previousBridge?.agentConnected !== nextBridge?.agentConnected
+                    || previousBridge?.status !== nextBridge?.status) {
+                    recordDiagnostic(nextBridge?.connected ? 'bridge.connection.changed' : 'bridge.connection.lost',
+                        nextBridge?.connected ? 'info' : 'warning', {
+                            status: nextBridge?.status || null,
+                            connected: nextBridge?.connected === true,
+                            agentConnected: nextBridge?.agentConnected === true,
+                            agentProcessId: nextBridge?.agentProcessId || null,
+                            instanceId: nextBridge?.instanceId || null,
+                            error: nextBridge?.error || null
+                        });
+                }
+                previousBridge = nextBridge;
+                publish({ bridge: nextBridge });
+            }));
+        }
+        if (typeof appearanceCoordinator.subscribe === 'function') {
+            let previousAppearanceStatus = appearanceCoordinator.getState()?.status;
+            unsubscribers.push(appearanceCoordinator.subscribe((appearance) => {
+                if (appearance?.status !== previousAppearanceStatus) {
+                    recordDiagnostic('appearance.session.state', appearance?.status === 'error' ? 'error' : 'info', {
+                        status: appearance?.status || null,
+                        mode: appearance?.mode || null,
+                        color: appearance?.color || null,
+                        sessionActive: appearance?.sessionActive === true,
+                        baselineCaptured: appearance?.baselineCaptured === true,
+                        capabilities: appearance?.capabilities || null,
+                        error: appearance?.error || null,
+                        errorDetails: appearance?.errorDetails || null,
+                        response: appearance?.response || null
+                    });
+                    previousAppearanceStatus = appearance?.status;
+                }
+                publish({ appearance });
             }));
         }
         scheduleSync();
@@ -782,6 +940,12 @@ export function createWindowsColorAutoPresetsController({
     }
 
     function stop() {
+        if (started) {
+            recordDiagnostic('controller.stopped', 'info', {
+                pendingRestore: { ...pendingRestore },
+                appearanceSessionActive: appearanceCoordinator.getState()?.sessionActive === true
+            });
+        }
         while (unsubscribers.length) {
             try {
                 unsubscribers.pop()?.();
@@ -796,6 +960,7 @@ export function createWindowsColorAutoPresetsController({
         started = false;
         sequence += 1;
         lastIntentSignature = null;
+        appearanceCoordinator.stop?.();
     }
 
     return Object.freeze({
@@ -803,8 +968,20 @@ export function createWindowsColorAutoPresetsController({
         stop,
         sync: scheduleSync,
         refreshDiagnostics,
+        getDiagnostics: () => ({
+            enabled: diagnosticsEnabled,
+            entries: diagnosticEntries.map((entry) => ({
+                ...entry,
+                details: entry.details && typeof entry.details === 'object'
+                    ? { ...entry.details } : {}
+            }))
+        }),
+        setDiagnosticsEnabled,
+        clearDiagnostics,
+        createDiagnosticsReport,
         getState,
-        subscribe
+        subscribe,
+        appearanceCoordinator
     });
 }
 

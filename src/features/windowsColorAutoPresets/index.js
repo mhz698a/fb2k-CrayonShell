@@ -17,6 +17,8 @@ export {
 
 export { normalizeWindowsColorHex } from './windowsColorValue.js';
 
+export { createWindowsAppearanceSessionCoordinator } from './windowsAppearanceSessionCoordinator.js';
+
 export {
     createWindowsColorAutoPresetsController,
     resolveWindowsColorAutoPresetTarget,
