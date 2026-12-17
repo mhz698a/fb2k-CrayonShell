@@ -368,7 +368,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                 <div className="windows-color-status-grid">
                     <StatusCard
                         title="Windows Bridge"
-                        status={bridge.connected ? 'connected' : bridge.status || 'unknown'}
+                        status={bridge.status || (bridge.connected ? 'connected' : 'unknown')}
                         detail={bridge.error || (bridge.instanceId ? 'Instancia ' + bridge.instanceId.slice(0, 8) : '')}
                     />
                     <StatusCard
