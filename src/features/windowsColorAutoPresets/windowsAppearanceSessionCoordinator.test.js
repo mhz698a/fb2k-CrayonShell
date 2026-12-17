@@ -120,3 +120,24 @@ test('una intención inválida no llega al Bridge', async () => {
     assert.equal(result.status, 'error');
     assert.equal(bridge.calls.length, 0);
 });
+
+test('detener el coordinador conserva la sesión nativa para restaurarla después', async () => {
+    const bridge = createBridge();
+    const coordinator = createCoordinator(bridge);
+    const applied = await coordinator.apply({
+        mode: 'light-taskbar',
+        color: '#445566'
+    });
+    assert.equal(applied.status, 'applied');
+
+    coordinator.stop();
+    const stopped = coordinator.getState();
+    assert.equal(stopped.sessionActive, true);
+    assert.equal(stopped.baselineCaptured, true);
+
+    const restored = await coordinator.restore();
+    assert.equal(restored.status, 'restored');
+    assert.equal(restored.sessionActive, false);
+    assert.equal(restored.baselineCaptured, false);
+    assert.deepEqual(bridge.calls.filter((call) => call[0] === 'restore'), [['restore']]);
+});
