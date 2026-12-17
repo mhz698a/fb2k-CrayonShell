@@ -10,6 +10,48 @@ import { createWindowsAppearanceSessionCoordinator } from './windowsAppearanceSe
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
 
+export const WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY =
+    'crayonshell.windowsColorAutoPresets.diagnostics.v1';
+const MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES = 250;
+
+function readWindowsColorDiagnostics(storage) {
+    try {
+        const raw = storage?.getItem(WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY);
+        if (!raw) return { enabled: true, entries: [] };
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.entries)) {
+            return { enabled: true, entries: [] };
+        }
+        const entries = parsed.entries
+            .filter((entry) => entry && typeof entry === 'object'
+                && typeof entry.timestamp === 'string'
+                && typeof entry.event === 'string')
+            .slice(-MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES)
+            .map((entry) => ({
+                timestamp: entry.timestamp,
+                level: ['info', 'warning', 'error'].includes(entry.level) ? entry.level : 'info',
+                event: entry.event,
+                details: entry.details && typeof entry.details === 'object'
+                    ? entry.details : {}
+            }));
+        return { enabled: parsed.enabled !== false, entries };
+    } catch {
+        return { enabled: true, entries: [] };
+    }
+}
+
+function diagnosticError(error) {
+    return {
+        message: error?.message || String(error || 'Error desconocido'),
+        code: error?.code || null,
+        httpStatus: Number.isInteger(error?.status) ? error.status : null,
+        win32Error: Number.isInteger(error?.win32Error) ? error.win32Error : null,
+        response: error?.responsePayload && typeof error.responsePayload === 'object'
+            ? error.responsePayload : null
+    };
+}
+
+
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v2';
 export const LEGACY_WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
@@ -156,6 +198,11 @@ export function createWindowsColorAutoPresetsController({
     const appearanceCoordinator = sessionCoordinator
         || createWindowsAppearanceSessionCoordinator({ bridgeService });
     const pendingStorage = resolveStorage(storage);
+    const diagnosticsStorage = pendingStorage;
+    const storedDiagnostics = readWindowsColorDiagnostics(diagnosticsStorage);
+    let diagnosticsEnabled = storedDiagnostics.enabled;
+    let diagnosticEntries = storedDiagnostics.entries;
+    let diagnosticSequence = 0;
     let pendingRestore = readWindowsColorPendingRestoreState(pendingStorage);
     let started = false;
     let sequence = 0;
@@ -179,6 +226,8 @@ export function createWindowsColorAutoPresetsController({
             taskbar: { status: 'unknown', supported: null, data: null, error: null }
         },
         diagnosticsCheckedAt: null,
+        diagnosticsEnabled,
+        diagnostics: diagnosticEntries,
         bridge: bridgeService.getSnapshot(),
         updatedAt: null
     };
@@ -215,6 +264,12 @@ export function createWindowsColorAutoPresetsController({
                 accent: { ...state.capabilities.accent },
                 taskbar: { ...state.capabilities.taskbar }
             },
+            diagnosticsEnabled,
+            diagnostics: diagnosticEntries.map((entry) => ({
+                ...entry,
+                details: entry.details && typeof entry.details === 'object'
+                    ? { ...entry.details } : {}
+            })),
             bridge: { ...state.bridge }
         };
     }
@@ -227,13 +282,118 @@ export function createWindowsColorAutoPresetsController({
         return () => listeners.delete(listener);
     }
 
+    function persistDiagnostics() {
+        try {
+            diagnosticsStorage?.setItem(WINDOWS_COLOR_AUTO_PRESET_DIAGNOSTICS_STORAGE_KEY, JSON.stringify({
+                version: 1,
+                enabled: diagnosticsEnabled,
+                entries: diagnosticEntries
+            }));
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function recordDiagnostic(event, level = 'info', details = {}) {
+        if (!diagnosticsEnabled) return null;
+        let safeDetails = {};
+        try {
+            safeDetails = details && typeof details === 'object'
+                ? JSON.parse(JSON.stringify(details))
+                : { value: details };
+        } catch {
+            safeDetails = { serializationError: 'No se pudieron serializar los detalles del evento.' };
+        }
+        const entry = {
+            id: ++diagnosticSequence,
+            timestamp: new Date().toISOString(),
+            level: ['info', 'warning', 'error'].includes(level) ? level : 'info',
+            event: String(event || 'event'),
+            details: safeDetails
+        };
+        diagnosticEntries = [...diagnosticEntries, entry]
+            .slice(-MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES);
+        persistDiagnostics();
+        publish({
+            diagnosticsEnabled,
+            diagnostics: diagnosticEntries
+        });
+        return entry;
+    }
+
+    function setDiagnosticsEnabled(value) {
+        const next = value === true;
+        if (next === diagnosticsEnabled) return getState();
+        if (!next && diagnosticsEnabled) {
+            // Preserve an explicit final record before capture is disabled.
+            const entry = {
+                id: ++diagnosticSequence,
+                timestamp: new Date().toISOString(),
+                level: 'info',
+                event: 'diagnostics.capture.disabled',
+                details: { reason: 'El usuario desactivó la captura de registros.' }
+            };
+            diagnosticEntries = [...diagnosticEntries, entry]
+                .slice(-MAX_WINDOWS_COLOR_DIAGNOSTIC_ENTRIES);
+        }
+        diagnosticsEnabled = next;
+        persistDiagnostics();
+        if (next) {
+            recordDiagnostic('diagnostics.capture.enabled', 'info', {
+                reason: 'El usuario activó la captura de registros.'
+            });
+        } else {
+            publish({ diagnosticsEnabled, diagnostics: diagnosticEntries });
+        }
+        return getState();
+    }
+
+    function clearDiagnostics() {
+        diagnosticEntries = [];
+        persistDiagnostics();
+        publish({ diagnosticsEnabled, diagnostics: diagnosticEntries });
+        return getState();
+    }
+
+    function createDiagnosticsReport() {
+        const snapshot = getState();
+        return JSON.stringify({
+            report: 'CrayonShell Windows Color Auto Presets',
+            generatedAt: new Date().toISOString(),
+            captureEnabled: diagnosticsEnabled,
+            controller: {
+                status: snapshot.status,
+                themeId: snapshot.themeId,
+                accent: snapshot.accent,
+                taskbar: snapshot.taskbar,
+                appearance: snapshot.appearance,
+                pendingRestore: snapshot.pendingRestore,
+                capabilities: snapshot.capabilities,
+                diagnosticsCheckedAt: snapshot.diagnosticsCheckedAt
+            },
+            bridge: {
+                status: snapshot.bridge?.status || null,
+                connected: snapshot.bridge?.connected === true,
+                agentConnected: snapshot.bridge?.agentConnected === true,
+                agentProcessId: snapshot.bridge?.agentProcessId || null,
+                instanceId: snapshot.bridge?.instanceId || null,
+                descriptorExpiresAt: snapshot.bridge?.descriptorExpiresAt || null,
+                error: snapshot.bridge?.error || null
+            },
+            entries: diagnosticEntries
+        }, null, 2);
+    }
+
     function persistPendingRestore(nextState) {
         try {
             const saved = writeWindowsColorPendingRestoreState(nextState, pendingStorage);
             pendingRestore = saved;
             state = { ...state, pendingRestore: { ...saved } };
+            recordDiagnostic('restore.marker.persisted', 'info', saved);
             return true;
         } catch (error) {
+            recordDiagnostic('restore.marker.persist.failed', 'error', diagnosticError(error));
             console.error('[Windows Color Auto Presets] No se pudo guardar la recuperación pendiente.', error);
             return false;
         }
@@ -297,10 +457,21 @@ export function createWindowsColorAutoPresetsController({
                 : { status: 'inactive', color: null, alpha: target.taskbarAlpha, error: null };
         }
 
+        recordDiagnostic('appearance.restore.requested', 'info', {
+            subsystem,
+            themeId: target.themeId,
+            reason: target.reason,
+            pendingRestore: { ...pendingRestore }
+        });
         try {
             const response = subsystem === 'appearance'
                 ? await appearanceCoordinator.restore({ force: true })
                 : await bridgeService.restoreTaskbar();
+            recordDiagnostic('appearance.restore.response', response?.success === false
+                || response?.status === 'restore-failed' ? 'error' : 'info', {
+                subsystem,
+                response
+            });
             if (generation !== sequence) return { status: 'stale' };
             if (subsystem === 'appearance'
                 && !['restored', 'restored-with-external-changes'].includes(response?.status)) {
@@ -326,6 +497,10 @@ export function createWindowsColorAutoPresetsController({
                 }
                 : { status: 'restored', color: null, alpha: target.taskbarAlpha, response, error: null };
         } catch (error) {
+            recordDiagnostic('appearance.restore.failed', 'error', {
+                subsystem,
+                error: diagnosticError(error)
+            });
             return subsystem === 'appearance'
                 ? { status: 'error', color: null, mode: null, error: error?.message || String(error) }
                 : {
@@ -396,9 +571,23 @@ export function createWindowsColorAutoPresetsController({
         }
 
         activeMethod = 'appearance';
+        recordDiagnostic('appearance.apply.requested', 'info', {
+            themeId: target.themeId,
+            mode: target.mode,
+            color: target.color,
+            pendingRestore: { ...pendingRestore }
+        });
         const selected = await appearanceCoordinator.apply({
             mode: target.mode,
             color: target.color
+        });
+        recordDiagnostic('appearance.apply.result', selected.status === 'applied' ? 'info' : 'error', {
+            themeId: target.themeId,
+            mode: target.mode,
+            color: target.color,
+            coordinatorStatus: selected.status,
+            response: selected.response || null,
+            error: selected.error || null
         });
         if (generation !== sequence) return getState();
         const applied = selected.status === 'applied';
@@ -451,10 +640,22 @@ export function createWindowsColorAutoPresetsController({
         try {
             target = readTarget();
         } catch (error) {
+            recordDiagnostic('preset.target.resolve.failed', 'error', diagnosticError(error));
             return publish({
                 status: 'error',
                 accent: { ...state.accent, error: error?.message || String(error) },
                 taskbar: { ...state.taskbar, error: error?.message || String(error) }
+            });
+        }
+
+        const resolvedSignature = JSON.stringify(target);
+        if (resolvedSignature !== lastIntentSignature) {
+            recordDiagnostic('preset.target.resolved', 'info', {
+                themeId: target.themeId,
+                enabled: target.enabled,
+                reason: target.reason,
+                mode: target.mode,
+                color: target.color
             });
         }
 
@@ -471,6 +672,13 @@ export function createWindowsColorAutoPresetsController({
         lastIntentSignature = signature;
 
         let connection;
+        const wasConnected = bridgeService.getSnapshot()?.connected === true;
+        if (!wasConnected) {
+            recordDiagnostic('bridge.connect.requested', 'info', {
+                themeId: target.themeId,
+                reason: target.reason
+            });
+        }
         try {
             connection = await bridgeService.connect();
         } catch (error) {
@@ -482,6 +690,10 @@ export function createWindowsColorAutoPresetsController({
         }
         if (generation !== sequence) return getState();
         if (!connection.connected) {
+            recordDiagnostic('bridge.connect.failed', 'error', {
+                status: connection.status,
+                error: connection.error || null
+            });
             return publish({
                 status: 'unavailable',
                 themeId: target.themeId,
@@ -498,6 +710,15 @@ export function createWindowsColorAutoPresetsController({
                     alpha: 255,
                     error: connection.error
                 }
+            });
+        }
+        if (!wasConnected) {
+            recordDiagnostic('bridge.connect.confirmed', 'info', {
+                status: connection.status,
+                connected: connection.connected === true,
+                agentConnected: connection.agentConnected === true,
+                agentProcessId: connection.agentProcessId || null,
+                instanceId: connection.instanceId || null
             });
         }
 
@@ -578,6 +799,9 @@ export function createWindowsColorAutoPresetsController({
     }
 
     async function refreshDiagnostics() {
+        recordDiagnostic('diagnostics.refresh.started', 'info', {
+            previousBridgeStatus: bridgeService.getSnapshot()?.status || null
+        });
         let connection;
         try {
             connection = await bridgeService.connect({ force: true });
@@ -598,13 +822,18 @@ export function createWindowsColorAutoPresetsController({
 
         if (!connection?.connected) {
             const error = connection?.error || 'Windows Bridge no está conectado.';
-            return publish({
+            recordDiagnostic('diagnostics.refresh.unavailable', 'error', {
+                status: connection?.status || null,
+                error
+            });
+            const result = publish({
                 capabilities: {
                     accent: { status: 'unavailable', supported: false, data: null, error },
                     taskbar: legacyTaskbar
                 },
                 diagnosticsCheckedAt: new Date().toISOString()
             });
+            return result;
         }
 
         let accent;
@@ -633,6 +862,12 @@ export function createWindowsColorAutoPresetsController({
             };
         }
 
+        recordDiagnostic(accent.status === 'error' ? 'diagnostics.refresh.failed' : 'diagnostics.refresh.completed',
+            accent.status === 'error' ? 'error' : 'info', {
+                capabilities: accent.data?.capabilities || null,
+                status: accent.data?.status || null,
+                error: accent.error || null
+            });
         return publish({
             capabilities: { accent, taskbar: legacyTaskbar },
             diagnosticsCheckedAt: new Date().toISOString()
@@ -645,6 +880,10 @@ export function createWindowsColorAutoPresetsController({
             return () => stop();
         }
         started = true;
+        recordDiagnostic('controller.started', 'info', {
+            bridgeStatus: bridgeService.getSnapshot()?.status || null,
+            pendingRestore: { ...pendingRestore }
+        });
         unsubscribers.push(subscribeThemeUpdates(() => {
             scheduleSyncIfIntentChanged();
         }));
@@ -654,12 +893,40 @@ export function createWindowsColorAutoPresetsController({
             }));
         }
         if (typeof bridgeService.subscribe === 'function') {
-            unsubscribers.push(bridgeService.subscribe(() => {
-                publish({ bridge: bridgeService.getSnapshot() });
+            let previousBridge = bridgeService.getSnapshot();
+            unsubscribers.push(bridgeService.subscribe((nextBridge) => {
+                if (previousBridge?.connected !== nextBridge?.connected
+                    || previousBridge?.agentConnected !== nextBridge?.agentConnected
+                    || previousBridge?.status !== nextBridge?.status) {
+                    recordDiagnostic(nextBridge?.connected ? 'bridge.connection.changed' : 'bridge.connection.lost',
+                        nextBridge?.connected ? 'info' : 'warning', {
+                            status: nextBridge?.status || null,
+                            connected: nextBridge?.connected === true,
+                            agentConnected: nextBridge?.agentConnected === true,
+                            agentProcessId: nextBridge?.agentProcessId || null,
+                            instanceId: nextBridge?.instanceId || null,
+                            error: nextBridge?.error || null
+                        });
+                }
+                previousBridge = nextBridge;
+                publish({ bridge: nextBridge });
             }));
         }
         if (typeof appearanceCoordinator.subscribe === 'function') {
+            let previousAppearanceStatus = appearanceCoordinator.getState()?.status;
             unsubscribers.push(appearanceCoordinator.subscribe((appearance) => {
+                if (appearance?.status !== previousAppearanceStatus) {
+                    recordDiagnostic('appearance.session.state', appearance?.status === 'error' ? 'error' : 'info', {
+                        status: appearance?.status || null,
+                        mode: appearance?.mode || null,
+                        color: appearance?.color || null,
+                        sessionActive: appearance?.sessionActive === true,
+                        baselineCaptured: appearance?.baselineCaptured === true,
+                        error: appearance?.error || null,
+                        response: appearance?.response || null
+                    });
+                    previousAppearanceStatus = appearance?.status;
+                }
                 publish({ appearance });
             }));
         }
@@ -671,6 +938,12 @@ export function createWindowsColorAutoPresetsController({
     }
 
     function stop() {
+        if (started) {
+            recordDiagnostic('controller.stopped', 'info', {
+                pendingRestore: { ...pendingRestore },
+                appearanceSessionActive: appearanceCoordinator.getState()?.sessionActive === true
+            });
+        }
         while (unsubscribers.length) {
             try {
                 unsubscribers.pop()?.();
@@ -693,6 +966,17 @@ export function createWindowsColorAutoPresetsController({
         stop,
         sync: scheduleSync,
         refreshDiagnostics,
+        getDiagnostics: () => ({
+            enabled: diagnosticsEnabled,
+            entries: diagnosticEntries.map((entry) => ({
+                ...entry,
+                details: entry.details && typeof entry.details === 'object'
+                    ? { ...entry.details } : {}
+            }))
+        }),
+        setDiagnosticsEnabled,
+        clearDiagnostics,
+        createDiagnosticsReport,
         getState,
         subscribe,
         appearanceCoordinator
