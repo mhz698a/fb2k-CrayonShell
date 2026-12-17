@@ -17,6 +17,17 @@ function messageOf(error, fallback) {
     return error?.message || String(error || fallback);
 }
 
+function operationErrorDetails(error) {
+    return {
+        message: messageOf(error, 'Error desconocido'),
+        code: error?.code || null,
+        httpStatus: Number.isInteger(error?.status) ? error.status : null,
+        win32Error: Number.isInteger(error?.win32Error) ? error.win32Error : null,
+        response: error?.responsePayload && typeof error.responsePayload === 'object'
+            ? error.responsePayload : null
+    };
+}
+
 export function createWindowsAppearanceSessionCoordinator({
     bridgeService,
     now = () => new Date().toISOString()
@@ -41,6 +52,7 @@ export function createWindowsAppearanceSessionCoordinator({
         capabilities: null,
         response: null,
         error: null,
+        errorDetails: null,
         bridge: bridgeService.getSnapshot?.() || null,
         updatedAt: null
     };
@@ -128,7 +140,9 @@ export function createWindowsAppearanceSessionCoordinator({
                 status: 'applying',
                 mode: intent.mode,
                 color: intent.color,
-                error: null
+                response: null,
+                error: null,
+                errorDetails: null
             });
             try {
                 const ready = await connectAndCheck(generation);
@@ -164,7 +178,8 @@ export function createWindowsAppearanceSessionCoordinator({
                     // previously established native session.
                     sessionActive: state.sessionActive,
                     baselineCaptured: state.baselineCaptured,
-                    error: messageOf(error, 'No se pudo aplicar la apariencia de Windows.')
+                    error: messageOf(error, 'No se pudo aplicar la apariencia de Windows.'),
+                    errorDetails: operationErrorDetails(error)
                 });
             }
         });
@@ -177,7 +192,12 @@ export function createWindowsAppearanceSessionCoordinator({
         const generation = ++sequence;
         return enqueue(async () => {
             if (generation !== sequence) return getState();
-            publish({ status: 'restoring', error: null });
+            publish({
+                status: 'restoring',
+                response: null,
+                error: null,
+                errorDetails: null
+            });
             try {
                 const connection = bridgeService.getSnapshot?.().connected === true
                     ? bridgeService.getSnapshot()
@@ -213,7 +233,8 @@ export function createWindowsAppearanceSessionCoordinator({
                     status: 'error',
                     sessionActive: true,
                     baselineCaptured: true,
-                    error: messageOf(error, 'No se pudo restaurar la apariencia original de Windows.')
+                    error: messageOf(error, 'No se pudo restaurar la apariencia original de Windows.'),
+                    errorDetails: operationErrorDetails(error)
                 });
             }
         });
