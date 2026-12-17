@@ -19,6 +19,8 @@ const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'res
 const DEFERRED_ACCENT_RETRY_BASE_DELAY_MS = 250;
 const DEFERRED_ACCENT_RETRY_MAX_DELAY_MS = 2000;
 const DEFERRED_ACCENT_RETRY_ATTEMPTS = 5;
+const ACCENT_NOTIFICATION_DIAGNOSTICS_POLL_INTERVAL_MS = 100;
+const ACCENT_NOTIFICATION_DIAGNOSTICS_POLL_TIMEOUT_MS = 15000;
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
@@ -342,10 +344,13 @@ export function createWindowsColorAutoPresetsController({
         });
 
         Promise.resolve().then(async () => {
-            const maximumAttempts = 25;
+            const maximumAttempts = Math.ceil(
+                ACCENT_NOTIFICATION_DIAGNOSTICS_POLL_TIMEOUT_MS
+                    / ACCENT_NOTIFICATION_DIAGNOSTICS_POLL_INTERVAL_MS
+            );
             for (let attempt = 1; attempt <= maximumAttempts; attempt += 1) {
                 if (diagnostics?.getSnapshot?.().enabled !== true) return;
-                await delayFn(100);
+                await delayFn(ACCENT_NOTIFICATION_DIAGNOSTICS_POLL_INTERVAL_MS);
                 if (diagnostics?.getSnapshot?.().enabled !== true) return;
 
                 let snapshot;
@@ -388,7 +393,7 @@ export function createWindowsColorAutoPresetsController({
                 operation,
                 themeId: target?.themeId || null,
                 requestedGeneration: expectedGeneration,
-                message: 'El worker no confirmó el despacho dentro de 2.5 segundos.'
+                message: 'El worker no confirmó el despacho dentro de 15 segundos.'
             });
         }).catch((error) => {
             recordDiagnostic('accent-notification-poll-error', {
