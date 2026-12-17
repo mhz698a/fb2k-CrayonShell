@@ -473,6 +473,68 @@ test('Bridge ausente conserva las marcas pendientes para restaurar después', as
     controller.stop();
 });
 
+test('conserva y reintenta una restauración pendiente después de reconectar Windows Bridge', async () => {
+    const storage = createStorage();
+    writeWindowsColorPendingRestoreState({
+        appearance: true,
+        taskbar: false
+    }, storage);
+
+    let restoreFailures = 1;
+    const bridge = createBridgeStub({
+        async restoreWindowsAppearance() {
+            this.calls.push(['appearance-restore']);
+            if (restoreFailures > 0) {
+                restoreFailures -= 1;
+                return {
+                    success: false,
+                    status: 'restore-failed',
+                    error: 'La restauración nativa todavía no pudo completarse.'
+                };
+            }
+            return {
+                success: true,
+                status: 'restored',
+                externalChangesPreserved: false
+            };
+        }
+    });
+    bridge.setConnected(false);
+
+    const controller = makeController({
+        bridge,
+        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
+        storage
+    });
+    controller.start();
+    const disconnected = await controller.sync();
+    assert.equal(disconnected.status, 'unavailable');
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        appearance: true,
+        taskbar: false
+    });
+
+    bridge.setConnected(true);
+    const failedRestore = await controller.sync();
+    assert.equal(failedRestore.status, 'partial');
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        appearance: true,
+        taskbar: false
+    });
+
+    const restored = await controller.sync();
+    assert.equal(restored.status, 'disabled');
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        appearance: false,
+        taskbar: false
+    });
+    assert.equal(
+        bridge.calls.filter((call) => call[0] === 'appearance-restore').length,
+        2
+    );
+    controller.stop();
+});
+
 test('diagnóstico manual consulta el proveedor unificado de apariencia', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
