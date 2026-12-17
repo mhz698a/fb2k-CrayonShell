@@ -290,8 +290,23 @@ export function createWindowsColorAutoPresetsController({
                     trace: response.bridgeTrace
                 });
             }
+            if (Array.isArray(response?.operationTrace?.steps)) {
+                recordDiagnostic('bridge-operation-steps', {
+                    operation,
+                    stepCount: response.operationTrace.stepCount,
+                    steps: response.operationTrace.steps
+                });
+            }
             return response;
         } catch (error) {
+            if (Array.isArray(error?.responsePayload?.operationTrace?.steps)) {
+                recordDiagnostic('bridge-operation-steps', {
+                    operation,
+                    failed: true,
+                    stepCount: error.responsePayload.operationTrace.stepCount,
+                    steps: error.responsePayload.operationTrace.steps
+                });
+            }
             recordDiagnostic('bridge-error', {
                 operation,
                 durationMs: Math.max(0, Date.now() - startedAt),
