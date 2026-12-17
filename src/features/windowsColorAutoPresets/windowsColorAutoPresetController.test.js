@@ -94,7 +94,7 @@ function createBridgeStub(overrides = {}) {
             calls.push(['appearance-restore']);
             return { success: true, status: 'restored', externalChangesPreserved: false };
         },
-        async queryAccentCapabilities() {
+        async queryWindowsAppearanceCapabilities() {
             calls.push(['appearance-capabilities']);
             return { supported: true };
         },
@@ -102,9 +102,9 @@ function createBridgeStub(overrides = {}) {
             calls.push(['taskbar-capabilities']);
             return { supported: true };
         },
-        async applyAccent(color) {
-            calls.push(['appearance-apply', color]);
-            return { success: true, status: 'applied' };
+        async applyWindowsAppearance(mode, color) {
+            calls.push(['appearance-apply', mode, color]);
+            return { success: true, status: 'applied', sessionActive: true };
         },
         async restoreAccent() {
             calls.push(['appearance-restore']);
@@ -204,7 +204,7 @@ test('al cambiar de tema aplica el modo y color de la nueva regla', async () => 
     const state = await controller.sync();
 
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-capabilities', 'accent-apply'
+        'connect', 'appearance-capabilities', 'appearance-apply'
     ]);
     assert.equal(state.accent.status, 'applied');
     assert.equal(state.accent.color, '#334455');
@@ -224,7 +224,7 @@ test('una regla antigua de Taskbar se migra al modo oscuro personalizado', async
     const state = await controller.sync();
     assert.equal(state.accent.status, 'applied');
     assert.equal(state.accent.color, '#e2c35a');
-    assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), true);
+    assert.equal(bridge.calls.some((call) => call[0] === 'appearance-apply'), true);
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-apply'), false);
     controller.stop();
 });
@@ -241,7 +241,7 @@ test('mantiene el color manual y el modo y no utiliza el token Accent implícito
     const state = await controller.sync();
     assert.equal(state.accent.color, '#405060');
     assert.notEqual(state.accent.color, nightTheme.tokens.accent);
-    assert.equal(bridge.calls.some((call) => call[0] === 'accent-capabilities'), true);
+    assert.equal(bridge.calls.some((call) => call[0] === 'appearance-capabilities'), true);
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'), false);
     controller.stop();
 });
@@ -249,9 +249,9 @@ test('mantiene el color manual y el modo y no utiliza el token Accent implícito
 test('no repite automáticamente una aplicación fallida mientras el Bridge siga conectado', async () => {
     let intervalCallback = null;
     const bridge = createBridgeStub({
-        async applyAccent(color) {
-            this.calls.push(['accent-apply', color]);
-            throw new Error('Windows no confirmó el cambio del color de énfasis.');
+        async applyWindowsAppearance(mode, color) {
+            this.calls.push(['appearance-apply', mode, color]);
+            throw new Error('Windows no confirmó el cambio de apariencia.');
         }
     });
     const controller = makeController({
@@ -269,9 +269,9 @@ test('no repite automáticamente una aplicación fallida mientras el Bridge siga
     assert.equal(result.status, 'partial');
     assert.equal(result.accent.status, 'error');
     assert.match(result.accent.error, /no confirmó/);
-    assert.equal(bridge.calls.filter((call) => call[0] === 'accent-apply').length, 1);
+    assert.equal(bridge.calls.filter((call) => call[0] === 'appearance-apply').length, 1);
     await intervalCallback();
-    assert.equal(bridge.calls.filter((call) => call[0] === 'accent-apply').length, 1);
+    assert.equal(bridge.calls.filter((call) => call[0] === 'appearance-apply').length, 1);
     controller.stop();
 });
 
@@ -310,7 +310,7 @@ test('Default restaura la apariencia y no aplica la regla del tema predeterminad
     bridge.calls.length = 0;
     sourceTheme.update(makeThemeSnapshot(defaultTheme));
     await controller.sync();
-    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'accent-restore']);
+    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'appearance-restore']);
     assert.equal(controller.getState().status, 'default-theme');
     assert.equal(bridge.calls.some((call) => call[0].endsWith('-apply')), false);
     controller.stop();
@@ -386,7 +386,7 @@ test('desactivar la función restaura la sesión de apariencia sin volver a apli
         presets: { night: { target: 'taskbar', color: '#123456' } }
     });
     const state = await controller.sync();
-    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'accent-restore']);
+    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'appearance-restore']);
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
         accent: false, taskbar: false
     });
@@ -409,7 +409,7 @@ test('restaura una sesión Taskbar Tint anterior antes de aplicar la apariencia'
     const state = await controller.sync();
     const calls = bridge.calls.map((call) => call[0]);
     assert.ok(calls.indexOf('taskbar-restore') >= 0);
-    assert.ok(calls.indexOf('accent-apply') > calls.indexOf('taskbar-restore'));
+    assert.ok(calls.indexOf('appearance-apply') > calls.indexOf('taskbar-restore'));
     assert.equal(state.accent.status, 'applied');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
         accent: true, taskbar: false
@@ -420,11 +420,11 @@ test('restaura una sesión Taskbar Tint anterior antes de aplicar la apariencia'
 test('guarda la marca de apariencia antes de solicitar el cambio nativo', async () => {
     const storage = createStorage();
     const bridge = createBridgeStub({
-        async applyAccent(color) {
+        async applyWindowsAppearance(mode, color) {
             assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
                 accent: true, taskbar: false
             });
-            this.calls.push(['accent-apply', color]);
+            this.calls.push(['appearance-apply', color]);
             return { success: true, status: 'applied' };
         }
     });
@@ -479,7 +479,7 @@ test('diagnóstico manual consulta el proveedor unificado de apariencia', async 
     assert.equal(state.capabilities.accent.status, 'available');
     assert.equal(state.capabilities.taskbar.status, 'legacy-disabled');
     assert.ok(state.diagnosticsCheckedAt);
-    assert.ok(bridge.calls.some((call) => call[0] === 'accent-capabilities'));
+    assert.ok(bridge.calls.some((call) => call[0] === 'appearance-capabilities'));
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'), false);
     assert.equal(bridge.calls.some((call) => call[0].endsWith('-apply')), false);
     controller.stop();
@@ -487,8 +487,8 @@ test('diagnóstico manual consulta el proveedor unificado de apariencia', async 
 
 test('diagnóstico manual informa cuando los modos de apariencia no son compatibles', async () => {
     const bridge = createBridgeStub({
-        async queryAccentCapabilities() {
-            this.calls.push(['accent-capabilities']);
+        async queryWindowsAppearanceCapabilities() {
+            this.calls.push(['appearance-capabilities']);
             return { supported: false, reason: 'Proveedor no compatible' };
         },
         async queryTaskbarCapabilities() {
@@ -532,7 +532,7 @@ test('no vuelve a aplicar la misma intención de apariencia en actualizaciones d
     controller.start();
     await controller.sync();
     const callsAfterApply = bridge.calls.map((call) => [...call]);
-    assert.equal(callsAfterApply.filter((call) => call[0] === 'accent-apply').length, 1);
+    assert.equal(callsAfterApply.filter((call) => call[0] === 'appearance-apply').length, 1);
     sourceTheme.update(makeThemeSnapshot(nightTheme));
     await controller.sync();
     assert.deepEqual(bridge.calls, callsAfterApply);
