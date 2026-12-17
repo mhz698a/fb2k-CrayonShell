@@ -94,21 +94,9 @@ function createBridgeStub(overrides = {}) {
             calls.push(['appearance-restore']);
             return { success: true, status: 'restored', externalChangesPreserved: false };
         },
-        async queryWindowsAppearanceCapabilities() {
-            calls.push(['appearance-capabilities']);
-            return { supported: true };
-        },
         async queryTaskbarCapabilities() {
             calls.push(['taskbar-capabilities']);
             return { supported: true };
-        },
-        async applyWindowsAppearance(mode, color) {
-            calls.push(['appearance-apply', mode, color]);
-            return { success: true, status: 'applied', sessionActive: true };
-        },
-        async restoreAccent() {
-            calls.push(['appearance-restore']);
-            return { success: true, status: 'restored' };
         },
         async applyTaskbar(color, alpha) {
             calls.push(['taskbar-apply', color, alpha]);
@@ -424,8 +412,8 @@ test('guarda la marca de apariencia antes de solicitar el cambio nativo', async 
             assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
                 accent: true, taskbar: false
             });
-            this.calls.push(['appearance-apply', color]);
-            return { success: true, status: 'applied' };
+            this.calls.push(['appearance-apply', mode, color]);
+            return { success: true, status: 'applied', sessionActive: true };
         }
     });
     const controller = makeController({
