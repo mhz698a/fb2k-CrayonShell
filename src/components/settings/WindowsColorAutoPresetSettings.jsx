@@ -64,6 +64,7 @@ function statusLabel(status) {
         active: 'Aplicado al tema activo',
         'restore-pending': 'Restauración pendiente',
         'restore-blocked': 'Restauración bloqueada',
+        'disabled-for-light': 'Énfasis de Inicio y barra desactivado para modo claro',
         restored: 'Restaurado',
         inactive: 'Inactivo',
         disabled: 'Desactivado',
