@@ -107,7 +107,8 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
         if (url.endsWith('/api/v1/accent/disable-start-taskbar')) {
             return jsonResponse({
                 success: true, status: 'disabled-for-light',
-                readbackVerified: true, notificationSent: true, snapshotActive: true
+                readbackVerified: true, notificationSent: true, snapshotActive: true,
+                appliedRgb: 0x0078D7
             });
         }
         if (url.endsWith('/api/v1/taskbar/restore')) {
