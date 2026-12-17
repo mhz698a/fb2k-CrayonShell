@@ -58,6 +58,13 @@ test('limita el historial a 240 eventos', () => {
     assert.equal(events.at(-1).details.index, 259);
 });
 
+test('conserva los 64 pasos nativos completos de una operación Accent', () => {
+    const steps = Array.from({ length: 64 }, (_, index) => ({ stage: 'registry-write', index }));
+    const value = sanitizeWindowsColorDiagnosticValue({ operationTrace: { steps } });
+    assert.equal(value.operationTrace.steps.length, 64);
+    assert.equal(value.operationTrace.steps[63].index, 63);
+});
+
 test('elimina rutas, URL, tokens y claves sensibles del diagnóstico exportable', () => {
     const value = sanitizeWindowsColorDiagnosticValue({
         operation: 'accent.apply',
