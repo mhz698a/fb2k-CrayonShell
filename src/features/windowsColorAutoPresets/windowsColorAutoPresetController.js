@@ -587,7 +587,8 @@ export function createWindowsColorAutoPresetsController({
             color: target.color,
             coordinatorStatus: selected.status,
             response: selected.response || null,
-            error: selected.error || null
+            error: selected.error || null,
+            errorDetails: selected.errorDetails || null
         });
         if (generation !== sequence) return getState();
         const applied = selected.status === 'applied';
@@ -922,7 +923,9 @@ export function createWindowsColorAutoPresetsController({
                         color: appearance?.color || null,
                         sessionActive: appearance?.sessionActive === true,
                         baselineCaptured: appearance?.baselineCaptured === true,
+                        capabilities: appearance?.capabilities || null,
                         error: appearance?.error || null,
+                        errorDetails: appearance?.errorDetails || null,
                         response: appearance?.response || null
                     });
                     previousAppearanceStatus = appearance?.status;
