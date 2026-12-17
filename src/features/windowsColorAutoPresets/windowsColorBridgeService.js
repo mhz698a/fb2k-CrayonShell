@@ -71,6 +71,7 @@ export function createWindowsColorBridgeService({
         agentConnected: false,
         descriptorExpiresAt: null,
         instanceId: null,
+        agentProcessId: null,
         error: null,
         updatedAt: null
     };
@@ -80,6 +81,8 @@ export function createWindowsColorBridgeService({
         state = {
             ...state,
             ...patch,
+            ...(patch.connected === false && !Object.prototype.hasOwnProperty.call(patch, 'agentProcessId')
+                ? { agentProcessId: null } : {}),
             updatedAt: new Date(now()).toISOString()
         };
         for (const listener of listeners) {
@@ -390,6 +393,8 @@ export function createWindowsColorBridgeService({
                 status: 'connected',
                 connected: true,
                 agentConnected: true,
+                agentProcessId: Number.isSafeInteger(agent.agentProcessId)
+                    ? agent.agentProcessId : null,
                 error: null
             });
             return getSnapshot();
