@@ -411,7 +411,7 @@ test('inicia con el tema ya resuelto por la pista activa antes de aplicar Accent
     controller.stop();
 });
 
-test('Accent sigue el tema ya resuelto por Theme Auto-Presets y no una mutación intermedia de ThemeService', async () => {
+test('Accent consume el tema comprometido por Theme Auto-Presets al iniciar y al detener playback', async () => {
     let activeThemeId = 'day';
     const themeAutoPreset = createThemeAutoPresetController({
         getSettings: () => ({
@@ -468,8 +468,8 @@ test('Accent sigue el tema ya resuelto por Theme Auto-Presets y no una mutación
 
     bridge.calls.length = 0;
 
-    // ThemeService is changed by the resolver first; the effective automation
-    // event is the commit point consumed by Windows Color.
+    // A stop resolves the no-track fallback. Windows Color receives only the
+    // Theme Auto-Presets state published after that resolution completes.
     themeAutoPreset.syncTrack('');
     state = await controller.sync();
 
