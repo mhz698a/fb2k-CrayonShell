@@ -8,6 +8,10 @@ import {
     windowsColorAutoPresetController
 } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetController.js';
 import { normalizeWindowsColorHex } from '../../features/windowsColorAutoPresets/windowsColorValue.js';
+import {
+    sanitizeWindowsColorDiagnosticValue,
+    windowsColorAutoPresetDiagnostics
+} from '../../features/windowsColorAutoPresets/windowsColorAutoPresetDiagnostics.js';
 import '../../styles/windows-color-auto-preset-settings.css';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
@@ -106,6 +110,9 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         () => windowsColorAutoPresetController.getState()
     );
     const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
+    const [diagnosticSnapshot, setDiagnosticSnapshot] = useState(
+        () => windowsColorAutoPresetDiagnostics.getSnapshot()
+    );
     const [restoreBusy, setRestoreBusy] = useState(false);
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
@@ -113,6 +120,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     useEffect(() => {
         const unsubscribeTheme = themeService.subscribe(setThemeSnapshot);
         const unsubscribeController = windowsColorAutoPresetController.subscribe(setControllerState);
+        const unsubscribeDiagnostics = windowsColorAutoPresetDiagnostics.subscribe(setDiagnosticSnapshot);
         const unsubscribeSettings = settingsService.subscribe((event) => {
             if (event?.type === 'settings-applied'
                 && event.providerIds?.includes(SETTINGS_ID)) {
@@ -128,6 +136,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
         return () => {
             unsubscribeTheme();
             unsubscribeController();
+            unsubscribeDiagnostics();
             unsubscribeSettings();
         };
     }, []);
@@ -151,6 +160,66 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
 
     function updateEnabled(enabled) {
         saveSettings({ ...settingsRef.current, enabled });
+    }
+
+    function setDiagnosticLogging(enabled) {
+        const next = windowsColorAutoPresetDiagnostics.setEnabled(enabled);
+        setDiagnosticSnapshot(next);
+    }
+
+    function clearDiagnosticLog() {
+        const next = windowsColorAutoPresetDiagnostics.clear();
+        setDiagnosticSnapshot(next);
+        setNotice('Registro diagnóstico vaciado.');
+    }
+
+    async function copyDiagnosticLog() {
+        const snapshot = windowsColorAutoPresetDiagnostics.getSnapshot();
+        const payload = sanitizeWindowsColorDiagnosticValue({
+            schemaVersion: 1,
+            exportedAt: new Date().toISOString(),
+            loggingEnabled: snapshot.enabled,
+            effectivePreset: {
+                themeId: controllerState.themeId || activeTheme?.id || null,
+                themeName: activeTheme?.name || null,
+                mode: activeRule?.mode || null,
+                color: activeColor,
+                status: controllerState.status || null
+            },
+            bridge: {
+                status: bridge.status || null,
+                connected: bridge.connected === true,
+                agentConnected: bridge.agentConnected === true,
+                error: bridge.error || null,
+                instanceId: bridge.instanceId || null
+            },
+            controller: controllerState,
+            events: snapshot.events
+        });
+        const content = JSON.stringify(payload, null, 2);
+
+        try {
+            if (globalThis.navigator?.clipboard?.writeText) {
+                await globalThis.navigator.clipboard.writeText(content);
+            } else if (globalThis.document?.body && globalThis.document.createElement) {
+                const textarea = globalThis.document.createElement('textarea');
+                textarea.value = content;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                globalThis.document.body.appendChild(textarea);
+                textarea.select();
+                const copied = globalThis.document.execCommand?.('copy') === true;
+                globalThis.document.body.removeChild(textarea);
+                if (!copied) throw new Error('El portapapeles no permitió copiar el diagnóstico.');
+            } else {
+                throw new Error('El portapapeles no está disponible en este WebView2.');
+            }
+            setError('');
+            setNotice('Diagnóstico completo copiado al portapapeles.');
+        } catch (failure) {
+            setError(failure?.message || 'No se pudo copiar el diagnóstico.');
+        }
     }
 
     async function refreshDiagnostics() {
@@ -248,6 +317,7 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     const activeColor = activeRule?.color
         ? normalizeWindowsColorHex(activeRule.color)
         : null;
+    const diagnosticEvents = diagnosticSnapshot.events || [];
 
     return (
         <section className="windows-color-auto-preset-settings" aria-labelledby="WindowsColorAutoPresetsHeading">
@@ -358,6 +428,54 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
 
                 </div>
                 <p className="windows-color-diagnostics-time">Última comprobación: {checkedAt}</p>
+
+                <div className="windows-color-log-controls">
+                    <label className="windows-color-setting-toggle">
+                        <input
+                            type="checkbox"
+                            checked={diagnosticSnapshot.enabled}
+                            onChange={(event) => setDiagnosticLogging(event.currentTarget.checked)}
+                        />
+                        <span>
+                            <strong>Registrar operaciones detalladas</strong>
+                            <small>Guarda temporalmente eventos de CrayonShell, HTTP Bridge, Agent, registro y notificaciones nativas. Desactivado por defecto.</small>
+                        </span>
+                    </label>
+                    <div className="windows-color-log-actions">
+                        <button type="button" onClick={() => void copyDiagnosticLog()}>
+                            <i className="fa fa-copy" aria-hidden="true"/>
+                            Copiar diagnóstico
+                        </button>
+                        <button type="button" onClick={clearDiagnosticLog} disabled={diagnosticEvents.length === 0}>
+                            <i className="fa fa-trash" aria-hidden="true"/>
+                            Vaciar registro
+                        </button>
+                    </div>
+                </div>
+
+                <div className="windows-color-log-heading">
+                    <strong>Registro de operaciones</strong>
+                    <span>{diagnosticEvents.length} / {diagnosticSnapshot.maxEvents} eventos · {diagnosticSnapshot.enabled ? 'Registro activo' : 'Registro detenido'}</span>
+                </div>
+                <div className="windows-color-log-list" aria-live="polite">
+                    {diagnosticEvents.length === 0 ? (
+                        <p className="windows-color-log-empty">
+                            {diagnosticSnapshot.enabled
+                                ? 'Esperando operaciones de Windows Color Auto Presets.'
+                                : 'Activa el registro para capturar la próxima evaluación de preset y cada operación del Bridge.'}
+                        </p>
+                    ) : diagnosticEvents.slice(-80).reverse().map((entry) => (
+                        <article className="windows-color-log-entry" key={entry.id}>
+                            <div className="windows-color-log-entry-heading">
+                                <strong>{entry.event}</strong>
+                                <time dateTime={entry.timestamp}>
+                                    {new Date(entry.timestamp).toLocaleTimeString()}
+                                </time>
+                            </div>
+                            <pre>{JSON.stringify(entry.details, null, 2)}</pre>
+                        </article>
+                    ))}
+                </div>
             </div>
 
             {hasPendingRestore && (
