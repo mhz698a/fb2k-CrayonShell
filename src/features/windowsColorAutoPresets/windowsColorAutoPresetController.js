@@ -277,10 +277,18 @@ export function createWindowsColorAutoPresetsController({
         try {
             const response = await callback();
             const durationMs = Math.max(0, Date.now() - startedAt);
+            const responseStatus = String(response?.status || response?.state || '').toLowerCase();
+            const failedResponseStatuses = new Set([
+                'error', 'failed', 'timeout', 'unavailable',
+                'unsupported', 'external-conflict', 'explorer-unavailable'
+            ]);
+            const operationSucceeded = response?.success !== false
+                && response?.connected !== false
+                && !failedResponseStatuses.has(responseStatus);
             recordDiagnostic('bridge-response', {
                 operation,
                 durationMs,
-                success: response?.success !== false,
+                success: operationSucceeded,
                 response
             });
             if (response?.bridgeTrace) {
