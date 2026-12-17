@@ -1024,12 +1024,18 @@ export function createWindowsColorAutoPresetsController({
             lastIntentSignature = null;
             return publish({ status: 'unavailable', bridge: connection });
         }
-        if (!wasConnected) {
-            lastIntentSignature = null;
-            return scheduleSync();
-        }
-        if (target.enabled && state.accent?.status === 'deferred') {
-            resetDeferredAccentRetries(JSON.stringify(target));
+        // The Bridge may remain healthy while an individual Agent/registry
+        // operation fails. In that case syncNow leaves the intent uncommitted
+        // (lastIntentSignature=null); retry it on the next health poll instead
+        // of treating a healthy HTTP connection as proof that Accent applied.
+        // Comparing the resolved target also catches a missed ThemeService
+        // notification without introducing a second playback activation path.
+        const targetSignature = JSON.stringify(target);
+        if (!wasConnected || targetSignature !== lastIntentSignature
+            || (target.enabled && state.accent?.status === 'deferred')) {
+            if (target.enabled && state.accent?.status === 'deferred') {
+                resetDeferredAccentRetries(targetSignature);
+            }
             lastIntentSignature = null;
             return scheduleSync();
         }
