@@ -786,7 +786,9 @@ export function createWindowsColorAutoPresetsController({
             await delayFn(interval);
             if (generation !== sequence) return { state: 'stale' };
             try {
-                const observed = await bridgeService.queryTaskbarStatus();
+                const observed = await traceBridgeOperation('taskbar.status',
+                    () => bridgeService.queryTaskbarStatus(),
+                    { requestedJobId: expectedJobId, attempt: attempt + 1 });
                 if (expectedJobId > 0 && Number(observed?.jobId) !== expectedJobId) continue;
                 latest = observed;
             } catch (error) {
@@ -836,9 +838,12 @@ export function createWindowsColorAutoPresetsController({
 
         activeMethod = 'taskbar';
         try {
-            const accepted = await bridgeService.applyTaskbar(
-                target.taskbarColor, target.taskbarAlpha
-            );
+            const accepted = await traceBridgeOperation('taskbar.apply',
+                () => bridgeService.applyTaskbar(target.taskbarColor, target.taskbarAlpha), {
+                    themeId: target.themeId,
+                    color: target.taskbarColor,
+                    alpha: target.taskbarAlpha
+                });
             if (generation !== sequence) return { status: 'stale' };
             const response = await waitForTaskbarResult(accepted, generation);
             if (generation !== sequence || response?.state === 'stale') return { status: 'stale' };
@@ -1204,7 +1209,8 @@ export function createWindowsColorAutoPresetsController({
         const wasConnected = bridgeService.getSnapshot().connected === true;
         let connection;
         try {
-            connection = await bridgeService.connect();
+            connection = await traceBridgeOperation('bridge.connect',
+                () => bridgeService.connect(), { source: 'health-reconciliation' });
         } catch (error) {
             connection = {
                 connected: false,
@@ -1240,7 +1246,9 @@ export function createWindowsColorAutoPresetsController({
     async function refreshDiagnostics() {
         let connection;
         try {
-            connection = await bridgeService.connect({ force: true });
+            connection = await traceBridgeOperation('bridge.connect',
+                () => bridgeService.connect({ force: true }),
+                { source: 'manual-diagnostics-refresh', force: true });
         } catch (error) {
             connection = {
                 connected: false,
@@ -1280,7 +1288,9 @@ export function createWindowsColorAutoPresetsController({
 
         let accent;
         try {
-            const data = await bridgeService.queryAccentCapabilities();
+            const data = await traceBridgeOperation('accent.capabilities',
+                () => bridgeService.queryAccentCapabilities(),
+                { source: 'manual-diagnostics-refresh' });
             accent = {
                 status: data?.supported === true ? 'available'
                     : data?.supported === false ? 'unsupported' : 'unknown',
@@ -1302,7 +1312,9 @@ export function createWindowsColorAutoPresetsController({
 
         let appearance;
         try {
-            const data = await bridgeService.queryAppearanceCapabilities();
+            const data = await traceBridgeOperation('appearance.capabilities',
+                () => bridgeService.queryAppearanceCapabilities(),
+                { source: 'manual-diagnostics-refresh' });
             appearance = {
                 status: data?.supported === true ? 'available'
                     : data?.supported === false ? 'unsupported' : 'unknown',
