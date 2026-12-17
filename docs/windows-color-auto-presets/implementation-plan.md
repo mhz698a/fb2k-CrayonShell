@@ -67,6 +67,17 @@ El Bridge debe distinguir escritura verificada, notificación enviada y actualiz
 
 La aplicación de los valores y la notificación nativa están conectadas; la confirmación visual en el escritorio y el ciclo completo de cierre/recuperación quedan para las etapas de validación y ciclo de vida.
 
+## Etapa 4 — modo Color personalizado
+
+- La regla efectiva se envía como una intención explícita `dark-accent` + color `#RRGGBB` por el endpoint unificado de Windows Appearance. El controlador no usa los endpoints legacy de Accent ni Taskbar Tint para esta regla.
+- El Bridge establece `AppsUseLightTheme=0`, `SystemUsesLightTheme=0` y `Personalize\\ColorPrevalence=1`, junto con los valores Accent y la paleta que consume Windows.
+- La respuesta nativa expone por separado la lectura verificada, la notificación enviada y la sesión de recuperación activa. El estado permite consultar modo oscuro, Accent solicitado y preferencia de Accent visible en Inicio/barra de tareas.
+- La transición de modo claro a modo oscuro vuelve a habilitar la prevalencia de Accent sin reemplazar la línea base original de la sesión.
+- Se ampliaron las pruebas nativas para ejercer el contrato tipado `DarkAccentVisible` y las pruebas de CrayonShell para cubrir capacidades, estado, aplicación, restauración, autenticación y rechazo de intenciones no válidas.
+- Se conserva la exclusión de `DWM\\ColorPrevalence` y `DWM\\EnableWindowColorization`; las preferencias independientes de barras de título y bordes no se modifican.
+
+**Límite de validación:** CI verifica los valores escritos y leídos, la notificación y la sesión nativa. No mide los píxeles de la barra de tareas ni demuestra que Explorer haya completado el repintado; `visualConfirmation` permanece en `not-verified` hasta una observación visual en Windows.
+
 ## Pull requests
 
 - Windows Bridge: [PR #3](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/3)
