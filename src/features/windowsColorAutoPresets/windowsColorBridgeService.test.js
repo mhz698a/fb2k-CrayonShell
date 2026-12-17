@@ -72,7 +72,9 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
             });
         }
         if (url.endsWith('/api/v1/agent/health')) {
-            return jsonResponse({ success: true, agent: 'connected', protocolVersion: 1 });
+            return jsonResponse({
+                success: true, agent: 'connected', protocolVersion: 1, agentProcessId: 4321
+            });
         }
         if (url.endsWith('/api/v1/accent/capabilities')) {
             return jsonResponse({ success: true, supported: true, provider: 'windows11-registry-v1' });
@@ -106,6 +108,7 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     const connected = await service.connect();
     assert.equal(connected.connected, true);
     assert.equal(service.getSnapshot().agentConnected, true);
+    assert.equal(service.getSnapshot().agentProcessId, 4321);
     assert.equal((await service.queryAccentCapabilities()).supported, true);
     assert.equal((await service.queryTaskbarCapabilities()).supported, true);
     assert.equal((await service.queryTaskbarStatus()).state, 'applied');
