@@ -295,7 +295,9 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
                         {!activeAppearance?.error && !activeSubsystem?.error && activeRuleIsWindowsLight && (
                             <small>
                                 {activeAppearance?.status === 'applied'
-                                    ? 'Windows está utilizando su modo claro nativo, con barra clara y texto oscuro.'
+                                    ? (activeSubsystem?.status === 'disabled-for-light'
+                                        ? 'Windows está en modo claro nativo. Accent base: #0078D7; permanece oculto en Inicio y la barra de tareas.'
+                                        : 'Windows está utilizando su modo claro nativo, con barra clara y texto oscuro.')
                                     : statusLabel(activeAppearance?.status || effectiveStatus)}
                             </small>
                         )}
