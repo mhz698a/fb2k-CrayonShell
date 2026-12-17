@@ -165,6 +165,14 @@ export default function WindowsColorAutoPresetSettings({ onOpenManager } = {}) {
     function setDiagnosticLogging(enabled) {
         const next = windowsColorAutoPresetDiagnostics.setEnabled(enabled);
         setDiagnosticSnapshot(next);
+        if (enabled) {
+            windowsColorAutoPresetDiagnostics.record('diagnostic-session-start', {
+                themeId: themeSnapshot.activeThemeId || null,
+                activeRuleMode: settingsRef.current.presets?.[themeSnapshot.activeThemeId]?.mode || null,
+                source: 'settings'
+            });
+            windowsColorAutoPresetController.sync().catch(() => undefined);
+        }
     }
 
     function clearDiagnosticLog() {

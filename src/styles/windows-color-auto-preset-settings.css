@@ -561,7 +561,7 @@
     padding: 5px 9px;
     border: 1px solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-sm);
-    background: var(--cs-control-bg);
+    background: var(--cs-control-background);
     color: var(--cs-text-primary);
     font-size: var(--cs-font-size-xs);
 }
@@ -594,7 +594,7 @@
     padding: 7px;
     border: 1px solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-sm);
-    background: var(--cs-panel-bg);
+    background: var(--cs-panel-background);
 }
 .windows-color-log-empty {
     margin: 0;
@@ -608,7 +608,7 @@
     padding: 8px;
     border: 1px solid var(--cs-border-subtle);
     border-radius: var(--cs-radius-sm);
-    background: var(--cs-surface-bg);
+    background: var(--cs-surface-background);
 }
 .windows-color-log-entry-heading {
     display: flex;

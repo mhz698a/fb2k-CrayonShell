@@ -1,7 +1,7 @@
 const STORAGE_KEY = 'crayonshell.windowsColorAutoPresets.diagnostics.v1';
 const MAX_EVENTS = 240;
 const MAX_DETAIL_DEPTH = 5;
-const SENSITIVE_KEY_PATTERN = /(token|authorization|secret|password|descriptor|file.?path|folder.?path|full.?path|base.?url|profile.?path|command.?line|credential)/i;
+const SENSITIVE_KEY_PATTERN = /(^path$|token|authorization|secret|password|descriptor|file.?path|folder.?path|full.?path|base.?url|profile.?path|command.?line|credential)/i;
 const WINDOWS_PATH_PATTERN = /(?:[A-Za-z]:\\|\\\\)[^\r\n"'<>]+/g;
 const URL_PATTERN = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const TOKEN_PATTERN = /\b[A-Za-z0-9_-]{43}\b/g;
@@ -172,8 +172,6 @@ export function createWindowsColorAutoPresetDiagnostics({
             persist();
             notify();
         }
-        persist();
-        notify();
         return getSnapshot();
     }
 

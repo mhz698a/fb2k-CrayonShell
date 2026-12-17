@@ -8,6 +8,7 @@ import {
 } from './windowsColorAutoPresetController.js';
 import { normalizeWindowsColorAutoPresetSettings } from './windowsColorAutoPresetSettings.js';
 import { createThemeAutoPresetController } from '../themeAutoPreset/themeAutoPresetController.js';
+import { createWindowsColorAutoPresetDiagnostics } from './windowsColorAutoPresetDiagnostics.js';
 
 const defaultTheme = { id: 'default', name: 'Default', tokens: { accent: '#007acc' } };
 const nightTheme = { id: 'night', name: 'Night', tokens: { accent: '#123456' } };
@@ -154,7 +155,7 @@ function enabledSettings(presets) {
     return normalizeWindowsColorAutoPresetSettings({ enabled: true, presets });
 }
 
-function makeController({ bridge, themeSource, getSettings, storage = createStorage(), setIntervalFn = null, delayFn }) {
+function makeController({ bridge, themeSource, getSettings, storage = createStorage(), setIntervalFn = null, delayFn, diagnostics }) {
     return createWindowsColorAutoPresetsController({
         bridgeService: bridge,
         getThemeSnapshot: themeSource?.getSnapshot || (() => makeThemeSnapshot(nightTheme)),
@@ -162,9 +163,83 @@ function makeController({ bridge, themeSource, getSettings, storage = createStor
         getSettings,
         storage,
         setIntervalFn,
-        delayFn
+        delayFn,
+        diagnostics
     });
 }
+
+test('registra el preset, la respuesta de Bridge y el despacho nativo de Accent', async () => {
+    const diagnostics = createWindowsColorAutoPresetDiagnostics({ storage: createStorage() });
+    diagnostics.setEnabled(true);
+    const bridge = createBridgeStub();
+    bridge.applyAccent = async function (color) {
+        this.calls.push(['accent-apply', color]);
+        return {
+            success: true,
+            status: 'applied',
+            applied: true,
+            appliedRgb: Number.parseInt(String(color).slice(1), 16),
+            readbackVerified: true,
+            notificationQueued: true,
+            notificationGeneration: 7,
+            bridgeTrace: {
+                operationId: 44,
+                operation: 'accent.apply',
+                agentProcessId: 812,
+                agentIpcDurationMs: 3
+            }
+        };
+    };
+    bridge.queryAccentDiagnostics = async function () {
+        this.calls.push(['accent-diagnostics']);
+        return {
+            success: true,
+            workerRunning: true,
+            notificationPending: false,
+            latestGeneration: 7,
+            completedGeneration: 7,
+            requestedRgb: 0x334455,
+            completedRgb: 0x334455,
+            settingsNotification: 'dispatched',
+            themeNotification: 'dispatched',
+            startMenuHostRefreshAttempted: true,
+            startMenuHostRefreshFound: true,
+            win32Error: 0,
+            bridgeTrace: {
+                operationId: 45,
+                operation: 'accent.diagnostics',
+                agentProcessId: 812,
+                agentIpcDurationMs: 1
+            }
+        };
+    };
+
+    const controller = makeController({
+        bridge,
+        diagnostics,
+        themeSource: createThemeSource(makeThemeSnapshot(nightTheme)),
+        getSettings: () => enabledSettings({ night: { mode: 'custom-color', color: '#334455' } }),
+        delayFn: async () => {}
+    });
+    controller.start();
+    await controller.sync();
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    const events = diagnostics.getSnapshot().events;
+    assert.equal(events.some((entry) => entry.event === 'preset-target-resolved'), true);
+    assert.equal(events.some((entry) => entry.event === 'bridge-request'
+        && entry.details.operation === 'accent.apply'), true);
+    assert.equal(events.some((entry) => entry.event === 'bridge-trace'
+        && entry.details.trace.operationId === 44), true);
+    const completed = events.find((entry) => entry.event === 'accent-notification-completed');
+    assert.equal(completed?.details.requestedGeneration, 7);
+    assert.equal(completed?.details.worker.settingsNotification, 'dispatched');
+    assert.equal(completed?.details.worker.themeNotification, 'dispatched');
+    assert.equal(completed?.details.worker.startMenuHostRefreshFound, true);
+    controller.stop();
+});
 
 test('resuelve reglas anteriores de Accent y Taskbar al color de énfasis nativo', () => {
     const target = resolveWindowsColorAutoPresetTarget(
