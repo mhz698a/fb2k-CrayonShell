@@ -66,13 +66,13 @@ test('exports and restores Windows Color Auto Presets rules and activation state
     const windowsColorSettings = {
         enabled: true,
         presets: {
-            night: { target: 'accent', color: '#123456' },
-            white: { target: 'accent', color: '#abcdef' }
+            night: { mode: 'dark-accent', color: '#123456' },
+            white: { mode: 'dark-accent', color: '#abcdef' }
         }
     };
     const sourceStorage = createMemoryStorage({
         'crayonshell.windowsColorAutoPresets.v1': JSON.stringify({
-            version: 4,
+            version: 5,
             settings: windowsColorSettings
         })
     });
@@ -82,16 +82,16 @@ test('exports and restores Windows Color Auto Presets rules and activation state
     const backup = createSettingsBackup(sourceRegistry);
     assert.deepEqual(
         backup.providers['windows.color-auto-presets'],
-        { version: 4, settings: windowsColorSettings }
+        { version: 5, settings: windowsColorSettings }
     );
 
     const destinationStorage = createMemoryStorage({
         'crayonshell.windowsColorAutoPresets.v1': JSON.stringify({
-            version: 4,
+            version: 5,
             settings: {
                 enabled: false,
                 presets: {
-                    old: { target: 'accent', color: '#ff0000' }
+                    old: { mode: 'dark-accent', color: '#ff0000' }
                 }
             }
         })
