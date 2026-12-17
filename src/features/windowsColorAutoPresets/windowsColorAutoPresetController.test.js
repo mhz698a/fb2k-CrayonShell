@@ -231,6 +231,49 @@ test('windows-light desactiva el Accent de Inicio/barra antes de aplicar aparien
     controller.stop();
 });
 
+test('aplica la regla del tema resuelto por Theme Auto-Presets cuando playback se detiene', async () => {
+    const themeSource = createThemeSource(makeThemeSnapshot(nightTheme));
+    const trackContextSource = createTrackContextSource({ path: 'C:\\Music\\night.mp3' });
+    const bridge = createBridgeStub();
+
+    // Mirror Theme Auto-Presets: on stop it resolves the no-track rule and
+    // publishes the resulting effective theme through ThemeService.
+    trackContextSource.subscribe((event) => {
+        if (event?.type === 'stopped') themeSource.update(makeThemeSnapshot(dayTheme));
+    });
+
+    const controller = makeController({
+        bridge,
+        themeSource,
+        getSettings: () => enabledSettings({
+            night: { mode: 'custom-color', color: '#334455' },
+            day: { mode: 'custom-color', color: '#a1b2c3' }
+        })
+    });
+
+    controller.start();
+    await controller.sync();
+    assert.equal(controller.getState().themeId, 'night');
+    assert.equal(controller.getState().accent.color, '#334455');
+
+    bridge.calls.length = 0;
+    await trackContextSource.publish({
+        type: 'stopped',
+        context: { path: '', reason: 'user_stop' }
+    });
+    const state = await controller.sync();
+
+    assert.equal(state.status, 'active');
+    assert.equal(state.themeId, 'day');
+    assert.equal(state.accent.status, 'applied');
+    assert.equal(state.accent.color, '#a1b2c3');
+    assert.deepEqual(
+        bridge.calls.filter((call) => call[0] === 'accent-apply'),
+        [['accent-apply', '#a1b2c3']]
+    );
+    controller.stop();
+});
+
 test('reconcilia Light → Dark en el mismo evento de cambio de pista y aplica Accent después de Appearance', async () => {
     const themeSource = createThemeSource(makeThemeSnapshot(dayTheme));
     const trackContextSource = createTrackContextSource({ path: 'C:\\Music\\day.mp3' });
@@ -484,12 +527,21 @@ test('mantiene el color manual y no utiliza el token Accent implícito del tema'
     controller.stop();
 });
 
-test('no repite automáticamente una aplicación fallida mientras el Bridge siga conectado', async () => {
+test('reintenta una operación Accent fallida aunque el Bridge siga conectado', async () => {
     let intervalCallback = null;
+    let attempts = 0;
     const bridge = createBridgeStub({
         async applyAccent(color) {
             this.calls.push(['accent-apply', color]);
-            throw new Error('Windows no confirmó el cambio del color de énfasis.');
+            attempts += 1;
+            if (attempts === 1) {
+                throw new Error('Windows no confirmó el cambio del color de énfasis.');
+            }
+            return {
+                success: true, status: 'applied', applied: true,
+                appliedRgb: Number.parseInt(String(color).slice(1), 16),
+                readbackVerified: true, notificationSent: true
+            };
         }
     });
     const controller = makeController({
@@ -508,8 +560,11 @@ test('no repite automáticamente una aplicación fallida mientras el Bridge siga
     assert.equal(result.accent.status, 'error');
     assert.match(result.accent.error, /no confirmó/);
     assert.equal(bridge.calls.filter((call) => call[0] === 'accent-apply').length, 1);
+
     await intervalCallback();
-    assert.equal(bridge.calls.filter((call) => call[0] === 'accent-apply').length, 1);
+    assert.equal(bridge.calls.filter((call) => call[0] === 'accent-apply').length, 2);
+    assert.equal(controller.getState().status, 'active');
+    assert.equal(controller.getState().accent.status, 'applied');
     controller.stop();
 });
 
