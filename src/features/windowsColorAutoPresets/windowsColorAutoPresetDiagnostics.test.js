@@ -65,6 +65,31 @@ test('conserva los 96 pasos nativos completos de una operación Accent', () => {
     assert.equal(value.operationTrace.steps[95].index, 95);
 });
 
+test('conserva los 240 eventos y las 96 etapas nativas en la exportación', () => {
+    const nativeSteps = Array.from({ length: 96 }, (_, index) => ({
+        stage: 'registry-readback',
+        targetIndex: index,
+        status: 'succeeded'
+    }));
+    const events = Array.from({ length: 240 }, (_, index) => ({
+        id: index + 1,
+        event: 'bridge-operation-steps',
+        details: { stepCount: 96, steps: nativeSteps }
+    }));
+
+    const sanitized = sanitizeWindowsColorDiagnosticValue({
+        events,
+        operationTrace: { stepCount: nativeSteps.length, steps: nativeSteps }
+    });
+
+    assert.equal(sanitized.events.length, 240);
+    assert.equal(sanitized.events.at(-1).id, 240);
+    assert.equal(sanitized.events[0].details.steps.length, 96);
+    assert.equal(sanitized.events[0].details.steps.at(-1).targetIndex, 95);
+    assert.equal(sanitized.operationTrace.steps.length, 96);
+    assert.equal(sanitized.operationTrace.steps.at(-1).targetIndex, 95);
+});
+
 test('elimina rutas, URL, tokens y claves sensibles del diagnóstico exportable', () => {
     const value = sanitizeWindowsColorDiagnosticValue({
         operation: 'accent.apply',
