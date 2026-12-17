@@ -695,7 +695,8 @@ export function createWindowsColorAutoPresetsController({
             });
         }
 
-        if (pendingRestore.accent && activeMethod !== 'accent') {
+        if (pendingRestore.accent && activeMethod !== 'accent'
+            && state.accent?.status !== 'disabled-for-light') {
             const staleAccent = await restoreManagedSubsystem(target, generation, 'accent');
             if (generation !== sequence) return getState();
             if (staleAccent.status === 'error') {
