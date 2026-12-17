@@ -139,7 +139,9 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     assert.equal((await service.applyAccent('#123456')).status, 'applied');
     assert.equal((await service.applyTaskbar('#abcdef', 96)).state, 'applied');
     assert.equal((await service.restoreAccent()).status, 'restored');
-    assert.equal((await service.disableAccentForLight()).status, 'disabled-for-light');
+    const lightAccent = await service.disableAccentForLight();
+    assert.equal(lightAccent.status, 'disabled-for-light');
+    assert.equal(lightAccent.appliedRgb, 0x0078D7);
     assert.equal((await service.restoreTaskbar()).state, 'disabled');
 
     assert.ok(requests.length >= 9);
