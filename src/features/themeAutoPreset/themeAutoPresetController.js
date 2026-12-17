@@ -207,6 +207,8 @@ export function createThemeAutoPresetController({
         // after a manual selection so stale theme IDs always fall back safely.
         if (catalogChanged && state.trackPath) {
             syncTrack(state.trackPath, { force: true });
+        } else if (catalogChanged && !applyingThemeInternally) {
+            publishCurrentTheme(snapshot, 'external');
         }
     }
 
@@ -240,7 +242,9 @@ export function createThemeAutoPresetController({
         if (started) {
             // HMR and repeated initialization must still re-apply the current rule.
             const resolved = syncCurrentPlaybackTrack();
-            if (!resolved) publishCurrentTheme(getThemeSnapshot(), 'initial');
+            if (!resolved && state.status !== 'unavailable') {
+                publishCurrentTheme(getThemeSnapshot(), 'initial');
+            }
             return () => stop();
         }
         started = true;
