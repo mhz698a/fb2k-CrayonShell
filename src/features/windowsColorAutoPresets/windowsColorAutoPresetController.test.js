@@ -108,7 +108,8 @@ function createBridgeStub(overrides = {}) {
             calls.push(['accent-disable']);
             return {
                 success: true, status: 'disabled-for-light',
-                readbackVerified: true, notificationSent: true, snapshotActive: true
+                readbackVerified: true, notificationSent: true, snapshotActive: true,
+                appliedRgb: 0x0078D7
             };
         },
         async applyTaskbar(color, alpha) {
@@ -193,6 +194,8 @@ test('windows-light desactiva el Accent de Inicio/barra antes de aplicar aparien
         'connect', 'accent-disable', 'appearance-capabilities', 'appearance-apply'
     ]);
     assert.equal(state.accent.status, 'disabled-for-light');
+    assert.equal(state.accent.color, '#0078D7');
+    assert.equal(state.accent.response.appliedRgb, 0x0078D7);
     assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply'), false);
     assert.deepEqual(state.pendingRestore, {
         accent: true, taskbar: false, appearance: true
@@ -669,6 +672,31 @@ test('transiciona de Color personalizado a Windows Light y vuelve a Dark en orde
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
         accent: true, taskbar: false, appearance: true
     });
+    controller.stop();
+});
+
+test('bloquea Windows Light si el Bridge no confirma el azul clásico como Accent base', async () => {
+    const bridge = createBridgeStub({
+        async disableAccentForLight() {
+            this.calls.push(['accent-disable']);
+            return {
+                success: true, status: 'disabled-for-light',
+                readbackVerified: true, notificationSent: true, snapshotActive: true,
+                appliedRgb: 0x123456
+            };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        themeSource: createThemeSource(makeThemeSnapshot(dayTheme)),
+        getSettings: () => enabledSettings({ day: { mode: 'windows-light' } })
+    });
+    controller.start();
+    const state = await controller.sync();
+    assert.equal(state.status, 'partial');
+    assert.equal(state.accent.status, 'error');
+    assert.equal(state.appearance.status, 'blocked');
+    assert.equal(bridge.calls.some((call) => call[0] === 'appearance-apply'), false);
     controller.stop();
 });
 
