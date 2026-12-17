@@ -7,6 +7,7 @@ import {
     writeWindowsColorPendingRestoreState
 } from './windowsColorAutoPresetController.js';
 import { normalizeWindowsColorAutoPresetSettings } from './windowsColorAutoPresetSettings.js';
+import { createThemeAutoPresetController } from '../themeAutoPreset/themeAutoPresetController.js';
 
 const defaultTheme = { id: 'default', name: 'Default', tokens: { accent: '#007acc' } };
 const nightTheme = { id: 'night', name: 'Night', tokens: { accent: '#123456' } };
@@ -408,6 +409,80 @@ test('inicia con el tema ya resuelto por la pista activa antes de aplicar Accent
     assert.equal(bridge.calls.some((call) => call[0] === 'accent-apply' && call[1] === '#123456'), false);
     assert.equal(bridge.calls.filter((call) => call[0] === 'appearance-apply' && call[1] === 'dark').length, 1);
     controller.stop();
+});
+
+test('Accent sigue el tema ya resuelto por Theme Auto-Presets y no una mutación intermedia de ThemeService', async () => {
+    let activeThemeId = 'day';
+    const themeAutoPreset = createThemeAutoPresetController({
+        getSettings: () => ({
+            enabled: true,
+            folderRules: [{
+                id: 'night-folder',
+                path: 'C:\\Music',
+                themeId: 'night',
+                priority: 0,
+                enabled: true
+            }],
+            trackRules: []
+        }),
+        getThemeSnapshot: () => ({
+            ...makeThemeSnapshot(activeThemeId === 'night' ? nightTheme : dayTheme),
+            preferredThemeId: 'day'
+        }),
+        applyTheme: (themeId) => {
+            activeThemeId = themeId;
+        },
+        getCurrentTrackPath: () => 'C:\\Music\\night.mp3',
+        isAvailable: () => true,
+        subscribeEvents: () => () => {},
+        subscribeThemeUpdates: () => () => {}
+    });
+
+    // Startup resolves the playing track before Windows Color subscribes.
+    themeAutoPreset.start();
+    assert.equal(themeAutoPreset.getState().activeThemeId, 'night');
+
+    const effectiveThemeSource = {
+        getSnapshot() {
+            const themeId = themeAutoPreset.getState().activeThemeId || activeThemeId;
+            return makeThemeSnapshot(themeId === 'night' ? nightTheme : dayTheme);
+        },
+        subscribe(listener) {
+            return themeAutoPreset.subscribe(listener);
+        }
+    };
+    const bridge = createBridgeStub();
+    const controller = makeController({
+        bridge,
+        themeSource: effectiveThemeSource,
+        getSettings: () => enabledSettings({
+            day: { mode: 'custom-color', color: '#a1b2c3' },
+            night: { mode: 'custom-color', color: '#334455' }
+        })
+    });
+
+    controller.start();
+    let state = await controller.sync();
+    assert.equal(state.themeId, 'night');
+    assert.equal(state.accent.color, '#334455');
+
+    bridge.calls.length = 0;
+
+    // ThemeService is changed by the resolver first; the effective automation
+    // event is the commit point consumed by Windows Color.
+    themeAutoPreset.syncTrack('');
+    state = await controller.sync();
+
+    assert.equal(state.themeId, 'day');
+    assert.equal(state.accent.status, 'applied');
+    assert.equal(state.accent.color, '#a1b2c3');
+    assert.deepEqual(
+        bridge.calls.filter((call) => call[0] === 'accent-apply'),
+        [['accent-apply', '#a1b2c3']]
+    );
+
+    controller.stop();
+    themeAutoPreset.stop();
 });
 
 test('windows-light desactiva temporalmente Accent antes de aplicar la apariencia clara', async () => {
