@@ -94,7 +94,7 @@ La aplicación de los valores y la notificación nativa están conectadas; la co
 ## Etapa 6 — restauración, recuperación y ciclo de vida
 
 - La sesión nativa pertenece al journal durable del Bridge, no al ciclo de vida del coordinador React.
-- CrayonShell escribe el marcador persistente de restauración antes de aplicar el primer cambio. Solo lo limpia después de recibir confirmación de restauración; si Bridge está desconectado o falla la restauración, conserva el marcador para reintentar. El sondeo de conexión vuelve a ejecutar automáticamente una sincronización cuando el estado queda parcial, incluso si el servicio HTTP nunca perdió conexión.
+- CrayonShell escribe el marcador persistente de restauración antes de aplicar el primer cambio. Solo lo limpia después de recibir confirmación de restauración; si Bridge está desconectado o falla la restauración, conserva el marcador para reintentar. El sondeo de conexión vuelve a intentar automáticamente la restauración cuando el estado queda parcial y el tema objetivo está inactivo, incluso si el servicio HTTP nunca perdió conexión. No repite automáticamente una aplicación fallida mientras siga seleccionada una regla activa.
 - Al cerrar foobar2000, el componente Bridge detiene el servicio y envía `Shutdown` al helper. El helper intenta restaurar la sesión unificada de apariencia antes de finalizar.
 - Si el canal IPC se interrumpe inesperadamente, el helper también intenta restaurar. Si el proceso termina abruptamente, el journal durable se reconcilia al iniciar el siguiente helper, antes del mensaje `HELLO`.
 - Cuando el supervisor reinicia un helper mientras Bridge sigue activo, primero se recupera la línea base durable y luego el componente vuelve a aplicar su última intención en memoria.
