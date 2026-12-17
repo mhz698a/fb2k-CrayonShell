@@ -53,6 +53,20 @@ El Bridge debe distinguir escritura verificada, notificación enviada y actualiz
 - La resolución continúa usando ThemeService como estado efectivo; no se consulta previewTheme ni se duplican las reglas de pista/carpeta.
 - La aplicación nativa de los modos sigue pendiente de las etapas de coordinador y Bridge. Los modos nuevos no deben enviarse como solicitudes legacy de Accent solamente.
 
+## Etapa 3 — resultado
+
+- Se añadió un coordinador de sesión nativa con cola serial, descarte de solicitudes obsoletas y deduplicación de intenciones ya confirmadas.
+- Cada aplicación transmite un único par modo + color mediante los endpoints unificados de Windows Appearance.
+- Cambiar de tema, modo o color no restaura entre medias: el Bridge conserva la primera línea base y actualiza únicamente los valores esperados de la sesión.
+- La restauración completa se solicita una sola vez al entrar en Default, desactivar la función o quedar sin regla, y solo limpia el marcador tras confirmación nativa.
+- El marcador persistente pasa de v1 (accent/taskbar) a v2 (appearance/taskbar). Los marcadores v1 se leen conservadoramente y se migran al actualizar el estado.
+- Una sesión legacy de Taskbar Tint pendiente se restaura antes de transferir la propiedad a la sesión unificada.
+- El coordinador mantiene la línea base marcada ante errores o pérdida de respuesta; no asume que el Bridge no aplicó el cambio.
+- Los diagnósticos distinguen la lectura del registro, la notificación enviada y la confirmación visual. La confirmación visual permanece como no verificada.
+- Se añadieron pruebas para los dos modos, cambios de modo sin restauración intermedia, deduplicación, errores, restauración completa y migración del marcador anterior.
+
+La aplicación de los valores y la notificación nativa están conectadas; la confirmación visual en el escritorio y el ciclo completo de cierre/recuperación quedan para las etapas de validación y ciclo de vida.
+
 ## Pull requests
 
 - Windows Bridge: [PR #3](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/3)
