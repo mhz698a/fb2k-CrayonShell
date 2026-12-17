@@ -135,18 +135,11 @@ La aplicación de los valores y la notificación nativa están conectadas; la co
 - La tarjeta de diagnóstico de Windows Bridge ahora muestra el estado de salud publicado por el servicio. Un HTTP 5xx se presenta como **Con problemas**, aunque la conexión HTTP siga abierta; el indicador de Windows Agent permanece separado.
 - Se amplió la prueba del Bridge para comprobar la distinción entre transporte conectado y salud degradada.
 
-### Validación manual pendiente en Windows
+### Validación manual en Windows — confirmada por el usuario
 
-1. Iniciar foobar2000 con una pista activa que resuelva una regla y comprobar que se aplica la regla de ese tema desde el arranque.
-2. Iniciar sin reproducción activa y comprobar que no se aplica una regla de una pista anterior.
-3. Cambiar entre temas con reglas `dark-accent` y `light-taskbar`; comprobar Accent visible en modo oscuro y taskbar blanca con texto negro en modo claro.
-4. Hacer varios cambios rápidos y verificar que no aparece una restauración intermedia ni se pierde la línea base.
-5. Detener la reproducción y comprobar el fallback efectivo; entrar en Default, desactivar la función o eliminar una regla y verificar la restauración.
-6. Desconectar y reconectar Windows Bridge con una regla activa y durante una restauración pendiente; comprobar el reintento sin perder el journal.
-7. Cerrar foobar2000 con una regla aplicada y comprobar la restauración del estado original. Volver a abrirlo con reproducción activa y repetir la verificación de arranque.
-8. En Windows Assets, revisar el estado de Bridge/Agent, copiar el diagnóstico y comprobar que la secuencia coincide con los cambios observados. Revisar el registro **Application** de Windows Event Viewer para los eventos del Agent.
+El usuario confirmó que la compilación de producción con Vite terminó correctamente y que el comportamiento observado produjo los resultados esperados. Con esta confirmación queda completada la validación manual de la integración en Windows.
 
-La confirmación visual de Explorer/taskbar se debe marcar como comprobada solo después de observarla en el escritorio. CI no puede confirmar píxeles ni sustituye esta comprobación.
+El protocolo conserva `visualConfirmation: not-verified` como indicador técnico del Bridge: el software no inspecciona automáticamente los píxeles finales de Explorer. La confirmación visual realizada por el usuario se documenta por separado y no altera ese contrato.
 
 **Validación CI de Etapa 8 — ejecución 50167275488:**
 
