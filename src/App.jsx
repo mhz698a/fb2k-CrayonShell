@@ -513,24 +513,6 @@ function AppContent() {
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => startDspAutoActivationController(), []);
-    useEffect(() => {
-        let active = true;
-        let releaseController = null;
-
-        // Theme Auto-Presets must resolve only after saved themes and the
-        // persisted Theme Engine selection have finished initializing.
-        themeService.initialize().then(() => {
-            if (active) releaseController = startThemeAutoPresetController();
-        }).catch((error) => {
-            console.error('[Theme Auto-Presets] No se pudo inicializar Theme Engine.', error);
-        });
-
-        return () => {
-            active = false;
-            releaseController?.();
-        };
-    }, []);
-
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
     }, []);
@@ -5028,23 +5010,35 @@ function AppContent() {
     }, [playingTrackPath, playingTrackSubsong, playbackController.playbackState, isDemoMode]);
 
     useEffect(() => {
-        // Wait for Playback Controller's initial snapshot. The track-context
-        // publication effect above runs first, allowing Theme Auto-Presets to
-        // resolve the effective theme before Windows Accent reads its rule.
+        // Playback's initial snapshot is published above before either
+        // automation starts. Resolve the effective theme first, then let
+        // Windows Color consume that committed theme state.
         if (!playbackController.initialized
             && playbackController.connectionState !== 'unavailable') return undefined;
 
         let active = true;
-        let releaseController = null;
+        let releaseThemeController = null;
+        let releaseWindowsColorController = null;
         themeService.initialize().then(() => {
-            if (active) releaseController = startWindowsColorAutoPresetsController();
+            if (!active) return;
+
+            // start() synchronously resolves the current playback context and
+            // publishes the resulting active theme before Windows Color starts.
+            releaseThemeController = startThemeAutoPresetController();
+            if (!active) {
+                releaseThemeController?.();
+                releaseThemeController = null;
+                return;
+            }
+            releaseWindowsColorController = startWindowsColorAutoPresetsController();
         }).catch((error) => {
-            console.warn('[Windows Color Auto Presets] Theme Engine no está disponible.', error);
+            console.warn('[Theme Auto-Presets / Windows Color] No se pudo inicializar Theme Engine.', error);
         });
 
         return () => {
             active = false;
-            releaseController?.();
+            releaseWindowsColorController?.();
+            releaseThemeController?.();
         };
     }, [playbackController.initialized, playbackController.connectionState]);
 
