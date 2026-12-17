@@ -20,14 +20,14 @@ function readSettings() {
 
 function colorStatus(status) {
     if (status === 'available' || status === 'connected' || status === 'applied'
-        || status === 'active' || status === 'restored' || status === 'ready') {
+        || status === 'active' || status === 'restored' || status === 'ready'
+        || status === 'disabled-for-light') {
         return 'ready';
     }
     if (status === 'unsupported' || status === 'external-conflict'
         || status === 'explorer-unavailable' || status === 'timeout'
         || status === 'deferred' || status === 'pending' || status === 'appearance-pending'
         || status === 'restore-pending' || status === 'restore-blocked'
-        || status === 'disabled-for-light'
         || status === 'recovery-pending' || status === 'discovered'
         || status === 'no-preset' || status === 'blocked') {
         return 'warning';
