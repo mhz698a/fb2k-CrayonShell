@@ -25,6 +25,23 @@ jobs:
         with:
           node-version: 22
 
+      - name: Prepare pinned foo-webview-sdk dependency
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packageDirectory = Join-Path $env:GITHUB_WORKSPACE 'package'
+          New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
+
+          $archive = Join-Path $packageDirectory 'foo-webview-sdk-2.3.0.tgz'
+          $releaseUrl = 'https://github.com/NereaFantasia/foo_ui_webview2/releases/download/v2.3.0/foo-webview-sdk-2.3.0.tgz'
+          Invoke-WebRequest -Uri $releaseUrl -OutFile $archive
+
+          $actualDigest = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedDigest = '16091c4e46b0e8ca68989417d5981f6d9448cb118b4d763b897234fdf6b0972d'
+          if ($actualDigest -ne $expectedDigest) {
+            throw "foo-webview-sdk 2.3.0 checksum mismatch: $actualDigest"
+          }
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
