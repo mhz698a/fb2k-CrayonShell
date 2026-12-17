@@ -531,24 +531,6 @@ function AppContent() {
         };
     }, []);
 
-    useEffect(() => {
-        let active = true;
-        let releaseController = null;
-
-        // Windows colors listen to the effective Theme Engine selection,
-        // including the resolution performed by Theme Auto-Presets above.
-        themeService.initialize().then(() => {
-            if (active) releaseController = startWindowsColorAutoPresetsController();
-        }).catch((error) => {
-            console.warn('[Windows Color Auto Presets] Theme Engine no está disponible.', error);
-        });
-
-        return () => {
-            active = false;
-            releaseController?.();
-        };
-    }, []);
-
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
     }, []);
@@ -5044,6 +5026,26 @@ function AppContent() {
             );
         }
     }, [playingTrackPath, playingTrackSubsong, playbackController.playbackState, isDemoMode]);
+
+    useEffect(() => {
+        // Wait for Playback Controller's initial snapshot. The track-context
+        // publication effect above runs first, allowing Theme Auto-Presets to
+        // resolve the effective theme before Windows Accent reads its rule.
+        if (!playbackController.initialized) return undefined;
+
+        let active = true;
+        let releaseController = null;
+        themeService.initialize().then(() => {
+            if (active) releaseController = startWindowsColorAutoPresetsController();
+        }).catch((error) => {
+            console.warn('[Windows Color Auto Presets] Theme Engine no está disponible.', error);
+        });
+
+        return () => {
+            active = false;
+            releaseController?.();
+        };
+    }, [playbackController.initialized]);
 
     useEffect(() => {
         const unsubscribe = backgroundAutoPresetController.subscribe((snapshot) => {

@@ -6,10 +6,6 @@ import {
 } from './windowsColorAutoPresetSettings.js';
 import { normalizeWindowsColorHex } from './windowsColorValue.js';
 import { createWindowsColorBridgeService } from './windowsColorBridgeService.js';
-import {
-    getPlaybackTrackContext,
-    subscribePlaybackTrackContext
-} from '../playbackAutomation/playbackTrackContext.js';
 
 const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
@@ -165,8 +161,6 @@ export function createWindowsColorAutoPresetsController({
     bridgeService = createWindowsColorBridgeService(),
     getThemeSnapshot = () => themeService.getSnapshot(),
     subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
-    subscribeTrackContext = (listener) => subscribePlaybackTrackContext(listener),
-    getPlaybackTrackContextSnapshot = () => getPlaybackTrackContext(),
     getSettings = () => readWindowsColorAutoPresetSettings(),
     subscribeSettings = null,
     storage,
@@ -1145,25 +1139,6 @@ export function createWindowsColorAutoPresetsController({
         unsubscribers.push(subscribeThemeUpdates(() => {
             scheduleSyncIfIntentChanged();
         }));
-        if (typeof subscribeTrackContext === 'function') {
-            unsubscribers.push(subscribeTrackContext((event) => {
-                if (event?.type !== 'trackChanged' && event?.type !== 'stopped') return;
-                const reason = String(event?.context?.reason || '');
-                if (event?.type === 'stopped'
-                    && (reason === 'starting_another' || reason === 'shutting_down')) return;
-                // Theme Auto-Presets subscribes first and applies the new theme
-                // synchronously. Invalidate after that listener so this
-                // controller reconciles the newly selected track immediately.
-                lastIntentSignature = null;
-                return scheduleSync();
-            }));
-        }
-        // A playing-track event may have arrived before this controller starts.
-        try {
-            if (getPlaybackTrackContextSnapshot()?.path) lastIntentSignature = null;
-        } catch {
-            // The initial sync below still resolves the current theme.
-        }
         if (typeof subscribeSettings === 'function') {
             unsubscribers.push(subscribeSettings(() => {
                 scheduleSyncIfIntentChanged();
