@@ -49,6 +49,22 @@ function createThemeSource(initial) {
     };
 }
 
+function createTrackContextSource(initial = { path: '' }) {
+    let snapshot = initial;
+    const listeners = new Set();
+    return {
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        async publish(event) {
+            snapshot = event?.context || snapshot;
+            await Promise.all([...listeners].map((listener) => listener(event)));
+        }
+    };
+}
+
 function createBridgeStub(overrides = {}) {
     const calls = [];
     let connected = true;
@@ -209,6 +225,50 @@ test('windows-light desactiva el Accent de Inicio/barra antes de aplicar aparien
     await controller.sync();
     assert.equal(bridge.calls.length, callsAfterApply,
         'an active Light + Accent-suspension session must not be applied repeatedly');
+    controller.stop();
+});
+
+test('reconcilia Light → Dark en el mismo evento de cambio de pista y aplica Accent después de Appearance', async () => {
+    const themeSource = createThemeSource(makeThemeSnapshot(dayTheme));
+    const trackContextSource = createTrackContextSource({ path: 'C:\\Music\\day.mp3' });
+    const bridge = createBridgeStub();
+    // Mirror Theme Auto-Presets: its track listener is registered before
+    // Windows Color Auto Presets and applies the resolved theme synchronously.
+    trackContextSource.subscribe((event) => {
+        if (event?.type === 'trackChanged') themeSource.update(makeThemeSnapshot(nightTheme));
+    });
+    const controller = makeController({
+        bridge,
+        themeSource,
+        trackContextSource,
+        getSettings: () => enabledSettings({
+            day: { mode: 'windows-light', color: '#123456' },
+            night: { mode: 'custom-color', color: '#334455' }
+        })
+    });
+
+    controller.start();
+    await controller.sync();
+    assert.equal(controller.getState().appearance.mode, 'light');
+
+    bridge.calls.length = 0;
+    await trackContextSource.publish({
+        type: 'trackChanged',
+        context: { path: 'C:\\Music\\night.mp3', reason: 'track-changed' }
+    });
+
+    const darkAppearanceIndex = bridge.calls.findIndex((call) => (
+        call[0] === 'appearance-apply' && call[1] === 'dark'
+    ));
+    const customAccentIndex = bridge.calls.findIndex((call) => (
+        call[0] === 'accent-apply' && call[1] === '#334455'
+    ));
+    assert.ok(darkAppearanceIndex >= 0, 'the track change should apply Windows Dark immediately');
+    assert.ok(customAccentIndex > darkAppearanceIndex,
+        'the selected Accent must be applied only after Dark has been confirmed');
+    assert.equal(controller.getState().themeId, 'night');
+    assert.equal(controller.getState().accent.color, '#334455');
+    assert.equal(controller.getState().accent.status, 'applied');
     controller.stop();
 });
 

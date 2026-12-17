@@ -1062,7 +1062,7 @@ export function createWindowsColorAutoPresetsController({
                 // synchronously. Invalidate after that listener so this
                 // controller reconciles the newly selected track immediately.
                 lastIntentSignature = null;
-                scheduleSync();
+                return scheduleSync();
             }));
         }
         // A playing-track event may have arrived before this controller starts.
