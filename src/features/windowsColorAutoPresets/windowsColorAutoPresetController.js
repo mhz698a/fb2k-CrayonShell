@@ -772,8 +772,10 @@ export function createWindowsColorAutoPresetsController({
             return false;
         }
         if (target.mode === 'windows-light') {
+            // Light owns both Appearance and the suspended Accent preference.
+            // activeMethod remains a single marker for the last subsystem
+            // written, so it cannot represent this combined state.
             return pendingRestore.accent
-                && activeMethod === 'accent'
                 && state.accent?.status === 'disabled-for-light';
         }
         return target.mode === 'custom-color'
