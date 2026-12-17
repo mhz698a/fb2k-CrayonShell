@@ -148,6 +148,7 @@ import { registerThemeSettingsProvider, themeService } from './features/theme/in
 import { startDspAutoActivationController } from './features/dspAutoPreset/index.js';
 import { startThemeAutoPresetController } from './features/themeAutoPreset/index.js';
 import { startWindowsColorAutoPresetsController } from './features/windowsColorAutoPresets/index.js';
+import { startAppearancePresetControllers } from './features/windowsColorAutoPresets/appearancePresetBootstrap.js';
 import { startWindowsWallpaperController } from './features/windowsWallpaper/index.js';
 import { startSpotlightShortcutController } from './features/shortcuts/spotlightShortcutController.js';
 import { createGlobalSpotlightSearchService } from './features/spotlightGlobal/index.js';
@@ -513,41 +514,14 @@ function AppContent() {
     useEffect(() => themeService.subscribe(setThemeSnapshot), []);
 
     useEffect(() => startDspAutoActivationController(), []);
-    useEffect(() => {
-        let active = true;
-        let releaseController = null;
-
-        // Theme Auto-Presets must resolve only after saved themes and the
-        // persisted Theme Engine selection have finished initializing.
-        themeService.initialize().then(() => {
-            if (active) releaseController = startThemeAutoPresetController();
-        }).catch((error) => {
-            console.error('[Theme Auto-Presets] No se pudo inicializar Theme Engine.', error);
-        });
-
-        return () => {
-            active = false;
-            releaseController?.();
-        };
-    }, []);
-
-    useEffect(() => {
-        let active = true;
-        let releaseController = null;
-
-        // Windows colors listen to the effective Theme Engine selection,
-        // including the resolution performed by Theme Auto-Presets above.
-        themeService.initialize().then(() => {
-            if (active) releaseController = startWindowsColorAutoPresetsController();
-        }).catch((error) => {
-            console.warn('[Windows Color Auto Presets] Theme Engine no está disponible.', error);
-        });
-
-        return () => {
-            active = false;
-            releaseController?.();
-        };
-    }, []);
+    useEffect(() => startAppearancePresetControllers({
+        initializeTheme: () => themeService.initialize(),
+        startThemeAutoPresets: startThemeAutoPresetController,
+        startWindowsColorAutoPresets: startWindowsColorAutoPresetsController,
+        onError: (error) => {
+            console.error('[Appearance Auto-Presets] No se pudieron inicializar los controladores.', error);
+        }
+    }), []);
 
     const handleWaveformCacheActionsChange = useCallback((actions) => {
         setWaveformCacheActions(actions);
