@@ -127,6 +127,114 @@ test('descubre service.json del perfil y autentica todas las rutas con Bearer to
     assert.ok(requests.some((request) => request.url.endsWith('/api/v1/taskbar/status')));
 });
 
+test('consulta y aplica modo oscuro con Accent visible mediante Windows Appearance', async () => {
+    const requests = [];
+    const sdk = {
+        file: {
+            async read() {
+                return { success: true, content: JSON.stringify(makeDescriptor()) };
+            }
+        }
+    };
+    const fetchImpl = async (url, options) => {
+        requests.push({ url, options });
+        if (url.endsWith('/api/v1/system/health')) {
+            return jsonResponse({
+                success: true, service: 'crayonshell-windows', agentConnected: true
+            });
+        }
+        if (url.endsWith('/api/v1/agent/health')) {
+            return jsonResponse({ success: true, agent: 'connected' });
+        }
+        if (url.endsWith('/api/v1/windows-appearance/capabilities')) {
+            return jsonResponse({ success: true, supported: true });
+        }
+        if (url.endsWith('/api/v1/windows-appearance/status')) {
+            return jsonResponse({
+                success: true,
+                appsUseLightTheme: 0,
+                systemUsesLightTheme: 0,
+                taskbarAccentVisible: 1,
+                accentColor: '#123456'
+            });
+        }
+        if (url.endsWith('/api/v1/windows-appearance/apply')) {
+            return jsonResponse({
+                success: true,
+                status: 'applied',
+                mode: 'dark-accent',
+                color: '#123456',
+                readbackVerified: true,
+                notificationSent: true,
+                sessionActive: true,
+                appsUseLightTheme: 0,
+                systemUsesLightTheme: 0,
+                taskbarAccentVisible: 1
+            });
+        }
+        if (url.endsWith('/api/v1/windows-appearance/restore')) {
+            return jsonResponse({ success: true, status: 'restored' });
+        }
+        return jsonResponse({ success: false }, 404);
+    };
+    const service = createWindowsColorBridgeService({
+        getSdk: () => sdk,
+        fetchImpl,
+        now: () => NOW
+    });
+
+    const connected = await service.connect();
+    assert.equal(connected.connected, true);
+    assert.equal((await service.queryWindowsAppearanceCapabilities()).supported, true);
+    const current = await service.queryWindowsAppearanceStatus();
+    assert.equal(current.appsUseLightTheme, 0);
+    assert.equal(current.systemUsesLightTheme, 0);
+    assert.equal(current.taskbarAccentVisible, 1);
+
+    const applied = await service.applyWindowsAppearance('dark-accent', '#123456');
+    assert.equal(applied.success, true);
+    assert.equal(applied.status, 'applied');
+    assert.equal(applied.readbackVerified, true);
+    assert.equal(applied.taskbarAccentVisible, 1);
+    assert.equal((await service.restoreWindowsAppearance()).status, 'restored');
+
+    const applyRequest = requests.find((request) => (
+        request.url.endsWith('/api/v1/windows-appearance/apply')
+    ));
+    assert.equal(applyRequest.options.method, 'POST');
+    assert.deepEqual(JSON.parse(applyRequest.options.body), {
+        mode: 'dark-accent',
+        color: '#123456'
+    });
+    assert.equal(
+        applyRequest.options.headers.Authorization,
+        'Bearer ' + token
+    );
+    assert.ok(requests.some((request) => (
+        request.url.endsWith('/api/v1/windows-appearance/capabilities')
+        && request.options.method === 'GET'
+    )));
+    assert.ok(requests.some((request) => (
+        request.url.endsWith('/api/v1/windows-appearance/status')
+        && request.options.method === 'GET'
+    )));
+    assert.ok(requests.some((request) => (
+        request.url.endsWith('/api/v1/windows-appearance/restore')
+        && request.options.method === 'POST'
+    )));
+
+    const requestCountBeforeInvalidCalls = requests.length;
+    await assert.rejects(
+        service.applyWindowsAppearance('taskbar-tint', '#123456'),
+        /modo y un color/
+    );
+    await assert.rejects(
+        service.applyWindowsAppearance('dark-accent', 'not-a-color'),
+        /modo y un color/
+    );
+    assert.equal(requests.length, requestCountBeforeInvalidCalls);
+});
+
 test('refrescar el mismo descriptor no desconecta Windows Bridge ni reinicia el estado de Agent', async () => {
     let currentTime = NOW;
     let descriptorReads = 0;
