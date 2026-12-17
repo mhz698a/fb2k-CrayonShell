@@ -341,6 +341,8 @@ test('expone el error anidado del Bridge y su código Win32 en el mensaje del di
         }
     );
     assert.match(service.getSnapshot().error, /WINDOWS_AGENT_UNAVAILABLE/);
+    assert.equal(service.getSnapshot().status, 'degraded');
+    assert.equal(service.getSnapshot().connected, true);
 });
 
 test('la ausencia del descriptor deja el servicio no disponible y no intenta fetch', async () => {
