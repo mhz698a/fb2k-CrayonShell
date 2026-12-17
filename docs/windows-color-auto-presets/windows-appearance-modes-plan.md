@@ -65,7 +65,7 @@ Comportamiento:
 - Si la primera regla activa es Windows Light, crear la instantánea de Accent antes de modificar la preferencia.
 - Establecer el modo de aplicaciones en claro.
 - Establecer el modo del sistema en claro.
-- No enviar color hexadecimal ni aplicar un color Accent visible o Taskbar Tint.
+- No aplicar el color hexadecimal del preset ni mostrar Accent en Inicio/barra o aplicar Taskbar Tint. El Accent interno se normaliza a `#0078D7`, pero `ColorPrevalence=0` mantiene oculto ese color en esas superficies.
 - Dejar que Windows represente la barra de tareas mediante su apariencia clara nativa.
 
 Los dos valores de modo claro/oscuro deben quedar en `1` (claro) durante esta modalidad. La apariencia clara nativa es la que debe producir la barra blanca con texto e iconos oscuros; no se simulará ese resultado pintando la barra.
@@ -269,7 +269,7 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 ### Etapa 5 — Controlador CrayonShell
 - [x] Resolver `mode` desde la regla del tema efectivo.
 - [x] Para `custom-color`, confirmar Dark antes de aplicar Accent.
-- [x] Para `windows-light`, suspender el color de énfasis de Inicio/barra con el journal Accent activo y restaurar sesiones Taskbar Tint heredadas antes de aplicar Light.
+- [x] Para `windows-light`, fijar el Accent interno en `#0078D7`, mantener oculto el color con `ColorPrevalence=0` y el journal Accent activo, y restaurar sesiones Taskbar Tint heredadas antes de aplicar Light.
 - [x] En Default, tema sin regla o desactivación global, restaurar Accent y después Appearance.
 - [x] Ampliar las marcas persistentes de restauración a Appearance (formato v2), migrando marcas v1 sin perder Accent/Taskbar.
 - [x] Bloquear modalidades nuevas ante restauraciones pendientes o conflictos de propiedad.
