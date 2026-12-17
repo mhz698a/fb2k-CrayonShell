@@ -89,7 +89,21 @@ La aplicación de los valores y la notificación nativa están conectadas; la co
 - Se reforzaron las pruebas nativas para comprobar el readback de ambos valores de modo claro, el Accent retenido en DWM/Explorer/paleta completa y la invariancia de los valores DWM de títulos/bordes. Las pruebas existentes de CrayonShell cubren resolución explícita del modo claro, transición dark → light sin restauración intermedia y envío del payload tipado.
 - La restauración final sigue devolviendo los valores todavía administrados a la primera línea base y preservando los cambios externos.
 
-**Límite de validación:** CI verifica registro, lectura posterior, estado devuelto y notificación. No inspecciona píxeles de la barra ni el color final de los textos; `visualConfirmation` continúa en `not-verified` hasta observarlo en un escritorio Windows real.
+**Validación visual manual:** el usuario confirmó en un escritorio Windows que el modo claro funciona como se esperaba. El campo técnico `visualConfirmation` del Bridge sigue siendo `not-verified`, porque el proceso no dispone de una señal automática que inspeccione los píxeles finales.
+
+## Etapa 6 — restauración, recuperación y ciclo de vida
+
+- La sesión nativa pertenece al journal durable del Bridge, no al ciclo de vida del coordinador React.
+- CrayonShell escribe el marcador persistente de restauración antes de aplicar el primer cambio. Solo lo limpia después de recibir confirmación de restauración; si Bridge está desconectado o falla la restauración, conserva el marcador para reintentar.
+- Al cerrar foobar2000, el componente Bridge detiene el servicio y envía `Shutdown` al helper. El helper intenta restaurar la sesión unificada de apariencia antes de finalizar.
+- Si el canal IPC se interrumpe inesperadamente, el helper también intenta restaurar. Si el proceso termina abruptamente, el journal durable se reconcilia al iniciar el siguiente helper, antes del mensaje `HELLO`.
+- Cuando el supervisor reinicia un helper mientras Bridge sigue activo, primero se recupera la línea base durable y luego el componente vuelve a aplicar su última intención en memoria.
+- Un journal activo vuelve a enviar la notificación de Windows en cada intento de recuperación, incluso si un intento anterior ya restauró los valores pero falló al notificar o limpiar el journal. Los journals parciales permanecen disponibles hasta completar la restauración.
+- Los cambios externos se preservan y se reportan; no se sustituyen por la línea base antigua.
+- Se añadieron pruebas nativas para recuperación parcial y reintento de notificación, además de pruebas CrayonShell para conservar/reintentar el marcador tras desconexión y fallos de Bridge y para no descartar la sesión al detener el coordinador.
+- Bridge registra en Windows Event Log los fallos de restauración durante el cierre o la pérdida del canal IPC, así como conflictos de propiedad externa.
+
+**Límite:** un cierre forzado o una interrupción del sistema no puede ejecutar limpieza síncrona. En ese caso, la recuperación usa el journal durable al volver a iniciar el helper. El diagnóstico interactivo y copiable se desarrolla en la Etapa 7.
 
 ## Pull requests
 
