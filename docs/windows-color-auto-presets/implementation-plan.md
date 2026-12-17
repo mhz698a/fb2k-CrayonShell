@@ -105,6 +105,21 @@ La aplicación de los valores y la notificación nativa están conectadas; la co
 
 **Límite:** un cierre forzado o una interrupción del sistema no puede ejecutar limpieza síncrona. En ese caso, la recuperación usa el journal durable al volver a iniciar el helper. El diagnóstico interactivo y copiable se desarrolla en la Etapa 7.
 
+## Etapa 7 — diagnóstico y observabilidad
+
+- La consola de Windows Assets muestra el estado de Windows Bridge y Windows Agent, incluido PID del helper, instancia, versión/build del sistema, proveedor nativo y estado de recuperación del journal.
+- Se expone la lectura nativa completa de capabilities y Windows Appearance status devuelta por Bridge.
+- El registro de operaciones guarda hasta 250 eventos estructurados en el perfil local. Por defecto está activado cuando no existe una preferencia previa; el usuario puede pausar/reanudar la captura y limpiar el registro. La interfaz muestra los últimos 80 eventos.
+- El registro sigue resolución del preset, conexión/heartbeat, cambios de estado del Bridge, persistencia de marcas de restauración, solicitudes y resultados de apply/restore, errores de operación y actualización manual de diagnósticos.
+- Cada evento tiene timestamp, nivel, nombre y detalles estructurados. El coordinador preserva código, HTTP status, Win32 error y payload nativo cuando una petición falla; el reporte exportado no contiene credenciales Bearer ni el token del descriptor.
+- Se añadió **Copiar diagnóstico** para exportar el estado actual del controlador, Bridge/Agent, capacidades, estado nativo, marcas de recuperación y el registro completo.
+- Windows Bridge escribe al Windows Event Log los resultados de cada apply/restore: modo, Accent, resultado nativo, valores observados, readback, notificación, sesión y conflictos de propiedad. Los fallos se clasifican como Error y los conflictos externos como Warning.
+- Los fallos HTTP de apply/restore conservan en su JSON los indicadores nativos para que CrayonShell pueda mostrarlos y exportarlos sin perder detalle.
+
+**Separación de canales:** el interruptor de captura controla el registro local de CrayonShell. Los eventos nativos de Windows Event Log permanecen disponibles como canal del sistema y no se desactivan desde la interfaz.
+
+**Límite:** el diagnóstico distingue valores solicitados, readback, notificación y sesión, pero no inspecciona los píxeles finales de la barra de tareas. `visualConfirmation` continúa como `not-verified`.
+
 ## Pull requests
 
 - Windows Bridge: [PR #3](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/3)
