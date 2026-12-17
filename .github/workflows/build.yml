@@ -1,6 +1,13 @@
 name: Build CrayonShell
 
 on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
