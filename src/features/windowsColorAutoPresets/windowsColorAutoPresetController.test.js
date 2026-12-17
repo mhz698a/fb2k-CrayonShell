@@ -114,7 +114,11 @@ function createBridgeStub(overrides = {}) {
         },
         async applyAccent(color) {
             calls.push(['accent-apply', color]);
-            return { success: true, status: 'applied' };
+            return {
+                success: true, status: 'applied', applied: true,
+                appliedRgb: Number.parseInt(String(color).slice(1), 16),
+                readbackVerified: true, notificationSent: true
+            };
         },
         async restoreAccent() {
             calls.push(['accent-restore']);
@@ -149,7 +153,7 @@ function enabledSettings(presets) {
     return normalizeWindowsColorAutoPresetSettings({ enabled: true, presets });
 }
 
-function makeController({ bridge, themeSource, getSettings, storage = createStorage(), setIntervalFn = null, trackContextSource = null }) {
+function makeController({ bridge, themeSource, getSettings, storage = createStorage(), setIntervalFn = null, trackContextSource = null, delayFn }) {
     return createWindowsColorAutoPresetsController({
         bridgeService: bridge,
         getThemeSnapshot: themeSource?.getSnapshot || (() => makeThemeSnapshot(nightTheme)),
@@ -158,7 +162,8 @@ function makeController({ bridge, themeSource, getSettings, storage = createStor
         getPlaybackTrackContextSnapshot: trackContextSource?.getSnapshot || (() => ({ path: '' })),
         getSettings,
         storage,
-        setIntervalFn
+        setIntervalFn,
+        delayFn
     });
 }
 
@@ -269,6 +274,112 @@ test('reconcilia Light → Dark en el mismo evento de cambio de pista y aplica A
     assert.equal(controller.getState().themeId, 'night');
     assert.equal(controller.getState().accent.color, '#334455');
     assert.equal(controller.getState().accent.status, 'applied');
+    controller.stop();
+});
+
+test('reintenta Accent diferido al cambiar de Windows Light a Dark sin repetir Appearance', async () => {
+    const sourceTheme = createThemeSource(makeThemeSnapshot(dayTheme));
+    const trackContextSource = createTrackContextSource({ path: 'C:\\Music\\day.mp3' });
+    const bridge = createBridgeStub();
+    let accentAttempts = 0;
+    bridge.applyAccent = async function (color) {
+        this.calls.push(['accent-apply', color]);
+        accentAttempts += 1;
+        const appliedRgb = Number.parseInt(color.slice(1), 16);
+        return accentAttempts === 1
+            ? {
+                success: true, status: 'deferred-by-focus', applied: false,
+                appliedRgb, readbackVerified: true, notificationSent: true
+            }
+            : {
+                success: true, status: 'applied', applied: true,
+                appliedRgb, readbackVerified: true, notificationSent: true
+            };
+    };
+
+    trackContextSource.subscribe((event) => {
+        if (event?.type === 'trackChanged') {
+            sourceTheme.update(makeThemeSnapshot(nightTheme));
+        }
+    });
+    const controller = makeController({
+        bridge,
+        themeSource: sourceTheme,
+        trackContextSource,
+        getSettings: () => enabledSettings({
+            day: { mode: 'windows-light', color: '#123456' },
+            night: { mode: 'custom-color', color: '#334455' }
+        }),
+        delayFn: async () => {}
+    });
+
+    controller.start();
+    await controller.sync();
+    assert.equal(controller.getState().appearance.mode, 'light');
+
+    bridge.calls.length = 0;
+    await trackContextSource.publish({
+        type: 'trackChanged',
+        context: { path: 'C:\\Music\\night.mp3', reason: 'track-changed' }
+    });
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    const state = controller.getState();
+    assert.equal(state.status, 'active');
+    assert.equal(state.appearance.mode, 'dark');
+    assert.equal(state.accent.status, 'applied');
+    assert.equal(state.accent.color, '#334455');
+    assert.equal(bridge.calls.filter((call) => call[0] === 'appearance-apply' && call[1] === 'dark').length, 1,
+        'a retry must not re-apply the already confirmed Dark appearance');
+    assert.equal(bridge.calls.filter((call) => call[0] === 'accent-apply').length, 2,
+        'the controller must retry a deferred Accent request');
+    controller.stop();
+});
+
+test('reconcilia el preset al iniciar con foobar2000 ya reproduciendo y reintenta Accent diferido', async () => {
+    const bridge = createBridgeStub();
+    let accentAttempts = 0;
+    bridge.applyAccent = async function (color) {
+        this.calls.push(['accent-apply', color]);
+        accentAttempts += 1;
+        const appliedRgb = Number.parseInt(color.slice(1), 16);
+        return accentAttempts === 1
+            ? {
+                success: true, status: 'deferred-by-focus', applied: false,
+                appliedRgb, readbackVerified: true, notificationSent: true
+            }
+            : {
+                success: true, status: 'applied', applied: true,
+                appliedRgb, readbackVerified: true, notificationSent: true
+            };
+    };
+
+    const controller = makeController({
+        bridge,
+        themeSource: createThemeSource(makeThemeSnapshot(nightTheme)),
+        trackContextSource: createTrackContextSource({
+            path: 'C:\\Music\\already-playing.mp3'
+        }),
+        getSettings: () => enabledSettings({
+            night: { mode: 'custom-color', color: '#456789' }
+        }),
+        delayFn: async () => {}
+    });
+
+    controller.start();
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    const state = controller.getState();
+    assert.equal(state.status, 'active');
+    assert.equal(state.themeId, 'night');
+    assert.equal(state.accent.status, 'applied');
+    assert.equal(state.accent.color, '#456789');
+    assert.equal(accentAttempts, 2);
+    assert.equal(bridge.calls.filter((call) => call[0] === 'appearance-apply' && call[1] === 'dark').length, 1);
     controller.stop();
 });
 
@@ -574,7 +685,11 @@ test('guarda la marca Accent antes de solicitar el cambio nativo', async () => {
                 accent: true, taskbar: false, appearance: true
             });
             this.calls.push(['accent-apply', color]);
-            return { success: true, status: 'applied' };
+            return {
+                success: true, status: 'applied', applied: true,
+                appliedRgb: Number.parseInt(String(color).slice(1), 16),
+                readbackVerified: true, notificationSent: true
+            };
         }
     });
     const controller = makeController({

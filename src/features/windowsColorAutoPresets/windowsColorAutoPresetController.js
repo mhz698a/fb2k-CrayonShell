@@ -16,6 +16,9 @@ const RECONNECT_INTERVAL_MS = 15000;
 const TASKBAR_STATUS_POLL_INTERVAL_MS = 1000;
 const TASKBAR_STATUS_POLL_TIMEOUT_MS = 105000;
 const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'restoring']);
+const DEFERRED_ACCENT_RETRY_BASE_DELAY_MS = 250;
+const DEFERRED_ACCENT_RETRY_MAX_DELAY_MS = 2000;
+const DEFERRED_ACCENT_RETRY_ATTEMPTS = 5;
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
@@ -172,6 +175,9 @@ export function createWindowsColorAutoPresetsController({
     reconnectIntervalMs = RECONNECT_INTERVAL_MS,
     taskbarStatusPollIntervalMs = TASKBAR_STATUS_POLL_INTERVAL_MS,
     taskbarStatusPollTimeoutMs = TASKBAR_STATUS_POLL_TIMEOUT_MS,
+    deferredAccentRetryBaseDelayMs = DEFERRED_ACCENT_RETRY_BASE_DELAY_MS,
+    deferredAccentRetryMaxDelayMs = DEFERRED_ACCENT_RETRY_MAX_DELAY_MS,
+    maxDeferredAccentRetries = DEFERRED_ACCENT_RETRY_ATTEMPTS,
     delayFn = (milliseconds) => new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds))
 } = {}) {
     const pendingStorage = resolveStorage(storage);
@@ -187,6 +193,8 @@ export function createWindowsColorAutoPresetsController({
     // markers found at startup are restored before a fresh rule is activated.
     let activeMethod = null;
     let activeAppearanceMode = null;
+    let deferredRetrySignature = null;
+    let deferredRetryCount = 0;
     let state = {
         status: 'idle',
         themeId: null,
@@ -396,7 +404,54 @@ export function createWindowsColorAutoPresetsController({
         });
     }
 
+    function resetDeferredAccentRetries(signature = null) {
+        deferredRetrySignature = signature;
+        deferredRetryCount = 0;
+    }
+
+    function scheduleDeferredAccentRetry(generation, signature) {
+        if (!signature) return;
+        if (deferredRetrySignature !== signature) resetDeferredAccentRetries(signature);
+        const retryLimit = Math.max(0, Math.floor(Number(maxDeferredAccentRetries) || 0));
+        if (deferredRetryCount >= retryLimit) return;
+
+        const baseDelay = Math.max(0, Number(deferredAccentRetryBaseDelayMs) || 0);
+        const maxDelay = Math.max(0, Number(deferredAccentRetryMaxDelayMs) || 0);
+        const delay = Math.min(baseDelay * (2 ** deferredRetryCount), maxDelay);
+        deferredRetryCount += 1;
+
+        Promise.resolve()
+            .then(() => delayFn(delay))
+            .then(() => {
+                if (!started || generation !== sequence || state.accent?.status !== 'deferred') return;
+                let currentTarget;
+                try {
+                    currentTarget = readTarget();
+                } catch {
+                    return;
+                }
+                if (JSON.stringify(currentTarget) !== signature) return;
+                lastIntentSignature = null;
+                scheduleSync();
+            })
+            .catch((error) => {
+                console.error('[Windows Color Auto Presets] Error reintentando Windows Accent.', error);
+            });
+    }
+
     async function applyAppearance(generation, mode) {
+        if (pendingRestore.appearance
+            && activeAppearanceMode === mode
+            && state.appearance?.status === 'applied'
+            && state.appearance?.mode === mode) {
+            return {
+                status: 'applied',
+                mode,
+                response: state.appearance.response || null,
+                error: null
+            };
+        }
+
         let capabilities;
         try {
             capabilities = await bridgeService.queryAppearanceCapabilities();
@@ -521,9 +576,32 @@ export function createWindowsColorAutoPresetsController({
         try {
             const response = await bridgeService.applyAccent(target.accentColor);
             if (generation !== sequence) return { status: 'stale' };
+            if (response?.success !== true) {
+                throw new Error(response?.message || response?.error
+                    || 'Windows Bridge no confirmó la aplicación de Accent.');
+            }
+
             activeMethod = 'accent';
+            if (response.status === 'deferred-by-focus' || response.applied === false) {
+                return {
+                    status: 'deferred',
+                    color: target.accentColor,
+                    response,
+                    error: null
+                };
+            }
+
+            const requestedRgb = Number.parseInt(target.accentColor.slice(1), 16);
+            if (response.status !== 'applied'
+                || response.applied !== true
+                || response.appliedRgb !== requestedRgb
+                || response.readbackVerified !== true
+                || response.notificationSent !== true) {
+                throw new Error(response?.message || response?.error
+                    || 'Windows no confirmó el Accent solicitado, su lectura posterior y la notificación del sistema.');
+            }
             return {
-                status: response.status === 'deferred-by-focus' ? 'deferred' : 'applied',
+                status: 'applied',
                 color: target.accentColor,
                 response,
                 error: null
@@ -767,8 +845,9 @@ export function createWindowsColorAutoPresetsController({
         if (generation !== sequence || selected.status === 'stale') return getState();
         const hasError = selected.status === 'error' || selected.status === 'blocked';
         const hasUnsupported = selected.status === 'unsupported';
+        const isDeferred = selected.status === 'deferred';
         return publish({
-            status: hasError || hasUnsupported ? 'partial' : 'active',
+            status: isDeferred ? 'pending' : hasError || hasUnsupported ? 'partial' : 'active',
             themeId: target.themeId,
             accent: selected,
             appearance,
@@ -804,7 +883,7 @@ export function createWindowsColorAutoPresetsController({
             && activeMethod === 'accent'
             && pendingRestore.accent
             && state.accent?.color === target.color
-            && ['applied', 'deferred'].includes(state.accent?.status);
+            && state.accent?.status === 'applied';
     }
 
     function scheduleSyncIfIntentChanged() {
@@ -832,10 +911,12 @@ export function createWindowsColorAutoPresetsController({
 
         if (!shouldContactBridge(target)) {
             lastIntentSignature = JSON.stringify(target);
+            resetDeferredAccentRetries(null);
             return publishInactive(target);
         }
 
         const signature = JSON.stringify(target);
+        if (deferredRetrySignature !== signature) resetDeferredAccentRetries(signature);
         if (signature === lastIntentSignature && bridgeService.getSnapshot().connected
             && hasActiveIntent(target)) {
             return getState();
@@ -882,6 +963,13 @@ export function createWindowsColorAutoPresetsController({
         if (!target.enabled) return restoreManagedSubsystems(target, generation);
 
         const result = await applySelectedSubsystem(target, generation);
+        if (generation !== sequence) return getState();
+        if (result.accent?.status === 'deferred') {
+            lastIntentSignature = null;
+            scheduleDeferredAccentRetry(generation, signature);
+        } else {
+            resetDeferredAccentRetries(null);
+        }
         if (result.status === 'partial' || result.status === 'unsupported') {
             lastIntentSignature = null;
         }
@@ -943,6 +1031,11 @@ export function createWindowsColorAutoPresetsController({
             return publish({ status: 'unavailable', bridge: connection });
         }
         if (!wasConnected) {
+            lastIntentSignature = null;
+            return scheduleSync();
+        }
+        if (target.enabled && state.accent?.status === 'deferred') {
+            resetDeferredAccentRetries(JSON.stringify(target));
             lastIntentSignature = null;
             return scheduleSync();
         }
@@ -1103,6 +1196,7 @@ export function createWindowsColorAutoPresetsController({
         started = false;
         sequence += 1;
         lastIntentSignature = null;
+        resetDeferredAccentRetries(null);
     }
 
     return Object.freeze({

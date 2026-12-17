@@ -5,7 +5,7 @@
 Extender Windows Color Auto Presets para que cada tema de CrayonShell pueda seleccionar una de estas modalidades de apariencia de Windows:
 
 1. **Usar Color personalizado**: Windows en modo oscuro, con el color hexadecimal de la regla aplicado mediante el Windows Accent Engine. Se mantiene la colorización nativa de Inicio y la barra de tareas.
-2. **Usar modo claro de Windows**: Windows en modo claro nativo, con la barra de tareas blanca y texto/iconos oscuros. Se desactiva el color de énfasis de Inicio/barra de tareas mediante la preferencia nativa de Windows; no se aplica un color Accent visible ni un tinte artificial a la barra.
+2. **Usar modo claro de Windows**: Windows en modo claro nativo, con la barra de tareas blanca y texto/iconos oscuros. Se conserva el color Accent elegido en la regla y se mantiene desactivada su visualización en Inicio/barra mediante la preferencia nativa de Windows; no se aplica un tinte artificial a la barra.
 
 La modalidad pertenece a la regla del tema. No depende de cómo esté construido el tema visual de CrayonShell.
 
@@ -62,7 +62,6 @@ Comportamiento:
 - Reemplazar el color Accent interno y las ocho entradas de AccentPalette por el RGB elegido para la regla `windows-light`, en vez de dejar valores RGB del preset anterior.
 - Suspender su visualización en Inicio/barra mediante `REG_DWORD 0` en `Personalize\\ColorPrevalence`; verificar la lectura posterior de todos los valores y notificar a Windows.
 - Mantener activo el journal de Accent y la instantánea original; no restaurar ni eliminar la sesión al entrar en modo claro.
-- La referencia de Microsoft para el azul clásico predeterminado es `0xff0078d7`: https://learn.microsoft.com/en-us/windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-themes-windowcolor.
 - Si la primera regla activa es Windows Light, crear la instantánea de Accent antes de modificar la preferencia.
 - Establecer el modo de aplicaciones en claro.
 - Establecer el modo del sistema en claro.
@@ -138,6 +137,11 @@ Si una fase falla:
 - Se conserva toda marca/journal necesaria para recuperar.
 - Si una restauración falla, la aplicación de la modalidad contraria queda bloqueada hasta reconciliar la restauración pendiente.
 - Los errores de Appearance y Accent se informan por separado.
+
+
+### Reintentos de Windows Accent
+
+Una respuesta `deferred-by-focus` o `applied=false` no confirma que el Accent se haya aplicado. CrayonShell conserva la operación como pendiente, realiza reintentos con espera progresiva y después vuelve a reconciliarla durante las comprobaciones de conexión. Solo `status=applied`, el RGB solicitado, la lectura posterior y la notificación confirmadas permiten marcar Accent como aplicado. Los reintentos de Accent no deben volver a aplicar Appearance si el modo correspondiente ya fue confirmado.
 
 ## Propiedad, restauración y ciclo de vida
 
@@ -270,7 +274,7 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 ### Etapa 5 — Controlador CrayonShell
 - [x] Resolver `mode` desde la regla del tema efectivo.
 - [x] Para `custom-color`, confirmar Dark antes de aplicar Accent.
-- [x] Para `windows-light`, fijar el Accent interno en `#0078D7`, mantener oculto el color con `ColorPrevalence=0` y el journal Accent activo, y restaurar sesiones Taskbar Tint heredadas antes de aplicar Light.
+- [x] Para `windows-light`, conservar el Accent elegido en la regla, mantenerlo oculto en Inicio/barra con `ColorPrevalence=0` y el journal Accent activo, y restaurar sesiones Taskbar Tint heredadas antes de aplicar Light.
 - [x] En Default, tema sin regla o desactivación global, restaurar Accent y después Appearance.
 - [x] Ampliar las marcas persistentes de restauración a Appearance (formato v2), migrando marcas v1 sin perder Accent/Taskbar.
 - [x] Bloquear modalidades nuevas ante restauraciones pendientes o conflictos de propiedad.
