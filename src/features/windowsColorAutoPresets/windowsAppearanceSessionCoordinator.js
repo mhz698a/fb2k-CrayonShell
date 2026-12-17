@@ -87,7 +87,9 @@ export function createWindowsAppearanceSessionCoordinator({
     }
 
     async function connectAndCheck(generation) {
-        const connection = await bridgeService.connect();
+        const connection = bridgeService.getSnapshot?.().connected === true
+            ? bridgeService.getSnapshot()
+            : await bridgeService.connect();
         if (generation !== sequence) return { stale: true };
         if (!connection?.connected) {
             throw new Error(connection?.error || 'Windows Bridge no está conectado.');
@@ -177,7 +179,9 @@ export function createWindowsAppearanceSessionCoordinator({
             if (generation !== sequence) return getState();
             publish({ status: 'restoring', error: null });
             try {
-                const connection = await bridgeService.connect();
+                const connection = bridgeService.getSnapshot?.().connected === true
+                    ? bridgeService.getSnapshot()
+                    : await bridgeService.connect();
                 if (generation !== sequence) return getState();
                 if (!connection?.connected) {
                     throw new Error(connection?.error || 'Windows Bridge no está conectado.');
