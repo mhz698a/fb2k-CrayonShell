@@ -532,3 +532,169 @@
 .windows-color-settings-actions button:hover {
     border-color: var(--cs-accent);
 }
+
+.windows-color-native-diagnostics {
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    padding: 9px 10px;
+    background: var(--cs-surface-raised);
+}
+.windows-color-native-diagnostics summary {
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
+    cursor: pointer;
+}
+.windows-color-native-diagnostics pre {
+    max-height: 230px;
+    margin: 9px 0 0;
+    padding: 9px;
+    overflow: auto;
+    color: var(--cs-text-secondary);
+    background: var(--cs-panel-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xxs);
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.windows-color-operation-log {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 11px;
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-operation-log .windows-color-section-heading {
+    align-items: center;
+}
+.windows-color-diagnostics-toggle {
+    padding: 8px 9px;
+    background: var(--cs-surface-raised);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-operation-log-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+.windows-color-operation-log-actions > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    font-variant-numeric: tabular-nums;
+}
+.windows-color-operation-log-actions > div {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.windows-color-operation-log-actions button {
+    display: inline-flex;
+    min-height: 27px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 4px 8px;
+    color: var(--cs-text-primary);
+    background: var(--cs-control-background);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xxs);
+    cursor: pointer;
+}
+.windows-color-operation-log-actions button:disabled {
+    opacity: .48;
+    cursor: default;
+}
+.windows-color-operation-log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 390px;
+    min-height: 72px;
+    padding: 1px 3px 1px 1px;
+    overflow: auto;
+    scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
+    scrollbar-width: thin;
+}
+.windows-color-diagnostics-empty {
+    margin: 0;
+    padding: 10px;
+    color: var(--cs-text-muted);
+    background: var(--cs-surface-raised);
+    border: 1px dashed var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    font-size: var(--cs-font-size-xs);
+}
+.windows-color-operation-log-entry {
+    min-width: 0;
+    padding: 8px 9px;
+    background: var(--cs-surface-raised);
+    border: 1px solid var(--cs-border-subtle);
+    border-left: 3px solid var(--cs-border-strong);
+    border-radius: var(--cs-radius-sm);
+}
+.windows-color-operation-log-entry.is-warning {
+    border-left-color: var(--cs-warning-border);
+}
+.windows-color-operation-log-entry.is-error {
+    border-left-color: var(--cs-danger-border);
+}
+.windows-color-operation-log-entry-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px 10px;
+    min-width: 0;
+}
+.windows-color-operation-log-entry-heading time {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+    font-variant-numeric: tabular-nums;
+}
+.windows-color-operation-log-entry-heading strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--cs-text-primary);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xxs);
+    overflow-wrap: anywhere;
+}
+.windows-color-operation-log-entry-heading > span {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xxs);
+}
+.windows-color-operation-log-entry.is-warning .windows-color-operation-log-entry-heading > span {
+    color: var(--cs-warning-text);
+}
+.windows-color-operation-log-entry.is-error .windows-color-operation-log-entry-heading > span {
+    color: var(--cs-danger-text);
+}
+.windows-color-operation-log-entry pre {
+    margin: 7px 0 0;
+    padding: 7px;
+    color: var(--cs-text-secondary);
+    background: var(--cs-panel-background);
+    border: 1px solid var(--cs-border-subtle);
+    border-radius: var(--cs-radius-sm);
+    font-family: var(--cs-font-family-mono);
+    font-size: var(--cs-font-size-xxs);
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+    .windows-color-operation-log-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .windows-color-operation-log-actions > div {
+        align-self: flex-start;
+    }
+}
