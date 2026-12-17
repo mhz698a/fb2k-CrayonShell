@@ -713,15 +713,14 @@ export function createWindowsColorAutoPresetsController({
                 }
             });
         }
-        if (!wasConnected) {
-            recordDiagnostic('bridge.connect.confirmed', 'info', {
-                status: connection.status,
-                connected: connection.connected === true,
-                agentConnected: connection.agentConnected === true,
-                agentProcessId: connection.agentProcessId || null,
-                instanceId: connection.instanceId || null
-            });
-        }
+        recordDiagnostic('bridge.connect.confirmed', 'info', {
+            status: connection.status,
+            connected: connection.connected === true,
+            agentConnected: connection.agentConnected === true,
+            agentProcessId: connection.agentProcessId || null,
+            instanceId: connection.instanceId || null,
+            previouslyConnected: wasConnected
+        });
 
         if (!target.enabled) return restoreManagedSubsystems(target, generation);
 
