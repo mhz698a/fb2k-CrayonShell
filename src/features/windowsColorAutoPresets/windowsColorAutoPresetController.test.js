@@ -197,6 +197,10 @@ test('windows-light desactiva el Accent de Inicio/barra antes de aplicar aparien
     assert.deepEqual(state.pendingRestore, {
         accent: true, taskbar: false, appearance: true
     });
+    const callsAfterApply = bridge.calls.length;
+    await controller.sync();
+    assert.equal(bridge.calls.length, callsAfterApply,
+        'an active Light + Accent-suspension session must not be applied repeatedly');
     controller.stop();
 });
 
