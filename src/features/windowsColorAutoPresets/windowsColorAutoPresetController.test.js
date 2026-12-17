@@ -144,6 +144,18 @@ test('resuelve reglas anteriores de Accent y Taskbar al color de énfasis nativo
     assert.notEqual(target.color, nightTheme.tokens.accent);
 });
 
+test('resuelve explícitamente el modo claro sin convertirlo en tinte de taskbar', () => {
+    const target = resolveWindowsColorAutoPresetTarget(
+        makeThemeSnapshot(dayTheme),
+        enabledSettings({ day: { mode: 'light-taskbar', color: '#abcdef' } })
+    );
+    assert.equal(target.enabled, true);
+    assert.equal(target.method, 'appearance');
+    assert.equal(target.mode, 'light-taskbar');
+    assert.equal(target.color, '#abcdef');
+    assert.equal(target.taskbarColor, null);
+});
+
 test('Default y un tema sin regla no aplican colores', () => {
     const settings = enabledSettings({ night: { target: 'taskbar', color: '#123456' } });
     const defaultTarget = resolveWindowsColorAutoPresetTarget(makeThemeSnapshot(defaultTheme), settings);
@@ -179,8 +191,8 @@ test('aplica el modo de apariencia resuelto sin consultar ExplorerTAP', async ()
 test('al cambiar de tema aplica el modo y color de la nueva regla', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const settings = enabledSettings({
-        night: { target: 'taskbar', color: '#223344', alpha: 120 },
-        day: { target: 'accent', color: '#334455' }
+        night: { mode: 'dark-accent', color: '#223344' },
+        day: { mode: 'light-taskbar', color: '#334455' }
     });
     const bridge = createBridgeStub();
     const controller = makeController({ bridge, themeSource: sourceTheme, getSettings: () => settings });
@@ -196,6 +208,11 @@ test('al cambiar de tema aplica el modo y color de la nueva regla', async () => 
     ]);
     assert.equal(state.accent.status, 'applied');
     assert.equal(state.accent.color, '#334455');
+    assert.equal(state.accent.mode, 'light-taskbar');
+    assert.deepEqual(bridge.calls.filter((call) => call[0] === 'appearance-apply').map(
+        (call) => call.slice(1)
+    ), [['light-taskbar', '#334455']]);
+    assert.equal(bridge.calls.some((call) => call[0] === 'appearance-restore'), false);
     assert.equal(bridge.calls.some((call) => call[0].startsWith('taskbar-')), false);
     controller.stop();
 });
