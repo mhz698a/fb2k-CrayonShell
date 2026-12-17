@@ -172,6 +172,65 @@ test('conserva el payload nativo estructurado cuando falla apply o restore', asy
     assert.equal(restoreFailure.baselineCaptured, true);
 });
 
+test('conserva el payload nativo estructurado cuando falla apply o restore', async () => {
+    const nativeFailure = Object.assign(
+        new Error('Windows Bridge no pudo verificar la escritura.'),
+        {
+            code: 'READBACK_MISMATCH',
+            status: 503,
+            win32Error: 13,
+            responsePayload: {
+                success: false,
+                status: 'readback-mismatch',
+                mode: 'light-taskbar',
+                accentColor: '#778899',
+                win32Error: 13,
+                readbackVerified: false,
+                notificationSent: false,
+                sessionActive: true
+            }
+        }
+    );
+    let failApply = false;
+    let failRestore = false;
+    const bridge = createBridge({
+        async applyWindowsAppearance(mode, color) {
+            this.calls.push(['apply', mode, color]);
+            if (failApply) throw nativeFailure;
+            return { success: true, status: 'applied', sessionActive: true };
+        },
+        async restoreWindowsAppearance() {
+            this.calls.push(['restore']);
+            if (failRestore) throw nativeFailure;
+            return { success: true, status: 'restored' };
+        }
+    });
+    const coordinator = createCoordinator(bridge);
+    await coordinator.apply({ mode: 'dark-accent', color: '#123456' });
+
+    failApply = true;
+    const applyFailure = await coordinator.apply({
+        mode: 'light-taskbar',
+        color: '#778899'
+    });
+    assert.equal(applyFailure.status, 'error');
+    assert.equal(applyFailure.errorDetails.code, 'READBACK_MISMATCH');
+    assert.equal(applyFailure.errorDetails.httpStatus, 503);
+    assert.equal(applyFailure.errorDetails.win32Error, 13);
+    assert.equal(applyFailure.errorDetails.response.readbackVerified, false);
+    assert.equal(applyFailure.errorDetails.response.notificationSent, false);
+    assert.equal(applyFailure.sessionActive, true);
+
+    failApply = false;
+    await coordinator.apply({ mode: 'light-taskbar', color: '#778899' });
+    failRestore = true;
+    const restoreFailure = await coordinator.restore();
+    assert.equal(restoreFailure.status, 'error');
+    assert.equal(restoreFailure.errorDetails.code, 'READBACK_MISMATCH');
+    assert.equal(restoreFailure.errorDetails.response.status, 'readback-mismatch');
+    assert.equal(restoreFailure.baselineCaptured, true);
+});
+
 test('una intención inválida no llega al Bridge', async () => {
     const bridge = createBridge();
     const coordinator = createCoordinator(bridge);
