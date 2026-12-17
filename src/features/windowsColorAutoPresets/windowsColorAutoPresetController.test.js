@@ -258,6 +258,7 @@ test('reconcilia Light → Dark en el mismo evento de cambio de pista y aplica A
         type: 'trackChanged',
         context: { path: 'C:\\Music\\night.mp3', reason: 'track-changed' }
     });
+    await controller.sync();
 
     const darkAppearanceIndex = bridge.calls.findIndex((call) => (
         call[0] === 'appearance-apply' && call[1] === 'dark'
@@ -318,6 +319,7 @@ test('reintenta Accent diferido al cambiar de Windows Light a Dark sin repetir A
         type: 'trackChanged',
         context: { path: 'C:\\Music\\night.mp3', reason: 'track-changed' }
     });
+    await controller.sync();
     for (let attempt = 0; attempt < 6; attempt += 1) {
         await new Promise((resolve) => setImmediate(resolve));
     }
