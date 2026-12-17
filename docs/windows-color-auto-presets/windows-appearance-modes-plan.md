@@ -294,7 +294,6 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 
 - Microsoft Learn — valores de personalización y modos de color: https://learn.microsoft.com/en-us/windows/apps/develop/settings/settings-common
 - Microsoft Support — el color Accent en Inicio/barra de tareas solo está disponible con modo oscuro o personalizado: https://support.microsoft.com/en-us/windows/experience/personalization/personalize-your-colors-in-windows
-- Microsoft Support — Configuración > Personalización > Colores: «Mostrar color de énfasis en Inicio y la barra de tareas» solo está disponible en modo oscuro o personalizado: https://support.microsoft.com/en-us/windows/experience/personalization/personalize-your-colors-in-windows
 
 ## Estado
 
