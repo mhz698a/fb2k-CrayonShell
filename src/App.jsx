@@ -5031,7 +5031,8 @@ function AppContent() {
         // Wait for Playback Controller's initial snapshot. The track-context
         // publication effect above runs first, allowing Theme Auto-Presets to
         // resolve the effective theme before Windows Accent reads its rule.
-        if (!playbackController.initialized) return undefined;
+        if (!playbackController.initialized
+            && playbackController.connectionState !== 'unavailable') return undefined;
 
         let active = true;
         let releaseController = null;
@@ -5045,7 +5046,7 @@ function AppContent() {
             active = false;
             releaseController?.();
         };
-    }, [playbackController.initialized]);
+    }, [playbackController.initialized, playbackController.connectionState]);
 
     useEffect(() => {
         const unsubscribe = backgroundAutoPresetController.subscribe((snapshot) => {
