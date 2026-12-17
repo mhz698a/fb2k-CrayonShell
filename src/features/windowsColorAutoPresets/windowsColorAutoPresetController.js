@@ -1,4 +1,7 @@
-import { themeService } from '../theme/index.js';
+import {
+    getEffectiveThemeAutoPresetSnapshot,
+    subscribeThemeAutoPresetState
+} from '../themeAutoPreset/themeAutoPresetController.js';
 import { settingsService } from '../settings/index.js';
 import {
     normalizeWindowsColorAutoPresetSettings,
@@ -159,8 +162,11 @@ export function resolveWindowsColorAutoPresetTarget(themeSnapshot, settingsValue
 
 export function createWindowsColorAutoPresetsController({
     bridgeService = createWindowsColorBridgeService(),
-    getThemeSnapshot = () => themeService.getSnapshot(),
-    subscribeThemeUpdates = (listener) => themeService.subscribe(listener),
+    // Consume only the effective theme published after Theme Auto-Presets
+    // has resolved the playback context, rather than observing an intermediate
+    // ThemeService mutation during that resolution.
+    getThemeSnapshot = getEffectiveThemeAutoPresetSnapshot,
+    subscribeThemeUpdates = subscribeThemeAutoPresetState,
     getSettings = () => readWindowsColorAutoPresetSettings(),
     subscribeSettings = null,
     storage,
