@@ -49,5 +49,6 @@ jobs:
         run: npm test
 
       - name: Build production files
+        if: always()
         run: npm run build
 
