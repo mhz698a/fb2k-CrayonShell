@@ -11,6 +11,8 @@ const SETTINGS_ID = 'windows.color-auto-presets';
 const RECONNECT_INTERVAL_MS = 15000;
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
+    'crayonshell.windowsColorAutoPresets.pendingRestore.v2';
+export const LEGACY_WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
 
 function resolveStorage(storageOverride) {
@@ -23,30 +25,46 @@ function resolveStorage(storageOverride) {
 }
 
 export function normalizeWindowsColorPendingRestoreState(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)
-        || value.version !== 1
-        || typeof value.accent !== 'boolean'
-        || typeof value.taskbar !== 'boolean') {
-        // A damaged marker must be handled conservatively. A restore against
-        // an inactive provider is idempotent, whereas forgetting a real marker
-        // could abandon a global Windows change.
-        return Object.freeze({ accent: true, taskbar: true });
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return Object.freeze({ appearance: true, taskbar: true });
     }
-    return Object.freeze({
-        accent: value.accent,
-        taskbar: value.taskbar
-    });
+
+    if (value.version === 2
+        && typeof value.appearance === 'boolean'
+        && typeof value.taskbar === 'boolean') {
+        return Object.freeze({
+            appearance: value.appearance,
+            taskbar: value.taskbar
+        });
+    }
+
+    // Version 1 used "accent" for the entire native Accent session. The
+    // unified appearance session now owns both Windows mode and Accent.
+    if (value.version === 1
+        && typeof value.accent === 'boolean'
+        && typeof value.taskbar === 'boolean') {
+        return Object.freeze({
+            appearance: value.accent,
+            taskbar: value.taskbar
+        });
+    }
+
+    return Object.freeze({ appearance: true, taskbar: true });
 }
 
 export function readWindowsColorPendingRestoreState(storageOverride) {
     const storage = resolveStorage(storageOverride);
     try {
-        const raw = storage?.getItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
-        if (!raw) return Object.freeze({ accent: false, taskbar: false });
-        return normalizeWindowsColorPendingRestoreState(JSON.parse(raw));
+        const currentRaw = storage?.getItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
+        if (currentRaw) return normalizeWindowsColorPendingRestoreState(JSON.parse(currentRaw));
+
+        const legacyRaw = storage?.getItem(LEGACY_WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
+        if (legacyRaw) return normalizeWindowsColorPendingRestoreState(JSON.parse(legacyRaw));
+
+        return Object.freeze({ appearance: false, taskbar: false });
     } catch {
         // If storage is readable only partially, err on the side of recovery.
-        return Object.freeze({ accent: true, taskbar: true });
+        return Object.freeze({ appearance: true, taskbar: true });
     }
 }
 
@@ -56,24 +74,27 @@ export function writeWindowsColorPendingRestoreState(value, storageOverride) {
         throw new Error('No hay almacenamiento local para guardar la marca de restauración de Windows.');
     }
     const state = normalizeWindowsColorPendingRestoreState({
-        version: 1,
-        accent: value?.accent === true,
+        version: 2,
+        appearance: value?.appearance === true,
         taskbar: value?.taskbar === true
     });
-    if (!state.accent && !state.taskbar) {
+    if (!state.appearance && !state.taskbar) {
         if (typeof storage.removeItem === 'function') {
             storage.removeItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
         } else {
             storage.setItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY, JSON.stringify({
-                version: 1, accent: false, taskbar: false
+                version: 2, appearance: false, taskbar: false
             }));
         }
     } else {
         storage.setItem(WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY, JSON.stringify({
-            version: 1,
-            accent: state.accent,
+            version: 2,
+            appearance: state.appearance,
             taskbar: state.taskbar
         }));
+    }
+    if (typeof storage.removeItem === 'function') {
+        storage.removeItem(LEGACY_WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY);
     }
     return state;
 }
@@ -244,7 +265,7 @@ export function createWindowsColorAutoPresetsController({
     }
 
     function hasPendingRestore() {
-        return pendingRestore.accent || pendingRestore.taskbar;
+        return pendingRestore.appearance || pendingRestore.taskbar;
     }
 
     function publishInactive(target) {
@@ -256,7 +277,7 @@ export function createWindowsColorAutoPresetsController({
             status,
             themeId: target.themeId,
             accent: {
-                status: pendingRestore.accent ? 'restore-pending' : 'inactive',
+                status: pendingRestore.appearance ? 'restore-pending' : 'inactive',
                 color: null,
                 error: null
             },
@@ -271,17 +292,17 @@ export function createWindowsColorAutoPresetsController({
 
     async function restoreManagedSubsystem(target, generation, subsystem) {
         if (!pendingRestore[subsystem]) {
-            return subsystem === 'accent'
+            return subsystem === 'appearance'
                 ? { status: 'inactive', color: null, error: null }
                 : { status: 'inactive', color: null, alpha: target.taskbarAlpha, error: null };
         }
 
         try {
-            const response = subsystem === 'accent'
+            const response = subsystem === 'appearance'
                 ? await appearanceCoordinator.restore({ force: true })
                 : await bridgeService.restoreTaskbar();
             if (generation !== sequence) return { status: 'stale' };
-            if (subsystem === 'accent'
+            if (subsystem === 'appearance'
                 && !['restored', 'restored-with-external-changes'].includes(response?.status)) {
                 throw new Error(response?.error || 'Windows Bridge no confirmó la restauración de la apariencia.');
             }
@@ -292,10 +313,10 @@ export function createWindowsColorAutoPresetsController({
             if (!clearManaged(subsystem)) {
                 throw new Error('El sistema fue restaurado, pero no se pudo confirmar la limpieza de su marca pendiente.');
             }
-            if (activeMethod === subsystem || (subsystem === 'accent' && activeMethod === 'appearance')) {
+            if (activeMethod === subsystem || (subsystem === 'appearance' && activeMethod === 'appearance')) {
                 activeMethod = null;
             }
-            return subsystem === 'accent'
+            return subsystem === 'appearance'
                 ? {
                     status: response.status,
                     color: null,
@@ -305,7 +326,7 @@ export function createWindowsColorAutoPresetsController({
                 }
                 : { status: 'restored', color: null, alpha: target.taskbarAlpha, response, error: null };
         } catch (error) {
-            return subsystem === 'accent'
+            return subsystem === 'appearance'
                 ? { status: 'error', color: null, mode: null, error: error?.message || String(error) }
                 : {
                     status: 'error',
@@ -319,7 +340,7 @@ export function createWindowsColorAutoPresetsController({
     async function restoreManagedSubsystems(target, generation) {
         // Restore sequentially. A prior session can leave one or both durable
         // markers set; never overlap native ownership transitions.
-        const accent = await restoreManagedSubsystem(target, generation, 'accent');
+        const accent = await restoreManagedSubsystem(target, generation, 'appearance');
         if (generation !== sequence) return getState();
         const taskbar = await restoreManagedSubsystem(target, generation, 'taskbar');
         if (generation !== sequence) return getState();
@@ -360,7 +381,7 @@ export function createWindowsColorAutoPresetsController({
 
         // Keep the durable marker set across mode/color transitions. The
         // Bridge owns the first baseline and updates only its expected values.
-        if (!markManaged('accent')) {
+        if (!markManaged('appearance')) {
             return publish({
                 status: 'partial',
                 themeId: target.themeId,
@@ -406,7 +427,7 @@ export function createWindowsColorAutoPresetsController({
             || state.status !== 'active'
             || state.themeId !== target.themeId
             || activeMethod !== 'appearance'
-            || !pendingRestore.accent) {
+            || !pendingRestore.appearance) {
             return false;
         }
 
@@ -466,7 +487,7 @@ export function createWindowsColorAutoPresetsController({
                 themeId: target.themeId,
                 accent: {
                     status: target.method === 'appearance' ? 'pending'
-                        : pendingRestore.accent ? 'restore-pending' : 'inactive',
+                        : pendingRestore.appearance ? 'restore-pending' : 'inactive',
                     mode: target.method === 'appearance' ? target.mode : null,
                     color: target.method === 'appearance' ? target.color : null,
                     error: connection.error
