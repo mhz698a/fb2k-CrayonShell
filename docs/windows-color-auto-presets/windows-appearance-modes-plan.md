@@ -119,6 +119,14 @@ El modo personalizado debe reutilizar la escritura/restauración de Accent que y
 
 Todas las transiciones se serializan. No se permite ejecutar simultáneamente operaciones de Appearance y Accent que compitan por la apariencia del sistema.
 
+### Activación desde Theme Auto-Presets
+
+- Theme Auto-Presets es el único componente que resuelve la pista de reproducción y cambia el tema efectivo.
+- Windows Color Auto Presets no debe escuchar directamente `trackChanged` ni `stopped`. Reacciona a las actualizaciones confirmadas de ThemeService y resuelve Accent a partir de ese tema.
+- Al iniciar CrayonShell, Playback Controller debe completar su lectura inicial y publicar el contexto de la pista activa antes de iniciar Windows Color Auto Presets. Así, el primer Accent se calcula con el tema ya resuelto por Theme Auto-Presets, no con el tema persistido anterior.
+- Los cambios de pista y las detenciones solo provocan una nueva aplicación de Accent cuando Theme Auto-Presets confirma un cambio del tema efectivo. No se mantienen dos rutas de activación paralelas.
+
+
 | Origen | Destino | Secuencia obligatoria |
 |---|---|---|
 | Sin sesión | Color personalizado | Aplicar modo oscuro; después aplicar Accent |
