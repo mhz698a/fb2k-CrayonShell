@@ -12,6 +12,8 @@ const RECONNECT_INTERVAL_MS = 15000;
 const TASKBAR_STATUS_POLL_INTERVAL_MS = 1000;
 const TASKBAR_STATUS_POLL_TIMEOUT_MS = 105000;
 const TASKBAR_PENDING_STATES = new Set(['injecting', 'waiting-for-taskbar', 'restoring']);
+const WINDOWS_LIGHT_ACCENT_RGB = 0x0078D7;
+const WINDOWS_LIGHT_ACCENT_COLOR = '#0078D7';
 
 export const WINDOWS_COLOR_PENDING_RESTORE_STORAGE_KEY =
     'crayonshell.windowsColorAutoPresets.pendingRestore.v1';
@@ -452,7 +454,8 @@ export function createWindowsColorAutoPresetsController({
                 || response.status !== 'disabled-for-light'
                 || response.readbackVerified !== true
                 || response.notificationSent !== true
-                || response.snapshotActive !== true) {
+                || response.snapshotActive !== true
+                || response.appliedRgb !== WINDOWS_LIGHT_ACCENT_RGB) {
                 const detail = response?.message || response?.error
                     || 'Windows no confirmó la desactivación del color de énfasis de Inicio y la barra de tareas.';
                 throw new Error(detail);
@@ -460,7 +463,7 @@ export function createWindowsColorAutoPresetsController({
             activeMethod = 'accent';
             return {
                 status: 'disabled-for-light',
-                color: null,
+                color: WINDOWS_LIGHT_ACCENT_COLOR,
                 response,
                 error: null
             };
