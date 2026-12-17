@@ -323,7 +323,7 @@ test('Default restaura la apariencia y no aplica la regla del tema predeterminad
 
 test('restaura una sesión Taskbar Tint antigua incluso cuando el tema no tiene regla', async () => {
     const storage = createStorage();
-    writeWindowsColorPendingRestoreState({ accent: false, taskbar: true }, storage);
+    writeWindowsColorPendingRestoreState({ appearance: false, taskbar: true }, storage);
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -336,7 +336,7 @@ test('restaura una sesión Taskbar Tint antigua incluso cuando el tema no tiene 
     assert.equal(state.status, 'no-preset');
     assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'taskbar-restore']);
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: false
+        appearance: false, taskbar: false
     });
     controller.stop();
 });
@@ -393,7 +393,7 @@ test('desactivar la función restaura la sesión de apariencia sin volver a apli
     const state = await controller.sync();
     assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'appearance-restore']);
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: false
+        appearance: false, taskbar: false
     });
     assert.equal(state.status, 'disabled');
     controller.stop();
@@ -401,7 +401,7 @@ test('desactivar la función restaura la sesión de apariencia sin volver a apli
 
 test('restaura una sesión Taskbar Tint anterior antes de aplicar la apariencia', async () => {
     const storage = createStorage();
-    writeWindowsColorPendingRestoreState({ accent: false, taskbar: true }, storage);
+    writeWindowsColorPendingRestoreState({ appearance: false, taskbar: true }, storage);
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -417,7 +417,7 @@ test('restaura una sesión Taskbar Tint anterior antes de aplicar la apariencia'
     assert.ok(calls.indexOf('appearance-apply') > calls.indexOf('taskbar-restore'));
     assert.equal(state.accent.status, 'applied');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true, taskbar: false
+        appearance: true, taskbar: false
     });
     controller.stop();
 });
@@ -427,7 +427,7 @@ test('guarda la marca de apariencia antes de solicitar el cambio nativo', async 
     const bridge = createBridgeStub({
         async applyWindowsAppearance(mode, color) {
             assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-                accent: true, taskbar: false
+                appearance: true, taskbar: false
             });
             this.calls.push(['appearance-apply', mode, color]);
             return { success: true, status: 'applied', sessionActive: true };
@@ -444,14 +444,14 @@ test('guarda la marca de apariencia antes de solicitar el cambio nativo', async 
     const state = await controller.sync();
     assert.equal(state.accent.status, 'applied');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true, taskbar: false
+        appearance: true, taskbar: false
     });
     controller.stop();
 });
 
 test('Bridge ausente conserva las marcas pendientes para restaurar después', async () => {
     const storage = createStorage();
-    writeWindowsColorPendingRestoreState({ accent: false, taskbar: true }, storage);
+    writeWindowsColorPendingRestoreState({ appearance: false, taskbar: true }, storage);
     const bridge = createBridgeStub({
         async connect() {
             return { connected: false, status: 'unavailable', error: 'Servicio no instalado' };
@@ -468,7 +468,7 @@ test('Bridge ausente conserva las marcas pendientes para restaurar después', as
     const state = await controller.sync();
     assert.equal(state.status, 'unavailable');
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: false, taskbar: true
+        appearance: false, taskbar: true
     });
     controller.stop();
 });
@@ -513,6 +513,26 @@ test('diagnóstico manual informa cuando los modos de apariencia no son compatib
     controller.stop();
 });
 
+test('migra el marcador v1 de Accent a la sesión unificada de apariencia', () => {
+    const storage = createStorage();
+    storage.setItem(
+        'crayonshell.windowsColorAutoPresets.pendingRestore.v1',
+        JSON.stringify({ version: 1, accent: true, taskbar: false })
+    );
+
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        appearance: true,
+        taskbar: false
+    });
+
+    writeWindowsColorPendingRestoreState({
+        appearance: false,
+        taskbar: false
+    }, storage);
+    assert.equal(storage.values.has('crayonshell.windowsColorAutoPresets.pendingRestore.v1'), false);
+    assert.equal(storage.values.has('crayonshell.windowsColorAutoPresets.pendingRestore.v2'), false);
+});
+
 test('marca de restauración corrupta se interpreta de forma conservadora', () => {
     const storage = createStorage();
     storage.setItem(
@@ -520,7 +540,7 @@ test('marca de restauración corrupta se interpreta de forma conservadora', () =
         JSON.stringify({ version: 1, accent: 'yes', taskbar: false })
     );
     assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
-        accent: true, taskbar: true
+        appearance: true, taskbar: true
     });
 });
 
