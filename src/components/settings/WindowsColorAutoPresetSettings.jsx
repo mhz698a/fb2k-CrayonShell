@@ -27,6 +27,7 @@ function colorStatus(status) {
         || status === 'explorer-unavailable' || status === 'timeout'
         || status === 'deferred' || status === 'pending' || status === 'appearance-pending'
         || status === 'restore-pending' || status === 'restore-blocked'
+        || status === 'disabled-for-light'
         || status === 'recovery-pending' || status === 'discovered'
         || status === 'no-preset' || status === 'blocked') {
         return 'warning';
