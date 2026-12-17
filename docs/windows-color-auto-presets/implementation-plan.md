@@ -148,7 +148,15 @@ La aplicación de los valores y la notificación nativa están conectadas; la co
 
 La confirmación visual de Explorer/taskbar se debe marcar como comprobada solo después de observarla en el escritorio. CI no puede confirmar píxeles ni sustituye esta comprobación.
 
-**Estado de etapa:** integración de código y cobertura añadida; pendiente de resultado de CI y validación manual del usuario. No se da por aprobada la suite global hasta revisar el resultado. Los fallos de otros módulos se tratarán únicamente cuando se identifiquen los tests fallidos concretos y se determine su causa.
+**Validación CI de Etapa 8 — ejecución 50167275488:**
+
+- Suite: **837 tests, 812 aprobados y 25 fallidos**.
+- La nueva prueba `integra el tema inicial publicado antes de aplicar, alterna modos y restaura al entrar en Default` aprobó.
+- Los 25 fallos restantes están en backgrounds, capítulos/CUE, metadatos de Windows, sincronización de playlist/carpetas, operaciones de archivos y herramientas multimedia. No hay un fallo reportado en los tests de Windows Color Auto Presets de esta ejecución.
+- `npm run build` y `scripts/verify-build.mjs`: correctos.
+- La suite global queda en `failure`; no se declara verde.
+
+**Estado de etapa:** integración y cobertura completadas. La validación visual y de ciclo de vida en el escritorio Windows queda pendiente. No se modifican los 25 módulos ajenos dentro de esta integración; cualquier corrección posterior se limita a los tests que fallen y a su causa concreta.
 
 ## Pull requests
 
