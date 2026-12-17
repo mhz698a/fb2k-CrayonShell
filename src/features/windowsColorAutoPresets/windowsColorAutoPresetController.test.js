@@ -535,6 +535,65 @@ test('conserva y reintenta una restauración pendiente después de reconectar Wi
     controller.stop();
 });
 
+test('el ciclo de conexión reintenta una restauración parcial sin desconectar Bridge', async () => {
+    const storage = createStorage();
+    writeWindowsColorPendingRestoreState({
+        appearance: true,
+        taskbar: false
+    }, storage);
+
+    let restoreFailures = 1;
+    let pollConnection = null;
+    const bridge = createBridgeStub({
+        async restoreWindowsAppearance() {
+            this.calls.push(['appearance-restore']);
+            if (restoreFailures > 0) {
+                restoreFailures -= 1;
+                return {
+                    success: false,
+                    status: 'restore-failed',
+                    error: 'Fallo transitorio de restauración.'
+                };
+            }
+            return {
+                success: true,
+                status: 'restored',
+                externalChangesPreserved: false
+            };
+        }
+    });
+    const controller = makeController({
+        bridge,
+        getSettings: () => normalizeWindowsColorAutoPresetSettings({ enabled: false }),
+        storage,
+        setIntervalFn(callback) {
+            pollConnection = callback;
+            return 1;
+        }
+    });
+
+    controller.start();
+    const failed = await controller.sync();
+    assert.equal(failed.status, 'partial');
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        appearance: true,
+        taskbar: false
+    });
+    assert.equal(bridge.getSnapshot().connected, true);
+    assert.equal(typeof pollConnection, 'function');
+
+    await pollConnection();
+    assert.deepEqual(readWindowsColorPendingRestoreState(storage), {
+        appearance: false,
+        taskbar: false
+    });
+    assert.equal(
+        bridge.calls.filter((call) => call[0] === 'appearance-restore').length,
+        2
+    );
+    controller.stop();
+});
+
 test('diagnóstico manual consulta el proveedor unificado de apariencia', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
