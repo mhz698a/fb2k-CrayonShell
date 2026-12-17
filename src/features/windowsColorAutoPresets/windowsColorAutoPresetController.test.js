@@ -69,8 +69,33 @@ function createBridgeStub(overrides = {}) {
             calls.push(['connect']);
             return service.getSnapshot();
         },
+        async queryWindowsAppearanceCapabilities() {
+            calls.push(['appearance-capabilities']);
+            return { success: true, supported: true };
+        },
+        async queryWindowsAppearanceStatus() {
+            calls.push(['appearance-status']);
+            return {
+                success: true,
+                appsUseLightTheme: 0,
+                systemUsesLightTheme: 0,
+                taskbarAccentVisible: true,
+                accentColor: '#123456'
+            };
+        },
+        async applyWindowsAppearance(mode, color) {
+            calls.push(['appearance-apply', mode, color]);
+            return {
+                success: true, status: 'applied', sessionActive: true,
+                mode, accentColor: color
+            };
+        },
+        async restoreWindowsAppearance() {
+            calls.push(['appearance-restore']);
+            return { success: true, status: 'restored', externalChangesPreserved: false };
+        },
         async queryAccentCapabilities() {
-            calls.push(['accent-capabilities']);
+            calls.push(['appearance-capabilities']);
             return { supported: true };
         },
         async queryTaskbarCapabilities() {
@@ -78,11 +103,11 @@ function createBridgeStub(overrides = {}) {
             return { supported: true };
         },
         async applyAccent(color) {
-            calls.push(['accent-apply', color]);
+            calls.push(['appearance-apply', color]);
             return { success: true, status: 'applied' };
         },
         async restoreAccent() {
-            calls.push(['accent-restore']);
+            calls.push(['appearance-restore']);
             return { success: true, status: 'restored' };
         },
         async applyTaskbar(color, alpha) {
@@ -123,7 +148,8 @@ test('resuelve reglas anteriores de Accent y Taskbar al color de énfasis nativo
         enabledSettings({ night: { target: 'taskbar', color: '#e0bd42', alpha: 132 } })
     );
     assert.equal(target.enabled, true);
-    assert.equal(target.method, 'accent');
+    assert.equal(target.method, 'appearance');
+    assert.equal(target.mode, 'dark-accent');
     assert.equal(target.color, '#e0bd42');
     assert.equal(target.accentColor, '#e0bd42');
     assert.equal(target.taskbarColor, null);
@@ -140,7 +166,7 @@ test('Default y un tema sin regla no aplican colores', () => {
     assert.equal(noRuleTarget.reason, 'no-preset');
 });
 
-test('aplica Accent nativo inmediatamente sin consultar ExplorerTAP', async () => {
+test('aplica el modo de apariencia resuelto sin consultar ExplorerTAP', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -155,14 +181,14 @@ test('aplica Accent nativo inmediatamente sin consultar ExplorerTAP', async () =
     assert.equal(state.accent.status, 'applied');
     assert.equal(state.accent.color, '#315a84');
     assert.deepEqual(bridge.calls.map((call) => call[0]), [
-        'connect', 'accent-capabilities', 'accent-apply'
+        'connect', 'appearance-capabilities', 'appearance-apply'
     ]);
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-capabilities'), false);
     assert.equal(bridge.calls.some((call) => call[0] === 'taskbar-apply'), false);
     controller.stop();
 });
 
-test('al cambiar de tema aplica el color de énfasis de la nueva regla', async () => {
+test('al cambiar de tema aplica el modo y color de la nueva regla', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const settings = enabledSettings({
         night: { target: 'taskbar', color: '#223344', alpha: 120 },
@@ -186,7 +212,7 @@ test('al cambiar de tema aplica el color de énfasis de la nueva regla', async (
     controller.stop();
 });
 
-test('una regla guardada como Taskbar también se aplica mediante Accent nativo', async () => {
+test('una regla antigua de Taskbar se migra al modo oscuro personalizado', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -203,7 +229,7 @@ test('una regla guardada como Taskbar también se aplica mediante Accent nativo'
     controller.stop();
 });
 
-test('mantiene el color manual y no utiliza el token Accent implícito del tema', async () => {
+test('mantiene el color manual y el modo y no utiliza el token Accent implícito del tema', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -249,7 +275,7 @@ test('no repite automáticamente una aplicación fallida mientras el Bridge siga
     controller.stop();
 });
 
-test('un tema sin regla restaura el color de énfasis administrado', async () => {
+test('un tema sin regla restaura la sesión de apariencia administrada', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const bridge = createBridgeStub();
     const controller = makeController({
@@ -264,12 +290,12 @@ test('un tema sin regla restaura el color de énfasis administrado', async () =>
     bridge.calls.length = 0;
     sourceTheme.update(makeThemeSnapshot(dayTheme));
     const state = await controller.sync();
-    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'accent-restore']);
+    assert.deepEqual(bridge.calls.map((call) => call[0]), ['connect', 'appearance-restore']);
     assert.equal(state.status, 'no-preset');
     controller.stop();
 });
 
-test('Default restaura Accent y no aplica el color del tema predeterminado', async () => {
+test('Default restaura la apariencia y no aplica la regla del tema predeterminado', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const bridge = createBridgeStub();
     const controller = makeController({
@@ -345,7 +371,7 @@ test('no descubre Bridge cuando el tema no tiene regla ni recuperación pendient
     controller.stop();
 });
 
-test('desactivar la función restaura la sesión Accent sin volver a aplicar la regla', async () => {
+test('desactivar la función restaura la sesión de apariencia sin volver a aplicar la regla', async () => {
     const storage = createStorage();
     let settings = enabledSettings({
         night: { target: 'taskbar', color: '#123456' }
@@ -368,7 +394,7 @@ test('desactivar la función restaura la sesión Accent sin volver a aplicar la 
     controller.stop();
 });
 
-test('restaura una sesión Taskbar Tint anterior antes de aplicar Accent', async () => {
+test('restaura una sesión Taskbar Tint anterior antes de aplicar la apariencia', async () => {
     const storage = createStorage();
     writeWindowsColorPendingRestoreState({ accent: false, taskbar: true }, storage);
     const bridge = createBridgeStub();
@@ -391,7 +417,7 @@ test('restaura una sesión Taskbar Tint anterior antes de aplicar Accent', async
     controller.stop();
 });
 
-test('guarda la marca Accent antes de solicitar el cambio nativo', async () => {
+test('guarda la marca de apariencia antes de solicitar el cambio nativo', async () => {
     const storage = createStorage();
     const bridge = createBridgeStub({
         async applyAccent(color) {
@@ -442,7 +468,7 @@ test('Bridge ausente conserva las marcas pendientes para restaurar después', as
     controller.stop();
 });
 
-test('diagnóstico manual comprueba solo el proveedor nativo de Windows Accent', async () => {
+test('diagnóstico manual consulta el proveedor unificado de apariencia', async () => {
     const bridge = createBridgeStub();
     const controller = makeController({
         bridge,
@@ -459,7 +485,7 @@ test('diagnóstico manual comprueba solo el proveedor nativo de Windows Accent',
     controller.stop();
 });
 
-test('diagnóstico manual informa cuando Windows Accent no es compatible', async () => {
+test('diagnóstico manual informa cuando los modos de apariencia no son compatibles', async () => {
     const bridge = createBridgeStub({
         async queryAccentCapabilities() {
             this.calls.push(['accent-capabilities']);
@@ -493,7 +519,7 @@ test('marca de restauración corrupta se interpreta de forma conservadora', () =
     });
 });
 
-test('no vuelve a aplicar la misma regla Accent en actualizaciones del mismo tema', async () => {
+test('no vuelve a aplicar la misma intención de apariencia en actualizaciones del mismo tema', async () => {
     const sourceTheme = createThemeSource(makeThemeSnapshot(nightTheme));
     const bridge = createBridgeStub();
     const controller = makeController({
