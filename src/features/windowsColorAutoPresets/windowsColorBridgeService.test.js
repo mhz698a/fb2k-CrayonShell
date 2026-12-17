@@ -154,7 +154,7 @@ test('consulta y aplica modo oscuro con Accent visible mediante Windows Appearan
                 success: true,
                 appsUseLightTheme: 0,
                 systemUsesLightTheme: 0,
-                taskbarAccentVisible: 1,
+                taskbarAccentVisible: true,
                 accentColor: '#123456'
             });
         }
@@ -163,13 +163,13 @@ test('consulta y aplica modo oscuro con Accent visible mediante Windows Appearan
                 success: true,
                 status: 'applied',
                 mode: 'dark-accent',
-                color: '#123456',
+                accentColor: '#123456',
                 readbackVerified: true,
                 notificationSent: true,
                 sessionActive: true,
                 appsUseLightTheme: 0,
                 systemUsesLightTheme: 0,
-                taskbarAccentVisible: 1
+                taskbarAccentVisible: true
             });
         }
         if (url.endsWith('/api/v1/windows-appearance/restore')) {
@@ -189,13 +189,13 @@ test('consulta y aplica modo oscuro con Accent visible mediante Windows Appearan
     const current = await service.queryWindowsAppearanceStatus();
     assert.equal(current.appsUseLightTheme, 0);
     assert.equal(current.systemUsesLightTheme, 0);
-    assert.equal(current.taskbarAccentVisible, 1);
+    assert.equal(current.taskbarAccentVisible, true);
 
     const applied = await service.applyWindowsAppearance('dark-accent', '#123456');
     assert.equal(applied.success, true);
     assert.equal(applied.status, 'applied');
     assert.equal(applied.readbackVerified, true);
-    assert.equal(applied.taskbarAccentVisible, 1);
+    assert.equal(applied.taskbarAccentVisible, true);
     assert.equal((await service.restoreWindowsAppearance()).status, 'restored');
 
     const applyRequest = requests.find((request) => (
