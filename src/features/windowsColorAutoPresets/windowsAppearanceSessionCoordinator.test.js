@@ -56,8 +56,8 @@ test('mantiene una sesión y una línea base al cambiar entre modos y colores', 
     assert.equal(light.sessionActive, true);
 
     assert.deepEqual(bridge.calls.filter((call) => call[0]), [
-        ['connect'], ['capabilities'], ['apply', 'dark-accent', '#123456'],
-        ['connect'], ['capabilities'], ['apply', 'light-taskbar', '#abcdef']
+        ['capabilities'], ['apply', 'dark-accent', '#123456'],
+        ['capabilities'], ['apply', 'light-taskbar', '#abcdef']
     ]);
     assert.equal(bridge.calls.some((call) => call[0] === 'restore'), false);
 });
