@@ -456,6 +456,13 @@ export function createWindowsColorBridgeService({
         });
     }
 
+    async function disableAccentForLight() {
+        return fetchJson('/api/v1/accent/disable-start-taskbar', {
+            method: 'POST',
+            body: {}
+        });
+    }
+
     async function applyTaskbar(color, alpha) {
         return fetchJson('/api/v1/taskbar/apply', {
             method: 'POST',
@@ -486,6 +493,7 @@ export function createWindowsColorBridgeService({
         queryTaskbarCapabilities,
         applyAccent,
         restoreAccent,
+        disableAccentForLight,
         applyTaskbar,
         queryTaskbarStatus,
         restoreTaskbar,
