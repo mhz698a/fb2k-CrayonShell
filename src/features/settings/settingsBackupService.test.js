@@ -53,7 +53,8 @@ test('registers twelve real providers in stable order and exports all current co
         'waveform.cache',
         'dsp.auto-preset',
         'theme.auto-preset',
-        'windows.color-auto-presets'
+        'windows.color-auto-presets',
+        'windows.wallpaper'
     ]);
     assert.deepEqual(backup.providers['dsp.auto-preset'].settings, {
         defaultPreset: '',
@@ -210,12 +211,12 @@ test('is idempotent when the bootstrap is evaluated again', () => {
     registerCoreSettingsProviders(registry, storage);
 
     assert.doesNotThrow(() => registerCoreSettingsProviders(registry, storage));
-    assert.equal(registry.getProviders().length, 11);
+    assert.equal(registry.getProviders().length, 12);
 });
 
 test('provider factories are usable with injected storage without browser globals', () => {
     const providers = createCoreSettingsProviders(createMemoryStorage());
-    assert.equal(providers.length, 11);
+    assert.equal(providers.length, 12);
     assert.deepEqual(providers.map((provider) => provider.id), [
         'core.ui',
         'activitybar',
@@ -227,6 +228,7 @@ test('provider factories are usable with injected storage without browser global
         'waveform.cache',
         'dsp.auto-preset',
         'theme.auto-preset',
-        'windows.color-auto-presets'
+        'windows.color-auto-presets',
+        'windows.wallpaper'
     ]);
 });
