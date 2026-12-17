@@ -253,10 +253,11 @@ El helper conserva todas las operaciones de sistema fuera del hilo de interfaz d
 - [x] Exponer capacidades, estado, Apply y Restore por IPC 1.3 y HTTP autenticado.
 - [x] Recuperar el journal antes del HELLO y restaurar en Shutdown/desconexión del host.
 
-**Resultado:** Bridge cuenta con un motor que administra exclusivamente `AppsUseLightTheme` y `SystemUsesLightTheme`. No modifica `DWM\ColorPrevalence`, `ColorPrevalence` ni aplica RGB/Taskbar Tint. Los errores de escritura, notificación o restauración conservan el journal y bloquean nuevas modalidades hasta reconciliar el estado. Las pruebas del motor, IPC y parser HTTP quedaron incorporadas; no se han ejecutado en esta etapa.
+**Resultado:** el motor Appearance administra exclusivamente `AppsUseLightTheme` y `SystemUsesLightTheme`; no modifica `DWM\ColorPrevalence` ni `Personalize\ColorPrevalence`. La preferencia de Inicio/barra en `Personalize\ColorPrevalence` sigue siendo propiedad exclusiva del Accent Engine, que ahora ofrece la suspensión temporal requerida por Windows Light. Los errores de escritura, notificación o restauración conservan el journal y bloquean nuevas modalidades hasta reconciliar el estado. Las pruebas nativas del motor, IPC y parser HTTP quedaron incorporadas; no se han ejecutado en esta etapa.
 
 ### Etapa 4 — Integración nativa y ciclo de vida
 - [x] Añadir mensajes IPC 1.3, endpoints HTTP y capacidades de Appearance.
+- [x] Añadir endpoint nativo de suspensión de Start/taskbar Accent para preparar el modo claro, conservando el journal original.
 - [x] Exponer en el cliente de Bridge las operaciones de capacidades, estado, Apply y Restore.
 - [x] Coordinar las transiciones desde CrayonShell con Windows Accent Engine en una cola secuencial.
 - [x] Incorporar restauración en Shutdown y desconexión del host.
