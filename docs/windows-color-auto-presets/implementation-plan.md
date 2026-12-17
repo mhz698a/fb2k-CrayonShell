@@ -78,6 +78,19 @@ La aplicación de los valores y la notificación nativa están conectadas; la co
 
 **Límite de validación:** CI verifica los valores escritos y leídos, la notificación y la sesión nativa. No mide los píxeles de la barra de tareas ni demuestra que Explorer haya completado el repintado; `visualConfirmation` permanece en `not-verified` hasta una observación visual en Windows.
 
+## Etapa 5 — modo claro de Windows con taskbar neutral
+
+- La regla `light-taskbar` se envía por la sesión unificada de Windows Appearance; no compone los endpoints legacy de Accent y Taskbar Tint.
+- Windows Bridge establece `AppsUseLightTheme=1` y `SystemUsesLightTheme=1`.
+- `Personalize\\ColorPrevalence=0` evita aplicar el Accent elegido como tinte de Inicio/barra de tareas.
+- El color manual se conserva en los valores Accent de DWM y Explorer y en las ocho entradas de `AccentPalette`; no se borra ni se sustituye por el color del tema.
+- La preferencia independiente de títulos y bordes (`DWM\\ColorPrevalence` y `DWM\\EnableWindowColorization`) queda fuera de la operación.
+- El cambio desde modo oscuro reutiliza la misma línea base. Alternar de nuevo al modo oscuro actualiza los valores esperados sin recapturar el estado original.
+- Se reforzaron las pruebas nativas para comprobar el readback de ambos valores de modo claro, el Accent retenido en DWM/Explorer/paleta completa y la invariancia de los valores DWM de títulos/bordes. Las pruebas existentes de CrayonShell cubren resolución explícita del modo claro, transición dark → light sin restauración intermedia y envío del payload tipado.
+- La restauración final sigue devolviendo los valores todavía administrados a la primera línea base y preservando los cambios externos.
+
+**Límite de validación:** CI verifica registro, lectura posterior, estado devuelto y notificación. No inspecciona píxeles de la barra ni el color final de los textos; `visualConfirmation` continúa en `not-verified` hasta observarlo en un escritorio Windows real.
+
 ## Pull requests
 
 - Windows Bridge: [PR #3](https://github.com/mhz698a/foo_crayonshell_windows_bridge/pull/3)
