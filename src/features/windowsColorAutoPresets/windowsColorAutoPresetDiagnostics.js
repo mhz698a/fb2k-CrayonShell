@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'crayonshell.windowsColorAutoPresets.diagnostics.v1';
 const MAX_EVENTS = 240;
 const MAX_DETAIL_DEPTH = 5;
+const MAX_DETAIL_ARRAY_ITEMS = 64;
 const SENSITIVE_KEY_PATTERN = /(^path$|token|authorization|secret|password|descriptor|file.?path|folder.?path|full.?path|base.?url|profile.?path|command.?line|credential)/i;
 const WINDOWS_PATH_PATTERN = /(?:[A-Za-z]:\\|\\\\)[^\r\n"'<>]+/g;
 const URL_PATTERN = /\bhttps?:\/\/[^\s"'<>]+/gi;
@@ -31,7 +32,7 @@ export function sanitizeWindowsColorDiagnosticValue(value, depth = 0) {
     if (typeof value === 'boolean') return value;
     if (typeof value !== 'object') return sanitizeText(value);
     if (Array.isArray(value)) {
-        return value.slice(0, 40).map((item) =>
+        return value.slice(0, MAX_DETAIL_ARRAY_ITEMS).map((item) =>
             sanitizeWindowsColorDiagnosticValue(item, depth + 1)
         );
     }
