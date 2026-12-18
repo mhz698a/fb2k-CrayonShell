@@ -130,6 +130,24 @@ export function normalizeWindowsColorAutoPresetSettings(value = {}) {
     });
 }
 
+/**
+ * Returns normalized settings with one explicit theme rule added or replaced.
+ * The caller remains responsible for persisting the returned settings.
+ */
+export function withWindowsColorAutoPresetRule(settings, themeId, rule) {
+    const current = normalizeWindowsColorAutoPresetSettings(settings);
+    const normalizedThemeId = normalizeThemeId(themeId);
+
+    return normalizeWindowsColorAutoPresetSettings({
+        ...current,
+        enabled: true,
+        presets: {
+            ...current.presets,
+            [normalizedThemeId]: rule
+        }
+    });
+}
+
 export function migrateWindowsColorAutoPresetSettings(value, fromVersion) {
     if (![1, 2, 3, 4].includes(fromVersion)) {
         throw new RangeError('No existe una migración de Windows Color Auto Presets desde la versión ' + fromVersion + '.');

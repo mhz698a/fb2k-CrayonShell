@@ -9185,42 +9185,66 @@ button.play-btn {
 }
 
 
-/* Recoverable error surface for isolated React sections. */
-.app-section-failure {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
+.theme-clipboard-windows-mode {
+    display: grid;
     gap: 8px;
-    box-sizing: border-box;
-    width: 100%;
     min-width: 0;
-    min-height: 100%;
-    padding: 16px;
-    overflow: auto;
-    border: 1px solid var(--cs-border, rgba(255, 255, 255, .14));
-    border-radius: 6px;
-    background: var(--cs-panel-background, var(--cs-surface-background, #252526));
-    color: var(--cs-text-primary, #f2f2f2);
-    font-size: 12px;
+    margin: 0;
+    padding: 10px;
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
 }
 
-.app-section-failure > span {
-    color: var(--cs-text-secondary, #aaa);
+.theme-clipboard-windows-mode > legend {
+    padding: 0 4px;
+    color: var(--cs-text-secondary);
+    font-size: var(--cs-font-size-xs);
 }
 
-.app-section-failure details {
-    max-width: 100%;
+.theme-clipboard-windows-mode > label {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+    padding: 9px;
+    border: var(--cs-border-width) solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    cursor: pointer;
 }
 
-.app-section-failure pre {
-    max-width: 100%;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font-size: 11px;
+.theme-clipboard-windows-mode > label.is-selected {
+    border-color: var(--cs-accent);
+    background: var(--cs-accent-soft, var(--cs-panel-raised));
 }
 
-.app-section-failure button {
-    margin-top: 4px;
+.theme-clipboard-windows-mode input[type="radio"] {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    accent-color: var(--cs-accent);
+}
+
+.theme-clipboard-windows-mode > label > span {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.theme-clipboard-windows-mode strong {
+    color: var(--cs-text-primary);
+    font-size: var(--cs-font-size-sm);
+}
+
+.theme-clipboard-windows-mode small,
+.theme-clipboard-accent-color-help {
+    color: var(--cs-text-muted);
+    font-size: var(--cs-font-size-xs);
+    line-height: var(--cs-line-height-normal);
+}
+
+.theme-clipboard-windows-mode:disabled {
+    opacity: .55;
+}
+
+.theme-clipboard-windows-mode:disabled > label {
+    cursor: default;
 }
