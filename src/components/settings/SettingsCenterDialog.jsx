@@ -13,7 +13,7 @@ import {
 } from '../../features/backgrounds/index.js';
 import { themeService, THEME_TOKEN_DEFINITIONS, normalizeThemeDefinition, serializeThemeDefinition } from '../../features/theme/index.js';
 import { toBackgroundLibraryImageReference, toThemeBackgroundImageReference } from '../../features/theme/themePresets.js';
-import { normalizeWindowsColorAutoPresetSettings } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
+import { withWindowsColorAutoPresetRule } from '../../features/windowsColorAutoPresets/windowsColorAutoPresetSettings.js';
 import { readClipboardImageAsBase64 } from '../../features/backgrounds/clipboardImage.js';
 import { CompactSelect as BackgroundImageComboBox } from '../AutoPresetAssignmentDialog.jsx';
 import { readThemeArchive } from '../../features/theme/themeArchive.js';
@@ -168,6 +168,7 @@ export default function SettingsCenterDialog({
     const [themeClipboardImageError, setThemeClipboardImageError] = useState('');
     const [themeClipboardImageStatus, setThemeClipboardImageStatus] = useState('');
     const [themeClipboardWindowsAccentEnabled, setThemeClipboardWindowsAccentEnabled] = useState(false);
+    const [themeClipboardWindowsAccentMode, setThemeClipboardWindowsAccentMode] = useState('dark-accent');
     const [themeClipboardWindowsAccentColor, setThemeClipboardWindowsAccentColor] = useState('#007acc');
     const [themeClipboardApplyOnImport, setThemeClipboardApplyOnImport] = useState(true);
     const [themeJsonCopyStatus, setThemeJsonCopyStatus] = useState({ themeId: '', message: '' });
@@ -759,6 +760,7 @@ export default function SettingsCenterDialog({
         setThemeClipboardImageError('');
         setThemeClipboardImageStatus('');
         setThemeClipboardWindowsAccentEnabled(false);
+        setThemeClipboardWindowsAccentMode('dark-accent');
         setThemeClipboardWindowsAccentColor('#007acc');
         setThemeClipboardApplyOnImport(true);
         setThemeClipboardDialogOpen(true);
@@ -807,25 +809,23 @@ export default function SettingsCenterDialog({
     async function saveClipboardThemeWindowsAccentRule(themeId, options) {
         if (!options?.addWindowsAccentRule) return '';
         try {
-            const current = normalizeWindowsColorAutoPresetSettings(
-                settingsService.getSettings('windows.color-auto-presets')
-            );
-            const next = normalizeWindowsColorAutoPresetSettings({
-                ...current,
-                enabled: true,
-                presets: {
-                    ...current.presets,
-                    [themeId]: {
-                        target: 'accent',
-                        color: options.windowsAccentColor || '#007acc'
-                    }
+            const next = withWindowsColorAutoPresetRule(
+                settingsService.getSettings('windows.color-auto-presets'),
+                themeId,
+                {
+                    mode: options.windowsAccentMode || 'dark-accent',
+                    color: options.windowsAccentColor || '#007acc'
                 }
-            });
+            );
             await settingsService.applySettings('windows.color-auto-presets', next);
-            return ' También se agregó y habilitó la regla de Windows Accent Color (' 
-                + next.presets[themeId].color.toUpperCase() + ').';
+            const rule = next.presets[themeId];
+            const modeLabel = rule.mode === 'light-taskbar'
+                ? 'Usar modo claro de Windows'
+                : 'Usar Color personalizado';
+            return ' También se agregó y habilitó la regla de Windows Color Auto Presets ('
+                + modeLabel + ', ' + rule.color.toUpperCase() + ').';
         } catch (error) {
-            return ' No se pudo guardar la regla de Windows Accent Color: '
+            return ' No se pudo guardar la regla de Windows Color Auto Presets: '
                 + (error?.message || 'error desconocido') + '.';
         }
     }
@@ -847,6 +847,7 @@ export default function SettingsCenterDialog({
                 : definition;
             const importOptions = {
                 addWindowsAccentRule: themeClipboardWindowsAccentEnabled,
+                windowsAccentMode: themeClipboardWindowsAccentMode,
                 windowsAccentColor: themeClipboardWindowsAccentColor,
                 applyOnImport: themeClipboardApplyOnImport
             };
@@ -1540,10 +1541,42 @@ export default function SettingsCenterDialog({
                                                     onChange={(event) => setThemeClipboardWindowsAccentEnabled(event.currentTarget.checked)}
                                                 />
                                                 <span>
-                                                    <strong id="ThemeClipboardWindowsHeading">Añadir regla de Windows Accent Color</strong>
-                                                    <small>La regla quedará asociada al tema importado y se habilitará la aplicación automática de reglas.</small>
+                                                    <strong id="ThemeClipboardWindowsHeading">Añadir regla de Windows Color Auto Presets</strong>
+                                                    <small>La regla quedará asociada al tema importado y se habilitará la aplicación automática. Puedes elegir cómo debe verse Windows.</small>
                                                 </span>
                                             </label>
+                                            <fieldset
+                                                className="theme-clipboard-windows-mode"
+                                                disabled={themeBusy || !themeClipboardWindowsAccentEnabled}
+                                            >
+                                                <legend>Modo de Windows</legend>
+                                                <label className={themeClipboardWindowsAccentMode === 'dark-accent' ? 'is-selected' : ''}>
+                                                    <input
+                                                        type="radio"
+                                                        name="themeClipboardWindowsAccentMode"
+                                                        value="dark-accent"
+                                                        checked={themeClipboardWindowsAccentMode === 'dark-accent'}
+                                                        onChange={() => setThemeClipboardWindowsAccentMode('dark-accent')}
+                                                    />
+                                                    <span>
+                                                        <strong>Usar Color personalizado</strong>
+                                                        <small>Windows en modo oscuro; el Accent elegido se aplica como tinte de la barra de tareas.</small>
+                                                    </span>
+                                                </label>
+                                                <label className={themeClipboardWindowsAccentMode === 'light-taskbar' ? 'is-selected' : ''}>
+                                                    <input
+                                                        type="radio"
+                                                        name="themeClipboardWindowsAccentMode"
+                                                        value="light-taskbar"
+                                                        checked={themeClipboardWindowsAccentMode === 'light-taskbar'}
+                                                        onChange={() => setThemeClipboardWindowsAccentMode('light-taskbar')}
+                                                    />
+                                                    <span>
+                                                        <strong>Usar modo claro de Windows</strong>
+                                                        <small>Barra de tareas blanca con texto negro; el Accent se conserva para otras superficies compatibles.</small>
+                                                    </span>
+                                                </label>
+                                            </fieldset>
                                             <label className="theme-clipboard-accent-color-field">
                                                 <span>Color de énfasis de Windows</span>
                                                 <span className="theme-clipboard-accent-color-input">
@@ -1555,6 +1588,11 @@ export default function SettingsCenterDialog({
                                                     />
                                                     <code>{themeClipboardWindowsAccentColor.toUpperCase()}</code>
                                                 </span>
+                                                <small className="theme-clipboard-accent-color-help">
+                                                    {themeClipboardWindowsAccentMode === 'light-taskbar'
+                                                        ? 'Se guarda el Accent elegido sin teñir la barra de tareas.'
+                                                        : 'Se aplica el Accent elegido a la barra de tareas.'}
+                                                </small>
                                             </label>
                                         </section>
                                     </div>
