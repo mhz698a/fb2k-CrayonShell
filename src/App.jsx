@@ -1312,7 +1312,9 @@ function AppContent() {
             if(!playlistSnapshot||playlistSnapshot.success===false
                 ||!Array.isArray(playlistSnapshot.tracks)
                 ||playlistSnapshot.total!==items.length
-                ||playlistSnapshot.tracks.length!==playlistSnapshot.total){
+                ||playlistSnapshot.tracks.length!==playlistSnapshot.total
+                ||typeof playlistSnapshot.contentVersion!=='string'
+                ||!playlistSnapshot.contentVersion){
                 throw new Error(playlistSnapshot?.error||'La playlist cambió o devolvió una instantánea incompleta. Actualízala e inténtalo de nuevo.');
             }
 
@@ -1390,11 +1392,17 @@ function AppContent() {
                 sourcePath:plan.sourcePath
             }))).sort((left,right)=>right.index-left.index);
             for(const row of allRows){
-                const removeResult=await sdk.playlist.removeTracks(playlistIndex,[row.index]);
+                const removeResult=await sdk.playlist.removeTracks(
+                    playlistIndex,[row.index],playlistContentVersion
+                );
                 if(!removeResult||removeResult.success===false){
                     throw new Error(removeResult?.error||'No se pudo retirar la referencia de playlist en la fila '+(row.index+1)+'.');
                 }
                 removedRows.push(row);
+                if(typeof removeResult.contentVersion!=='string'||!removeResult.contentVersion){
+                    throw new Error('foobar2000 no devolvió contentVersion después de retirar una referencia de playlist.');
+                }
+                playlistContentVersion=removeResult.contentVersion;
             }
 
             try{await sdk.library.refresh();}catch(libraryError){
@@ -2310,6 +2318,7 @@ function AppContent() {
                 throw new Error('Ya existe un archivo con ese nombre en la carpeta de destino.');
             }
 
+            let playlistContentVersion=playlistSnapshot.contentVersion;
             const targetVolume=await readWindowsPathVolumeIdentity(recycleBinPath);
             for(const plan of filePlans){
                 const sourceVolume=await readWindowsVolumeIdentity(
