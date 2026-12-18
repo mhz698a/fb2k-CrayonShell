@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import BulkTagEditorDialog from './BulkTagEditorDialog.jsx';
+import AppErrorBoundary from './AppErrorBoundary.jsx';
 import FileOperationErrorDialog from './FileOperationErrorDialog.jsx';
 import { buildFileOperationTraceback } from '../features/fileOperations/fileOperationError.js';
 import { getFooSdk } from '../services/fooSdk.js';
@@ -1084,18 +1085,24 @@ export default function PropertiesPanel({
                             </select>
                         </div>
                         <div className="properties-artwork-preview" aria-live="polite">
-                            {artworkLoading ? <span>Leyendo artwork…</span>
-                                : artwork?.available ? (
-                                    <img
-                                        src={artwork.dataUrl}
-                                        alt={artworkType + ' artwork'}
-                                        onError={() => {
-                                            const message = 'El navegador no pudo decodificar esta imagen. El resto del panel sigue disponible.';
-                                            setArtworkPreviewError(message);
-                                            setArtwork({ available: false, error: message });
-                                        }}
-                                    />
-                                ) : <span>{artworkPreviewError || artwork?.error || 'No hay artwork disponible para este tipo.'}</span>}
+                            <AppErrorBoundary
+                                captureGlobalErrors={false}
+                                fallbackTitle="Vista de artwork no disponible"
+                                fallbackMessage="La imagen produjo un error. El resto del panel de propiedades sigue disponible."
+                            >
+                                {artworkLoading ? <span>Leyendo artwork…</span>
+                                    : artwork?.available ? (
+                                        <img
+                                            src={artwork.dataUrl}
+                                            alt={artworkType + ' artwork'}
+                                            onError={() => {
+                                                const message = 'El navegador no pudo decodificar esta imagen. El resto del panel sigue disponible.';
+                                                setArtworkPreviewError(message);
+                                                setArtwork({ available: false, error: message });
+                                            }}
+                                        />
+                                    ) : <span>{artworkPreviewError || artwork?.error || 'No hay artwork disponible para este tipo.'}</span>}
+                            </AppErrorBoundary>
                         </div>
                         <div className="properties-artwork-editor">
                             <label>
