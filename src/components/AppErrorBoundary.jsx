@@ -22,7 +22,7 @@ function isArtworkRelatedFailure(error) {
         error?.operation
     ].filter(Boolean).join(' ').slice(0, 5000).toLowerCase();
 
-    return /artwork|artwork\.js|mediaPlaybackProbe|propertiespanel|application\/octet-stream|image.*(decode|load|resource)/i.test(details);
+    return /artwork|artwork\.js|getArtworkForTrack|inspectTrackFrontCover|showAudioArtwork|refreshArtworkForCurrentTrack|copyPlaylistArtwork|application\/octet-stream|image.*(decode|load|resource)/i.test(details);
 }
 
 function describeFailedMediaResource(target) {
