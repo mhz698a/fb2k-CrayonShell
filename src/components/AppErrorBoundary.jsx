@@ -7,9 +7,31 @@ function normalizeError(value, fallback) {
         const error = new Error(String(message));
         if (value.name) error.name = String(value.name);
         if (value.stack) error.stack = String(value.stack);
+        error.code = value.code;
+        error.operation = value.operation;
         return error;
     }
     return new Error(String(value || fallback));
+}
+
+function isArtworkRelatedFailure(error) {
+    const details = [
+        error?.message,
+        error?.stack,
+        error?.code,
+        error?.operation
+    ].filter(Boolean).join(' ').slice(0, 5000).toLowerCase();
+
+    return /artwork|artwork\.js|mediaPlaybackProbe|propertiespanel|application\/octet-stream|image.*(decode|load|resource)/i.test(details);
+}
+
+function describeFailedMediaResource(target) {
+    const tagName = String(target?.tagName || 'MEDIA').toUpperCase();
+    const rawSource = target?.currentSrc || target?.src || '';
+    const source = String(rawSource).startsWith('data:')
+        ? String(rawSource).split(',', 1)[0] + ',[contenido omitido]'
+        : String(rawSource).slice(0, 500);
+    return { tagName, source };
 }
 
 async function copyTextToClipboard(text) {
@@ -67,13 +89,13 @@ export default class AppErrorBoundary extends Component {
 
     componentDidMount() {
         if (this.props.captureGlobalErrors === false) return;
-        window.addEventListener('error', this.handleWindowError);
+        window.addEventListener('error', this.handleWindowError, true);
         window.addEventListener('unhandledrejection', this.handleUnhandledRejection);
     }
 
     componentWillUnmount() {
         if (this.props.captureGlobalErrors === false) return;
-        window.removeEventListener('error', this.handleWindowError);
+        window.removeEventListener('error', this.handleWindowError, true);
         window.removeEventListener('unhandledrejection', this.handleUnhandledRejection);
     }
 
@@ -87,6 +109,14 @@ export default class AppErrorBoundary extends Component {
     }
 
     handleWindowError = (event) => {
+        const targetTag = String(event.target?.tagName || '').toUpperCase();
+        if (['IMG', 'VIDEO', 'AUDIO'].includes(targetTag)) {
+            // Media element load/decode failures are handled by their local
+            // onError handlers. They must never replace the application UI.
+            console.warn('[CrayonShell][resource] Media resource failed to load', describeFailedMediaResource(event.target));
+            return;
+        }
+
         const error = normalizeError(
             event.error,
             event.message || 'Se produjo un error JavaScript no controlado.'
@@ -104,14 +134,19 @@ export default class AppErrorBoundary extends Component {
             event.reason,
             'Se produjo una promesa rechazada sin controlar.'
         );
+        if (isArtworkRelatedFailure(error)) {
+            // Artwork requests are recoverable: keep the failure diagnostic,
+            // but let the viewer/properties component render its local fallback.
+            event.preventDefault();
+            console.warn('[CrayonShell][runtime] Non-fatal artwork failure', error);
+            return;
+        }
         this.captureRuntimeError(error, { source: 'unhandledrejection' });
     };
 
     captureRuntimeError(error, details = {}) {
-        // A window-level exception or rejected promise is not proof that the whole
-        // React application is unusable. Keep it visible in diagnostics/console;
-        // component-level Error Boundaries handle render failures locally.
         console.error('[CrayonShell][runtime] Unhandled runtime failure', error, details);
+        this.setState((state) => state.error ? null : { error, ...details });
     }
 
     handleRetrySection = () => {
