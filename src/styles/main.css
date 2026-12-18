@@ -2310,29 +2310,6 @@ button.play-btn {
     opacity: .4;
     cursor: default;
 }
-.refacets-context-menu button.refacets-menu-assignment {
-    min-height: 32px;
-    margin: 3px 0;
-    padding: 6px 9px;
-    color: var(--cs-text-primary);
-    background: var(--cs-accent-subtle);
-    border: var(--cs-border-width) solid var(--cs-accent);
-    border-radius: var(--cs-radius-sm);
-    font-weight: var(--cs-font-weight-semibold);
-    transition: background-color 120ms ease, border-color 120ms ease;
-}
-.refacets-context-menu button.refacets-menu-assignment:hover:not(:disabled),
-.refacets-context-menu button.refacets-menu-assignment:focus-visible {
-    color: var(--cs-text-primary);
-    background: var(--cs-focus-surface);
-    border-color: var(--cs-accent-hover);
-    outline: 2px solid var(--cs-accent);
-    outline-offset: 1px;
-}
-.refacets-context-menu button.refacets-menu-assignment:disabled {
-    opacity: .4;
-    cursor: default;
-}
 .refacets-menu-heading {
     padding: 4px 8px 2px;
     color: var(--cs-text-muted);
