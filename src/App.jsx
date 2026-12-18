@@ -5544,75 +5544,70 @@ function AppContent() {
                     onDoubleClick={handlePropertiesResizerDoubleClick}
                 />
 
-                <AppErrorBoundary
-                    captureGlobalErrors={false}
-                    fallbackTitle="El panel de propiedades no está disponible"
-                    fallbackMessage="El panel encontró un error y se aisló. La playlist y los demás controles siguen disponibles."
-                >
-                    <PropertiesPanel
-                        selectedItem={selectedItem}
-                        selectedItems={selectedPlaylistItems}
-                        properties={trackProperties}
-                        loading={propertiesLoading}
-                        error={propertiesError}
-                        fileMetadata={windowsFileMetadata}
-                        fileMetadataLoading={windowsFileMetadataLoading}
-                        fileMetadataError={windowsFileMetadataError}
-                        playlistGuid={activePlaylistGuid}
-                        playlistIndex={activePlaylist?.index}
-                        bulkEditorBusy={bulkTagEditorBusy}
-                        onBulkEditorBusyChange={setBulkTagEditorBusy}
-                        onRefreshPlaylistItem={refreshPlaylistItem}
-                        onValidateBulkSelection={({ selection, playlistGuid, playlistIndex }) => {
-                            if (activePlaylistGuid !== playlistGuid) {
-                                return 'La playlist activa cambió desde que abriste el editor.';
+                <PropertiesPanel
+                    selectedItem={selectedItem}
+                    selectedItems={selectedPlaylistItems}
+                    properties={trackProperties}
+                    loading={propertiesLoading}
+                    error={propertiesError}
+                    fileMetadata={windowsFileMetadata}
+                    fileMetadataLoading={windowsFileMetadataLoading}
+                    fileMetadataError={windowsFileMetadataError}
+                    playlistGuid={activePlaylistGuid}
+                    playlistIndex={activePlaylist?.index}
+                    bulkEditorBusy={bulkTagEditorBusy}
+                    onBulkEditorBusyChange={setBulkTagEditorBusy}
+                    onRefreshPlaylistItem={refreshPlaylistItem}
+                    onValidateBulkSelection={({ selection, playlistGuid, playlistIndex }) => {
+                        if (activePlaylistGuid !== playlistGuid) {
+                            return 'La playlist activa cambió desde que abriste el editor.';
+                        }
+                        if (Number(activePlaylist?.index) !== Number(playlistIndex)) {
+                            return 'El índice de la playlist activa cambió. Vuelve a abrir el editor.';
+                        }
+                        for (const original of selection) {
+                            const current = items.find((entry) => Number(entry.index) === Number(original.index));
+                            if (!current) return 'Ya no existe la fila ' + (Number(original.index) + 1) + ' de la selección.';
+                            if (String(current.handle || '') !== String(original.handle || '')) {
+                                return 'Cambió la identidad de la fila ' + (Number(original.index) + 1) + '.';
                             }
-                            if (Number(activePlaylist?.index) !== Number(playlistIndex)) {
-                                return 'El índice de la playlist activa cambió. Vuelve a abrir el editor.';
+                            const originalPath = normalizeMediaPath(stripSubsongSuffix(original.absolutePath || original.path || ''));
+                            const currentPath = normalizeMediaPath(stripSubsongSuffix(current.absolutePath || current.path || ''));
+                            if (!originalPath || originalPath !== currentPath
+                                || normalizePlaylistSubsong(original.subsong) !== normalizePlaylistSubsong(current.subsong)) {
+                                return 'Cambió la ruta o subsong de la fila ' + (Number(original.index) + 1) + '.';
                             }
-                            for (const original of selection) {
-                                const current = items.find((entry) => Number(entry.index) === Number(original.index));
-                                if (!current) return 'Ya no existe la fila ' + (Number(original.index) + 1) + ' de la selección.';
-                                if (String(current.handle || '') !== String(original.handle || '')) {
-                                    return 'Cambió la identidad de la fila ' + (Number(original.index) + 1) + '.';
-                                }
-                                const originalPath = normalizeMediaPath(stripSubsongSuffix(original.absolutePath || original.path || ''));
-                                const currentPath = normalizeMediaPath(stripSubsongSuffix(current.absolutePath || current.path || ''));
-                                if (!originalPath || originalPath !== currentPath
-                                    || normalizePlaylistSubsong(original.subsong) !== normalizePlaylistSubsong(current.subsong)) {
-                                    return 'Cambió la ruta o subsong de la fila ' + (Number(original.index) + 1) + '.';
-                                }
-                            }
-                            return true;
-                        }}
-                        onRefreshBulkPlaylistRows={async (changedResults, plans) => {
-                            const changedKeys = new Set(changedResults.map((entry) => entry.key));
-                            const completedPlans = plans.filter((plan) => changedKeys.has(plan.key));
-                            const rowsToRefresh = new Map();
-                            completedPlans.forEach((plan) => {
-                                collectPlaylistPhysicalFileRows(items, plan.physicalPath).forEach((row) => {
-                                    rowsToRefresh.set(String(row.index) + '|' + String(row.handle), row);
-                                });
+                        }
+                        return true;
+                    }}
+                    onRefreshBulkPlaylistRows={async (changedResults, plans) => {
+                        const changedKeys = new Set(changedResults.map((entry) => entry.key));
+                        const completedPlans = plans.filter((plan) => changedKeys.has(plan.key));
+                        const rowsToRefresh = new Map();
+                        completedPlans.forEach((plan) => {
+                            collectPlaylistPhysicalFileRows(items, plan.physicalPath).forEach((row) => {
+                                rowsToRefresh.set(String(row.index) + '|' + String(row.handle), row);
                             });
-                            const failures = [];
-                            for (const row of rowsToRefresh.values()) {
-                                try {
-                                    const refreshed = await refreshPlaylistItem({
-                                        index: row.index,
-                                        handle: row.handle
-                                    });
-                                    if (refreshed !== true) {
-                                        failures.push('Fila ' + (row.index + 1) + ': no se confirmó la actualización.');
-                                    }
-                                } catch (failure) {
-                                    failures.push('Fila ' + (row.index + 1) + ': '
-                                        + (failure?.message || String(failure)));
+                        });
+                        const failures = [];
+                        for (const row of rowsToRefresh.values()) {
+                            try {
+                                const refreshed = await refreshPlaylistItem({
+                                    index: row.index,
+                                    handle: row.handle
+                                });
+                                if (refreshed !== true) {
+                                    failures.push('Fila ' + (row.index + 1) + ': no se confirmó la actualización.');
                                 }
+                            } catch (failure) {
+                                failures.push('Fila ' + (row.index + 1) + ': '
+                                    + (failure?.message || String(failure)));
                             }
-                            if (failures.length) throw new Error(failures.join(' '));
-                        }}
-                    />
-                </AppErrorBoundary>
+                        }
+                        if (failures.length) throw new Error(failures.join(' '));
+                    }}
+                />
+
 
                 {contextPopup && (
                     <FoobarMenuPopup
