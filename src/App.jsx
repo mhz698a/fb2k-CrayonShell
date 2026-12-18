@@ -1318,6 +1318,10 @@ function AppContent() {
                 throw new Error(playlistSnapshot?.error||'La playlist cambió o devolvió una instantánea incompleta. Actualízala e inténtalo de nuevo.');
             }
 
+            // removeTracks uses optimistic playlist versioning; advance it after
+            // every successful removal so multi-row selections remain consistent.
+            let playlistContentVersion=playlistSnapshot.contentVersion;
+
             for(const selectedRow of rows){
                 const currentRow=playlistSnapshot.tracks.find(row=>Number(row.index)===Number(selectedRow.index));
                 const expectedPath=normalizeNativeWindowsFilePath(selectedRow?.absolutePath||selectedRow?.path||'');
