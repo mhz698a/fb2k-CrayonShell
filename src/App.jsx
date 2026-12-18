@@ -5610,8 +5610,8 @@ function AppContent() {
                         }
                         if (failures.length) throw new Error(failures.join(' '));
                     }}
-                /
-                </AppErrorBoundary>>
+                />
+                </AppErrorBoundary>
 
                 {contextPopup && (
                     <FoobarMenuPopup
