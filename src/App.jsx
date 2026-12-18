@@ -1404,20 +1404,24 @@ function AppContent() {
             setActivityActionError('');
         }catch(error){
             const rollbackErrors=[];
+            const recoveredPaths=new Map();
             for(const plan of movedFiles.slice().reverse()){
                 try{
                     const rollback=await sdk.file.move(plan.destinationPath,plan.sourcePath);
                     if(!rollback||rollback.success===false){
                         throw new Error(rollback?.error||'No se pudo devolver el archivo a su ubicación original.');
                     }
+                    recoveredPaths.set(plan.sourceKey,plan.sourcePath);
                 }catch(rollbackError){
+                    recoveredPaths.set(plan.sourceKey,plan.destinationPath);
                     rollbackErrors.push({sourcePath:plan.sourcePath,destinationPath:plan.destinationPath,error:rollbackError?.message||String(rollbackError)});
                 }
             }
             for(const row of removedRows.slice().sort((left,right)=>left.index-right.index)){
                 try{
+                    const recoveredPath=recoveredPaths.get(normalizeNativeWindowsFilePath(row.sourcePath))||row.sourcePath;
                     const restore=await sdk.playlist.insertTracks(playlistIndex,row.index,[
-                        {path:row.sourcePath,subsong:row.subsong||0}
+                        {path:recoveredPath,subsong:row.subsong||0}
                     ]);
                     if(!restore||restore.success===false){
                         throw new Error(restore?.error||'No se pudo restaurar una referencia de playlist.');
