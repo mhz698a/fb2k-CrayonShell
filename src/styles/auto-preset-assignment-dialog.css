@@ -39,8 +39,8 @@
     min-height: 40px;
     padding: 7px 9px;
     color: var(--cs-text-primary);
-    background: transparent;
-    border: 1px solid transparent;
+    background: var(--cs-control-background, var(--cs-surface-background));
+    border: 1px solid var(--cs-border);
     border-radius: var(--cs-radius-sm);
     font: inherit;
     font-size: var(--cs-font-size-sm);
@@ -50,11 +50,11 @@
 
 .auto-preset-assignment-option:hover:not(:disabled) {
     background: var(--cs-hover-background);
-    border-color: var(--cs-border);
+    border-color: var(--cs-accent);
 }
 
 .auto-preset-assignment-option.is-selected {
-    background: var(--cs-hover-background);
+    background: var(--cs-accent-subtle, var(--cs-hover-background));
     border-color: var(--cs-accent);
     box-shadow: inset 0 0 0 1px var(--cs-accent);
 }
@@ -101,6 +101,49 @@
 
 .auto-preset-assignment-option-state > i {
     font-size: 13px;
+}
+
+
+/* Visible action controls shared by the theme and background quick dialogs. */
+.auto-preset-quick-dialog > footer > button {
+    min-height: 34px;
+    padding: 7px 13px;
+    color: var(--cs-text-primary);
+    background: var(--cs-surface-background);
+    border: 1px solid var(--cs-border);
+    border-radius: var(--cs-radius-sm);
+    font: inherit;
+    font-size: var(--cs-font-size-xs);
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.auto-preset-quick-dialog > footer > button:hover:not(:disabled) {
+    background: var(--cs-hover-background);
+    border-color: var(--cs-accent);
+}
+
+.auto-preset-quick-dialog > footer > button.is-primary {
+    color: var(--cs-text-on-accent, #fff);
+    background: var(--cs-accent);
+    border-color: var(--cs-accent);
+    font-weight: 600;
+}
+
+.auto-preset-quick-dialog > footer > button.is-primary:hover:not(:disabled) {
+    background: var(--cs-accent-strong, var(--cs-accent-hover, var(--cs-accent)));
+    border-color: var(--cs-accent-strong, var(--cs-accent-hover, var(--cs-accent)));
+}
+
+.auto-preset-quick-dialog > footer > button:focus-visible,
+.auto-preset-quick-dialog .auto-preset-quick-import:focus-visible {
+    outline: 2px solid var(--cs-focus-ring, var(--cs-accent));
+    outline-offset: 2px;
+}
+
+.auto-preset-quick-dialog > footer > button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
 }
 
 @media (max-width: 560px) {

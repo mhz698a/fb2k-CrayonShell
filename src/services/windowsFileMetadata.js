@@ -997,6 +997,24 @@ export async function readMp3Id3Chapters(playlistIndex, itemIndex, signal) {
     return request(true);
 }
 
+export async function readWindowsPathVolumeIdentity(nativePath) {
+    const path = typeof nativePath === 'string' ? nativePath.trim() : '';
+    if (!/^(?:[a-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/i.test(path)) {
+        throw new TypeError('La carpeta destino debe tener una ruta absoluta local de Windows.');
+    }
+
+    const data = await requestMediaToolBridge(
+        '/api/v1/filesystem/volume?path=' + encodeURIComponent(path)
+    );
+    const volumeIdentity = String(data.volumeIdentity || '').trim().toLowerCase();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(volumeIdentity)) {
+        const error = new Error('El Bridge no devolvió un GUID de volumen válido para la carpeta destino.');
+        error.code = 'VOLUME_IDENTITY_UNAVAILABLE';
+        throw error;
+    }
+    return { volumeIdentity };
+}
+
 export async function readWindowsVolumeIdentity(playlistIndex, itemIndex) {
     if (!Number.isInteger(playlistIndex) || playlistIndex < 0
         || !Number.isInteger(itemIndex) || itemIndex < 0) {
