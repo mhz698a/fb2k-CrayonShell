@@ -877,6 +877,12 @@ function AppContent() {
         return [
             createContextCommand('playlist.play','Play'),
             createContextCommand('playlist.open-containing-folder','Open Containing Folder'),
+            createContextCommand(
+                'playlist.recycle-bin',
+                selectedRows.length>1?'Move Selection to Recycle Bin ('+selectedRows.length+')':'Move to Recycle Bin',
+                selectionIsLocalFiles&&!cutPasteBusy,
+                !selectionIsLocalFiles?'Move to Recycle Bin requires local Windows files in the selection.':cutPasteBusy?'Espera a que termine el movimiento actual.':''
+            ),
             {type:'separator'},
             ...(selectedRows.length>1 ? [
                 createContextSubmenu('Copy Selection ('+selectedRows.length+')',[
@@ -1230,6 +1236,207 @@ function AppContent() {
             message,
             traceback
         });
+    };
+
+    const moveSelectedPlaylistItemsToRecycleBin=async(selectedRows,popup)=>{
+        if(cutPasteBusyRef.current)return;
+        const recycleBinPath=String(externalToolsConfig.recycleBinPath||'').trim();
+        if(!recycleBinPath){
+            setActivityActionError('Configura la ruta de Open Recycle Bin en Herramientas externas.');
+            setExternalToolsSettingsOpen(true);
+            return;
+        }
+        const playlistGuid=popup?.playlistGuid||'';
+        const playlistIndex=getPlaylistIndex(playlistGuid);
+        if(!playlistGuid||playlistGuid!==activePlaylistGuid
+            ||playlistGuid!==popup?.playlistGuid
+            ||playlistIndex<0
+            ||!Number.isSafeInteger(Number(popup?.playlistIndex))
+            ||playlistIndex!==Number(popup.playlistIndex)){
+            reportFileOperationFailure('Move to Recycle Bin',new Error(
+                'La playlist activa cambió después de abrir el menú contextual. Vuelve a abrirlo sobre los archivos que quieres mover.'
+            ),{playlistGuid,activePlaylistGuid,playlistIndex,expectedPlaylistIndex:popup?.playlistIndex});
+            return;
+        }
+
+        const rows=Array.isArray(selectedRows)&&selectedRows.length?selectedRows:[popup?.item].filter(Boolean);
+        if(!rows.length){
+            reportFileOperationFailure('Move to Recycle Bin',new Error('No hay archivos seleccionados.'));
+            return;
+        }
+
+        const selectedPaths=new Map();
+        try{
+            for(const row of rows){
+                const sourcePath=getNativeWindowsFilePath(row?.absolutePath)
+                    ||getNativeWindowsFilePath(row?.path||'');
+                const sourceKey=normalizeNativeWindowsFilePath(sourcePath);
+                if(!sourcePath||!sourceKey){
+                    throw new Error('La selección contiene una fila que no tiene una ruta local de Windows válida.');
+                }
+                if(!selectedPaths.has(sourceKey))selectedPaths.set(sourceKey,sourcePath);
+            }
+        }catch(error){
+            reportFileOperationFailure('Move to Recycle Bin',error,{selectedCount:rows.length});
+            return;
+        }
+
+        const confirmation=await requestConfirmation({
+            title:selectedPaths.size>1?'Mover archivos a la papelera':'Mover archivo a la papelera',
+            message:selectedPaths.size>1
+                ?'Se moverán '+selectedPaths.size+' archivos a la carpeta configurada en Open Recycle Bin. Las referencias correspondientes se retirarán de la playlist.'
+                :'El archivo se moverá a la carpeta configurada en Open Recycle Bin y su referencia se retirará de la playlist.',
+            details:Array.from(selectedPaths.values()).join('\n')+'\n\nDestino: '+recycleBinPath,
+            confirmLabel:'Mover a papelera',
+            cancelLabel:'Cancelar',
+            danger:true
+        });
+        if(!confirmation)return;
+        if(cutPasteBusyRef.current)return;
+
+        cutPasteBusyRef.current=true;
+        setCutPasteBusy(true);
+        const sdk=getFooSdk();
+        const completed=[];
+        let failedPath='';
+        let playbackStopped=false;
+        try{
+            const folderInfo=await sdk.file.getInfo(recycleBinPath);
+            if(!folderInfo||folderInfo.success===false||folderInfo.exists!==true||folderInfo.isDirectory!==true){
+                throw new Error(folderInfo?.error||'La ruta configurada en Open Recycle Bin no existe o no es una carpeta.');
+            }
+
+            const playlistSnapshot=await sdk.playlist.getTracks(playlistIndex,0,items.length);
+            if(!playlistSnapshot||playlistSnapshot.success===false
+                ||!Array.isArray(playlistSnapshot.tracks)
+                ||playlistSnapshot.total!==items.length
+                ||playlistSnapshot.tracks.length!==playlistSnapshot.total){
+                throw new Error(playlistSnapshot?.error||'La playlist cambió o devolvió una instantánea incompleta. Actualízala e inténtalo de nuevo.');
+            }
+
+            for(const selectedRow of rows){
+                const currentRow=playlistSnapshot.tracks.find(row=>Number(row.index)===Number(selectedRow.index));
+                const expectedPath=normalizeNativeWindowsFilePath(selectedRow?.absolutePath||selectedRow?.path||'');
+                const currentPath=normalizeNativeWindowsFilePath(currentRow?.absolutePath||currentRow?.path||'');
+                if(!currentRow||!expectedPath||expectedPath!==currentPath
+                    ||normalizePlaylistSubsong(selectedRow.subsong)!==normalizePlaylistSubsong(currentRow.subsong)
+                    ||(selectedRow.handle&&currentRow.handle&&String(selectedRow.handle)!==String(currentRow.handle))){
+                    throw new Error('La identidad de una fila seleccionada cambió después de abrir el menú. No se movió ningún archivo.');
+                }
+            }
+
+            const folderKey=normalizeNativeWindowsFilePath(recycleBinPath);
+            const filePlans=Array.from(selectedPaths.values()).map(sourcePath=>{
+                const sourceKey=normalizeNativeWindowsFilePath(sourcePath);
+                const playlistRows=collectPlaylistPhysicalFileRows(playlistSnapshot.tracks,sourcePath);
+                if(!playlistRows.length)throw new Error('No se encontraron referencias de playlist para '+sourcePath+'.');
+                if(normalizeNativeWindowsFilePath(getParentDirectory(sourcePath))===folderKey){
+                    throw new Error('El archivo ya está dentro de la carpeta de reciclaje: '+sourcePath);
+                }
+                return {sourcePath,sourceKey,playlistRows};
+            }).sort((left,right)=>{
+                const leftMax=Math.max(...left.playlistRows.map(row=>row.index));
+                const rightMax=Math.max(...right.playlistRows.map(row=>row.index));
+                return rightMax-leftMax;
+            });
+
+            const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
+            const playbackPath=normalizeNativeWindowsFilePath(playbackSnapshot.currentTrackPath||'');
+            if(playbackSnapshot.state!=='stopped'&&selectedPaths.has(playbackPath)){
+                await stopPlaybackAndWaitForRelease(sdk);
+                playbackStopped=true;
+            }
+
+            for(const plan of filePlans){
+                failedPath=plan.sourcePath;
+                const sourceInfo=await sdk.file.getInfo(plan.sourcePath);
+                if(!sourceInfo||sourceInfo.success===false||sourceInfo.exists!==true||sourceInfo.isFile!==true){
+                    throw new Error(sourceInfo?.error||'El archivo de origen ya no existe: '+plan.sourcePath);
+                }
+
+                const nameParts=getNativeFileNameParts(plan.sourcePath);
+                let destinationPath='';
+                for(let suffix=0;suffix<1000;suffix+=1){
+                    const fileName=suffix===0
+                        ?nameParts.fileName
+                        :nameParts.baseName+' ('+suffix+')'+nameParts.extension;
+                    const candidate=recycleBinPath.replace(/[\\/]+$/,'')+'\\'+fileName;
+                    const destinationInfo=await sdk.file.getInfo(candidate);
+                    if(!destinationInfo||destinationInfo.success===false){
+                        throw new Error(destinationInfo?.error||'No se pudo comprobar el destino: '+candidate);
+                    }
+                    if(destinationInfo.exists!==true){
+                        destinationPath=candidate;
+                        break;
+                    }
+                }
+                if(!destinationPath)throw new Error('No se encontró un nombre libre en la carpeta de reciclaje para '+plan.sourcePath+'.');
+
+                const moveResult=await sdk.file.move(plan.sourcePath,destinationPath);
+                if(!moveResult||moveResult.success===false){
+                    throw new Error(moveResult?.error||'Windows no pudo mover el archivo a la carpeta de reciclaje.');
+                }
+
+                const removedRows=[];
+                try{
+                    for(const row of plan.playlistRows.slice().sort((a,b)=>b.index-a.index)){
+                        const removeResult=await sdk.playlist.removeTracks(playlistIndex,[row.index]);
+                        if(!removeResult||removeResult.success===false){
+                            throw new Error(removeResult?.error||'No se pudo retirar la referencia de playlist en la fila '+(row.index+1)+'.');
+                        }
+                        removedRows.push(row);
+                    }
+                }catch(removeError){
+                    try{
+                        const rollback=await sdk.file.move(destinationPath,plan.sourcePath);
+                        if(!rollback||rollback.success===false){
+                            throw new Error(rollback?.error||'No se pudo devolver el archivo a su ubicación original.');
+                        }
+                        for(const row of removedRows.slice().sort((a,b)=>a.index-b.index)){
+                            const restore=await sdk.playlist.insertTracks(playlistIndex,row.index,[
+                                {path:plan.sourcePath,subsong:row.subsong||0}
+                            ]);
+                            if(!restore||restore.success===false){
+                                throw new Error(restore?.error||'No se pudo restaurar una referencia de playlist.');
+                            }
+                        }
+                    }catch(rollbackError){
+                        const recoveryError=new Error('El archivo se movió a la carpeta de reciclaje, pero falló la actualización de la playlist y la recuperación no terminó. Se requiere revisar el archivo y la playlist.');
+                        recoveryError.cause=removeError;
+                        recoveryError.rollbackError=rollbackError;
+                        recoveryError.details={sourcePath:plan.sourcePath,destinationPath,removedRows:removedRows.map(row=>row.index)};
+                        throw recoveryError;
+                    }
+                    throw removeError;
+                }
+                completed.push({sourcePath:plan.sourcePath,destinationPath,removedRows:plan.playlistRows.length});
+            }
+
+            try{await sdk.library.refresh();}catch(libraryError){
+                console.warn('[Move to Recycle Bin] Media Library refresh failed.',libraryError);
+            }
+            await refreshPlaylist();
+            setActivityActionError('');
+            setStatusMessage(completed.length===1
+                ?'Archivo movido a la carpeta de reciclaje.'
+                :completed.length+' archivos movidos a la carpeta de reciclaje.');
+        }catch(error){
+            reportFileOperationFailure('Move to Recycle Bin',error,{
+                recycleBinPath,
+                failedPath,
+                completed,
+                selectedPaths:Array.from(selectedPaths.values()),
+                playbackStopped
+            },completed.length
+                ?'Movimiento parcial a la carpeta de reciclaje'
+                :'No se pudieron mover los archivos a la carpeta de reciclaje');
+            try{await refreshPlaylist();}catch(refreshError){
+                console.warn('[Move to Recycle Bin] Playlist refresh failed after an error.',refreshError);
+            }
+        }finally{
+            cutPasteBusyRef.current=false;
+            setCutPasteBusy(false);
+        }
     };
 
     const writeSystemClipboardText=async(text)=>{
@@ -2237,6 +2444,9 @@ function AppContent() {
             switch(node.actionId){
                 case 'playlist.play': void playItem(item.index); break;
                 case 'playlist.open-containing-folder': await openTrackContainingFolder(item); break;
+                case 'playlist.recycle-bin':
+                    await moveSelectedPlaylistItemsToRecycleBin(selectedItems,popup);
+                    break;
                 case 'playlist.copy-filename': await copyPlaylistItemValue(item,'filename'); break;
                 case 'playlist.copy-all-filenames': await copyAllPlaylistItems('filename'); break;
                 case 'playlist.copy-title-artist': await copyPlaylistItemValue(item,'title-artist'); break;
