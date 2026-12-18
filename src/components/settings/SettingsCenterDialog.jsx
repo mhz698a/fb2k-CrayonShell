@@ -818,7 +818,7 @@ export default function SettingsCenterDialog({
                 }
             );
             await settingsService.applySettings('windows.color-auto-presets', next);
-            const rule = next.presets[themeId];
+            const rule = next.presets[String(themeId || '').trim().toLowerCase()];
             const modeLabel = rule.mode === 'light-taskbar'
                 ? 'Usar modo claro de Windows'
                 : 'Usar Color personalizado';
