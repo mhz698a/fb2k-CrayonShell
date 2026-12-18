@@ -5608,7 +5608,6 @@ function AppContent() {
                     }}
                 />
 
-
                 {contextPopup && (
                     <FoobarMenuPopup
                         key={contextPopup.requestId}
