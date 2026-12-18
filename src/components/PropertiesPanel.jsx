@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import BulkTagEditorDialog from './BulkTagEditorDialog.jsx';
+import AppErrorBoundary from './AppErrorBoundary.jsx';
 import FileOperationErrorDialog from './FileOperationErrorDialog.jsx';
 import { buildFileOperationTraceback } from '../features/fileOperations/fileOperationError.js';
 import { getFooSdk } from '../services/fooSdk.js';
+import { getArtworkForTrack } from '../services/artwork.js';
 import { transformTagTextSelection, appendIdToTagTitle, formatCalendarDateForTag } from '../services/tagTextUtilities.js';
 import { fetchNewgroundsAudioMetadata, buildNewgroundsAudioUrl, extractNewgroundsIdFromText, normalizeNewgroundsId } from '../services/newgroundsMetadata.js';
 import { runWithPreservedWindowsTimestamps } from '../services/fileMetadataPreservation.js';
@@ -147,6 +149,7 @@ export default function PropertiesPanel({
     const [artworkType, setArtworkType] = useState('front');
     const [artwork, setArtwork] = useState(null);
     const [artworkLoading, setArtworkLoading] = useState(false);
+    const [artworkPreviewError, setArtworkPreviewError] = useState('');
     const [tagMetadata, setTagMetadata] = useState({});
     const [tagDrafts, setTagDrafts] = useState({});
     const [tagFileHasChapters, setTagFileHasChapters] = useState(false);
@@ -168,6 +171,7 @@ export default function PropertiesPanel({
         let active = true;
         if (!selectedItem || !path || showBulkEditor) {
             setArtwork(null);
+            setArtworkPreviewError('');
             setArtworkLoading(false);
             setArtworkSaving(false);
             setArtworkError('');
@@ -176,21 +180,15 @@ export default function PropertiesPanel({
             return () => { active = false; };
         }
         setArtwork(null);
+        setArtworkPreviewError('');
         setArtworkError('');
         setArtworkStatus('');
         setArtworkLoading(true);
         Promise.resolve()
-            .then(() => getFooSdk().artwork.getForTrack(path, artworkType))
+            .then(() => getArtworkForTrack(path, artworkType))
             .then((result) => {
                 if (!active) return;
-                if (!result || result.success === false) {
-                    throw new Error(result?.error || 'No se pudo consultar el artwork.');
-                }
-                setArtwork({
-                    available: Boolean(result.available && result.dataUrl),
-                    dataUrl: result.dataUrl || '',
-                    mimeType: result.mimeType || ''
-                });
+                setArtwork(result);
             })
             .catch((failure) => {
                 if (active) setArtwork({ available: false, error: failure?.message || String(failure) });
@@ -547,16 +545,10 @@ export default function PropertiesPanel({
     }
 
     async function refreshArtworkForCurrentTrack(requestKey) {
-        const result = await getFooSdk().artwork.getForTrack(path, artworkType);
+        const result = await getArtworkForTrack(path, artworkType);
         if (tagSelectionRef.current !== requestKey) return;
-        if (!result || result.success === false) {
-            throw new Error(result?.error || 'No se pudo volver a leer el artwork.');
-        }
-        setArtwork({
-            available: Boolean(result.available && result.dataUrl),
-            dataUrl: result.dataUrl || '',
-            mimeType: result.mimeType || ''
-        });
+        setArtworkPreviewError('');
+        setArtwork(result);
     }
 
     async function writeArtworkBytes(bytes, sourceLabel = 'imagen') {
@@ -1093,9 +1085,24 @@ export default function PropertiesPanel({
                             </select>
                         </div>
                         <div className="properties-artwork-preview" aria-live="polite">
-                            {artworkLoading ? <span>Leyendo artwork…</span>
-                                : artwork?.available ? <img src={artwork.dataUrl} alt={artworkType + ' artwork'} />
-                                    : <span>{artwork?.error || 'No hay artwork disponible para este tipo.'}</span>}
+                            <AppErrorBoundary
+                                captureGlobalErrors={false}
+                                fallbackTitle="Vista de artwork no disponible"
+                                fallbackMessage="La imagen produjo un error. El resto del panel de propiedades sigue disponible."
+                            >
+                                {artworkLoading ? <span>Leyendo artwork…</span>
+                                    : artwork?.available ? (
+                                        <img
+                                            src={artwork.dataUrl}
+                                            alt={artworkType + ' artwork'}
+                                            onError={() => {
+                                                const message = 'El navegador no pudo decodificar esta imagen. El resto del panel sigue disponible.';
+                                                setArtworkPreviewError(message);
+                                                setArtwork({ available: false, error: message });
+                                            }}
+                                        />
+                                    ) : <span>{artworkPreviewError || artwork?.error || 'No hay artwork disponible para este tipo.'}</span>}
+                            </AppErrorBoundary>
                         </div>
                         <div className="properties-artwork-editor">
                             <label>

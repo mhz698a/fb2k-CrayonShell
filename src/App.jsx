@@ -113,6 +113,7 @@ import {
 import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
 import { buildFileOperationTraceback } from './features/fileOperations/fileOperationError.js';
 import { copyArtworkDataUrlToClipboard } from './services/artworkClipboard.js';
+import { getArtworkForTrack } from './services/artwork.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
 import { useWindowsFileMetadata } from './hooks/useWindowsFileMetadata.js';
@@ -721,8 +722,8 @@ function AppContent() {
     const copyPlaylistArtwork=async(item,type)=>{
         const path=String(item?.absolutePath||item?.path||'');if(!path)return;
         try{
-            const art=await getFooSdk().artwork.getForTrack(path,type);
-            if(!art||art.success===false||!art.available||!art.dataUrl)throw Error(art?.error||'La pista no tiene ese tipo de artwork disponible.');
+            const art=await getArtworkForTrack(path,type);
+            if(!art?.available||!art.dataUrl)throw Error('La pista no tiene ese tipo de artwork disponible.');
             await copyArtworkDataUrl(art.dataUrl,'Artwork '+type);
         }catch(e){setActivityActionError('Copy Artwork: '+(e?.message||String(e)));}
     };
@@ -1005,8 +1006,8 @@ function AppContent() {
         const types=['front','back','disc','icon','artist'];
         const entries=await Promise.all(types.map(async(type)=>{
             try{
-                const artwork=await getFooSdk().artwork.getForTrack(path,type);
-                return [type,Boolean(artwork&&artwork.success!==false&&artwork.available&&artwork.dataUrl)];
+                const artwork=await getArtworkForTrack(path,type);
+                return [type,Boolean(artwork?.available&&artwork.dataUrl)];
             }catch{
                 return [type,false];
             }
@@ -5504,12 +5505,18 @@ function AppContent() {
                                     }}
                                 />
                             </div>
-                            <MediaPlaybackProbe
-                                viewMode={contentView}
-                                diagnosticsOpen={diagnosticsOpen}
-                                onCloseDiagnostics={() => setDiagnosticsOpen(false)}
-                                onArtworkContextMenu={handleViewerArtworkContextMenu}
-                            />
+                            <AppErrorBoundary
+                                captureGlobalErrors={false}
+                                fallbackTitle="El visor multimedia no está disponible"
+                                fallbackMessage="El visor encontró un error y se aisló para mantener operativa la interfaz."
+                            >
+                                <MediaPlaybackProbe
+                                    viewMode={contentView}
+                                    diagnosticsOpen={diagnosticsOpen}
+                                    onCloseDiagnostics={() => setDiagnosticsOpen(false)}
+                                    onArtworkContextMenu={handleViewerArtworkContextMenu}
+                                />
+                            </AppErrorBoundary>
                         </div>
 
                     </section>

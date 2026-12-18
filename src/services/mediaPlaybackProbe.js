@@ -1,4 +1,5 @@
 import { getFooSdk as getSdk, hasNativeBridge } from './fooSdk.js';
+import { getArtworkForTrack } from './artwork.js';
 
 function compareVersions(left, right) {
     const parse = (value) => {
@@ -248,26 +249,7 @@ export async function inspectCurrentMediaTrack() {
 }
 
 export async function inspectTrackFrontCover(path) {
-    const sdk = getSdk();
-
-    if (!sdk.artwork || typeof sdk.artwork.getForTrack !== 'function') {
-        throw new Error('El SDK no expone fb.artwork.getForTrack().');
-    }
-
-    const response = unwrap(
-        await sdk.artwork.getForTrack(path, 'front'),
-        'artwork.getForTrack'
-    );
-
-    return {
-        available: Boolean(response.available && response.dataUrl),
-        type: response.type || 'front',
-        mimeType: response.mimeType || '',
-        width: Number.isFinite(Number(response.width)) ? Number(response.width) : null,
-        height: Number.isFinite(Number(response.height)) ? Number(response.height) : null,
-        size: Number.isFinite(Number(response.size)) ? Number(response.size) : null,
-        dataUrl: response.available && response.dataUrl ? response.dataUrl : ''
-    };
+    return getArtworkForTrack(path, 'front');
 }
 
 export async function inspectVideoStream(path, tracks) {
