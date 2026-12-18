@@ -539,8 +539,8 @@ export default function ReFacetsPanel({
                             </button>
                             <div className="refacets-menu-separator" />
                             <div className="refacets-menu-heading">Asignar Auto Preset</div>
-                            <button className="refacets-menu-assignment" type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('theme')}>Asignar Tema</button>
-                            <button className="refacets-menu-assignment" type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('background')}>Asignar Fondo</button>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('theme')}>Asignar Tema</button>
+                            <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('background')}>Asignar Fondo</button>
                             <button type="button" role="menuitem" disabled={!menu.value} onClick={() => assignFolderRule('dsp')}>Asignar DSP</button>
                         </>
                     )}
