@@ -5504,12 +5504,18 @@ function AppContent() {
                                     }}
                                 />
                             </div>
-                            <MediaPlaybackProbe
-                                viewMode={contentView}
-                                diagnosticsOpen={diagnosticsOpen}
-                                onCloseDiagnostics={() => setDiagnosticsOpen(false)}
-                                onArtworkContextMenu={handleViewerArtworkContextMenu}
-                            />
+                            <AppErrorBoundary
+                                captureGlobalErrors={false}
+                                fallbackTitle="El visor multimedia no está disponible"
+                                fallbackMessage="El visor encontró un error y se aisló para mantener operativa la interfaz."
+                            >
+                                <MediaPlaybackProbe
+                                    viewMode={contentView}
+                                    diagnosticsOpen={diagnosticsOpen}
+                                    onCloseDiagnostics={() => setDiagnosticsOpen(false)}
+                                    onArtworkContextMenu={handleViewerArtworkContextMenu}
+                                />
+                            </AppErrorBoundary>
                         </div>
 
                     </section>
@@ -5537,6 +5543,11 @@ function AppContent() {
                     onDoubleClick={handlePropertiesResizerDoubleClick}
                 />
 
+                <AppErrorBoundary
+                    captureGlobalErrors={false}
+                    fallbackTitle="El panel de propiedades no está disponible"
+                    fallbackMessage="El panel encontró un error y se aisló. La playlist y los demás controles siguen disponibles."
+                >
                 <PropertiesPanel
                     selectedItem={selectedItem}
                     selectedItems={selectedPlaylistItems}
@@ -5599,7 +5610,8 @@ function AppContent() {
                         }
                         if (failures.length) throw new Error(failures.join(' '));
                     }}
-                />
+                /
+                </AppErrorBoundary>>
 
                 {contextPopup && (
                     <FoobarMenuPopup
