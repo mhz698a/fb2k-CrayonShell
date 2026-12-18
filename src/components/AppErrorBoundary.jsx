@@ -66,11 +66,13 @@ export default class AppErrorBoundary extends Component {
     }
 
     componentDidMount() {
+        if (this.props.captureGlobalErrors === false) return;
         window.addEventListener('error', this.handleWindowError);
         window.addEventListener('unhandledrejection', this.handleUnhandledRejection);
     }
 
     componentWillUnmount() {
+        if (this.props.captureGlobalErrors === false) return;
         window.removeEventListener('error', this.handleWindowError);
         window.removeEventListener('unhandledrejection', this.handleUnhandledRejection);
     }
@@ -106,9 +108,24 @@ export default class AppErrorBoundary extends Component {
     };
 
     captureRuntimeError(error, details = {}) {
-        console.error('[CrayonShell][runtime] Unhandled runtime failure', error);
-        this.setState((state) => state.error ? null : { error, ...details });
+        // A window-level exception or rejected promise is not proof that the whole
+        // React application is unusable. Keep it visible in diagnostics/console;
+        // component-level Error Boundaries handle render failures locally.
+        console.error('[CrayonShell][runtime] Unhandled runtime failure', error, details);
     }
+
+    handleRetrySection = () => {
+        this.setState({
+            error: null,
+            source: '',
+            sourceFile: '',
+            lineNumber: null,
+            columnNumber: null,
+            componentStack: '',
+            copying: false,
+            copyStatus: ''
+        });
+    };
 
     buildErrorReport() {
         const {
@@ -161,6 +178,22 @@ ${componentStack}`);
                 error.stack || '',
                 componentStack ? `Pila de componentes React:\n${componentStack}` : ''
             ].filter(Boolean).join('\n\n');
+
+            if (this.props.fallbackMessage) {
+                return (
+                    <section className="app-section-failure" role="alert">
+                        <strong>{this.props.fallbackTitle || 'Esta sección no está disponible'}</strong>
+                        <span>{this.props.fallbackMessage}</span>
+                        <details>
+                            <summary>Detalles del error</summary>
+                            <pre>{diagnosticDetails || error.message || 'Error desconocido'}</pre>
+                        </details>
+                        <button type="button" onClick={this.handleRetrySection}>
+                            Reintentar sección
+                        </button>
+                    </section>
+                );
+            }
 
             return (
                 <main className="app-runtime-failure" role="alert">
