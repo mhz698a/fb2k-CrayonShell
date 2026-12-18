@@ -1006,8 +1006,8 @@ function AppContent() {
         const types=['front','back','disc','icon','artist'];
         const entries=await Promise.all(types.map(async(type)=>{
             try{
-                const artwork=await getFooSdk().artwork.getForTrack(path,type);
-                return [type,Boolean(artwork&&artwork.success!==false&&artwork.available&&artwork.dataUrl)];
+                const artwork=await getArtworkForTrack(path,type);
+                return [type,Boolean(artwork?.available&&artwork.dataUrl)];
             }catch{
                 return [type,false];
             }
