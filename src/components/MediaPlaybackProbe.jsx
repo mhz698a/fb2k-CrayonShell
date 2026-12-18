@@ -871,6 +871,18 @@ export default function MediaPlaybackProbe({ viewMode = 'playlist', diagnosticsO
                         className="media-viewer-artwork"
                         src={trackArtwork.dataUrl}
                         alt="Carátula del archivo de audio"
+                        onError={() => {
+                            const message = 'El navegador no pudo decodificar la carátula de esta pista.';
+                            setTrackArtwork((current) => ({
+                                ...(current || {}),
+                                available: false,
+                                dataUrl: '',
+                                error: message
+                            }));
+                            setStatus('Pista de audio · ' + message + ' El visor permanece disponible.');
+                            setLastEvent('Error al decodificar artwork');
+                            addDiagnosticLog('warning', message);
+                        }}
                         onContextMenu={(event) => {
                             event.preventDefault();
                             onArtworkContextMenu?.(
@@ -882,11 +894,11 @@ export default function MediaPlaybackProbe({ viewMode = 'playlist', diagnosticsO
                 )}
                 {!isVideoVisible && !trackArtwork?.available && (
                     <div className="media-viewer-placeholder">
-                        {inspection?.videoTrack
+                        {trackArtwork?.error || (inspection?.videoTrack
                             ? status
                             : inspection?.hasTrack
                                 ? status
-                                : 'No hay video activo. Reproduce un video en foobar2000.'}
+                                : 'No hay video activo. Reproduce un video en foobar2000.')}
                     </div>
                 )}
                 {isVideoVisible && inspection?.videoTrack && isFollowing && (
