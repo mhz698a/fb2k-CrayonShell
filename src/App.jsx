@@ -1249,7 +1249,6 @@ function AppContent() {
         const playlistGuid=popup?.playlistGuid||'';
         const playlistIndex=getPlaylistIndex(playlistGuid);
         if(!playlistGuid||playlistGuid!==activePlaylistGuid
-            ||playlistGuid!==popup?.playlistGuid
             ||playlistIndex<0
             ||!Number.isSafeInteger(Number(popup?.playlistIndex))
             ||playlistIndex!==Number(popup.playlistIndex)){
@@ -1297,7 +1296,8 @@ function AppContent() {
         cutPasteBusyRef.current=true;
         setCutPasteBusy(true);
         const sdk=getFooSdk();
-        const completed=[];
+        const movedFiles=[];
+        const removedRows=[];
         let failedPath='';
         let playbackStopped=false;
         try{
@@ -1325,19 +1325,16 @@ function AppContent() {
                 }
             }
 
-            const folderKey=normalizeNativeWindowsFilePath(recycleBinPath);
+            const recycleFolderKey=normalizeNativeWindowsFilePath(recycleBinPath.replace(/[\\/]+$/,''));
             const filePlans=Array.from(selectedPaths.values()).map(sourcePath=>{
                 const sourceKey=normalizeNativeWindowsFilePath(sourcePath);
                 const playlistRows=collectPlaylistPhysicalFileRows(playlistSnapshot.tracks,sourcePath);
                 if(!playlistRows.length)throw new Error('No se encontraron referencias de playlist para '+sourcePath+'.');
-                if(normalizeNativeWindowsFilePath(getParentDirectory(sourcePath))===folderKey){
+                const sourceParent=getParentDirectory(sourcePath).replace(/[\\/]+$/,'');
+                if(normalizeNativeWindowsFilePath(sourceParent)===recycleFolderKey){
                     throw new Error('El archivo ya está dentro de la carpeta de reciclaje: '+sourcePath);
                 }
-                return {sourcePath,sourceKey,playlistRows};
-            }).sort((left,right)=>{
-                const leftMax=Math.max(...left.playlistRows.map(row=>row.index));
-                const rightMax=Math.max(...right.playlistRows.map(row=>row.index));
-                return rightMax-leftMax;
+                return {sourcePath,sourceKey,playlistRows,destinationPath:''};
             });
 
             const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
@@ -1376,40 +1373,20 @@ function AppContent() {
                 if(!moveResult||moveResult.success===false){
                     throw new Error(moveResult?.error||'Windows no pudo mover el archivo a la carpeta de reciclaje.');
                 }
+                plan.destinationPath=destinationPath;
+                movedFiles.push(plan);
+            }
 
-                const removedRows=[];
-                try{
-                    for(const row of plan.playlistRows.slice().sort((a,b)=>b.index-a.index)){
-                        const removeResult=await sdk.playlist.removeTracks(playlistIndex,[row.index]);
-                        if(!removeResult||removeResult.success===false){
-                            throw new Error(removeResult?.error||'No se pudo retirar la referencia de playlist en la fila '+(row.index+1)+'.');
-                        }
-                        removedRows.push(row);
-                    }
-                }catch(removeError){
-                    try{
-                        const rollback=await sdk.file.move(destinationPath,plan.sourcePath);
-                        if(!rollback||rollback.success===false){
-                            throw new Error(rollback?.error||'No se pudo devolver el archivo a su ubicación original.');
-                        }
-                        for(const row of removedRows.slice().sort((a,b)=>a.index-b.index)){
-                            const restore=await sdk.playlist.insertTracks(playlistIndex,row.index,[
-                                {path:plan.sourcePath,subsong:row.subsong||0}
-                            ]);
-                            if(!restore||restore.success===false){
-                                throw new Error(restore?.error||'No se pudo restaurar una referencia de playlist.');
-                            }
-                        }
-                    }catch(rollbackError){
-                        const recoveryError=new Error('El archivo se movió a la carpeta de reciclaje, pero falló la actualización de la playlist y la recuperación no terminó. Se requiere revisar el archivo y la playlist.');
-                        recoveryError.cause=removeError;
-                        recoveryError.rollbackError=rollbackError;
-                        recoveryError.details={sourcePath:plan.sourcePath,destinationPath,removedRows:removedRows.map(row=>row.index)};
-                        throw recoveryError;
-                    }
-                    throw removeError;
+            const allRows=filePlans.flatMap(plan=>plan.playlistRows.map(row=>({
+                ...row,
+                sourcePath:plan.sourcePath
+            }))).sort((left,right)=>right.index-left.index);
+            for(const row of allRows){
+                const removeResult=await sdk.playlist.removeTracks(playlistIndex,[row.index]);
+                if(!removeResult||removeResult.success===false){
+                    throw new Error(removeResult?.error||'No se pudo retirar la referencia de playlist en la fila '+(row.index+1)+'.');
                 }
-                completed.push({sourcePath:plan.sourcePath,destinationPath,removedRows:plan.playlistRows.length});
+                removedRows.push(row);
             }
 
             try{await sdk.library.refresh();}catch(libraryError){
@@ -1417,17 +1394,47 @@ function AppContent() {
             }
             await refreshPlaylist();
             setActivityActionError('');
-            setStatusMessage(completed.length===1
+            setStatusMessage(movedFiles.length===1
                 ?'Archivo movido a la carpeta de reciclaje.'
-                :completed.length+' archivos movidos a la carpeta de reciclaje.');
+                :movedFiles.length+' archivos movidos a la carpeta de reciclaje.');
         }catch(error){
+            const rollbackErrors=[];
+            for(const plan of movedFiles.slice().reverse()){
+                try{
+                    const rollback=await sdk.file.move(plan.destinationPath,plan.sourcePath);
+                    if(!rollback||rollback.success===false){
+                        throw new Error(rollback?.error||'No se pudo devolver el archivo a su ubicación original.');
+                    }
+                }catch(rollbackError){
+                    rollbackErrors.push({sourcePath:plan.sourcePath,destinationPath:plan.destinationPath,error:rollbackError?.message||String(rollbackError)});
+                }
+            }
+            for(const row of removedRows.slice().sort((left,right)=>left.index-right.index)){
+                try{
+                    const restore=await sdk.playlist.insertTracks(playlistIndex,row.index,[
+                        {path:row.sourcePath,subsong:row.subsong||0}
+                    ]);
+                    if(!restore||restore.success===false){
+                        throw new Error(restore?.error||'No se pudo restaurar una referencia de playlist.');
+                    }
+                }catch(restoreError){
+                    rollbackErrors.push({sourcePath:row.sourcePath,rowIndex:row.index,error:restoreError?.message||String(restoreError)});
+                }
+            }
+            if(rollbackErrors.length){
+                const recoveryError=new Error('La operación falló y no se pudo completar la recuperación de todos los archivos o referencias de playlist. Revisa el diagnóstico antes de volver a intentarlo.');
+                recoveryError.cause=error;
+                recoveryError.rollbackErrors=rollbackErrors;
+                recoveryError.details={movedFiles,removedRows:removedRows.map(row=>row.index)};
+                error=recoveryError;
+            }
             reportFileOperationFailure('Move to Recycle Bin',error,{
                 recycleBinPath,
                 failedPath,
-                completed,
-                selectedPaths:Array.from(selectedPaths.values()),
+                movedFiles,
+                removedRows:removedRows.map(row=>row.index),
                 playbackStopped
-            },completed.length
+            },movedFiles.length
                 ?'Movimiento parcial a la carpeta de reciclaje'
                 :'No se pudieron mover los archivos a la carpeta de reciclaje');
             try{await refreshPlaylist();}catch(refreshError){
