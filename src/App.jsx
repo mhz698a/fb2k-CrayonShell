@@ -110,7 +110,7 @@ import {
     stopPlaybackAndWaitForRelease,
     waitForSeekablePlaybackTrack
 } from './features/fileOperations/fileOperationPlayback.js';
-import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
+import { readWindowsPathVolumeIdentity, readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
 import { buildFileOperationTraceback } from './features/fileOperations/fileOperationError.js';
 import { copyArtworkDataUrlToClipboard } from './services/artworkClipboard.js';
 import { getArtworkForTrack } from './services/artwork.js';
@@ -2308,6 +2308,20 @@ function AppContent() {
             }
             if(destinationInfo.exists){
                 throw new Error('Ya existe un archivo con ese nombre en la carpeta de destino.');
+            }
+
+            const targetVolume=await readWindowsPathVolumeIdentity(recycleBinPath);
+            for(const plan of filePlans){
+                const sourceVolume=await readWindowsVolumeIdentity(
+                    playlistIndex,
+                    plan.playlistRows[0].index
+                );
+                if(sourceVolume.volumeIdentity!==targetVolume.volumeIdentity){
+                    throw new Error(
+                        'El archivo y la carpeta configurada en Open Recycle Bin pertenecen a volúmenes distintos. '
+                        +'No se permiten movimientos entre volúmenes.'
+                    );
+                }
             }
 
             const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
