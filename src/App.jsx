@@ -113,6 +113,7 @@ import {
 import { readWindowsVolumeIdentity } from './services/windowsFileMetadata.js';
 import { buildFileOperationTraceback } from './features/fileOperations/fileOperationError.js';
 import { copyArtworkDataUrlToClipboard } from './services/artworkClipboard.js';
+import { getArtworkForTrack } from './services/artwork.js';
 import { usePlaybackController } from './hooks/usePlaybackController.js';
 import { useTrackProperties } from './hooks/useTrackProperties.js';
 import { useWindowsFileMetadata } from './hooks/useWindowsFileMetadata.js';
@@ -721,8 +722,8 @@ function AppContent() {
     const copyPlaylistArtwork=async(item,type)=>{
         const path=String(item?.absolutePath||item?.path||'');if(!path)return;
         try{
-            const art=await getFooSdk().artwork.getForTrack(path,type);
-            if(!art||art.success===false||!art.available||!art.dataUrl)throw Error(art?.error||'La pista no tiene ese tipo de artwork disponible.');
+            const art=await getArtworkForTrack(path,type);
+            if(!art?.available||!art.dataUrl)throw Error('La pista no tiene ese tipo de artwork disponible.');
             await copyArtworkDataUrl(art.dataUrl,'Artwork '+type);
         }catch(e){setActivityActionError('Copy Artwork: '+(e?.message||String(e)));}
     };
@@ -5548,7 +5549,7 @@ function AppContent() {
                     fallbackTitle="El panel de propiedades no está disponible"
                     fallbackMessage="El panel encontró un error y se aisló. La playlist y los demás controles siguen disponibles."
                 >
-                <PropertiesPanel
+                    <PropertiesPanel
                         selectedItem={selectedItem}
                         selectedItems={selectedPlaylistItems}
                         properties={trackProperties}
