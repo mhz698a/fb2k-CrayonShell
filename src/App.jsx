@@ -1402,9 +1402,6 @@ function AppContent() {
             }
             await refreshPlaylist();
             setActivityActionError('');
-            setStatusMessage(movedFiles.length===1
-                ?'Archivo movido a la carpeta de reciclaje.'
-                :movedFiles.length+' archivos movidos a la carpeta de reciclaje.');
         }catch(error){
             const rollbackErrors=[];
             for(const plan of movedFiles.slice().reverse()){
