@@ -1300,6 +1300,8 @@ function AppContent() {
         const removedRows=[];
         let failedPath='';
         let playbackStopped=false;
+        let playbackSnapshot=null;
+        let previousPlaybackPosition=0;
         try{
             const folderInfo=await sdk.file.getInfo(recycleBinPath);
             if(!folderInfo||folderInfo.success===false||folderInfo.exists!==true||folderInfo.isDirectory!==true){
@@ -1337,9 +1339,15 @@ function AppContent() {
                 return {sourcePath,sourceKey,playlistRows,destinationPath:''};
             });
 
-            const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
+            playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
             const playbackPath=normalizeNativeWindowsFilePath(playbackSnapshot.currentTrackPath||'');
             if(playbackSnapshot.state!=='stopped'&&selectedPaths.has(playbackPath)){
+                const position=await sdk.player.getPosition();
+                if(!position||position.success===false){
+                    throw new Error(position?.error||'No se pudo guardar la posición de reproducción antes de mover el archivo activo.');
+                }
+                previousPlaybackPosition=Number.isFinite(Number(position.position))
+                    ?Math.max(0,Number(position.position)):0;
                 await stopPlaybackAndWaitForRelease(sdk);
                 playbackStopped=true;
             }
@@ -1421,8 +1429,18 @@ function AppContent() {
                     rollbackErrors.push({sourcePath:row.sourcePath,rowIndex:row.index,error:restoreError?.message||String(restoreError)});
                 }
             }
+            if(playbackStopped&&rollbackErrors.length===0&&playbackSnapshot?.currentTrackPath){
+                try{
+                    const restored=await sdk.player.playPath(playbackSnapshot.currentTrackPath);
+                    if(!restored||restored.success===false)throw new Error(restored?.error||'No se pudo restaurar la pista que estaba reproduciéndose.');
+                    if(previousPlaybackPosition>0)await sdk.player.seek(previousPlaybackPosition);
+                    if(playbackSnapshot.state==='paused')await sdk.player.pause();
+                }catch(playbackRestoreError){
+                    rollbackErrors.push({phase:'playback-restore',error:playbackRestoreError?.message||String(playbackRestoreError)});
+                }
+            }
             if(rollbackErrors.length){
-                const recoveryError=new Error('La operación falló y no se pudo completar la recuperación de todos los archivos o referencias de playlist. Revisa el diagnóstico antes de volver a intentarlo.');
+                const recoveryError=new Error('La operación falló y no se pudo completar la recuperación de todos los archivos, referencias de playlist o estado de reproducción. Revisa el diagnóstico antes de volver a intentarlo.');
                 recoveryError.cause=error;
                 recoveryError.rollbackErrors=rollbackErrors;
                 recoveryError.details={movedFiles,removedRows:removedRows.map(row=>row.index)};
