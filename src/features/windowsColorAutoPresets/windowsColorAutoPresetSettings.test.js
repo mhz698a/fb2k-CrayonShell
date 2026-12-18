@@ -7,6 +7,7 @@ import {
     createWindowsColorAutoPresetSettingsProvider,
     migrateWindowsColorAutoPresetSettings,
     normalizeWindowsColorAutoPresetSettings,
+    withWindowsColorAutoPresetRule,
     readWindowsColorAutoPresetSettings,
     writeWindowsColorAutoPresetSettings
 } from './windowsColorAutoPresetSettings.js';
@@ -43,6 +44,42 @@ test('normaliza los dos modos y conserva el color manual de cada regla', () => {
     });
     assert.deepEqual(settings.presets.white, {
         mode: 'light-taskbar', color: '#9022ff'
+    });
+});
+
+test('la importación agrega un preset Windows conservando el modo y las reglas existentes', () => {
+    const current = normalizeWindowsColorAutoPresetSettings({
+        enabled: false,
+        presets: {
+            night: { mode: 'dark-accent', color: '#123456' }
+        }
+    });
+
+    const light = withWindowsColorAutoPresetRule(current, 'imported-light', {
+        mode: 'light-taskbar',
+        color: '#fedcba'
+    });
+    assert.equal(light.enabled, true);
+    assert.deepEqual(light.presets.night, {
+        mode: 'dark-accent',
+        color: '#123456'
+    });
+    assert.deepEqual(light.presets['imported-light'], {
+        mode: 'light-taskbar',
+        color: '#fedcba'
+    });
+
+    const dark = withWindowsColorAutoPresetRule(light, 'imported-dark', {
+        mode: 'dark-accent',
+        color: '#abcdef'
+    });
+    assert.deepEqual(dark.presets['imported-dark'], {
+        mode: 'dark-accent',
+        color: '#abcdef'
+    });
+    assert.deepEqual(dark.presets['imported-light'], {
+        mode: 'light-taskbar',
+        color: '#fedcba'
     });
 });
 
