@@ -2322,21 +2322,6 @@ function AppContent() {
                 throw new Error('Ya existe un archivo con ese nombre en la carpeta de destino.');
             }
 
-            let playlistContentVersion=playlistSnapshot.contentVersion;
-            const targetVolume=await readWindowsPathVolumeIdentity(recycleBinPath);
-            for(const plan of filePlans){
-                const sourceVolume=await readWindowsVolumeIdentity(
-                    playlistIndex,
-                    plan.playlistRows[0].index
-                );
-                if(sourceVolume.volumeIdentity!==targetVolume.volumeIdentity){
-                    throw new Error(
-                        'El archivo y la carpeta configurada en Open Recycle Bin pertenecen a volúmenes distintos. '
-                        +'No se permiten movimientos entre volúmenes.'
-                    );
-                }
-            }
-
             const playbackSnapshot=await readFileOperationPlaybackSnapshot(sdk,playbackController);
             previousPlaybackState=playbackSnapshot.state;
             if(previousPlaybackState!=='stopped'
