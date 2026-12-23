@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     DEFAULT_PLAYLIST_DISPLAY_SETTINGS,
+    TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS,
     PLAYLIST_DISPLAY_SETTINGS_STORAGE_KEY,
     PLAYLIST_DISPLAY_TEMPLATE_FIELDS,
     normalizePlaylistDisplaySettings,
@@ -39,6 +40,20 @@ test('normalizes each display template and removes control characters', () => {
         secondLine: DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine,
         titlebarInfrastructureClassification: 'subfolder'
     });
+});
+
+test('offers Architecture by default and an explicit Business map option', () => {
+    assert.equal(DEFAULT_PLAYLIST_DISPLAY_SETTINGS.titlebarInfrastructureClassification, 'subfolder');
+    assert.deepEqual(
+        TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.map((option) => option.value),
+        ['subfolder', 'subfolder-business', 'domain', 'superdomain']
+    );
+    assert.equal(
+        normalizePlaylistDisplaySettings({
+            titlebarInfrastructureClassification: 'subfolder-business'
+        }).titlebarInfrastructureClassification,
+        'subfolder-business'
+    );
 });
 
 test('preserves dynamically loaded infrastructure classification property names', () => {
