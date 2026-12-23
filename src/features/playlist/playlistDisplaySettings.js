@@ -20,7 +20,8 @@ export const PLAYLIST_DISPLAY_TEMPLATE_FIELDS = Object.freeze([
 ]);
 
 export const TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS = Object.freeze([
-    { value: 'subfolder', label: 'Por defecto según la subcarpeta' },
+    { value: 'subfolder', label: 'Subcarpeta (Architecture)' },
+    { value: 'subfolder-business', label: 'Subcarpeta (Business)' },
     { value: 'domain', label: 'Dominio del año' },
     { value: 'superdomain', label: 'Superdominio del año' }
 ]);
