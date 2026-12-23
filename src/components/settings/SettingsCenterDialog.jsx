@@ -1053,7 +1053,7 @@ export default function SettingsCenterDialog({
                                         <strong>Clasificación de infraestructura de la titlebar</strong>
                                         <small>
                                             Decide qué clasificación acompaña al año y al archivo reproducido.
-                                            Las propiedades disponibles se leen dinámicamente desde infrastructure.json.
+                                            Las propiedades se leen de infrastructure.json. Architecture es el mapa predeterminado; Business muestra sus etiquetas alternativas.
                                             {structureClassificationLoading && ' Cargando clasificaciones…'}
                                             {!structureClassificationLoading && structureClassificationError
                                                 ? ' ' + structureClassificationError
