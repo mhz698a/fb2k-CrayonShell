@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFooSdk } from '../../services/fooSdk.js';
 import mpcIconUrl from '../../../assets/mpc.ico';
-import { createStructureService } from '../../features/structure/structureService.js';
 import {
-    resolveStructureFolderCaption,
+    createStructureService,
+    createVerboseFolderMapsService
+} from '../../features/structure/structureService.js';
+import {
+    resolveStructureFolderCaptionFromPath,
     resolveStructureYear
 } from '../../features/structure/structureInfrastructure.js';
 import { evaluateTitlebarTrackTitleFormat } from './titlebarTitleFormat.js';
@@ -72,8 +75,10 @@ export default function CustomTitlebar({
     const [maximized, setMaximized] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
     const [structureSnapshot, setStructureSnapshot] = useState(null);
+    const [verboseFolderMaps, setVerboseFolderMaps] = useState(null);
     const [formattedTrack, setFormattedTrack] = useState(null);
     const structureService = useMemo(() => createStructureService(), []);
+    const verboseFolderMapsService = useMemo(() => createVerboseFolderMapsService(), []);
     const maximizeButtonRef = useRef(null);
     const nativeStateRef = useRef({
         sdk: null,
@@ -222,6 +227,26 @@ export default function CustomTitlebar({
     }, []);
 
     useEffect(() => {
+        if (!visible) {
+            setVerboseFolderMaps(null);
+            return undefined;
+        }
+
+        let active = true;
+        void verboseFolderMapsService.load().then((result) => {
+            if (active) setVerboseFolderMaps(result.snapshot?.maps || null);
+        }).catch((error) => {
+            if (!active) return;
+            console.warn('[CustomTitlebar] No se pudieron cargar los mapas Verbose.', error);
+            setVerboseFolderMaps(null);
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [visible, verboseFolderMapsService]);
+
+    useEffect(() => {
         if (!visible || !currentTrackPath) {
             setStructureSnapshot(null);
             return undefined;
@@ -272,16 +297,31 @@ export default function CustomTitlebar({
         if (infrastructureClassification === 'superdomain') {
             return structureResolution?.superdomain ? '[' + structureResolution.superdomain + ']' : '';
         }
-        if (infrastructureClassification !== 'subfolder') {
+
+        const isSubfolderClassification = (
+            infrastructureClassification === 'subfolder'
+            || infrastructureClassification === 'subfolder-business'
+        );
+        if (!isSubfolderClassification) {
             const value = structureResolution?.classifications?.[infrastructureClassification];
             if (value === undefined) return '';
             return '[' + String(value === null ? 'forbidden-non-existent' : value) + ']';
         }
-        return resolveStructureFolderCaption(formattedTrack?.folderName, structureResolution);
+
+        const mapType = infrastructureClassification === 'subfolder-business'
+            ? 'business'
+            : 'architecture';
+        return resolveStructureFolderCaptionFromPath(
+            formattedTrack?.path,
+            structureResolution,
+            verboseFolderMaps,
+            mapType
+        );
     }, [
         infrastructureClassification,
-        formattedTrack?.folderName,
-        structureResolution
+        formattedTrack?.path,
+        structureResolution,
+        verboseFolderMaps
     ]);
     const titlebarCaptionParts = useMemo(
         () => getTitlebarWindowCaptionParts({
