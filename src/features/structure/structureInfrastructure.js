@@ -295,6 +295,67 @@ export function resolveStructureFolderCaption(folderName, resolution = null) {
     return '[' + before + separator + resolvedMarker + after + ']';
 }
 
+function resolveVerboseFolderCaption(folderName, descriptorMap) {
+    const name = typeof folderName === 'string' ? folderName.trim() : '';
+    if (!name || !descriptorMap || typeof descriptorMap !== 'object') return null;
+
+    const prefixMatch = name.match(/^(\d+\.\s*)(.*)$/);
+    const prefix = prefixMatch ? prefixMatch[1] : '';
+    const body = prefixMatch ? prefixMatch[2] : name;
+    const identifiers = Object.keys(descriptorMap).sort((left, right) => right.length - left.length);
+
+    for (const identifier of identifiers) {
+        const display = typeof descriptorMap[identifier] === 'string'
+            ? descriptorMap[identifier].trim()
+            : '';
+        if (!display) continue;
+
+        if (body === identifier) {
+            return '[' + prefix + display + ']';
+        }
+        if (body.startsWith(identifier + '.')) {
+            return '[' + prefix + display + body.slice(identifier.length) + ']';
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Resolves the nearest folder classification in a track path.
+ * Verbose identifiers come directly from the selected JSON map; no identifier
+ * list is embedded in the application. Architecture is preferred by default,
+ * with Business used as a fallback when it alone defines an identifier.
+ */
+export function resolveStructureFolderCaptionFromPath(
+    filePath,
+    resolution = null,
+    verboseMaps = null,
+    mapType = 'architecture'
+) {
+    const normalizedPath = normalizeWindowsPath(filePath);
+    if (!normalizedPath) return null;
+
+    const segments = normalizedPath.split('\\').filter(Boolean);
+    const folderSegments = segments.length > 1 ? segments.slice(0, -1) : segments;
+    const mapOrder = mapType === 'business'
+        ? ['business', 'architecture']
+        : ['architecture', 'business'];
+
+    for (let index = folderSegments.length - 1; index >= 0; index -= 1) {
+        const folderName = folderSegments[index];
+        for (const type of mapOrder) {
+            const verboseCaption = resolveVerboseFolderCaption(folderName, verboseMaps?.[type]);
+            if (verboseCaption) return verboseCaption;
+        }
+
+        const legacyCaption = resolveStructureFolderCaption(folderName, resolution);
+        if (legacyCaption) return legacyCaption;
+    }
+
+    return null;
+}
+
 /**
  * Reads the legacy classification markers from folder names in a media path.
  * The final segment is treated as the media file, not as a folder.
