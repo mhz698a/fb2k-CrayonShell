@@ -4,6 +4,7 @@ import {
     normalizeMediaPath,
     stripSubsongSuffix
 } from './fileName.js';
+import { yieldToUi } from '../../utils/backgroundTasks.js';
 
 const MANIFEST_FORMAT = 'CrayonShellEnumerationTransaction';
 const MANIFEST_VERSION = 1;
@@ -249,6 +250,7 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
         item.status = 'temporary';
         manifest.updatedAt = Date.now();
         await persistDuringRollback();
+        await yieldToUi();
     }
 
     // Restore every staged file to its original name.
@@ -270,6 +272,7 @@ async function rollbackTransaction(sdk, manifest, manifestPath, onProgress) {
         item.status = 'rolled-back';
         manifest.updatedAt = Date.now();
         await persistDuringRollback();
+        await yieldToUi();
     }
 
     manifest.state = 'files-rolled-back';
@@ -815,6 +818,7 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
                 currentFile: item.originalName,
                 message: 'Archivo preparado'
             });
+            await yieldToUi();
         }
 
         manifest.phase = 'finalizing';
@@ -845,6 +849,7 @@ export async function executeEnumerationTransaction(sdk, preview, options = {}) 
                 currentFile: item.targetName,
                 message: 'Nombre definitivo aplicado'
             });
+            await yieldToUi();
         }
 
         manifest.state = 'files-renamed';

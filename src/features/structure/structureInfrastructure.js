@@ -295,7 +295,29 @@ export function resolveStructureFolderCaption(folderName, resolution = null) {
     return '[' + before + separator + resolvedMarker + after + ']';
 }
 
-function resolveVerboseFolderCaption(folderName, descriptorMap) {
+function resolveAnnualArchitectureDisplay(display, resolution) {
+    const match = String(display || '').match(/^(_?)(interdomain|hyperdomain|holodomain)(?=\.)/i);
+    if (!match) return display;
+
+    // infrastructure.json historically spells this key "hyperdomian".
+    const classificationKeys = {
+        interdomain: 'interdomain',
+        hyperdomain: 'hyperdomian',
+        holodomain: 'holodomain'
+    };
+    const value = resolution?.classifications?.[classificationKeys[match[2].toLowerCase()]];
+    if (typeof value !== 'string') return display;
+
+    const denomination = value.trim();
+    if (!denomination || denomination === STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE) {
+        return display;
+    }
+
+    // Replace only the semantic token; retain the marker prefix and every suffix.
+    return match[1] + denomination + display.slice(match[0].length);
+}
+
+function resolveVerboseFolderCaption(folderName, descriptorMap, resolution = null) {
     const name = typeof folderName === 'string' ? folderName.trim() : '';
     if (!name || !descriptorMap || typeof descriptorMap !== 'object') return null;
 
@@ -305,10 +327,13 @@ function resolveVerboseFolderCaption(folderName, descriptorMap) {
     const identifiers = Object.keys(descriptorMap).sort((left, right) => right.length - left.length);
 
     for (const identifier of identifiers) {
-        const display = typeof descriptorMap[identifier] === 'string'
+        const sourceDisplay = typeof descriptorMap[identifier] === 'string'
             ? descriptorMap[identifier].trim()
             : '';
-        if (!display) continue;
+        if (!sourceDisplay) continue;
+        const display = resolution
+            ? resolveAnnualArchitectureDisplay(sourceDisplay, resolution)
+            : sourceDisplay;
 
         if (body === identifier) {
             return '[' + prefix + display + ']';
@@ -345,7 +370,11 @@ export function resolveStructureFolderCaptionFromPath(
     for (let index = folderSegments.length - 1; index >= 0; index -= 1) {
         const folderName = folderSegments[index];
         for (const type of mapOrder) {
-            const verboseCaption = resolveVerboseFolderCaption(folderName, verboseMaps?.[type]);
+            const verboseCaption = resolveVerboseFolderCaption(
+                folderName,
+                verboseMaps?.[type],
+                type === 'architecture' ? resolution : null
+            );
             if (verboseCaption) return verboseCaption;
         }
 

@@ -1,4 +1,5 @@
 import { normalizeMediaPath } from './fileName.js';
+import { yieldToUi } from '../../utils/backgroundTasks.js';
 
 function assertResponse(response, fallback) {
     if (!response || response.success === false) {
@@ -346,16 +347,54 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
     }
     const readPlaylistSnapshot = options.readPlaylistSnapshot;
     const originalPlaylistTrackCount = Number(options.originalPlaylistTrackCount);
-    let completed = 0;
+    let completed = updates.filter((candidate) => candidate.inserted).length;
+    const completedIndices = new Set(
+        updates.filter((candidate) => candidate.inserted).map((candidate) => candidate.originalIndex)
+    );
+    let nextUpdateIndex = 0;
+    let pendingMissingOriginalIndices = [];
+
+    const lowerBoundMissingIndex = (target) => {
+        let low = 0;
+        let high = pendingMissingOriginalIndices.length;
+        while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (pendingMissingOriginalIndices[middle] < target) low = middle + 1;
+            else high = middle;
+        }
+        return low;
+    };
+
+    const rebuildPendingMissingIndices = () => {
+        pendingMissingOriginalIndices = updates
+            .filter((candidate) => candidate.missing && candidate.inserted !== true)
+            .map((candidate) => Number(candidate.originalIndex))
+            .filter((index) => Number.isInteger(index) && index >= 0)
+            .sort((left, right) => left - right);
+    };
+
+    const addPendingMissingIndex = (update) => {
+        const target = Number(update.originalIndex);
+        if (!Number.isInteger(target) || target < 0) return;
+        const position = lowerBoundMissingIndex(target);
+        if (pendingMissingOriginalIndices[position] !== target) {
+            pendingMissingOriginalIndices.splice(position, 0, target);
+        }
+    };
+
+    const removePendingMissingIndex = (update) => {
+        const target = Number(update.originalIndex);
+        const position = lowerBoundMissingIndex(target);
+        if (pendingMissingOriginalIndices[position] === target) {
+            pendingMissingOriginalIndices.splice(position, 1);
+        }
+    };
+
+    rebuildPendingMissingIndices();
 
     const insertionIndexFor = (update) => {
-        const pendingMissingBefore = updates.filter((candidate) => (
-            candidate !== update
-            && candidate.missing
-            && candidate.inserted !== true
-            && candidate.originalIndex < update.originalIndex
-        )).length;
-        return Math.max(0, update.originalIndex - pendingMissingBefore);
+        const pendingMissingBefore = lowerBoundMissingIndex(Number(update.originalIndex));
+        return Math.max(0, Number(update.originalIndex) - pendingMissingBefore);
     };
 
     const reconcileAfterStaleTarget = async () => {
@@ -399,6 +438,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             }
         }
 
+        rebuildPendingMissingIndices();
         for (const update of updates) {
             if (update.missing && !update.inserted) {
                 update.index = insertionIndexFor(update);
@@ -410,10 +450,21 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             return right.index - left.index;
         });
         contentVersion = String(snapshot.contentVersion);
+        completedIndices.clear();
+        updates.filter((candidate) => candidate.inserted).forEach((candidate) => {
+            completedIndices.add(candidate.originalIndex);
+        });
+        completed = completedIndices.size;
+        rebuildPendingMissingIndices();
+        nextUpdateIndex = 0;
     };
 
     let reconciliationRounds = 0;
-    while (updates.some((update) => !update.inserted)) {
+    while (true) {
+        while (nextUpdateIndex < updates.length && updates[nextUpdateIndex].inserted) {
+            nextUpdateIndex += 1;
+        }
+        if (nextUpdateIndex >= updates.length) break;
         reconciliationRounds += 1;
         if (reconciliationRounds > updates.length * 6) {
             const error = new Error(
@@ -425,8 +476,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             throw error;
         }
 
-        const update = updates.find((candidate) => !candidate.inserted);
-        if (!update) break;
+        const update = updates[nextUpdateIndex];
         const sourceKey = normalizeMediaPath(update.sourcePath);
         const targetKey = normalizeMediaPath(update.targetPath);
 
@@ -442,6 +492,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
                     update.removed = true;
                     update.inserted = true;
                     update.missing = false;
+                    removePendingMissingIndex(update);
                     break;
                 }
 
@@ -464,6 +515,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
                     contentVersion = removeResponse.contentVersion;
                     update.removed = true;
                     update.missing = true;
+                    addPendingMissingIndex(update);
                     update.currentPath = '';
                     update.index = update.originalIndex;
                     update.contentVersion = contentVersion;
@@ -495,6 +547,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
                 update.missing = false;
                 update.removed = true;
                 update.inserted = true;
+                removePendingMissingIndex(update);
                 update.contentVersion = contentVersion;
             } catch (error) {
                 if (!isStalePlaylistTarget(error) || attempts >= 4) throw error;
@@ -513,7 +566,10 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             throw error;
         }
 
-        completed = updates.filter((candidate) => candidate.inserted).length;
+        if (!completedIndices.has(update.originalIndex)) {
+            completedIndices.add(update.originalIndex);
+            completed += 1;
+        }
         notify(options.onProgress, {
             phase: 'updating-playlist',
             completed,
@@ -521,6 +577,7 @@ export async function replaceEnumerationPlaylistRows(sdk, playlistRef, manifestI
             currentFile: update.targetPath,
             message: 'Fila actualizada'
         });
+        if (completed % 4 === 0) await yieldToUi();
     }
 
     updates.sort((left, right) => right.index - left.index);
@@ -644,6 +701,7 @@ export async function restoreEnumerationPlaylistRows(sdk, playlistRef, updates, 
             currentFile: update.sourcePath,
             message: 'Reinsertando la referencia ausente en su posición original'
         });
+        if (completed % 4 === 0) await yieldToUi();
     }
 
     // Do not touch surviving rows if any missing row could not be restored:
@@ -692,6 +750,7 @@ export async function restoreEnumerationPlaylistRows(sdk, playlistRef, updates, 
                 currentFile: update.sourcePath,
                 message: 'Restaurando la referencia original'
             });
+            if (completed % 4 === 0) await yieldToUi();
         }
     }
 

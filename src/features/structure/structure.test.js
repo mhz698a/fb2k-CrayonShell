@@ -486,3 +486,93 @@ test('no declara Verbose disponible cuando ambos mapas faltan o están inválido
     assert.equal(result.success, false);
     assert.match(result.error, /No se pudo cargar ningún mapa Verbose/);
 });
+
+
+test('usa denominaciones anuales en Architecture y conserva el descriptor genérico si están vacías', () => {
+    const infrastructure = normalizeStructureInfrastructure([
+        {
+            super_id: 1,
+            superdomain: 'fixture_superdomain',
+            domains: [
+                {
+                    id: 1,
+                    domain: 'fixture_domain_2023_2028',
+                    range: '2023-2028',
+                    interdomain: 'próthesis_manifiesto',
+                    hyperdomian: 'manifiesto_dorothy_rachel',
+                    holodomain: 'dorothea_nataliae'
+                },
+                {
+                    id: 2,
+                    domain: 'fixture_domain_2029_2032',
+                    range: '2029-2032',
+                    interdomain: '',
+                    hyperdomian: null,
+                    holodomain: ' '
+                }
+            ]
+        }
+    ]);
+    const maps = {
+        architecture: {
+            'in.r': 'interdomain.registry',
+            'hp.r': 'hyperdomain.registry',
+            'hl.rt': 'holodomain.registrytheme'
+        },
+        business: {
+            'in.r': 'thread.registry'
+        }
+    };
+    const annual = resolveStructureYear(infrastructure, 2026);
+    const emptyAnnual = resolveStructureYear(infrastructure, 2030);
+
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r.bk1_return_normally\\track.flac',
+            annual,
+            maps
+        ),
+        '[23. próthesis_manifiesto.registry.bk1_return_normally]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hp.r\\track.flac',
+            annual,
+            maps
+        ),
+        '[23. manifiesto_dorothy_rachel.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hl.rt\\track.flac',
+            annual,
+            maps
+        ),
+        '[23. dorothea_nataliae.registrytheme]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r.bk1_return_normally\\track.flac',
+            emptyAnnual,
+            maps
+        ),
+        '[23. interdomain.registry.bk1_return_normally]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hp.r\\track.flac',
+            emptyAnnual,
+            maps
+        ),
+        '[23. hyperdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r\\track.flac',
+            annual,
+            maps,
+            'business'
+        ),
+        '[23. thread.registry]'
+    );
+});
