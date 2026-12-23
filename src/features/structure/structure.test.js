@@ -4,6 +4,7 @@ import {
     normalizeStructureInfrastructure,
     resolveStructureFolderMarker,
     resolveStructureFolderMarkersFromPath,
+    resolveStructureFolderCaptionFromPath,
     resolveStructureYear,
     getStructureClassificationOptions,
     STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE,
@@ -165,6 +166,53 @@ test('detecta los marcadores CUI heredados en los segmentos de carpeta de una pi
     assert.deepEqual(
         resolveStructureFolderMarkersFromPath('E:/Music/song.flac'),
         []
+    );
+});
+
+test('resuelve identificadores Verbose desde los mapas JSON y busca en carpetas ascendentes', () => {
+    const maps = {
+        architecture: {
+            'in.r': 'interdomain.registry',
+            'hp.r': 'hyperdomain.registry',
+            'hl.r': 'holodomain.registry'
+        },
+        business: {
+            'in.r': 'thread.registry'
+        }
+    };
+
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r\\Album\\track.flac',
+            null,
+            maps
+        ),
+        '[23. interdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r.mix\\track.flac',
+            null,
+            maps,
+            'business'
+        ),
+        '[23. thread.registry.mix]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hp.r\\track.flac',
+            null,
+            maps
+        ),
+        '[23. hyperdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hl.r\\track.flac',
+            null,
+            maps
+        ),
+        '[23. holodomain.registry]'
     );
 });
 
