@@ -272,6 +272,11 @@ export default function CustomTitlebar({
         if (infrastructureClassification === 'superdomain') {
             return structureResolution?.superdomain ? '[' + structureResolution.superdomain + ']' : '';
         }
+        if (infrastructureClassification !== 'subfolder') {
+            const value = structureResolution?.classifications?.[infrastructureClassification];
+            if (value === undefined) return '';
+            return '[' + String(value === null ? 'forbidden-non-existent' : value) + ']';
+        }
         return resolveStructureFolderCaption(formattedTrack?.folderName, structureResolution);
     }, [
         infrastructureClassification,

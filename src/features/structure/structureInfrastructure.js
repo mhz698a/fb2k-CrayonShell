@@ -1,5 +1,7 @@
 const YEAR_RANGE_PATTERN = /^(\d{4})\s*-\s*(\d{4})$/;
 
+export const STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE = 'forbidden-non-existent';
+
 const FOLDER_MARKERS = Object.freeze([
     ['_b.rt', 'base.registrytheme'],
     ['_d.rt', 'domainbase.registrytheme'],
@@ -103,6 +105,16 @@ export function normalizeStructureInfrastructure(value) {
             );
 
             domainIds.add(id);
+            const classifications = Object.fromEntries(
+                Object.entries(domainEntry)
+                    .filter(([key]) => !['id', 'domain', 'range'].includes(key))
+                    .map(([key, classificationValue]) => [
+                        key,
+                        classificationValue === null
+                            ? STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE
+                            : classificationValue
+                    ])
+            );
             const normalized = {
                 id,
                 domain,
@@ -110,7 +122,8 @@ export function normalizeStructureInfrastructure(value) {
                 startYear,
                 endYear,
                 role: typeof domainEntry.role === 'string' ? domainEntry.role : '',
-                gOS: typeof domainEntry['g-OS'] === 'string' ? domainEntry['g-OS'] : ''
+                gOS: typeof domainEntry['g-OS'] === 'string' ? domainEntry['g-OS'] : '',
+                classifications
             };
             domains.push({ ...normalized, superId, superdomain });
             return normalized;
@@ -182,8 +195,28 @@ export function resolveStructureYear(infrastructure, value) {
         startYear: domain.startYear,
         endYear: domain.endYear,
         role: domain.role,
-        gOS: domain.gOS
+        gOS: domain.gOS,
+        classifications: domain.classifications || {}
     };
+}
+
+/**
+ * Builds the selectable classification properties from the loaded structure.
+ * New properties in infrastructure.json become available without code changes.
+ */
+export function getStructureClassificationOptions(infrastructure) {
+    const values = new Set();
+    for (const superdomain of infrastructure?.superdomains || []) {
+        for (const domain of superdomain.domains || []) {
+            Object.keys(domain.classifications || {}).forEach((key) => values.add(key));
+        }
+    }
+
+    return Object.freeze(
+        Array.from(values)
+            .sort((left, right) => left.localeCompare(right, 'es', { sensitivity: 'base' }))
+            .map((value) => Object.freeze({ value, label: value }))
+    );
 }
 
 function normalizeWindowsPath(value) {

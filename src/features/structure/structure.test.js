@@ -5,6 +5,8 @@ import {
     resolveStructureFolderMarker,
     resolveStructureFolderMarkersFromPath,
     resolveStructureYear,
+    getStructureClassificationOptions,
+    STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE,
     STRUCTURE_FOLDER_MARKERS
 } from './structureInfrastructure.js';
 import {
@@ -83,6 +85,47 @@ test('normaliza infraestructura y resuelve intervalos inclusivos desde la fuente
     assert.equal(resolveStructureYear(normalized, 2026).domain, 'fixture_domain_2026_2028');
     assert.equal(resolveStructureYear(normalized, 2032).domain, 'fixture_domain_2029_2032');
     assert.equal(resolveStructureYear(normalized, 2033), null);
+});
+
+test('conserva clasificaciones de infraestructura dinámicas y representa null como forbidden-non-existent', () => {
+    const infrastructure = normalizeStructureInfrastructure([
+        {
+            super_id: 50,
+            superdomain: 'classified_superdomain',
+            domains: [
+                {
+                    id: 50,
+                    domain: 'classified_domain_2020',
+                    range: '2020-2021',
+                    role: 'root_role',
+                    interdomain: null,
+                    hyperdomian: 'hyperdomain_value',
+                    custom_classification: 'custom_value'
+                },
+                {
+                    id: 51,
+                    domain: 'classified_domain_2022',
+                    range: '2022-2023',
+                    role: null,
+                    holodomain: null,
+                    custom_classification: 'second_custom_value'
+                }
+            ]
+        }
+    ]);
+
+    const firstDomain = resolveStructureYear(infrastructure, 2020);
+    const secondDomain = resolveStructureYear(infrastructure, 2022);
+
+    assert.equal(firstDomain.classifications.interdomain, STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE);
+    assert.equal(firstDomain.classifications.hyperdomian, 'hyperdomain_value');
+    assert.equal(firstDomain.classifications.custom_classification, 'custom_value');
+    assert.equal(secondDomain.classifications.role, STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE);
+    assert.equal(secondDomain.classifications.holodomain, STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE);
+    assert.deepEqual(
+        getStructureClassificationOptions(infrastructure).map((option) => option.value).sort(),
+        ['custom_classification', 'holodomain', 'hyperdomian', 'interdomain', 'role']
+    );
 });
 
 test('rechaza intervalos ausentes, invertidos o superpuestos', () => {

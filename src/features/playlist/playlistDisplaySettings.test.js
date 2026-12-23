@@ -41,6 +41,21 @@ test('normalizes each display template and removes control characters', () => {
     });
 });
 
+test('preserves dynamically loaded infrastructure classification property names', () => {
+    const normalized = normalizePlaylistDisplaySettings({
+        titlebarInfrastructureClassification: 'hyperdomian'
+    });
+    assert.equal(normalized.titlebarInfrastructureClassification, 'hyperdomian');
+
+    const invalid = normalizePlaylistDisplaySettings({
+        titlebarInfrastructureClassification: null
+    });
+    assert.equal(
+        invalid.titlebarInfrastructureClassification,
+        DEFAULT_PLAYLIST_DISPLAY_SETTINGS.titlebarInfrastructureClassification
+    );
+});
+
 test('reads and writes persistent playlist display templates', () => {
     const values = new Map();
     const storage = {

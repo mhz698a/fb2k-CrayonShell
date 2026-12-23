@@ -49,10 +49,11 @@ export function normalizePlaylistDisplaySettings(value = {}) {
     return {
         firstLine: normalizeTemplate(source.firstLine, DEFAULT_PLAYLIST_DISPLAY_SETTINGS.firstLine),
         secondLine: normalizeTemplate(source.secondLine, DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine),
-        titlebarInfrastructureClassification: TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.some(
-            (option) => option.value === source.titlebarInfrastructureClassification
+        titlebarInfrastructureClassification: (
+            typeof source.titlebarInfrastructureClassification === 'string'
+            && source.titlebarInfrastructureClassification.trim()
         )
-            ? source.titlebarInfrastructureClassification
+            ? source.titlebarInfrastructureClassification.trim().slice(0, 128)
             : DEFAULT_PLAYLIST_DISPLAY_SETTINGS.titlebarInfrastructureClassification
     };
 }
