@@ -116,7 +116,7 @@ export function createFolderRenameRecoveryService({
             throw new Error('foo-webview-sdk no ofrece file.write para guardar la recuperación.');
         }
         assertResponse(
-            await sdk.file.write(manifestPath, JSON.stringify(manifest, null, 2), { atomic: true }),
+            await sdk.file.write(manifestPath, JSON.stringify(manifest), { atomic: true }),
             'No se pudo guardar el manifiesto de recuperación del renombrado.'
         );
     }

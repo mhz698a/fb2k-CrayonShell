@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { scheduleBackgroundTask, yieldToUi } from '../utils/backgroundTasks.js';
 import {
     hasBridge,
     isDemoMode,
@@ -122,6 +123,7 @@ async function hydrateChapterMp4GlobalArtists(items) {
                 // Playlist rendering must continue when an optional raw tag read fails.
             }
         }));
+        if (start + batchSize < candidates.length) await yieldToUi();
     }
 
     if (artistsByPath.size === 0) return items;
@@ -136,6 +138,14 @@ async function hydrateChapterMp4GlobalArtists(items) {
 function normalizeIndex(value) {
     const index = Number(value);
     return Number.isInteger(index) && index >= 0 ? index : -1;
+}
+
+function getArtistHydrationKey(item) {
+    return [
+        Number(item?.index),
+        String(item?.handle || ''),
+        normalizeMediaPath(item?.absolutePath || item?.path || '')
+    ].join('|');
 }
 
 function mapPlaylistList(playlists, activeGuid) {
@@ -231,8 +241,14 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         pendingInitial: false,
         waiters: []
     });
-    const contentSyncControlRef = useRef({ running: false, queued: false });
+    const contentSyncControlRef = useRef({
+        running: false,
+        queued: false,
+        suspensionCount: 0,
+        runningPromise: null
+    });
     const contentSyncTimerRef = useRef(null);
+    const pendingArtistHydrationRef = useRef(new Set());
     const playbackSyncTimerRef = useRef(null);
     const playlistListTimerRef = useRef(null);
     const pendingPlaybackScrollRef = useRef(false);
@@ -425,9 +441,10 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
             if (tracks.length === 0) break;
             start += tracks.length;
+            if (start < total) await yieldToUi();
         }
 
-        return hydrateChapterMp4GlobalArtists(nextItems);
+        return nextItems;
     }, []);
 
     const readPlaylistIdentityRows = useCallback(async (playlistGuid) => {
@@ -475,6 +492,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             }
 
             start += tracks.length;
+            if (start < total) await yieldToUi();
         } while (start < total);
 
         if (identityRows.length !== total) {
@@ -514,10 +532,52 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
             }
 
             tracks.forEach((track) => hydratedItems.push(normalizePlaylistTrack(track, internalBasePathRef.current)));
+            if (start + PAGE_SIZE < rows.length) await yieldToUi();
         }
 
-        return hydrateChapterMp4GlobalArtists(hydratedItems);
+        return hydratedItems;
     }, []);
+
+    const hydratePlaylistArtistsInBackground = useCallback((playlistGuid, sourceItems = []) => {
+        const pendingKeys = pendingArtistHydrationRef.current;
+        const candidates = (Array.isArray(sourceItems) ? sourceItems : []).filter((item) => {
+            const sourcePath = toNativeWindowsPath(item?.absolutePath || item?.path || '');
+            if (String(item?.artist || '').trim() || !/\.mp4$/i.test(sourcePath)) return false;
+            const key = getArtistHydrationKey(item);
+            if (!key || pendingKeys.has(key)) return false;
+            pendingKeys.add(key);
+            return true;
+        });
+        if (candidates.length === 0) return;
+
+        scheduleBackgroundTask(async () => {
+            try {
+                const hydratedItems = await hydrateChapterMp4GlobalArtists(candidates);
+                if (!mountedRef.current || activePlaylistGuidRef.current !== playlistGuid) return;
+
+                const artistsByIdentity = new Map();
+                hydratedItems.forEach((item) => {
+                    const artist = String(item?.artist || '').trim();
+                    if (artist) artistsByIdentity.set(getArtistHydrationKey(item), artist);
+                });
+                if (artistsByIdentity.size === 0) return;
+
+                let changed = false;
+                const nextItems = itemsRef.current.map((item) => {
+                    if (String(item?.artist || '').trim()) return item;
+                    const artist = artistsByIdentity.get(getArtistHydrationKey(item));
+                    if (!artist) return item;
+                    changed = true;
+                    return { ...item, artist };
+                });
+                if (changed) commitItems(nextItems);
+            } catch (error) {
+                console.warn('[Playlist] Deferred MP4 artist hydration failed.', error);
+            } finally {
+                candidates.forEach((item) => pendingKeys.delete(getArtistHydrationKey(item)));
+            }
+        }, { timeout: 1200 });
+    }, [commitItems]);
 
     // Refresh only one row after a metadata write. This re-reads its title/artist
     // formats without changing playlist focus, selection, or playback.
@@ -577,8 +637,14 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         const nextItems = latestItems.slice();
         nextItems[rowPosition] = refreshedItem;
         commitItems(nextItems);
+        hydratePlaylistArtistsInBackground(playlistGuid, [refreshedItem]);
         return true;
-    }, [commitItems, readPlaylistIdentityRows, readPlaylistRowsAt]);
+    }, [
+        commitItems,
+        hydratePlaylistArtistsInBackground,
+        readPlaylistIdentityRows,
+        readPlaylistRowsAt
+    ]);
 
     const refreshPlaybackSnapshot = useCallback(async ({ scrollToPlaying = false } = {}) => {
         const playlistGuid = activePlaylistGuidRef.current;
@@ -748,6 +814,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         if (!mountedRef.current || (initial && generation !== initializationGenerationRef.current)) return;
 
         commitItems(nextItems);
+        hydratePlaylistArtistsInBackground(active.guid, nextItems);
         commitFocusedItem(nextFocusedIndex);
         commitSelectedIndices(restoredIndex >= 0 ? [restoredIndex] : nativeSelection.items, nextItems);
         commitPlayingItem(nextPlayingIndex);
@@ -763,6 +830,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         readPlaylistItems,
         resetPlaylistOrderBaseline,
         updatePlaylistOrderModified,
+        hydratePlaylistArtistsInBackground,
         setStatusMessage
     ]);
 
@@ -1019,6 +1087,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
                 playlistsRef.current = mappedPlaylists;
                 activePlaylistGuidRef.current = playlistGuid;
                 commitItems(nextItems);
+                hydratePlaylistArtistsInBackground(playlistGuid, nextItems);
                 setPlaylists(mappedPlaylists);
                 setActivePlaylistGuid(playlistGuid);
                 commitFocusedItem(nextFocusedIndex);
@@ -1113,6 +1182,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         commitSelectedIndices,
         commitPlayingItem,
         readPlaylistItems,
+        hydratePlaylistArtistsInBackground,
         requestScroll,
         resetPlaylistOrderBaseline,
         setStatusMessage
@@ -1179,6 +1249,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         }
 
         if (nextItems !== currentItems) commitItems(nextItems);
+        hydratePlaylistArtistsInBackground(playlistGuid, nextItems);
         setPlaylists((previous) => previous.map((playlist) => (
             playlist.guid === playlistGuid
                 ? { ...playlist, trackCount: nextItems.length }
@@ -1295,6 +1366,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         commitItems,
         commitSelectedIndices,
         commitPlayingItem,
+        hydratePlaylistArtistsInBackground,
         readPlaylistIdentityRows,
         readPlaylistRowsAt,
         requestScroll,
@@ -1304,35 +1376,88 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
 
     const reconcileActivePlaylist = useCallback(async () => {
         const control = contentSyncControlRef.current;
-        if (control.running) {
+        if (control.suspensionCount > 0) {
             control.queued = true;
             return;
         }
+        if (control.running) {
+            control.queued = true;
+            return control.runningPromise;
+        }
 
         control.running = true;
+        let resolveRunning;
+        control.runningPromise = new Promise((resolve) => {
+            resolveRunning = resolve;
+        });
         try {
             do {
                 control.queued = false;
                 await reconcileActivePlaylistOnce();
-            } while (control.queued && mountedRef.current);
+            } while (
+                control.queued
+                && mountedRef.current
+                && control.suspensionCount === 0
+            );
         } catch (error) {
             setStatusMessage('No se pudo sincronizar el contenido de la playlist', error);
         } finally {
             control.running = false;
+            control.runningPromise = null;
+            resolveRunning?.();
         }
     }, [reconcileActivePlaylistOnce, setStatusMessage]);
 
     const scheduleContentReconciliation = useCallback(() => {
+        const control = contentSyncControlRef.current;
         window.clearTimeout(contentSyncTimerRef.current);
+        contentSyncTimerRef.current = null;
+        if (control.suspensionCount > 0) {
+            control.queued = true;
+            return;
+        }
+
         contentSyncTimerRef.current = window.setTimeout(() => {
             contentSyncTimerRef.current = null;
             if (initializationInProgressRef.current) {
                 pendingContentSyncRef.current = true;
                 return;
             }
-            reconcileActivePlaylist();
+            if (control.suspensionCount > 0) {
+                control.queued = true;
+                return;
+            }
+            scheduleBackgroundTask(
+                () => reconcileActivePlaylist(),
+                { timeout: 1500 }
+            );
         }, CONTENT_SYNC_DELAY);
     }, [reconcileActivePlaylist]);
+
+    const suspendPlaylistContentSync = useCallback(async () => {
+        const control = contentSyncControlRef.current;
+        control.suspensionCount += 1;
+        window.clearTimeout(contentSyncTimerRef.current);
+        contentSyncTimerRef.current = null;
+
+        const inFlight = control.runningPromise;
+        if (inFlight) await inFlight;
+
+        let released = false;
+        return ({ reconcile = true } = {}) => {
+            if (released) return;
+            released = true;
+            control.suspensionCount = Math.max(0, control.suspensionCount - 1);
+            if (control.suspensionCount !== 0) return;
+
+            if (reconcile) {
+                scheduleContentReconciliation();
+            } else {
+                // The transaction already applied and validated a complete snapshot.
+                control.queued = false;
+            }
+        };
+    }, [scheduleContentReconciliation]);
 
     const refreshPlaylistList = useCallback(async () => {
         if (!hasBridge() || initializationInProgressRef.current) return;
@@ -2016,6 +2141,7 @@ export function usePlaylist({ internalBasePath = '' } = {}) {
         isDemoMode,
         refreshPlaylist,
         refreshPlaylistItem,
+        suspendPlaylistContentSync,
         playlistOrderModified,
         playlistOrderChangedPaths,
         reorderPlaylistItems,

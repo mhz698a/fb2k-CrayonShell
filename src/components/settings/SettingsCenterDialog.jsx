@@ -7,6 +7,10 @@ import {
     normalizePlaylistDisplaySettings
 } from '../../features/playlist/playlistDisplaySettings.js';
 import {
+    createStructureService,
+    getStructureClassificationOptions
+} from '../../features/structure/index.js';
+import {
     backgroundImageService,
     DEFAULT_BACKGROUND_PRESENTATION,
     normalizeBackgroundPresentation
@@ -173,6 +177,10 @@ export default function SettingsCenterDialog({
     const [themeClipboardApplyOnImport, setThemeClipboardApplyOnImport] = useState(true);
     const [themeJsonCopyStatus, setThemeJsonCopyStatus] = useState({ themeId: '', message: '' });
     const themeClipboardDialogRef = useRef(null);
+    const structureService = useMemo(() => createStructureService(), []);
+    const [structureClassificationOptions, setStructureClassificationOptions] = useState([]);
+    const [structureClassificationLoading, setStructureClassificationLoading] = useState(false);
+    const [structureClassificationError, setStructureClassificationError] = useState('');
     const [playlistDisplayDraft, setPlaylistDisplayDraft] = useState(() => ({ ...DEFAULT_PLAYLIST_DISPLAY_SETTINGS }));
     const [playlistDisplayBusy, setPlaylistDisplayBusy] = useState(false);
     const [playlistDisplayMessage, setPlaylistDisplayMessage] = useState('');
@@ -246,6 +254,35 @@ export default function SettingsCenterDialog({
         }
     }, [open, initialSection, refreshSettings]);
 
+
+    useEffect(() => {
+        if (!open || section !== 'playlist') return undefined;
+
+        let active = true;
+        setStructureClassificationLoading(true);
+        setStructureClassificationError('');
+
+        void structureService.load().then((result) => {
+            if (!active) return;
+            const infrastructure = result.snapshot?.infrastructure || null;
+            setStructureClassificationOptions(getStructureClassificationOptions(infrastructure));
+            if (!infrastructure && result.error) {
+                setStructureClassificationError(result.error);
+            }
+        }).catch((error) => {
+            if (active) {
+                setStructureClassificationError(
+                    error?.message || 'No se pudieron cargar las clasificaciones de infraestructura.'
+                );
+            }
+        }).finally(() => {
+            if (active) setStructureClassificationLoading(false);
+        });
+
+        return () => {
+            active = false;
+        };
+    }, [open, section, structureService]);
 
     useEffect(() => {
         if (!open || section !== 'playlist') return;
@@ -1016,7 +1053,11 @@ export default function SettingsCenterDialog({
                                         <strong>Clasificación de infraestructura de la titlebar</strong>
                                         <small>
                                             Decide qué clasificación acompaña al año y al archivo reproducido.
-                                            La opción predeterminada interpreta los marcadores de la subcarpeta actual.
+                                            Las propiedades se leen de infrastructure.json. Architecture es el mapa predeterminado; Business muestra sus etiquetas alternativas.
+                                            {structureClassificationLoading && ' Cargando clasificaciones…'}
+                                            {!structureClassificationLoading && structureClassificationError
+                                                ? ' ' + structureClassificationError
+                                                : ''}
                                         </small>
                                     </span>
                                     <select
@@ -1033,6 +1074,25 @@ export default function SettingsCenterDialog({
                                         {TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.map((option) => (
                                             <option key={option.value} value={option.value}>{option.label}</option>
                                         ))}
+                                        {structureClassificationOptions.length > 0 && (
+                                            <optgroup label="Clasificaciones de infraestructura">
+                                                {structureClassificationOptions.map((option) => (
+                                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                                ))}
+                                            </optgroup>
+                                        )}
+                                        {playlistDisplayDraft.titlebarInfrastructureClassification
+                                            && !TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.some(
+                                                (option) => option.value === playlistDisplayDraft.titlebarInfrastructureClassification
+                                            )
+                                            && !structureClassificationOptions.some(
+                                                (option) => option.value === playlistDisplayDraft.titlebarInfrastructureClassification
+                                            )
+                                            && (
+                                                <option value={playlistDisplayDraft.titlebarInfrastructureClassification}>
+                                                    {playlistDisplayDraft.titlebarInfrastructureClassification} (no disponible)
+                                                </option>
+                                            )}
                                     </select>
                                 </label>
 

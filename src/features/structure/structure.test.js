@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     normalizeStructureInfrastructure,
+    resolveStructureFolderCaption,
     resolveStructureFolderMarker,
     resolveStructureFolderMarkersFromPath,
+    resolveStructureFolderCaptionFromPath,
     resolveStructureYear,
+    getStructureClassificationOptions,
+    STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE,
     STRUCTURE_FOLDER_MARKERS
 } from './structureInfrastructure.js';
 import {
@@ -85,6 +89,47 @@ test('normaliza infraestructura y resuelve intervalos inclusivos desde la fuente
     assert.equal(resolveStructureYear(normalized, 2033), null);
 });
 
+test('conserva clasificaciones de infraestructura dinámicas y representa null como forbidden-non-existent', () => {
+    const infrastructure = normalizeStructureInfrastructure([
+        {
+            super_id: 50,
+            superdomain: 'classified_superdomain',
+            domains: [
+                {
+                    id: 50,
+                    domain: 'classified_domain_2020',
+                    range: '2020-2021',
+                    role: 'root_role',
+                    interdomain: null,
+                    hyperdomian: 'hyperdomain_value',
+                    custom_classification: 'custom_value'
+                },
+                {
+                    id: 51,
+                    domain: 'classified_domain_2022',
+                    range: '2022-2023',
+                    role: null,
+                    holodomain: null,
+                    custom_classification: 'second_custom_value'
+                }
+            ]
+        }
+    ]);
+
+    const firstDomain = resolveStructureYear(infrastructure, 2020);
+    const secondDomain = resolveStructureYear(infrastructure, 2022);
+
+    assert.equal(firstDomain.classifications.interdomain, STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE);
+    assert.equal(firstDomain.classifications.hyperdomian, 'hyperdomain_value');
+    assert.equal(firstDomain.classifications.custom_classification, 'custom_value');
+    assert.equal(secondDomain.classifications.role, STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE);
+    assert.equal(secondDomain.classifications.holodomain, STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE);
+    assert.deepEqual(
+        getStructureClassificationOptions(infrastructure).map((option) => option.value).sort(),
+        ['custom_classification', 'holodomain', 'hyperdomian', 'interdomain', 'role']
+    );
+});
+
 test('rechaza intervalos ausentes, invertidos o superpuestos', () => {
     assert.throws(() => normalizeStructureInfrastructure([
         { super_id: 1, superdomain: 'one', domains: [{ id: 1, domain: 'bad', range: '2030-2029' }] }
@@ -122,6 +167,53 @@ test('detecta los marcadores CUI heredados en los segmentos de carpeta de una pi
     assert.deepEqual(
         resolveStructureFolderMarkersFromPath('E:/Music/song.flac'),
         []
+    );
+});
+
+test('resuelve identificadores Verbose desde los mapas JSON y busca en carpetas ascendentes', () => {
+    const maps = {
+        architecture: {
+            'in.r': 'interdomain.registry',
+            'hp.r': 'hyperdomain.registry',
+            'hl.r': 'holodomain.registry'
+        },
+        business: {
+            'in.r': 'thread.registry'
+        }
+    };
+
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r\\Album\\track.flac',
+            null,
+            maps
+        ),
+        '[23. interdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r.mix\\track.flac',
+            null,
+            maps,
+            'business'
+        ),
+        '[23. thread.registry.mix]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hp.r\\track.flac',
+            null,
+            maps
+        ),
+        '[23. hyperdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hl.r\\track.flac',
+            null,
+            maps
+        ),
+        '[23. holodomain.registry]'
     );
 });
 
@@ -394,4 +486,167 @@ test('no declara Verbose disponible cuando ambos mapas faltan o están inválido
     const result = await service.load();
     assert.equal(result.success, false);
     assert.match(result.error, /No se pudo cargar ningún mapa Verbose/);
+});
+
+
+test('usa denominaciones anuales en Architecture y conserva el descriptor genérico si están vacías', () => {
+    const infrastructure = normalizeStructureInfrastructure([
+        {
+            super_id: 1,
+            superdomain: 'fixture_superdomain',
+            domains: [
+                {
+                    id: 1,
+                    domain: 'fixture_domain_2023_2028',
+                    range: '2023-2028',
+                    interdomain: 'próthesis_manifiesto',
+                    hyperdomian: 'manifiesto_dorothy_rachel',
+                    holodomain: 'dorothea_nataliae'
+                },
+                {
+                    id: 2,
+                    domain: 'fixture_domain_2029_2032',
+                    range: '2029-2032',
+                    interdomain: '',
+                    hyperdomian: null,
+                    holodomain: ' '
+                }
+            ]
+        }
+    ]);
+    const maps = {
+        architecture: {
+            'in.r': 'interdomain.registry',
+            'hp.r': 'hyperdomain.registry',
+            'hl.rt': 'holodomain.registrytheme'
+        },
+        business: {
+            'in.r': 'thread.registry'
+        }
+    };
+    const annual = resolveStructureYear(infrastructure, 2026);
+    const emptyAnnual = resolveStructureYear(infrastructure, 2030);
+
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r.bk1_return_normally\\track.flac',
+            annual,
+            maps
+        ),
+        '[23. próthesis_manifiesto.registry.bk1_return_normally]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hp.r\\track.flac',
+            annual,
+            maps
+        ),
+        '[23. manifiesto_dorothy_rachel.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hl.rt\\track.flac',
+            annual,
+            maps
+        ),
+        '[23. dorothea_nataliae.registrytheme]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r.bk1_return_normally\\track.flac',
+            emptyAnnual,
+            maps
+        ),
+        '[23. interdomain.registry.bk1_return_normally]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. hp.r\\track.flac',
+            emptyAnnual,
+            maps
+        ),
+        '[23. hyperdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\23. in.r\\track.flac',
+            annual,
+            maps,
+            'business'
+        ),
+        '[23. thread.registry]'
+    );
+});
+
+test('prioriza los resolvers anuales superdomain, domain y base frente a sus etiquetas Verbose genéricas', () => {
+    const infrastructure = normalizeStructureInfrastructure([
+        {
+            super_id: 80,
+            superdomain: 'annual_superdomain',
+            domains: [
+                {
+                    id: 80,
+                    domain: 'annual_domain',
+                    range: '2024-2025'
+                }
+            ]
+        }
+    ]);
+    const resolution = resolveStructureYear(infrastructure, 2024);
+    const maps = {
+        architecture: {
+            's.r': 'superdomainbase.registry',
+            'd.r': 'domainbase.registry',
+            'b.r': 'base.registry'
+        },
+        business: {
+            's.r': 'thread.registry'
+        }
+    };
+
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. s.r\\track.flac',
+            resolution,
+            maps
+        ),
+        '[23. annual_superdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. d.r\\track.flac',
+            resolution,
+            maps
+        ),
+        '[23. annual_domain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. b.r\\track.flac',
+            resolution,
+            maps
+        ),
+        '[23. registry]'
+    );
+
+    // An explicitly selected Business label still takes precedence.
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. s.r\\track.flac',
+            resolution,
+            maps,
+            'business'
+        ),
+        '[23. thread.registry]'
+    );
+});
+
+test('el resolver superdomain no depende de que exista también un domain', () => {
+    assert.equal(
+        resolveStructureFolderCaption(
+            '23. s.r',
+            { superdomain: 'annual_superdomain' }
+        ),
+        '[23. annual_superdomain.registry]'
+    );
 });

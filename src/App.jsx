@@ -37,6 +37,7 @@ import AutoPresetAssignmentDialog from './components/AutoPresetAssignmentDialog.
 import WaveformSeekbar from './components/WaveformSeekbar.jsx';
 import CustomTitlebar from './components/titlebar/CustomTitlebar.jsx';
 import { usePlaylist } from './hooks/usePlaylist.js';
+import { scheduleBackgroundTask, yieldToUi } from './utils/backgroundTasks.js';
 import { getFooSdk } from './services/fooSdk.js';
 import { invoke } from './services/foobarApi.js';
 import { PLAYLIST_FORMATS } from './services/playlistFormats.js';
@@ -591,6 +592,7 @@ function AppContent() {
         isDemoMode,
         refreshPlaylist,
         refreshPlaylistItem,
+        suspendPlaylistContentSync,
         playlistOrderChangedPaths,
         commitPlaylistOrderChanges,
         isFolderPlaylistOrderModified,
@@ -3521,6 +3523,7 @@ function AppContent() {
         let physicalRenameResponse = null;
         let physicalRenameCompleted = false;
         let playlistContentVersion = '';
+        let playlistSnapshot = null;
         let matchingRows = [];
         let rowsNeedingReplacement = [];
         let insertedReplacementRows = [];
@@ -3540,13 +3543,9 @@ function AppContent() {
         setRenameSubfolderBusy(true);
         setRenameSubfolderError('');
 
-        const refreshLibraryTree = async () => {
-            if (typeof sdk.library?.refresh === 'function') {
-                const result = await sdk.library.refresh();
-                if (!result || result.success === false) {
-                    throw new Error(result?.error || 'No se pudo actualizar la Media Library.');
-                }
-            }
+        const invalidateLibraryCache = async () => {
+            // foobar2000 follows filesystem changes. A full library rescan after
+            // renaming one directory blocks large libraries and is not required.
             if (typeof sdk.library?.invalidateCache === 'function') {
                 const result = await sdk.library.invalidateCache();
                 if (result?.success === false) {
@@ -3629,7 +3628,7 @@ function AppContent() {
                 throw new Error(inventory?.error || 'No se pudo inventariar el contenido completo de la subcarpeta.');
             }
 
-            const playlistSnapshot = await sdk.playlist.getTracks(
+            playlistSnapshot = await sdk.playlist.getTracks(
                 activePlaylistIndex,
                 0,
                 items.length
@@ -3776,9 +3775,12 @@ function AppContent() {
                 throw new Error('La playlist cambió durante el renombrado físico; no se puede reconciliar con una instantánea estable.');
             }
 
+            const postRenameTracksByIndex = new Map(
+                postRenameSnapshot.tracks.map((entry) => [Number(entry.index), entry])
+            );
             rowsNeedingReplacement = [];
             for (const row of matchingRows) {
-                const current = postRenameSnapshot.tracks.find((entry) => Number(entry.index) === row.index);
+                const current = postRenameTracksByIndex.get(Number(row.index));
                 if (
                     !current
                     || normalizePlaylistSubsong(current.subsong) !== row.subsong
@@ -3821,25 +3823,35 @@ function AppContent() {
                 );
             }
 
-            await refreshLibraryTree();
-            const verified = await sdk.playlist.getTracks(
-                activePlaylistIndex,
-                0,
-                playlistSnapshot.total
-            );
-            if (
-                !verified
-                || verified.success === false
-                || !Array.isArray(verified.tracks)
-                || verified.total !== playlistSnapshot.total
-                || verified.tracks.length !== playlistSnapshot.total
-            ) {
-                throw new Error('No se pudo verificar la playlist después de renombrar la subcarpeta.');
+            await invalidateLibraryCache();
+
+            // The post-rename snapshot already verifies every affected row when
+            // the host updated playlist paths automatically. Only fetch another
+            // full snapshot when stale references had to be replaced.
+            let verified = postRenameSnapshot;
+            if (rowsNeedingReplacement.length > 0) {
+                verified = await sdk.playlist.getTracks(
+                    activePlaylistIndex,
+                    0,
+                    playlistSnapshot.total
+                );
+                if (
+                    !verified
+                    || verified.success === false
+                    || !Array.isArray(verified.tracks)
+                    || verified.total !== playlistSnapshot.total
+                    || verified.tracks.length !== playlistSnapshot.total
+                ) {
+                    throw new Error('No se pudo verificar la playlist después de renombrar la subcarpeta.');
+                }
             }
 
+            const verifiedTracksByIndex = new Map(
+                verified.tracks.map((entry) => [Number(entry.index), entry])
+            );
             for (const row of matchingRows) {
                 const expectedPath = mapFolderDescendantPath(row.sourcePath, sourceDirectory, targetRoot);
-                const current = verified.tracks.find((entry) => Number(entry.index) === row.index);
+                const current = verifiedTracksByIndex.get(Number(row.index));
                 const currentPaths = [current?.absolutePath, current?.path]
                     .filter((value) => typeof value === 'string' && value)
                     .map((value) => normalizeMediaPath(stripSubsongSuffix(value)));
@@ -4133,7 +4145,7 @@ function AppContent() {
                         );
                     }
 
-                    await refreshLibraryTree();
+                    await invalidateLibraryCache();
                     await refreshPlaylist();
                     const refacetsNavigation = refacetsNavigationRef.current;
                     if (typeof refacetsNavigation?.selectDirectoryByPath === 'function') {
@@ -4157,8 +4169,11 @@ function AppContent() {
                     ) {
                         throw new Error('No se pudo verificar el número de filas original después del rollback.');
                     }
+                    const restoredTracksByIndex = new Map(
+                        restoredSnapshot.tracks.map((entry) => [Number(entry.index), entry])
+                    );
                     for (const row of matchingRows) {
-                        const current = restoredSnapshot.tracks.find((entry) => Number(entry.index) === row.index);
+                        const current = restoredTracksByIndex.get(Number(row.index));
                         if (
                             !current
                             || !playlistRowReferencesPhysicalPath(current, sourceDirectory)
@@ -4300,6 +4315,8 @@ function AppContent() {
         let playbackPosition = 0;
         let playbackWasStopped = false;
         let safeToResumeOriginal = false;
+        let releasePlaylistContentSync = null;
+        let enumerationPlaylistSnapshotApplied = false;
 
         const reportProgress = (payload) => {
             setEnumerationProgress(payload);
@@ -4370,6 +4387,7 @@ function AppContent() {
                 tracks.push(...page.tracks);
                 if (page.tracks.length === 0) break;
                 start += page.tracks.length;
+                if (start < total) await yieldToUi();
             } while (start < total);
 
             if (tracks.length !== total) {
@@ -4531,6 +4549,8 @@ function AppContent() {
                 }
             }
 
+            releasePlaylistContentSync = await suspendPlaylistContentSync();
+
             transactionResult = await executeEnumerationTransaction(sdk, freshPreview, {
                 playlistGuid: activeGuid,
                 playlistIndex: activePlaylistIndex,
@@ -4570,12 +4590,8 @@ function AppContent() {
                 phase: 'refreshing-library',
                 completed: 0,
                 total: 1,
-                message: 'Actualizando Media Library'
+                message: 'Actualizando la vista de playlist sin ejecutar un rescan global'
             });
-            const libraryResponse = await sdk.library.refresh();
-            if (!libraryResponse || libraryResponse.success === false) {
-                throw new Error(libraryResponse?.error || 'Los nombres cambiaron, pero Media Library no pudo actualizarse.');
-            }
 
             const refreshedItems = await refreshPlaylist();
             const refreshedResolvedRows = resolveEnumerationPlaylistRows(
@@ -4594,6 +4610,7 @@ function AppContent() {
                 || refreshedResolvedRows.alreadyUpdatedIndices.length !== expectedUpdatedRows) {
                 throw new Error('La playlist no refleja el destino en todas las filas afectadas después de actualizar las referencias.');
             }
+            enumerationPlaylistSnapshotApplied = true;
             if (playbackWasStopped && playbackChange) {
                 const refreshedPlaybackRow = findPlaybackPlaylistRow(
                     refreshedItems,
@@ -4610,6 +4627,17 @@ function AppContent() {
 
             await restorePlaylistViewState();
             await markEnumerationTransactionCommitted(sdk, transactionResult.manifestPath);
+            scheduleBackgroundTask(async () => {
+                try {
+                    if (typeof sdk.library?.invalidateCache !== 'function') return;
+                    const response = await sdk.library.invalidateCache();
+                    if (response?.success === false) {
+                        throw new Error(response.error || 'No se pudo invalidar la caché de Media Library.');
+                    }
+                } catch (cacheError) {
+                    console.warn('[Enumeration] Media Library cache invalidation failed in background.', cacheError);
+                }
+            }, { timeout: 1200 });
             commitPlaylistOrderChanges();
 
             if (playbackWasStopped && playbackChange) {
@@ -4672,6 +4700,7 @@ function AppContent() {
             // diagnostic is visible during name restoration, not only afterward.
             setEnumerationError(failureReport);
             if (transactionResult && ['files-renamed', 'completed'].includes(transactionResult.state)) {
+                enumerationPlaylistSnapshotApplied = false;
                 try {
                     reportProgress({
                         phase: 'rollback',
@@ -4738,11 +4767,20 @@ function AppContent() {
                         throw new Error('La playlist todavía no contiene todas las referencias originales después del rollback.');
                     }
 
-                    const libraryRestore = await sdk.library.refresh();
-                    if (!libraryRestore || libraryRestore.success === false) {
-                        throw new Error(libraryRestore?.error || 'No se pudo actualizar Media Library después del rollback.');
-                    }
                     const restoredItems = await refreshPlaylist();
+                    const refreshedRollbackRows = resolveEnumerationPlaylistRows(
+                        transactionResult.manifest.items,
+                        restoredItems,
+                        {
+                            allowMissing: true,
+                            originalPlaylistTrackCount: transactionResult.manifest.playlistTrackCount
+                        }
+                    );
+                    if (refreshedRollbackRows.missingRows.length > 0
+                        || refreshedRollbackRows.alreadyUpdatedIndices.length > 0) {
+                        throw new Error('La vista de playlist todavía no refleja todas las rutas originales después del rollback.');
+                    }
+                    enumerationPlaylistSnapshotApplied = true;
                     if (playbackWasStopped && playbackChange) {
                         const restoredPlaybackRow = findPlaybackPlaylistRow(
                             restoredItems,
@@ -4758,6 +4796,17 @@ function AppContent() {
                     }
                     await restorePlaylistViewState();
                     await markEnumerationRecoveryCommitted(sdk, transactionResult.manifestPath);
+                    scheduleBackgroundTask(async () => {
+                        try {
+                            if (typeof sdk.library?.invalidateCache !== 'function') return;
+                            const response = await sdk.library.invalidateCache();
+                            if (response?.success === false) {
+                                throw new Error(response.error || 'No se pudo invalidar la caché de Media Library.');
+                            }
+                        } catch (cacheError) {
+                            console.warn('[Enumeration] Media Library cache invalidation after rollback failed.', cacheError);
+                        }
+                    }, { timeout: 1200 });
                     safeToResumeOriginal = true;
                 } catch (rollbackError) {
                     const originalTraceback = getEnumerationTraceback(error);
@@ -4827,6 +4876,12 @@ function AppContent() {
 
             setEnumerationError(failureReport);
         } finally {
+            if (releasePlaylistContentSync) {
+                releasePlaylistContentSync({
+                    reconcile: !enumerationPlaylistSnapshotApplied
+                });
+                releasePlaylistContentSync = null;
+            }
             setEnumerationBusy(false);
             enumerationOperationRef.current = false;
         }

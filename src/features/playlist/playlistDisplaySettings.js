@@ -20,7 +20,8 @@ export const PLAYLIST_DISPLAY_TEMPLATE_FIELDS = Object.freeze([
 ]);
 
 export const TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS = Object.freeze([
-    { value: 'subfolder', label: 'Por defecto según la subcarpeta' },
+    { value: 'subfolder', label: 'Subcarpeta (Architecture)' },
+    { value: 'subfolder-business', label: 'Subcarpeta (Business)' },
     { value: 'domain', label: 'Dominio del año' },
     { value: 'superdomain', label: 'Superdominio del año' }
 ]);
@@ -49,10 +50,11 @@ export function normalizePlaylistDisplaySettings(value = {}) {
     return {
         firstLine: normalizeTemplate(source.firstLine, DEFAULT_PLAYLIST_DISPLAY_SETTINGS.firstLine),
         secondLine: normalizeTemplate(source.secondLine, DEFAULT_PLAYLIST_DISPLAY_SETTINGS.secondLine),
-        titlebarInfrastructureClassification: TITLEBAR_INFRASTRUCTURE_CLASSIFICATION_OPTIONS.some(
-            (option) => option.value === source.titlebarInfrastructureClassification
+        titlebarInfrastructureClassification: (
+            typeof source.titlebarInfrastructureClassification === 'string'
+            && source.titlebarInfrastructureClassification.trim()
         )
-            ? source.titlebarInfrastructureClassification
+            ? source.titlebarInfrastructureClassification.trim().slice(0, 128)
             : DEFAULT_PLAYLIST_DISPLAY_SETTINGS.titlebarInfrastructureClassification
     };
 }

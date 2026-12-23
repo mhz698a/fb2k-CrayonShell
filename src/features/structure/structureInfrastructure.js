@@ -1,5 +1,7 @@
 const YEAR_RANGE_PATTERN = /^(\d{4})\s*-\s*(\d{4})$/;
 
+export const STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE = 'forbidden-non-existent';
+
 const FOLDER_MARKERS = Object.freeze([
     ['_b.rt', 'base.registrytheme'],
     ['_d.rt', 'domainbase.registrytheme'],
@@ -103,6 +105,16 @@ export function normalizeStructureInfrastructure(value) {
             );
 
             domainIds.add(id);
+            const classifications = Object.fromEntries(
+                Object.entries(domainEntry)
+                    .filter(([key]) => !['id', 'domain', 'range'].includes(key))
+                    .map(([key, classificationValue]) => [
+                        key,
+                        classificationValue === null
+                            ? STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE
+                            : classificationValue
+                    ])
+            );
             const normalized = {
                 id,
                 domain,
@@ -110,7 +122,8 @@ export function normalizeStructureInfrastructure(value) {
                 startYear,
                 endYear,
                 role: typeof domainEntry.role === 'string' ? domainEntry.role : '',
-                gOS: typeof domainEntry['g-OS'] === 'string' ? domainEntry['g-OS'] : ''
+                gOS: typeof domainEntry['g-OS'] === 'string' ? domainEntry['g-OS'] : '',
+                classifications
             };
             domains.push({ ...normalized, superId, superdomain });
             return normalized;
@@ -182,8 +195,28 @@ export function resolveStructureYear(infrastructure, value) {
         startYear: domain.startYear,
         endYear: domain.endYear,
         role: domain.role,
-        gOS: domain.gOS
+        gOS: domain.gOS,
+        classifications: domain.classifications || {}
     };
+}
+
+/**
+ * Builds the selectable classification properties from the loaded structure.
+ * New properties in infrastructure.json become available without code changes.
+ */
+export function getStructureClassificationOptions(infrastructure) {
+    const values = new Set();
+    for (const superdomain of infrastructure?.superdomains || []) {
+        for (const domain of superdomain.domains || []) {
+            Object.keys(domain.classifications || {}).forEach((key) => values.add(key));
+        }
+    }
+
+    return Object.freeze(
+        Array.from(values)
+            .sort((left, right) => left.localeCompare(right, 'es', { sensitivity: 'base' }))
+            .map((value) => Object.freeze({ value, label: value }))
+    );
 }
 
 function normalizeWindowsPath(value) {
@@ -247,8 +280,10 @@ export function resolveStructureFolderCaption(folderName, resolution = null) {
     const marker = resolveStructureFolderMarker(name);
     if (!marker) return null;
 
-    if (marker.type.includes('superdomainbase') && !resolution?.superdomain) return null;
-    if (marker.type.includes('domainbase') && !resolution?.domain) return null;
+    const isSuperdomainMarker = marker.type.startsWith('superdomainbase.');
+    const isDomainMarker = !isSuperdomainMarker && marker.type.startsWith('domainbase.');
+    if (isSuperdomainMarker && !resolution?.superdomain) return null;
+    if (isDomainMarker && !resolution?.domain) return null;
 
     const before = name.slice(0, marker.index);
     const after = name.slice(marker.index + marker.length);
@@ -260,6 +295,110 @@ export function resolveStructureFolderCaption(folderName, resolution = null) {
         .replace('base.', '');
 
     return '[' + before + separator + resolvedMarker + after + ']';
+}
+
+function resolveAnnualArchitectureDisplay(display, resolution) {
+    const match = String(display || '').match(/^(_?)(interdomain|hyperdomain|holodomain)(?=\.)/i);
+    if (!match) return display;
+
+    // infrastructure.json historically spells this key "hyperdomian".
+    const classificationKeys = {
+        interdomain: 'interdomain',
+        hyperdomain: 'hyperdomian',
+        holodomain: 'holodomain'
+    };
+    const value = resolution?.classifications?.[classificationKeys[match[2].toLowerCase()]];
+    if (typeof value !== 'string') return display;
+
+    const denomination = value.trim();
+    if (!denomination || denomination === STRUCTURE_CLASSIFICATION_FORBIDDEN_VALUE) {
+        return display;
+    }
+
+    // Replace only the semantic token; retain the marker prefix and every suffix.
+    return match[1] + denomination + display.slice(match[0].length);
+}
+
+function resolveVerboseFolderCaption(folderName, descriptorMap, resolution = null) {
+    const name = typeof folderName === 'string' ? folderName.trim() : '';
+    if (!name || !descriptorMap || typeof descriptorMap !== 'object') return null;
+
+    const prefixMatch = name.match(/^(\d+\.\s*)(.*)$/);
+    const prefix = prefixMatch ? prefixMatch[1] : '';
+    const body = prefixMatch ? prefixMatch[2] : name;
+    const identifiers = Object.keys(descriptorMap).sort((left, right) => right.length - left.length);
+
+    for (const identifier of identifiers) {
+        const sourceDisplay = typeof descriptorMap[identifier] === 'string'
+            ? descriptorMap[identifier].trim()
+            : '';
+        if (!sourceDisplay) continue;
+        const display = resolution
+            ? resolveAnnualArchitectureDisplay(sourceDisplay, resolution)
+            : sourceDisplay;
+
+        if (body === identifier) {
+            return '[' + prefix + display + ']';
+        }
+        if (body.startsWith(identifier + '.')) {
+            return '[' + prefix + display + body.slice(identifier.length) + ']';
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Resolves the nearest folder classification in a track path.
+ * Verbose identifiers come directly from the selected JSON map; no identifier
+ * list is embedded in the application. Architecture is preferred by default,
+ * with Business used as a fallback when it alone defines an identifier.
+ */
+export function resolveStructureFolderCaptionFromPath(
+    filePath,
+    resolution = null,
+    verboseMaps = null,
+    mapType = 'architecture'
+) {
+    const normalizedPath = normalizeWindowsPath(filePath);
+    if (!normalizedPath) return null;
+
+    const segments = normalizedPath.split('\\').filter(Boolean);
+    const folderSegments = segments.length > 1 ? segments.slice(0, -1) : segments;
+    for (let index = folderSegments.length - 1; index >= 0; index -= 1) {
+        const folderName = folderSegments[index];
+
+        // Business labels are an explicit user-selected override. Architecture
+        // markers must pass through their annual resolver before a generic
+        // Verbose label can claim the same identifier (s.r / d.r / b.r).
+        if (mapType === 'business') {
+            const businessCaption = resolveVerboseFolderCaption(
+                folderName,
+                verboseMaps?.business
+            );
+            if (businessCaption) return businessCaption;
+        }
+
+        const legacyCaption = resolveStructureFolderCaption(folderName, resolution);
+        if (legacyCaption) return legacyCaption;
+
+        const architectureCaption = resolveVerboseFolderCaption(
+            folderName,
+            verboseMaps?.architecture,
+            resolution
+        );
+        if (architectureCaption) return architectureCaption;
+
+        if (mapType !== 'business') {
+            const businessCaption = resolveVerboseFolderCaption(
+                folderName,
+                verboseMaps?.business
+            );
+            if (businessCaption) return businessCaption;
+        }
+    }
+
+    return null;
 }
 
 /**

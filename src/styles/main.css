@@ -8960,7 +8960,7 @@ button.play-btn {
     cursor: pointer;
 }
 .rename-subfolder-dialog footer button.is-primary {
-    background: var(--cs-accent);
+    background: var(--cs-panel-raised);
     border-color: var(--cs-accent-strong);
 }
 .rename-subfolder-dialog button:disabled {
