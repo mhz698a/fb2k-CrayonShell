@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     normalizeStructureInfrastructure,
+    resolveStructureFolderCaption,
     resolveStructureFolderMarker,
     resolveStructureFolderMarkersFromPath,
     resolveStructureFolderCaptionFromPath,
@@ -574,5 +575,78 @@ test('usa denominaciones anuales en Architecture y conserva el descriptor genér
             'business'
         ),
         '[23. thread.registry]'
+    );
+});
+
+test('prioriza los resolvers anuales superdomain, domain y base frente a sus etiquetas Verbose genéricas', () => {
+    const infrastructure = normalizeStructureInfrastructure([
+        {
+            super_id: 80,
+            superdomain: 'annual_superdomain',
+            domains: [
+                {
+                    id: 80,
+                    domain: 'annual_domain',
+                    range: '2024-2025'
+                }
+            ]
+        }
+    ]);
+    const resolution = resolveStructureYear(infrastructure, 2024);
+    const maps = {
+        architecture: {
+            's.r': 'superdomainbase.registry',
+            'd.r': 'domainbase.registry',
+            'b.r': 'base.registry'
+        },
+        business: {
+            's.r': 'thread.registry'
+        }
+    };
+
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. s.r\\track.flac',
+            resolution,
+            maps
+        ),
+        '[23. annual_superdomain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. d.r\\track.flac',
+            resolution,
+            maps
+        ),
+        '[23. annual_domain.registry]'
+    );
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. b.r\\track.flac',
+            resolution,
+            maps
+        ),
+        '[23. registry]'
+    );
+
+    // An explicitly selected Business label still takes precedence.
+    assert.equal(
+        resolveStructureFolderCaptionFromPath(
+            'E:\\Music\\2024\\23. s.r\\track.flac',
+            resolution,
+            maps,
+            'business'
+        ),
+        '[23. thread.registry]'
+    );
+});
+
+test('el resolver superdomain no depende de que exista también un domain', () => {
+    assert.equal(
+        resolveStructureFolderCaption(
+            '23. s.r',
+            { superdomain: 'annual_superdomain' }
+        ),
+        '[23. annual_superdomain.registry]'
     );
 });

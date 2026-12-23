@@ -280,8 +280,10 @@ export function resolveStructureFolderCaption(folderName, resolution = null) {
     const marker = resolveStructureFolderMarker(name);
     if (!marker) return null;
 
-    if (marker.type.includes('superdomainbase') && !resolution?.superdomain) return null;
-    if (marker.type.includes('domainbase') && !resolution?.domain) return null;
+    const isSuperdomainMarker = marker.type.startsWith('superdomainbase.');
+    const isDomainMarker = !isSuperdomainMarker && marker.type.startsWith('domainbase.');
+    if (isSuperdomainMarker && !resolution?.superdomain) return null;
+    if (isDomainMarker && !resolution?.domain) return null;
 
     const before = name.slice(0, marker.index);
     const after = name.slice(marker.index + marker.length);
@@ -363,23 +365,37 @@ export function resolveStructureFolderCaptionFromPath(
 
     const segments = normalizedPath.split('\\').filter(Boolean);
     const folderSegments = segments.length > 1 ? segments.slice(0, -1) : segments;
-    const mapOrder = mapType === 'business'
-        ? ['business', 'architecture']
-        : ['architecture', 'business'];
-
     for (let index = folderSegments.length - 1; index >= 0; index -= 1) {
         const folderName = folderSegments[index];
-        for (const type of mapOrder) {
-            const verboseCaption = resolveVerboseFolderCaption(
+
+        // Business labels are an explicit user-selected override. Architecture
+        // markers must pass through their annual resolver before a generic
+        // Verbose label can claim the same identifier (s.r / d.r / b.r).
+        if (mapType === 'business') {
+            const businessCaption = resolveVerboseFolderCaption(
                 folderName,
-                verboseMaps?.[type],
-                type === 'architecture' ? resolution : null
+                verboseMaps?.business
             );
-            if (verboseCaption) return verboseCaption;
+            if (businessCaption) return businessCaption;
         }
 
         const legacyCaption = resolveStructureFolderCaption(folderName, resolution);
         if (legacyCaption) return legacyCaption;
+
+        const architectureCaption = resolveVerboseFolderCaption(
+            folderName,
+            verboseMaps?.architecture,
+            resolution
+        );
+        if (architectureCaption) return architectureCaption;
+
+        if (mapType !== 'business') {
+            const businessCaption = resolveVerboseFolderCaption(
+                folderName,
+                verboseMaps?.business
+            );
+            if (businessCaption) return businessCaption;
+        }
     }
 
     return null;
