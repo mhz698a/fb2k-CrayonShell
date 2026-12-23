@@ -3521,6 +3521,7 @@ function AppContent() {
         let physicalRenameResponse = null;
         let physicalRenameCompleted = false;
         let playlistContentVersion = '';
+        let playlistSnapshot = null;
         let matchingRows = [];
         let rowsNeedingReplacement = [];
         let insertedReplacementRows = [];
@@ -3540,13 +3541,9 @@ function AppContent() {
         setRenameSubfolderBusy(true);
         setRenameSubfolderError('');
 
-        const refreshLibraryTree = async () => {
-            if (typeof sdk.library?.refresh === 'function') {
-                const result = await sdk.library.refresh();
-                if (!result || result.success === false) {
-                    throw new Error(result?.error || 'No se pudo actualizar la Media Library.');
-                }
-            }
+        const invalidateLibraryCache = async () => {
+            // foobar2000 follows filesystem changes. A full library rescan after
+            // renaming one directory blocks large libraries and is not required.
             if (typeof sdk.library?.invalidateCache === 'function') {
                 const result = await sdk.library.invalidateCache();
                 if (result?.success === false) {
@@ -3629,7 +3626,7 @@ function AppContent() {
                 throw new Error(inventory?.error || 'No se pudo inventariar el contenido completo de la subcarpeta.');
             }
 
-            const playlistSnapshot = await sdk.playlist.getTracks(
+            playlistSnapshot = await sdk.playlist.getTracks(
                 activePlaylistIndex,
                 0,
                 items.length
@@ -3776,9 +3773,12 @@ function AppContent() {
                 throw new Error('La playlist cambió durante el renombrado físico; no se puede reconciliar con una instantánea estable.');
             }
 
+            const postRenameTracksByIndex = new Map(
+                postRenameSnapshot.tracks.map((entry) => [Number(entry.index), entry])
+            );
             rowsNeedingReplacement = [];
             for (const row of matchingRows) {
-                const current = postRenameSnapshot.tracks.find((entry) => Number(entry.index) === row.index);
+                const current = postRenameTracksByIndex.get(Number(row.index));
                 if (
                     !current
                     || normalizePlaylistSubsong(current.subsong) !== row.subsong
@@ -3821,25 +3821,35 @@ function AppContent() {
                 );
             }
 
-            await refreshLibraryTree();
-            const verified = await sdk.playlist.getTracks(
-                activePlaylistIndex,
-                0,
-                playlistSnapshot.total
-            );
-            if (
-                !verified
-                || verified.success === false
-                || !Array.isArray(verified.tracks)
-                || verified.total !== playlistSnapshot.total
-                || verified.tracks.length !== playlistSnapshot.total
-            ) {
-                throw new Error('No se pudo verificar la playlist después de renombrar la subcarpeta.');
+            await invalidateLibraryCache();
+
+            // The post-rename snapshot already verifies every affected row when
+            // the host updated playlist paths automatically. Only fetch another
+            // full snapshot when stale references had to be replaced.
+            let verified = postRenameSnapshot;
+            if (rowsNeedingReplacement.length > 0) {
+                verified = await sdk.playlist.getTracks(
+                    activePlaylistIndex,
+                    0,
+                    playlistSnapshot.total
+                );
+                if (
+                    !verified
+                    || verified.success === false
+                    || !Array.isArray(verified.tracks)
+                    || verified.total !== playlistSnapshot.total
+                    || verified.tracks.length !== playlistSnapshot.total
+                ) {
+                    throw new Error('No se pudo verificar la playlist después de renombrar la subcarpeta.');
+                }
             }
 
+            const verifiedTracksByIndex = new Map(
+                verified.tracks.map((entry) => [Number(entry.index), entry])
+            );
             for (const row of matchingRows) {
                 const expectedPath = mapFolderDescendantPath(row.sourcePath, sourceDirectory, targetRoot);
-                const current = verified.tracks.find((entry) => Number(entry.index) === row.index);
+                const current = verifiedTracksByIndex.get(Number(row.index));
                 const currentPaths = [current?.absolutePath, current?.path]
                     .filter((value) => typeof value === 'string' && value)
                     .map((value) => normalizeMediaPath(stripSubsongSuffix(value)));
@@ -4133,7 +4143,7 @@ function AppContent() {
                         );
                     }
 
-                    await refreshLibraryTree();
+                    await invalidateLibraryCache();
                     await refreshPlaylist();
                     const refacetsNavigation = refacetsNavigationRef.current;
                     if (typeof refacetsNavigation?.selectDirectoryByPath === 'function') {
@@ -4157,8 +4167,11 @@ function AppContent() {
                     ) {
                         throw new Error('No se pudo verificar el número de filas original después del rollback.');
                     }
+                    const restoredTracksByIndex = new Map(
+                        restoredSnapshot.tracks.map((entry) => [Number(entry.index), entry])
+                    );
                     for (const row of matchingRows) {
-                        const current = restoredSnapshot.tracks.find((entry) => Number(entry.index) === row.index);
+                        const current = restoredTracksByIndex.get(Number(row.index));
                         if (
                             !current
                             || !playlistRowReferencesPhysicalPath(current, sourceDirectory)
