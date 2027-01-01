@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatItemLine, formatItemSubtitle } from '../utils/playlistDisplay.js';
 import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
 import {
@@ -9,6 +9,12 @@ import {
 } from '../features/playlist/playlistSelection.js';
 import { shouldHandlePlaylistRenameShortcut } from '../features/playlist/playlistFileReferences.js';
 import { isCutSelectionSource } from '../features/fileOperations/cutSelection.js';
+import usePlaylistPointerScroll from '../features/playlist/hooks/usePlaylistPointerScroll.js';
+
+const PEN_CLICK_MATCH_WINDOW_MS = 250;
+const PEN_DOUBLE_TAP_WINDOW_MS = 500;
+const PEN_DOUBLE_TAP_DISTANCE = 28;
+const PEN_NATIVE_DOUBLE_CLICK_SUPPRESSION_MS = 700;
 
 export default function PlaylistTable({
     items,
@@ -35,6 +41,18 @@ export default function PlaylistTable({
     const [dropTarget, setDropTarget] = useState(null);
     const [isReordering, setIsReordering] = useState(false);
     const tableWrapRef = useRef(null);
+    const lastPenTapRef = useRef(null);
+    const lastPenDoubleTapRef = useRef(null);
+    const resetPenPointerState = useCallback((event) => {
+        lastPenDoubleTapRef.current = null;
+        if (event.pointerType !== 'pen') lastPenTapRef.current = null;
+    }, []);
+    const {
+        handleClickCapture: handlePlaylistScrollClickCapture,
+        consumePendingPointerUp
+    } = usePlaylistPointerScroll(tableWrapRef, {
+        onPointerSequenceStart: resetPenPointerState
+    });
     const keyboardFocusRef = useRef(focusedItem);
     const selectionAnchorRef = useRef(null);
     const localSelectionRef = useRef(selectedIndices);
@@ -120,11 +138,52 @@ export default function PlaylistTable({
 
     function handleClick(index, event) {
         if (selectionLocked) {
+            consumePendingPointerUp();
             event.preventDefault();
             return;
         }
         focusPlaylist();
         keyboardFocusRef.current = index;
+
+        const clickTime = Number.isFinite(event?.timeStamp) ? event.timeStamp : Date.now();
+        const penPointerType = event?.pointerType || event?.nativeEvent?.pointerType;
+        const pendingPenClick = consumePendingPointerUp();
+        const matchesPenPointerUp = Boolean(
+            pendingPenClick
+            && pendingPenClick.pointerType === 'pen'
+            && pendingPenClick.index === index
+            && Math.abs(clickTime - pendingPenClick.timeStamp) <= PEN_CLICK_MATCH_WINDOW_MS
+            && Math.hypot(event.clientX - pendingPenClick.x, event.clientY - pendingPenClick.y)
+                <= PEN_DOUBLE_TAP_DISTANCE
+        );
+
+        const isPenClick = penPointerType === 'pen' || matchesPenPointerUp;
+        let playFromPenDoubleTap = false;
+        if (isPenClick) {
+            const previousTap = lastPenTapRef.current;
+            const isDoubleTap = Boolean(
+                previousTap
+                && previousTap.index === index
+                && clickTime >= previousTap.timeStamp
+                && clickTime - previousTap.timeStamp <= PEN_DOUBLE_TAP_WINDOW_MS
+                && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y)
+                    <= PEN_DOUBLE_TAP_DISTANCE
+            );
+            if (isDoubleTap) {
+                lastPenTapRef.current = null;
+                lastPenDoubleTapRef.current = { index, time: Date.now() };
+                playFromPenDoubleTap = true;
+            } else {
+                lastPenTapRef.current = {
+                    index,
+                    timeStamp: clickTime,
+                    x: event.clientX,
+                    y: event.clientY
+                };
+            }
+        } else {
+            lastPenTapRef.current = null;
+        }
 
         const result = buildPlaylistSelectionForClick({
             items,
@@ -139,12 +198,26 @@ export default function PlaylistTable({
         localSelectionRef.current = result.selectedIndices;
         // Apply every click immediately so rapid Ctrl-clicks cannot cancel one another.
         void Promise.resolve(onSelect?.(result.selectedIndices, result.focusedIndex)).catch(() => {});
+        if (playFromPenDoubleTap) handleDoubleClick(index);
     }
 
     function handleDoubleClick(index) {
         focusPlaylist();
         keyboardFocusRef.current = index;
         onPlay(index);
+    }
+
+    function handleNativeDoubleClick(index) {
+        const penDoubleTap = lastPenDoubleTapRef.current;
+        if (
+            penDoubleTap
+            && penDoubleTap.index === index
+            && Date.now() - penDoubleTap.time <= PEN_NATIVE_DOUBLE_CLICK_SUPPRESSION_MS
+        ) {
+            lastPenDoubleTapRef.current = null;
+            return;
+        }
+        handleDoubleClick(index);
     }
 
     function handleKeyDown(event) {
@@ -291,6 +364,11 @@ export default function PlaylistTable({
         setDropTarget(null);
     }
 
+    const canReorderItems = !selectionLocked && !isReordering
+        && typeof onReorder === 'function' && items.length > 1;
+    const showReorderHandle = !selectionLocked
+        && typeof onReorder === 'function' && items.length > 1;
+
     const emptyMessage = totalItems === 0
         ? 'No hay pistas en la playlist activa.'
         : 'No hay coincidencias para el filtro.';
@@ -304,6 +382,7 @@ export default function PlaylistTable({
             aria-label="Pistas de la playlist. Usa clic, Ctrl+clic y Shift+clic para seleccionar; F2 renombra la pista enfocada; las flechas mueven el foco y Enter reproduce."
             aria-keyshortcuts="ArrowUp ArrowDown Enter F2"
             onKeyDown={handleKeyDown}
+            onClickCapture={handlePlaylistScrollClickCapture}
         >
             {playlistOrderModified && (
                 <div className="playlist-order-pending" role="status" aria-live="polite">
@@ -327,24 +406,34 @@ export default function PlaylistTable({
                             <tr
                                 key={playlistGuid + ':' + item.index}
                                 data-index={item.index}
-                                draggable={!selectionLocked && !isReordering && typeof onReorder === 'function' && items.length > 1}
-                                title="Arrastra para cambiar la posición de esta pista"
                                 aria-grabbed={draggedIndex === item.index}
                                 className={(isSelected ? 'selected ' : '') + (isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (isEnumerationAffected ? 'is-enumeration-affected ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
                                 aria-selected={isSelected}
                                 aria-current={isFocused ? 'true' : undefined}
                                 aria-label={line + (isCutPending ? ' · Pendiente de pegar' : '') + (isEnumerationAffected ? ' · Será afectado por la enumeración' : '')}
                                 onClick={(event) => handleClick(item.index, event)}
-                                onDoubleClick={() => handleDoubleClick(item.index)}
+                                onDoubleClick={() => handleNativeDoubleClick(item.index)}
                                 onContextMenu={(event) => handleContextMenu(event, item.index)}
-                                onDragStart={(event) => handleDragStart(event, item.index)}
                                 onDragOver={(event) => handleDragOver(event, item.index)}
                                 onDrop={(event) => void handleDrop(event, item.index)}
-                                onDragEnd={handleDragEnd}
                             >
                                 <td className="playlist-line" title={line + '\n' + subtitle}>
-                                    <div className="playlist-primary-line">{line}</div>
-                                    <div className="playlist-secondary-line">{subtitle}</div>
+                                    <div className="playlist-line-layout">
+                                        {showReorderHandle && (
+                                            <span
+                                                className="playlist-drag-handle"
+                                                draggable={canReorderItems}
+                                                title="Arrastra aquí para cambiar la posición de esta pista"
+                                                aria-hidden="true"
+                                                onDragStart={(event) => handleDragStart(event, item.index)}
+                                                onDragEnd={handleDragEnd}
+                                            >⠿</span>
+                                        )}
+                                        <div className="playlist-line-content">
+                                            <div className="playlist-primary-line">{line}</div>
+                                            <div className="playlist-secondary-line">{subtitle}</div>
+                                        </div>
+                                    </div>
                                 </td>
                             </tr>
                         );

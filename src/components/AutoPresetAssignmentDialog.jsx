@@ -7,6 +7,8 @@ import { syncThemeAutoPresetTrack } from '../features/themeAutoPreset/themeAutoP
 import { createThemeAutoPresetRule, normalizeThemeAutoPresetPath, readThemeAutoPresetSettings, writeThemeAutoPresetSettings } from '../features/themeAutoPreset/themeAutoPresetSettings.js';
 import { backgroundAutoPresetService, backgroundImageService, createBackgroundSongRule, createBackgroundSubfolderRule, normalizeBackgroundRulePath } from '../features/backgrounds/index.js';
 import { createDspAutoPresetRule, normalizeDspRulePath, readDspAutoPresetSettings, writeDspAutoPresetSettings } from '../features/dspAutoPreset/dspAutoPresetSettings.js';
+import { resolveDspPresetForTrack } from '../features/dspAutoPreset/dspPresetResolver.js';
+import { syncDspAutoPresetTrack } from '../features/dspAutoPreset/dspAutoActivationController.js';
 import { readClipboardImageAsBase64 } from '../features/backgrounds/clipboardImage.js';
 import '../styles/auto-preset-assignment-dialog.css';
 const LABELS = { theme: 'Tema', background: 'Fondo', dsp: 'DSP' };
@@ -422,7 +424,26 @@ export default function AutoPresetAssignmentDialog({ open = false, type = 'theme
                 const c=readDspAutoPresetSettings(),key=scope==='folder'?'folderRules':'trackRules',rules=[...c[key]];
                 const index=rules.findIndex(x=>normalizeDspRulePath(x.path)===normalizeDspRulePath(path));
                 const rule=index>=0?{...rules[index],path,presetName:selectedValue}:createDspAutoPresetRule(path,selectedValue);
-                if(index>=0)rules[index]=rule;else rules.push(rule);writeDspAutoPresetSettings({...c,[key]:rules});
+                if(index>=0)rules[index]=rule;else rules.push(rule);
+                const updatedSettings = { ...c, [key]: rules };
+                writeDspAutoPresetSettings(updatedSettings);
+
+                // Re-evaluate the active song now, but only when this is the rule
+                // that wins for the track already playing (an exact-song or deeper
+                // folder rule must retain precedence over the rule being edited).
+                const currentTrackPath = getPlaybackTrackContext()?.path || '';
+                if (currentTrackPath) {
+                    const resolved = resolveDspPresetForTrack(updatedSettings, currentTrackPath);
+                    if (resolved.ruleId === rule.id) {
+                        const syncResult = await syncDspAutoPresetTrack(currentTrackPath);
+                        if (syncResult?.success === false) {
+                            throw new Error(
+                                'La regla se guardó, pero no se pudo aplicar al contenido en reproducción: '
+                                + (syncResult.error || 'controlador no disponible.')
+                            );
+                        }
+                    }
+                }
             }
             onClose?.();
         }catch(e){setError(e?.message||'No se pudo guardar la regla.');}finally{setSaving(false);}
