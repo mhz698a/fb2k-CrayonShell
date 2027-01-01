@@ -992,11 +992,16 @@ textarea {
 }
 
 #PlaylistTable .playlist-line {
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+}
+
+#PlaylistTable .playlist-line-layout {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 100%;
-    font-variant-numeric: tabular-nums;
+    min-width: 0;
 }
 
 #PlaylistTable .playlist-line-content {

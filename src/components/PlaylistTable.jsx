@@ -414,19 +414,21 @@ export default function PlaylistTable({
                                 onDrop={(event) => void handleDrop(event, item.index)}
                             >
                                 <td className="playlist-line" title={line + '\n' + subtitle}>
-                                    {showReorderHandle && (
-                                        <span
-                                            className="playlist-drag-handle"
-                                            draggable={canReorderItems}
-                                            title="Arrastra aquí para cambiar la posición de esta pista"
-                                            aria-hidden="true"
-                                            onDragStart={(event) => handleDragStart(event, item.index)}
-                                            onDragEnd={handleDragEnd}
-                                        >⠿</span>
-                                    )}
-                                    <div className="playlist-line-content">
-                                        <div className="playlist-primary-line">{line}</div>
-                                        <div className="playlist-secondary-line">{subtitle}</div>
+                                    <div className="playlist-line-layout">
+                                        {showReorderHandle && (
+                                            <span
+                                                className="playlist-drag-handle"
+                                                draggable={canReorderItems}
+                                                title="Arrastra aquí para cambiar la posición de esta pista"
+                                                aria-hidden="true"
+                                                onDragStart={(event) => handleDragStart(event, item.index)}
+                                                onDragEnd={handleDragEnd}
+                                            >⠿</span>
+                                        )}
+                                        <div className="playlist-line-content">
+                                            <div className="playlist-primary-line">{line}</div>
+                                            <div className="playlist-secondary-line">{subtitle}</div>
+                                        </div>
                                     </div>
                                 </td>
                             </tr>
