@@ -917,7 +917,7 @@ textarea {
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    /* Direct pen/touch movement is handled by PlaylistTable's pointer gesture. */
+    /* Native pointer listeners in the playlist scrolling hook own direct manipulation. */
     touch-action: none;
     scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
     scrollbar-width: auto;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatItemLine, formatItemSubtitle } from '../utils/playlistDisplay.js';
 import { normalizeMediaPath } from '../features/fileOperations/fileName.js';
 import {
@@ -9,8 +9,8 @@ import {
 } from '../features/playlist/playlistSelection.js';
 import { shouldHandlePlaylistRenameShortcut } from '../features/playlist/playlistFileReferences.js';
 import { isCutSelectionSource } from '../features/fileOperations/cutSelection.js';
+import usePlaylistPointerScroll from '../features/playlist/hooks/usePlaylistPointerScroll.js';
 
-const PEN_SCROLL_START_DISTANCE = 12;
 const PEN_CLICK_MATCH_WINDOW_MS = 250;
 const PEN_DOUBLE_TAP_WINDOW_MS = 500;
 const PEN_DOUBLE_TAP_DISTANCE = 28;
@@ -41,11 +41,18 @@ export default function PlaylistTable({
     const [dropTarget, setDropTarget] = useState(null);
     const [isReordering, setIsReordering] = useState(false);
     const tableWrapRef = useRef(null);
-    const penGestureRef = useRef(null);
-    const pendingPenClickRef = useRef(null);
     const lastPenTapRef = useRef(null);
     const lastPenDoubleTapRef = useRef(null);
-    const suppressPenClickRef = useRef(false);
+    const resetPenPointerState = useCallback((event) => {
+        lastPenDoubleTapRef.current = null;
+        if (event.pointerType !== 'pen') lastPenTapRef.current = null;
+    }, []);
+    const {
+        handleClickCapture: handlePlaylistScrollClickCapture,
+        consumePendingPointerUp
+    } = usePlaylistPointerScroll(tableWrapRef, {
+        onPointerSequenceStart: resetPenPointerState
+    });
     const keyboardFocusRef = useRef(focusedItem);
     const selectionAnchorRef = useRef(null);
     const localSelectionRef = useRef(selectedIndices);
@@ -129,110 +136,9 @@ export default function PlaylistTable({
         tableWrapRef.current?.focus({ preventScroll: true });
     }
 
-    function handlePenPointerDown(event) {
-        // A new pointer sequence invalidates any stale native-double-click suppression.
-        lastPenDoubleTapRef.current = null;
-        // Pen and touch use the same direct-manipulation scroll path. Mouse input
-        // remains unchanged and continues to use the scrollbar or wheel.
-        if (!['pen', 'touch'].includes(event.pointerType) || event.button !== 0) {
-            pendingPenClickRef.current = null;
-            lastPenTapRef.current = null;
-            return;
-        }
-
-        suppressPenClickRef.current = false;
-        pendingPenClickRef.current = null;
-        if (event.target.closest?.('.playlist-drag-handle')) {
-            penGestureRef.current = null;
-            return;
-        }
-
-        const viewport = tableWrapRef.current;
-        if (!viewport) return;
-        const row = event.target.closest?.('tr[data-index]');
-        penGestureRef.current = {
-            pointerId: event.pointerId,
-            index: row ? Number(row.dataset.index) : null,
-            startX: event.clientX,
-            startY: event.clientY,
-            startScrollTop: viewport.scrollTop,
-            isScrolling: false
-        };
-    }
-
-    function handlePenPointerMove(event) {
-        const gesture = penGestureRef.current;
-        if (!gesture || gesture.pointerId !== event.pointerId) return;
-
-        const deltaX = event.clientX - gesture.startX;
-        const deltaY = event.clientY - gesture.startY;
-        if (!gesture.isScrolling) {
-            if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < PEN_SCROLL_START_DISTANCE) return;
-            if (Math.abs(deltaX) > Math.abs(deltaY)) {
-                penGestureRef.current = null;
-                lastPenTapRef.current = null;
-                return;
-            }
-
-            gesture.isScrolling = true;
-            pendingPenClickRef.current = null;
-            lastPenTapRef.current = null;
-            try {
-                event.currentTarget.setPointerCapture(event.pointerId);
-            } catch {
-                // Pointer capture is optional; movement inside the viewport still scrolls.
-            }
-        }
-
-        event.preventDefault();
-        const viewport = tableWrapRef.current;
-        if (viewport) {
-            const maximumScrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
-            viewport.scrollTop = Math.max(0, Math.min(
-                maximumScrollTop,
-                gesture.startScrollTop - deltaY
-            ));
-        }
-    }
-
-    function handlePenPointerUp(event) {
-        const gesture = penGestureRef.current;
-        if (!gesture || gesture.pointerId !== event.pointerId) return;
-
-        if (gesture.isScrolling) {
-            suppressPenClickRef.current = true;
-            pendingPenClickRef.current = null;
-            lastPenTapRef.current = null;
-        } else if (Number.isInteger(gesture.index) && gesture.index >= 0) {
-            pendingPenClickRef.current = {
-                index: gesture.index,
-                pointerType: event.pointerType,
-                x: event.clientX,
-                y: event.clientY,
-                timeStamp: Number.isFinite(event.timeStamp) ? event.timeStamp : Date.now()
-            };
-        }
-        penGestureRef.current = null;
-    }
-
-    function cancelPenPointerGesture(event) {
-        const gesture = penGestureRef.current;
-        if (!gesture || gesture.pointerId !== event.pointerId) return;
-        penGestureRef.current = null;
-        pendingPenClickRef.current = null;
-        lastPenTapRef.current = null;
-    }
-
-    function handleClickCapture(event) {
-        if (!suppressPenClickRef.current) return;
-        suppressPenClickRef.current = false;
-        event.preventDefault();
-        event.stopPropagation();
-    }
-
     function handleClick(index, event) {
         if (selectionLocked) {
-            pendingPenClickRef.current = null;
+            consumePendingPointerUp();
             event.preventDefault();
             return;
         }
@@ -241,7 +147,7 @@ export default function PlaylistTable({
 
         const clickTime = Number.isFinite(event?.timeStamp) ? event.timeStamp : Date.now();
         const penPointerType = event?.pointerType || event?.nativeEvent?.pointerType;
-        const pendingPenClick = pendingPenClickRef.current;
+        const pendingPenClick = consumePendingPointerUp();
         const matchesPenPointerUp = Boolean(
             pendingPenClick
             && pendingPenClick.pointerType === 'pen'
@@ -250,7 +156,6 @@ export default function PlaylistTable({
             && Math.hypot(event.clientX - pendingPenClick.x, event.clientY - pendingPenClick.y)
                 <= PEN_DOUBLE_TAP_DISTANCE
         );
-        pendingPenClickRef.current = null;
 
         const isPenClick = penPointerType === 'pen' || matchesPenPointerUp;
         let playFromPenDoubleTap = false;
@@ -477,12 +382,7 @@ export default function PlaylistTable({
             aria-label="Pistas de la playlist. Usa clic, Ctrl+clic y Shift+clic para seleccionar; F2 renombra la pista enfocada; las flechas mueven el foco y Enter reproduce."
             aria-keyshortcuts="ArrowUp ArrowDown Enter F2"
             onKeyDown={handleKeyDown}
-            onPointerDown={handlePenPointerDown}
-            onPointerMove={handlePenPointerMove}
-            onPointerUp={handlePenPointerUp}
-            onPointerCancel={cancelPenPointerGesture}
-            onLostPointerCapture={cancelPenPointerGesture}
-            onClickCapture={handleClickCapture}
+            onClickCapture={handlePlaylistScrollClickCapture}
         >
             {playlistOrderModified && (
                 <div className="playlist-order-pending" role="status" aria-live="polite">
