@@ -990,8 +990,16 @@ textarea {
 }
 
 #PlaylistTable .playlist-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     font-variant-numeric: tabular-nums;
+}
+
+#PlaylistTable .playlist-line-content {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 #PlaylistTable .playlist-primary-line {
@@ -7853,6 +7861,35 @@ button.play-btn {
     flex: 0 0 auto;
 }
 
+
+/* Playlist manual order: dragging starts only from the dedicated grip. */
+#PlaylistTable .playlist-drag-handle {
+    display: inline-flex;
+    flex: 0 0 20px;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    min-height: 28px;
+    color: var(--cs-text-muted);
+    border-radius: var(--cs-radius-sm);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    opacity: .8;
+}
+
+#PlaylistTable .playlist-drag-handle:hover {
+    color: var(--cs-text-primary);
+    background: var(--cs-hover-background);
+    opacity: 1;
+}
+
+#PlaylistTable .playlist-drag-handle:active,
+#PlaylistTable tbody tr.is-dragging .playlist-drag-handle {
+    cursor: grabbing;
+    color: var(--cs-text-primary);
+    opacity: 1;
+}
 
 /* NumHand migration · Stage 3 — playlist order editing */
 #PlaylistTable tbody tr[draggable="true"] {

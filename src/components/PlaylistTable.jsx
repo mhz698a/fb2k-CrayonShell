@@ -291,6 +291,11 @@ export default function PlaylistTable({
         setDropTarget(null);
     }
 
+    const canReorderItems = !selectionLocked && !isReordering
+        && typeof onReorder === 'function' && items.length > 1;
+    const showReorderHandle = !selectionLocked
+        && typeof onReorder === 'function' && items.length > 1;
+
     const emptyMessage = totalItems === 0
         ? 'No hay pistas en la playlist activa.'
         : 'No hay coincidencias para el filtro.';
@@ -327,8 +332,6 @@ export default function PlaylistTable({
                             <tr
                                 key={playlistGuid + ':' + item.index}
                                 data-index={item.index}
-                                draggable={!selectionLocked && !isReordering && typeof onReorder === 'function' && items.length > 1}
-                                title="Arrastra para cambiar la posición de esta pista"
                                 aria-grabbed={draggedIndex === item.index}
                                 className={(isSelected ? 'selected ' : '') + (isFocused ? 'focused ' : '') + (isPlaying ? 'playing ' : '') + (isCutPending ? 'is-cut-pending ' : '') + (isEnumerationAffected ? 'is-enumeration-affected ' : '') + (draggedIndex === item.index ? 'is-dragging ' : '') + (dropTarget?.index === item.index ? (dropTarget.placement === 'after' ? 'is-drop-after' : 'is-drop-before') : '')}
                                 aria-selected={isSelected}
@@ -337,14 +340,24 @@ export default function PlaylistTable({
                                 onClick={(event) => handleClick(item.index, event)}
                                 onDoubleClick={() => handleDoubleClick(item.index)}
                                 onContextMenu={(event) => handleContextMenu(event, item.index)}
-                                onDragStart={(event) => handleDragStart(event, item.index)}
                                 onDragOver={(event) => handleDragOver(event, item.index)}
                                 onDrop={(event) => void handleDrop(event, item.index)}
-                                onDragEnd={handleDragEnd}
                             >
                                 <td className="playlist-line" title={line + '\n' + subtitle}>
-                                    <div className="playlist-primary-line">{line}</div>
-                                    <div className="playlist-secondary-line">{subtitle}</div>
+                                    {showReorderHandle && (
+                                        <span
+                                            className="playlist-drag-handle"
+                                            draggable={canReorderItems}
+                                            title="Arrastra aquí para cambiar la posición de esta pista"
+                                            aria-hidden="true"
+                                            onDragStart={(event) => handleDragStart(event, item.index)}
+                                            onDragEnd={handleDragEnd}
+                                        >⠿</span>
+                                    )}
+                                    <div className="playlist-line-content">
+                                        <div className="playlist-primary-line">{line}</div>
+                                        <div className="playlist-secondary-line">{subtitle}</div>
+                                    </div>
                                 </td>
                             </tr>
                         );
