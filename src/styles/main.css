@@ -917,7 +917,8 @@ textarea {
     min-width: 0;
     min-height: 0;
     overflow: auto;
-    touch-action: pan-y;
+    /* Direct pen/touch movement is handled by PlaylistTable's pointer gesture. */
+    touch-action: none;
     scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
     scrollbar-width: auto;
 }

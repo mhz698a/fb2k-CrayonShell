@@ -132,7 +132,9 @@ export default function PlaylistTable({
     function handlePenPointerDown(event) {
         // A new pointer sequence invalidates any stale native-double-click suppression.
         lastPenDoubleTapRef.current = null;
-        if (event.pointerType !== 'pen' || event.button !== 0) {
+        // Pen and touch use the same direct-manipulation scroll path. Mouse input
+        // remains unchanged and continues to use the scrollbar or wheel.
+        if (!['pen', 'touch'].includes(event.pointerType) || event.button !== 0) {
             pendingPenClickRef.current = null;
             lastPenTapRef.current = null;
             return;
@@ -204,6 +206,7 @@ export default function PlaylistTable({
         } else if (Number.isInteger(gesture.index) && gesture.index >= 0) {
             pendingPenClickRef.current = {
                 index: gesture.index,
+                pointerType: event.pointerType,
                 x: event.clientX,
                 y: event.clientY,
                 timeStamp: Number.isFinite(event.timeStamp) ? event.timeStamp : Date.now()
@@ -241,6 +244,7 @@ export default function PlaylistTable({
         const pendingPenClick = pendingPenClickRef.current;
         const matchesPenPointerUp = Boolean(
             pendingPenClick
+            && pendingPenClick.pointerType === 'pen'
             && pendingPenClick.index === index
             && Math.abs(clickTime - pendingPenClick.timeStamp) <= PEN_CLICK_MATCH_WINDOW_MS
             && Math.hypot(event.clientX - pendingPenClick.x, event.clientY - pendingPenClick.y)
