@@ -919,7 +919,7 @@ textarea {
     overflow: auto;
     touch-action: pan-y;
     scrollbar-color: var(--cs-scroll-thumb) var(--cs-scroll-track);
-    scrollbar-width: thin;
+    scrollbar-width: auto;
 }
 
 .playlist-table-wrap:focus {
@@ -932,8 +932,8 @@ textarea {
 }
 
 .playlist-table-wrap::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 16px;
+    height: 16px;
 }
 
 .playlist-table-wrap::-webkit-scrollbar-track {
@@ -941,6 +941,7 @@ textarea {
 }
 
 .playlist-table-wrap::-webkit-scrollbar-thumb {
+    min-height: 32px;
     background: var(--cs-hover-background);
     border: calc(var(--cs-border-width) * 2) solid var(--cs-border);
     border-radius: var(--cs-radius-lg);
