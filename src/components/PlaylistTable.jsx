@@ -35,6 +35,8 @@ export default function PlaylistTable({
     const [dropTarget, setDropTarget] = useState(null);
     const [isReordering, setIsReordering] = useState(false);
     const tableWrapRef = useRef(null);
+    const penGestureRef = useRef(null);
+    const suppressPenClickRef = useRef(false);
     const keyboardFocusRef = useRef(focusedItem);
     const selectionAnchorRef = useRef(null);
     const localSelectionRef = useRef(selectedIndices);
@@ -116,6 +118,68 @@ export default function PlaylistTable({
 
     function focusPlaylist() {
         tableWrapRef.current?.focus({ preventScroll: true });
+    }
+
+    function handlePenPointerDown(event) {
+        if (event.pointerType !== 'pen' || event.button !== 0) return;
+        suppressPenClickRef.current = false;
+        if (event.target.closest?.('.playlist-drag-handle')) return;
+
+        const viewport = tableWrapRef.current;
+        if (!viewport) return;
+        penGestureRef.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            startScrollTop: viewport.scrollTop,
+            isScrolling: false
+        };
+    }
+
+    function handlePenPointerMove(event) {
+        const gesture = penGestureRef.current;
+        if (!gesture || gesture.pointerId !== event.pointerId) return;
+
+        const deltaX = event.clientX - gesture.startX;
+        const deltaY = event.clientY - gesture.startY;
+        if (!gesture.isScrolling) {
+            if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < 6) return;
+            if (Math.abs(deltaX) > Math.abs(deltaY)) {
+                penGestureRef.current = null;
+                return;
+            }
+
+            gesture.isScrolling = true;
+            try {
+                event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+                // Pointer capture is optional; movement inside the viewport still scrolls.
+            }
+        }
+
+        event.preventDefault();
+        const viewport = tableWrapRef.current;
+        if (viewport) {
+            const maximumScrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+            viewport.scrollTop = Math.max(0, Math.min(
+                maximumScrollTop,
+                gesture.startScrollTop - deltaY
+            ));
+        }
+    }
+
+    function finishPenPointerGesture(event) {
+        const gesture = penGestureRef.current;
+        if (!gesture || gesture.pointerId !== event.pointerId) return;
+        if (gesture.isScrolling) suppressPenClickRef.current = true;
+        penGestureRef.current = null;
+    }
+
+    function handleClickCapture(event) {
+        if (!suppressPenClickRef.current) return;
+        suppressPenClickRef.current = false;
+        event.preventDefault();
+        event.stopPropagation();
     }
 
     function handleClick(index, event) {
@@ -309,6 +373,12 @@ export default function PlaylistTable({
             aria-label="Pistas de la playlist. Usa clic, Ctrl+clic y Shift+clic para seleccionar; F2 renombra la pista enfocada; las flechas mueven el foco y Enter reproduce."
             aria-keyshortcuts="ArrowUp ArrowDown Enter F2"
             onKeyDown={handleKeyDown}
+            onPointerDown={handlePenPointerDown}
+            onPointerMove={handlePenPointerMove}
+            onPointerUp={finishPenPointerGesture}
+            onPointerCancel={finishPenPointerGesture}
+            onLostPointerCapture={finishPenPointerGesture}
+            onClickCapture={handleClickCapture}
         >
             {playlistOrderModified && (
                 <div className="playlist-order-pending" role="status" aria-live="polite">
